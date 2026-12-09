@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: dpe-pb-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dpequestoes
+      POSTGRES_USER: dpe
+      POSTGRES_PASSWORD: dpe_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - dpe_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dpe -d dpequestoes"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  dpe_pgdata:

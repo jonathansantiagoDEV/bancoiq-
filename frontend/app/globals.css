@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f7fb; color: #172033; font-family: Arial, Helvetica, sans-serif; }
+button, input { font: inherit; }
+@keyframes pulseCorrect { 0%,100% { box-shadow: 0 0 0 0 rgba(22,163,74,.12); } 50% { box-shadow: 0 0 0 7px rgba(22,163,74,.18); } }
+@keyframes pulseWrong { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.12); } 50% { box-shadow: 0 0 0 7px rgba(220,38,38,.18); } }
+@keyframes flipIn { from { opacity: 0; transform: rotateY(90deg) scale(.97); } to { opacity: 1; transform: rotateY(0) scale(1); } }
+.correct-pulse { animation: pulseCorrect .55s ease-in-out 3; }
+.wrong-pulse { animation: pulseWrong .55s ease-in-out 3; }
+.flip-in { animation: flipIn .55s ease-out both; }
