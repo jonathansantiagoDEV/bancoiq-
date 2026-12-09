@@ -15,6 +15,7 @@ class QuestionOut(BaseModel):
     correct_option: Optional[str] = None
     explanation: str = ""
     legal_basis: str = ""
+    source_question_number: Optional[str] = None
 
 class AttemptIn(BaseModel):
     question_id: int
@@ -28,3 +29,24 @@ class ImportOut(BaseModel):
     status: str
     extracted_characters: int
     message: str
+    questions_created: int = 0
+
+class SourceOut(BaseModel):
+    id: int
+    original_name: str
+    status: str
+    extracted_characters: int
+    questions: int
+    created_at: str
+
+class SubjectStat(BaseModel):
+    subject: str
+    total: int
+    correct: int
+
+class StatsOut(BaseModel):
+    total_questions: int
+    attempts: int
+    correct: int
+    avg_seconds: int
+    by_subject: list[SubjectStat]
