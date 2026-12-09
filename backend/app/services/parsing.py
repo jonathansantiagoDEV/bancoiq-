@@ -1,26 +1,32 @@
 """Converte o texto extraído de um simulado em questões estruturadas.
 
-Heurístico: reconhece questões numeradas em sequência (1, 2, 3...), alternativas
-A–E, gabarito inline ("Gabarito: C"), gabarito em tabela no fim do arquivo
-("1-C 2-B ...") e comentários ("Comentário: ...").
+Reconhece:
+  * cabeçalhos "QUESTÃO 001 | Disciplina - Tópico" (ou "Questão 1.", "1)", etc.)
+  * alternativas A) … E)
+  * gabarito em matriz ("Q001: B"), em tabela ("1 - B") ou inline ("Gabarito: B")
+  * seção de comentários que repete "QUESTÃO 001 - … | GABARITO: B" + "Gabarito: B. texto…"
 """
 import re
 from collections import Counter
 
 LETTERS = "ABCDE"
-Q_START = re.compile(r"^\s*(?:QUEST[ÃA]O\s+)?(\d{1,3})\s*(?:[\.\)\-–—:]|$)\s*(.*)$", re.IGNORECASE)
+Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,3})\s*([\.\)\-–—:\|]|$)\s*(.*)$", re.IGNORECASE)
+Q_PLAIN = re.compile(r"^\s*(\d{1,3})\s*([\.\)\-–—:\|]|$)\s*(.*)$")
 OPT_START = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.\-–—]\s*(.*)$")
 ANSWER_INLINE = re.compile(
     r"(?:gabarito|resposta(?:\s+correta)?|alternativa\s+correta)\s*[:\-–—]?\s*(?:letra\s*|alternativa\s*)?\(?([A-E])\)?(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )
-ANSWER_GLOBAL = re.compile(
-    r"(?:quest[ãa]o\s*)?(\d{1,3})\s*[\.\-–—:\)]?\s*(?:gabarito|resposta(?:\s+correta)?)\s*[:\-–—]?\s*\(?([A-E])\)?(?![A-Za-zÀ-ú])",
+HEADER_ANSWER = re.compile(r"GABARITO\s*[:\-–—]\s*\(?([A-E])\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)
+MATRIX = re.compile(r"\bQ\s*(\d{1,3})\s*[:\-–—]\s*([A-E])\b")
+EXPL_START = re.compile(r"^\s*(?:coment[aá]rio|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o)\s*(?:do\s+gabarito)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+GAB_HEADING = re.compile(r"^\s*(?:folha\s+de\s+)?(?:gabarito|respostas)\b[^\n]{0,40}$", re.IGNORECASE)
+PART = "\x00PART"
+LAW_RE = re.compile(
+    r"\bArt(?:igo)?s?\.?\s*\d+[A-Za-zºo°\-]*(?:\s*,?\s*(?:§\s*\d+[ºo°]?|caput|inciso\s+[IVXLC]+|par[áa]grafo\s+[úu]nico))*"
+    r"(?:\s*(?:da|do|de)\s+(?:CF/88|CF|CDC|ADCT|CPC|CPP|CP|CLT|ECA|LINDB|LC\s*[\d/\.]+|Lei\s*(?:n[ºo°.]?\s*)?[\d\./]+|Constitui[cç][aã]o\s+Federal(?:\s+de\s+1988)?))?",
     re.IGNORECASE,
 )
-EXPL_START = re.compile(r"^\s*(?:coment[aá]rio|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o)\s*(?:do\s+gabarito)?\s*[:\-–—]?\s*(.*)$", re.IGNORECASE)
-GAB_HEADING = re.compile(r"^\s*(?:folha\s+de\s+)?(?:gabarito|respostas)\b[^\n]{0,40}$", re.IGNORECASE)
-LAW_RE = re.compile(r"(Constitui[cç][aã]o\s+Federal[^.;\n]{0,60}|\bart(?:igo)?\.?\s*\d+[^.;\n]{0,60}|Lei\s+(?:n[ºo°.]?\s*)?[\d\.]+[^.;\n]{0,50})", re.IGNORECASE)
 
 
 def _clean(text: str) -> list[str]:
@@ -31,8 +37,15 @@ def _clean(text: str) -> list[str]:
     for l in lines:
         if re.fullmatch(r"(?:p[áa]gina|p[áa]g\.?)\s*\d+(?:\s*(?:de|/)\s*\d+)?", l, re.IGNORECASE):
             continue
-        if l and freq[l] >= 8 and len(l) < 120 and not OPT_START.match(l) and not Q_START.match(l):
-            continue  # cabeçalho/rodapé repetido
+        if re.search(r"\bP[áa]gina\s+\d+\s*$", l):  # rodapé "... Página 12"
+            continue
+        if l and freq[l] >= 8 and len(l) < 140 and l.isupper() and not OPT_START.match(l):
+            continue  # cabeçalho repetido em todas as páginas
+        if re.match(r"^\(?QUEST[ÕO]ES\s+\d+\s+A\s+\d+\)?$", l, re.IGNORECASE):
+            continue
+        if re.match(r"^PARTE\s+[IVX]+\b", l):
+            out.append(PART)  # marca fim de seção
+            continue
         out.append(l)
     return out
 
@@ -45,8 +58,7 @@ def _is_heading(line: str) -> bool:
     return len(line.split()) >= 2 or len(line) >= 8
 
 
-def _gabarito_table(lines: list[str]) -> tuple[dict[int, str], int | None]:
-    """Procura uma seção final de gabarito em tabela. Retorna (mapa, índice da linha do título)."""
+def _gabarito_table(lines: list[str]) -> dict[int, str]:
     for i in range(len(lines) - 1, -1, -1):
         if not GAB_HEADING.match(lines[i]):
             continue
@@ -57,39 +69,79 @@ def _gabarito_table(lines: list[str]) -> tuple[dict[int, str], int | None]:
             region.append(l)
         pairs = re.findall(r"(\d{1,3})\s*[\-–—\.\):]*\s*([A-E])\b", " ".join(region))
         if len(pairs) >= 5:
-            return {int(n): l for n, l in pairs}, i
-    return {}, None
+            return {int(n): l for n, l in pairs}
+    return {}
+
+
+def _sequence(lines: list[str], pattern: re.Pattern, begin: int = 0) -> list[tuple[int, int, str, str]]:
+    """Linhas de início de questão em sequência estrita 1, 2, 3… -> (linha, nº, separador, resto)."""
+    out, expected = [], 1
+    for idx in range(begin, len(lines)):
+        m = pattern.match(lines[idx])
+        if m and int(m.group(1)) == expected:
+            out.append((idx, expected, m.group(2), m.group(3)))
+            expected += 1
+    return out
+
+
+def _split_header(rest: str) -> tuple[str, str]:
+    rest = rest.strip()
+    if " - " in rest:
+        subject, topic = rest.split(" - ", 1)
+        return subject.strip(), topic.strip()
+    return rest, rest
 
 
 def parse_questions(text: str) -> dict:
     lines = _clean(text)
-    answer_map, gab_idx = _gabarito_table(lines)
-    body = lines[:gab_idx] if gab_idx is not None else lines
+    empty = {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
 
-    # 1) inícios de questão em sequência estrita
-    starts, expected = [], 1
-    for idx, line in enumerate(body):
-        m = Q_START.match(line)
-        if m and int(m.group(1)) == expected:
-            starts.append((idx, expected, m.group(2)))
-            expected += 1
+    starts = _sequence(lines, Q_KW)
     if len(starts) < 3:
-        return {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
+        starts = _sequence(lines, Q_PLAIN)
+    if len(starts) < 3:
+        return empty
 
-    subject = "Não classificada"
-    for line in body[:starts[0][0]]:
+    # segunda sequência (seção de comentários que recomeça em "QUESTÃO 1")
+    comments: dict[int, dict] = {}
+    seq2 = _sequence(lines, Q_KW, begin=starts[-1][0] + 1)
+    if len(seq2) >= max(3, len(starts) // 2):
+        for k, (idx, number, _sep, rest) in enumerate(seq2):
+            end = seq2[k + 1][0] if k + 1 < len(seq2) else len(lines)
+            blk = [l for l in lines[idx + 1:end] if l and l != PART]
+            joined = " ".join(blk)
+            hm = HEADER_ANSWER.search(rest) or ANSWER_INLINE.search(joined[:80])
+            expl = joined
+            am = ANSWER_INLINE.match(expl)
+            if am:
+                expl = expl[am.end():]
+            comments[number] = {"correct": hm.group(1).upper() if hm else None, "explanation": expl.lstrip(" .:-–—").strip()}
+        first_comment_idx = seq2[0][0]
+    else:
+        first_comment_idx = len(lines)
+
+    matrix = {int(n): l.upper() for n, l in MATRIX.findall("\n".join(lines))}
+    table = _gabarito_table(lines) if not matrix else {}
+
+    subject, topic = "Não classificada", "Não classificado"
+    for line in lines[:starts[0][0]]:
         if _is_heading(line):
-            subject = line.title()
-    questions = []
-    for k, (idx, number, first) in enumerate(starts):
-        end = starts[k + 1][0] if k + 1 < len(starts) else len(body)
-        block = ([first] if first else []) + body[idx + 1:end]
+            subject = topic = line.title()
 
-        # separa enunciado / alternativas / comentário
+    questions = []
+    for k, (idx, number, sep, first) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else first_comment_idx
+        raw = ([first] if first else []) + lines[idx + 1:end]
+        if sep == "|" and first:  # "QUESTÃO 001 | Disciplina - Tópico"
+            subject, topic = _split_header(first)
+            raw = raw[1:]
+
         stmt, opts, expl = [], {}, []
         cur, want = "stmt", 0
         trailing_heading = None
-        for line in block:
+        for line in raw:
+            if line == PART:
+                break
             if not line:
                 continue
             em = EXPL_START.match(line)
@@ -99,7 +151,7 @@ def parse_questions(text: str) -> dict:
                     expl.append(em.group(1))
                 continue
             om = OPT_START.match(line)
-            if cur != "expl" and om and om.group(1).upper() == (LETTERS[want] if want < 5 else "?"):
+            if cur != "expl" and om and want < 5 and om.group(1).upper() == LETTERS[want]:
                 cur = LETTERS[want]
                 opts[cur] = [om.group(2)]
                 want += 1
@@ -108,43 +160,42 @@ def parse_questions(text: str) -> dict:
                 stmt.append(line)
             elif cur == "expl":
                 expl.append(line)
+            elif _is_heading(line) and want >= 4:
+                trailing_heading = line.title()
+            elif ANSWER_INLINE.match(line) and len(line) < 60:
+                pass
             else:
-                if _is_heading(line) and want >= 4:
-                    trailing_heading = line.title()
-                elif ANSWER_INLINE.match(line) and len(line) < 60:
-                    pass
-                else:
-                    opts[cur].append(line)
+                opts[cur].append(line)
 
-        if len(opts) < 4:
+        if len(opts) < 4 or not stmt:
+            if trailing_heading:
+                subject = topic = trailing_heading
             continue
+
         inline = None
-        joined_block = "\n".join(block)
-        am = ANSWER_INLINE.search(joined_block)
-        if am:
-            inline = am.group(1).upper()
         explanation = " ".join(expl).strip()
-        if inline:
-            explanation = ANSWER_INLINE.sub("", explanation).strip(" .:-–—")
+        if explanation:
+            am = ANSWER_INLINE.match(explanation)
+            if am:
+                inline = am.group(1).upper()
+                explanation = explanation[am.end():].lstrip(" .:-–—").strip()
+        c = comments.get(number, {})
+        correct = c.get("correct") or matrix.get(number) or table.get(number) or inline
+        explanation = c.get("explanation") or explanation
         law = LAW_RE.search(explanation)
         questions.append({
             "number": number,
             "subject": subject,
-            "topic": subject,
+            "topic": topic,
             "statement": " ".join(stmt).strip(),
             "options": {L: " ".join(opts.get(L, [])).strip() for L in LETTERS},
-            "correct": inline,
+            "correct": correct,
             "explanation": explanation,
             "legal_basis": law.group(0).strip() if law else "",
         })
         if trailing_heading:
-            subject = trailing_heading
+            subject = topic = trailing_heading
 
-    # 2) gabarito: tabela final > inline > referências "Questão N – Gabarito: X" em qualquer lugar
-    global_map = {int(n): l.upper() for n, l in ANSWER_GLOBAL.findall("\n".join(lines))}
-    for q in questions:
-        q["correct"] = answer_map.get(q["number"]) or q["correct"] or global_map.get(q["number"])
-    questions = [q for q in questions if q["statement"]]
     return {
         "questions": questions,
         "found": len(questions),
