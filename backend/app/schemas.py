@@ -43,10 +43,43 @@ class SubjectStat(BaseModel):
     subject: str
     total: int
     correct: int
+    wrong: int = 0
 
 class StatsOut(BaseModel):
     total_questions: int
     attempts: int
     correct: int
+    wrong: int = 0
     avg_seconds: int
     by_subject: list[SubjectStat]
+
+class TopicError(BaseModel):
+    subject: str
+    topic: str
+    attempts: int
+    errors: int
+    error_rate: int
+    level: str  # "red" | "yellow" | "green"
+
+class ErrorQuestion(BaseModel):
+    id: int
+    topic: str
+    statement: str
+    source_question_number: Optional[str] = None
+    wrong_count: int
+    attempts: int
+    last_correct: bool
+
+class Notebook(BaseModel):
+    subject: str
+    total_questions: int
+    open_questions: int
+    questions: list[ErrorQuestion]
+
+class ErrorsOut(BaseModel):
+    topics: list[TopicError]
+    notebooks: list[Notebook]
+
+class LegalSource(BaseModel):
+    url: Optional[str] = None
+    content: Optional[str] = None

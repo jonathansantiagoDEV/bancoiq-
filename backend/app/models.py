@@ -55,3 +55,14 @@ class Attempt(Base):
     elapsed_seconds: Mapped[int] = mapped_column(Integer, default=0)
     timed_out: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class LegalText(Base):
+    """Texto de lei seca guardado (baixado da fonte oficial ou colado pelo usuário)."""
+    __tablename__ = "legal_texts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True, default="local-dev")
+    key: Mapped[str] = mapped_column(String(80), index=True)
+    url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    content: Mapped[str] = mapped_column(Text, default="")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_error: Mapped[str] = mapped_column(Text, default="")

@@ -1,0 +1,95 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale } from "lucide-react";
+
+type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
+type Group = { group: string; subject: string; topics: Item[] };
+type Law = { key: string; title: string; url: string | null; fetched_at: string; text: string; warning: string };
+
+const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
+
+export default function LeiSeca({ api }: { api: string }) {
+  const [catalog, setCatalog] = useState<Group[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [law, setLaw] = useState<Law | null>(null);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [err, setErr] = useState<{ key: string; msg: string } | null>(null);
+  const [term, setTerm] = useState("");
+  const [jump, setJump] = useState("");
+  const [link, setLink] = useState(""); const [paste, setPaste] = useState("");
+  const textRef = useRef<HTMLDivElement>(null);
+
+  const loadCatalog = useCallback(async () => { try { const r = await fetch(`${api}/lei-seca`); if (r.ok) setCatalog(await r.json()); } catch {} }, [api]);
+  useEffect(() => { loadCatalog(); }, [loadCatalog]);
+
+  const call = async (key: string, path = "", init?: RequestInit) => {
+    setLoading(key); setErr(null);
+    try {
+      const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || "Falha");
+      setLaw(j); setTerm(""); loadCatalog();
+    } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
+    finally { setLoading(null); }
+  };
+  const openLaw = (key: string) => { setLaw(null); setErr({ key, msg: "" }); call(key); };
+  const lines = useMemo(() => law ? law.text.split("\n") : [], [law]);
+  const shown = useMemo(() => {
+    const t = term.trim().toLowerCase();
+    if (!t) return lines.map((l, i) => [i, l] as const);
+    return lines.map((l, i) => [i, l] as const).filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
+  }, [lines, term]);
+  const goArt = () => {
+    const n = jump.trim().replace(/\D/g, ""); if (!n) return;
+    const re = new RegExp(`^art\\.?\\s*${n}\\s*(º|°|o|\\.|-|–|\\s|$)`, "i");
+    const i = lines.findIndex(l => re.test(l));
+    if (i < 0) { alert(`Art. ${n} não encontrado neste texto.`); return; }
+    setTerm(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const current = catalog.flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
+  const card = "rounded-2xl bg-white p-5 shadow-sm";
+
+  if (law || err) return <div className={card}>
+    <button onClick={() => { setLaw(null); setErr(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
+    <div className="mt-2 flex items-center gap-2 text-lg font-bold"><Scale size={18} className="text-blue-600" /> {law?.title || current?.title}</div>
+    {loading && <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">Buscando o texto atualizado na fonte oficial… na primeira vez (ou se o servidor estava dormindo) pode levar cerca de 1 minuto.</p>}
+    {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
+    {law?.warning && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{law.warning}</div>}
+    {law && <>
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <span>Texto baixado da fonte em {fmt(law.fetched_at)}</span>
+        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={13} /> Abrir no site oficial</a>}
+        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-600 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={13} /> Atualizar agora</button>}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"><Search size={15} className="text-slate-400" /><input value={term} onChange={e => setTerm(e.target.value)} placeholder="Buscar no texto…" className="w-full outline-none" /></label>
+        <form onSubmit={e => { e.preventDefault(); goArt(); }} className="flex items-center gap-2"><input value={jump} onChange={e => setJump(e.target.value)} placeholder="Ir ao art. nº" className="w-32 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" /><button className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Ir</button></form>
+      </div>
+      {term && <p className="mt-2 text-xs text-slate-500">{shown.length >= 400 ? "400+ trechos (refine a busca)" : `${shown.length} trecho(s)`}</p>}
+      <div ref={textRef} className="mt-4 max-h-[640px] overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-7 text-slate-800">
+        {shown.map(([i, l]) => <p key={i} id={`ln-${i}`} className={isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"}>{l}</p>)}
+      </div>
+    </>}
+    {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
+      <div className="text-sm font-semibold text-slate-800">Informar a fonte desta norma</div>
+      {current.note && <p className="mt-1 text-xs text-slate-500">{current.note}</p>}
+      <input value={link} onChange={e => setLink(e.target.value)} placeholder="https://… (site oficial)" className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" />
+      <button disabled={!link || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) })} className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Baixar do link</button>
+      <div className="mt-4 text-xs text-slate-500">ou cole o texto da norma:</div>
+      <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none" />
+      <button disabled={paste.trim().length < 20 || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: paste }) })} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Salvar texto colado</button>
+    </div>}
+  </div>;
+
+  return <div className={card}>
+    <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca por assunto do edital</div>
+    <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e atualizados automaticamente a cada 7 dias. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
+    {catalog.length === 0 ? <p className="mt-4 text-sm text-slate-500">Carregando catálogo…</p> :
+      <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
+        {head && <div className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-blue-600">{g.group}</div>}
+        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="flex-1">{g.subject}</span><span className="text-xs font-normal text-slate-400">{g.topics.length} norma(s)</span></button>
+        {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block text-sm text-slate-800">{t.title}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : t.url ? "Será baixada ao abrir" : "Informe o link oficial"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
+      </div>; }); })()}</div>}
+  </div>;
+}

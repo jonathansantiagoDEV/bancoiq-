@@ -6,10 +6,12 @@ from sqlalchemy import func, cast, Integer
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
-from .models import SourceFile, Question, Attempt, ImportStatus
-from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat
+from datetime import datetime, timedelta
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
+from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
 from .services.ingestion import extract_text
 from .services.parsing import parse_questions
+from .services import lei_seca
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
@@ -100,10 +102,44 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depen
 @app.get("/stats", response_model=StatsOut)
 def stats(db: Session = Depends(get_db)):
     total_q = db.query(func.count(Question.id)).filter_by(owner_id=OWNER).scalar() or 0
-    rows = db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer))).join(Attempt, Attempt.question_id == Question.id).filter(Attempt.owner_id == OWNER).group_by(Question.subject).all()
-    by = [SubjectStat(subject=r[0], total=r[1], correct=int(r[2] or 0)) for r in rows]
+    # só conta tentativas corrigíveis (is_correct não nulo)
+    rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
+            .join(Attempt, Attempt.question_id == Question.id)
+            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None))
+            .group_by(Question.subject).all())
+    by = [SubjectStat(subject=r[0], total=r[1], correct=int(r[2] or 0), wrong=r[1] - int(r[2] or 0)) for r in rows]
     avg = db.query(func.avg(Attempt.elapsed_seconds)).filter_by(owner_id=OWNER).scalar() or 0
-    return StatsOut(total_questions=total_q, attempts=sum(b.total for b in by), correct=sum(b.correct for b in by), avg_seconds=int(avg), by_subject=by)
+    attempts = sum(b.total for b in by); correct = sum(b.correct for b in by)
+    return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
+
+def level_for(rate: int) -> str:
+    # Vermelho: estudar mais · Amarelo: estudar um pouco menos · Verde: só revisar
+    return "red" if rate >= 50 else "yellow" if rate >= 25 else "green"
+
+@app.get("/errors", response_model=ErrorsOut)
+def errors(db: Session = Depends(get_db)):
+    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number)
+            .join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None))
+            .order_by(Attempt.id.asc()).all())
+    topics: dict[tuple, list[int]] = {}
+    qs: dict[int, dict] = {}
+    for qid, ok, _aid, subject, topic, statement, num in rows:
+        t = topics.setdefault((subject, topic), [0, 0]); t[0] += 1; t[1] += 0 if ok else 1
+        d = qs.setdefault(qid, dict(id=qid, subject=subject, topic=topic, statement=statement, source_question_number=num, wrong_count=0, attempts=0, last_correct=False))
+        d["attempts"] += 1; d["wrong_count"] += 0 if ok else 1; d["last_correct"] = bool(ok)
+    topic_out = [TopicError(subject=k[0], topic=k[1], attempts=v[0], errors=v[1], error_rate=round(v[1] / v[0] * 100), level=level_for(round(v[1] / v[0] * 100))) for k, v in topics.items()]
+    topic_out.sort(key=lambda t: (-t.error_rate, -t.errors))
+    books: dict[str, list[ErrorQuestion]] = {}
+    for d in qs.values():
+        if d["wrong_count"] > 0:
+            books.setdefault(d["subject"], []).append(ErrorQuestion(**{k: v for k, v in d.items() if k != "subject"}))
+    notebooks = []
+    for subject, items in books.items():
+        items.sort(key=lambda e: (e.last_correct, -e.wrong_count, e.id))  # ainda erradas primeiro
+        notebooks.append(Notebook(subject=subject, total_questions=len(items), open_questions=sum(1 for e in items if not e.last_correct), questions=items))
+    notebooks.sort(key=lambda n: -n.open_questions)
+    return ErrorsOut(topics=topic_out, notebooks=notebooks)
 
 @app.get("/questions", response_model=list[QuestionOut])
 def list_questions(db: Session = Depends(get_db)):
@@ -119,3 +155,85 @@ def save_attempt(data: AttemptIn, db: Session = Depends(get_db)):
     db.add(attempt); db.commit(); db.refresh(attempt)
     return {"id": attempt.id, "is_correct": correct, "answer_verified": q.answer_verified, "correct_option": q.correct_option if q.answer_verified else None}
 
+
+# ---------------- Lei seca ----------------
+STALE_DAYS = 7
+
+def _legal_row(db: Session, key: str):
+    return db.query(LegalText).filter_by(owner_id=OWNER, key=key).first()
+
+def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalText:
+    row = _legal_row(db, entry["key"])
+    target = url or (row.url if row and row.url else entry["url"])
+    if not target:
+        raise HTTPException(400, "Esta norma não tem endereço oficial cadastrado. Informe o link ou cole o texto.")
+    try:
+        text = lei_seca.fetch_law_text(target)
+    except Exception as exc:
+        if row:
+            row.last_error = str(exc)[:500]; db.commit()
+        raise HTTPException(502, f"Não consegui baixar o texto oficial agora: {exc}")
+    if not row:
+        row = LegalText(owner_id=OWNER, key=entry["key"]); db.add(row)
+    row.url, row.content, row.fetched_at, row.last_error = target, text, datetime.utcnow(), ""
+    db.commit(); db.refresh(row)
+    return row
+
+@app.get("/lei-seca")
+def legal_catalog(db: Session = Depends(get_db)):
+    rows = {r.key: r for r in db.query(LegalText).filter_by(owner_id=OWNER).all()}
+    out = []
+    for g in lei_seca.CATALOG:
+        out.append({"group": g["group"], "subject": g["subject"], "topics": [
+            {**t, "url": (rows[t["key"]].url if t["key"] in rows and rows[t["key"]].url else t["url"]),
+             "downloaded": t["key"] in rows and bool(rows[t["key"]].content),
+             "fetched_at": rows[t["key"]].fetched_at.isoformat() if t["key"] in rows else None}
+            for t in g["topics"]]})
+    return out
+
+@app.get("/lei-seca/{key}")
+def legal_text(key: str, db: Session = Depends(get_db)):
+    entry = lei_seca.find_entry(key)
+    if not entry:
+        raise HTTPException(404, "Norma não encontrada no catálogo.")
+    row = _legal_row(db, key)
+    warning = ""
+    stale = row is None or not row.content or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
+    if stale and (entry["url"] or (row and row.url)):
+        try:
+            row = _refresh_legal(db, entry)
+        except HTTPException as exc:
+            if not row or not row.content:
+                raise
+            warning = f"Mostrando a cópia guardada ({exc.detail})"
+    if not row or not row.content:
+        raise HTTPException(404, "Ainda não há texto desta norma. Informe o link oficial ou cole o texto.")
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": warning}
+
+@app.post("/lei-seca/{key}/refresh")
+def legal_refresh(key: str, db: Session = Depends(get_db)):
+    entry = lei_seca.find_entry(key)
+    if not entry:
+        raise HTTPException(404, "Norma não encontrada no catálogo.")
+    row = _refresh_legal(db, entry)
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
+
+@app.put("/lei-seca/{key}")
+def legal_set_source(key: str, data: LegalSource, db: Session = Depends(get_db)):
+    entry = lei_seca.find_entry(key)
+    if not entry:
+        raise HTTPException(404, "Norma não encontrada no catálogo.")
+    if data.content and data.content.strip():
+        row = _legal_row(db, key)
+        if not row:
+            row = LegalText(owner_id=OWNER, key=key); db.add(row)
+        row.content, row.fetched_at, row.last_error = data.content.strip(), datetime.utcnow(), ""
+        if data.url: row.url = data.url
+        db.commit(); db.refresh(row)
+    elif data.url:
+        if not lei_seca.host_ok(data.url):
+            raise HTTPException(400, "Use um link https de site oficial (planalto.gov.br, al.pb.gov.br…).")
+        row = _refresh_legal(db, entry, data.url)
+    else:
+        raise HTTPException(400, "Envie url ou content.")
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
