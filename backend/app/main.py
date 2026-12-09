@@ -11,7 +11,7 @@ from .services.ingestion import extract_text
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=[o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()], allow_origin_regex=settings.cors_origin_regex, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 
 @app.get("/health")

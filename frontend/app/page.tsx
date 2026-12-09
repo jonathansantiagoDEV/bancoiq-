@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, CheckCircle2, XCircle, RotateCcw } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw } from "lucide-react";
 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string };
 const demo: Question[] = [
@@ -21,6 +21,7 @@ export default function Home() {
  const [file,setFile] = useState<File|null>(null);
  const [uploadMessage,setUploadMessage] = useState("");
  const [uploading,setUploading] = useState(false);
+ const [answersMap,setAnswersMap] = useState<Record<number,string|null>>({});
  const q = questions[index];
  const correct = !!q?.correct_option && selected === q.correct_option;
  const answered = phase !== "answering";
@@ -33,26 +34,33 @@ export default function Home() {
  }, [phase,index]);
  useEffect(() => {
    if (seconds !== 0 || phase !== "answering" || !q) return;
-   setSelected(null); setPhase("comment"); setElapsed(180);
+   setSelected(null); setPhase("comment"); setElapsed(180); setAnswersMap(m=>({...m,[q.id]:null}));
    fetch(`${API}/attempts`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.id,timed_out:true,elapsed_seconds:180})}).catch(()=>{});
    setAttempts(a=>[...a,{correct:false,subject:q.subject}]);
  }, [seconds,phase,q]);
 
  const answer = (letter:string) => {
    if (phase !== "answering" || !q) return;
-   setSelected(letter); setElapsed(180-seconds); setPhase("feedback");
+   setSelected(letter); setElapsed(180-seconds); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const isCorrect = !!q.correct_option && letter===q.correct_option;
    setAttempts(a=>[...a,{correct:isCorrect,subject:q.subject}]);
    fetch(`${API}/attempts`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:180-seconds})}).catch(()=>{});
    window.setTimeout(()=>setPhase("comment"),2000);
  };
- const next = () => { if(index < questions.length-1) setIndex(i=>i+1); else setIndex(0); setSelected(null); setPhase("answering"); setSeconds(180); };
+ const goTo = (i:number) => {
+   const target = questions[i]; if(!target) return;
+   setIndex(i);
+   if (target.id in answersMap) { setSelected(answersMap[target.id]); setPhase("comment"); }
+   else { setSelected(null); setPhase("answering"); setSeconds(180); }
+ };
+ const next = () => goTo(index < questions.length-1 ? index+1 : 0);
+ const prev = () => { if(index>0) goTo(index-1); };
  const upload = async () => {
    if(!file) return;
    setUploading(true); setUploadMessage("");
    const data = new FormData(); data.append("file",file);
    try { const response = await fetch(`${API}/imports`,{method:"POST",body:data}); const result=await response.json(); if(!response.ok) throw new Error(result.detail || "Falha no envio"); setUploadMessage(`${result.message} Texto extraído: ${result.extracted_characters} caracteres.`); }
-   catch(e) { setUploadMessage(e instanceof Error ? e.message : "Não foi possível conectar à API."); }
+   catch(e) { setUploadMessage(e instanceof TypeError ? `Não foi possível conectar à API (${API}). Verifique NEXT_PUBLIC_API_URL e o CORS do backend.` : (e instanceof Error ? e.message : "Falha no envio.")); }
    finally { setUploading(false); }
  };
  const stats = useMemo(()=>({total:attempts.length,correct:attempts.filter(a=>a.correct).length}),[attempts]);
@@ -81,13 +89,13 @@ export default function Home() {
       {phase!=="comment" ? <div className="mt-6 space-y-3">{options.map((letter,i)=>{const isSelected=selected===letter; const isRight=letter===q.correct_option; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsText[i]}</span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
        <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 [perspective:1000px]"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsText[options.indexOf(q.correct_option as any)]:"O gabarito desta questão ainda não foi confirmado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="text-sm font-bold text-slate-900">Comentário</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}</div></div>}
       {phase==="feedback"&&<div className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
-      {phase==="comment"&&<button onClick={next} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-4 font-semibold text-white shadow-sm transition hover:bg-blue-700">Próxima questão <ChevronRight size={18}/></button>}
+      <div className="mt-5 flex gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-4 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&<button onClick={next} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-4 font-semibold text-white shadow-sm transition hover:bg-blue-700">Próxima questão <ChevronRight size={18}/></button>}</div>
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-400"><span>As respostas são registradas no seu histórico.</span><span>Questão {q.id}</span></div>
      </div>
      <div className="space-y-4">
       <div className="rounded-2xl bg-white p-5 shadow-sm"><div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div><p className="mt-2 text-sm leading-6 text-slate-500">Envie PDFs, DOCX ou imagens. O arquivo original é preservado para processamento.</p><label className="mt-4 block cursor-pointer rounded-xl border-2 border-dashed border-slate-200 p-5 text-center hover:border-blue-400"><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{file?file.name:"Selecionar arquivo"}</span><span className="mt-1 block text-xs text-slate-400">PDF, DOCX, JPG ou PNG</span><input type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" className="hidden" onChange={e=>setFile(e.target.files?.[0]||null)}/></label><button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Enviando…":"Enviar para o acervo"}</button>{uploadMessage&&<p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}</div>
       <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-4 text-3xl font-bold">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><div className="mt-4 border-t border-white/10 pt-4 text-sm text-slate-200">Após responder, o sistema aguarda 2 segundos e apresenta o gabarito comentado. Você avança manualmente.</div></div>
-      <div className="rounded-2xl bg-white p-5 shadow-sm"><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{stats.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{stats.total-stats.correct}</b></div><button onClick={()=>{setAttempts([]);setIndex(0);setSelected(null);setPhase("answering");setSeconds(180)}} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Reiniciar sessão</button></div>
+      <div className="rounded-2xl bg-white p-5 shadow-sm"><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{stats.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{stats.total-stats.correct}</b></div><button onClick={()=>{setAttempts([]);setAnswersMap({});setIndex(0);setSelected(null);setPhase("answering");setSeconds(180)}} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Reiniciar sessão</button></div>
      </div>
     </div>
    </section>
