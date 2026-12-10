@@ -172,3 +172,17 @@ Se outro formato de simulado for usado, o caminho para depuração é `GET /impo
 - Nunca pedir nem repetir senhas/chaves; lembrá-lo de ocultar valores em prints (ícone do olho nas variáveis do Render).
 - Ser honesto sobre o que foi testado e o que não foi.
 - Cronômetro: 3 min/questão; correção 2 s após responder; avanço manual; **nada de contagem automática antes de "Iniciar"**.
+
+
+---
+
+## 10. Importação universal (dez/2026)
+
+Pedido do usuário: qualquer arquivo (PDF, Word, foto, TXT…) deve virar só **questões + gabarito**, padronizadas.
+
+- `services/ingestion.py`: PDF com texto (ordem de leitura) e **PDF escaneado com OCR por página**; DOCX (parágrafos + tabelas, recupera numeração automática do Word); DOC antigo (antiword se houver, senão recuperação do binário); ODT; RTF; TXT/MD/CSV; HTML; fotos JPG/PNG/WEBP/TIFF/BMP/GIF/**HEIC** (endireita pela orientação do celular, cinza, amplia, OCR).
+- `services/normalize.py`: padroniza o texto (ligaduras, hifenização, `(A)`/`a)`/`A -` → `A)`, alternativas na mesma linha separadas, `Questão nº 5`/`Q5` → `QUESTÃO 5`).
+- `services/parsing.py` (reescrito, mantém o formato antigo): numeração que começa em qualquer número, questões anuladas (pulos), seções que recomeçam em 1, Certo/Errado (vira A) Certo / B) Errado), gabarito inline/matriz/tabela/colunas/comentários, gabarito "X/anulada" = sem gabarito.
+- `services/ai_extract.py` + `services/pipeline.py`: se `ANTHROPIC_API_KEY` estiver no Render, quando o leitor automático não encontra questões ou acha gabarito para menos de 80% delas (e sempre para fotos), o texto/imagem vai para a IA, que devolve JSON. A IA é instruída a **não inventar gabarito**. `AI_MODE` = auto | always | never; `ANTHROPIC_MODEL` configurável.
+- `main.py`: reenviar um arquivo que tinha gerado 0 questões relê o arquivo do zero; "Reprocessar" relê o texto se o arquivo ainda estiver no disco; reprocessar sem achar nada não apaga questões existentes.
+- Testado localmente (FastAPI TestClient + SQLite) com 8 arquivos de exemplo: formato antigo, prova FCC começando na 21 com gabarito em colunas, DOCX com alternativas na mesma linha, DOCX com numeração automática, Certo/Errado em tabela e inline, foto e PDF escaneado. A parte de IA foi testada só com respostas simuladas (sem chave real).

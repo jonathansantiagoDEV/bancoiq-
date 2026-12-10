@@ -1,0 +1,195 @@
+"""Leitura de questões por IA (Claude), usada quando o leitor automático não
+consegue entender o arquivo (layout diferente, foto torta, PDF escaneado…).
+
+Só funciona se a variável ANTHROPIC_API_KEY estiver configurada no servidor.
+A IA só COPIA o que está no arquivo: ela é instruída a nunca inventar gabarito.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+
+from ..config import settings
+from .normalize import normalize_text
+
+API_URL = "https://api.anthropic.com/v1/messages"
+CHUNK_CHARS = 9000
+LETTERS = "ABCDE"
+
+SYSTEM = """Você extrai questões de provas e simulados de concursos a partir de texto ou imagem.
+
+Regras:
+1. Copie SOMENTE questões (enunciado + alternativas) e o gabarito delas. Ignore capa, instruções,
+   cabeçalhos, rodapés, propaganda, números de página e textos que não sejam questões.
+2. Copie o enunciado e as alternativas fielmente. Pode juntar linhas quebradas e corrigir erros
+   óbvios de OCR (letras trocadas), mas não reescreva nem resuma.
+3. Se a questão usa um texto-base ("Leia o texto para responder às questões 3 a 5"), coloque o
+   texto-base no início do enunciado de cada uma dessas questões.
+4. Alternativas: use as chaves A, B, C, D, E (mesmo que no arquivo estejam como a), (A), A., etc.).
+5. Questões de Certo/Errado (julgue o item): deixe "options" vazio e use answer "CERTO" ou "ERRADO".
+6. answer: a letra (A–E) ou CERTO/ERRADO SOMENTE se o gabarito estiver escrito no material
+   (ao lado da questão, num quadro de gabarito, num comentário). NUNCA deduza a resposta.
+   Se não houver gabarito para a questão, use null. Questão anulada: null.
+7. Se este trecho tiver um quadro/tabela de gabarito (ex.: "1-B 2-C", "Q001: A"), copie-o em
+   "answer_key" mesmo que as questões não estejam neste trecho.
+8. Se houver comentário/justificativa do gabarito, copie em "explanation" (senão "").
+9. "subject": a disciplina, se o material indicar (ex.: "Direito Constitucional"); senão "".
+10. Se uma questão estiver cortada no começo ou no fim do trecho (incompleta), não a inclua.
+
+Responda APENAS com JSON válido, sem texto antes ou depois, sem ```:
+{"questions":[{"number":"12","subject":"","statement":"...","options":{"A":"...","B":"..."},"answer":"B","explanation":""}],
+ "answer_key":{"12":"B"}}"""
+
+
+def available() -> bool:
+    return bool(settings.anthropic_api_key)
+
+
+def _call(content: list[dict]) -> dict:
+    headers = {
+        "x-api-key": settings.anthropic_api_key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
+    body = {
+        "model": settings.anthropic_model,
+        "max_tokens": 16000,
+        "system": SYSTEM,
+        "messages": [{"role": "user", "content": content}],
+    }
+    last_err = None
+    for attempt in range(4):
+        try:
+            r = httpx.post(API_URL, headers=headers, json=body, timeout=240)
+            if r.status_code in (429, 500, 502, 503, 529):
+                last_err = f"HTTP {r.status_code}"
+                time.sleep(5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            data = r.json()
+            text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+            return _loads(text)
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text[:300]
+            raise RuntimeError(f"IA recusou a requisição (HTTP {exc.response.status_code}): {detail}") from exc
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_err = str(exc)
+            time.sleep(5 * (attempt + 1))
+    raise RuntimeError(f"IA indisponível: {last_err}")
+
+
+def _loads(text: str) -> dict:
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
+    start = text.find("{")
+    if start > 0:
+        text = text[start:]
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    # resposta cortada no meio: aproveita as questões completas
+    cut = text.rfind("},")
+    while cut > 0:
+        try:
+            return json.loads(text[:cut + 1] + "]}")
+        except json.JSONDecodeError:
+            cut = text.rfind("},", 0, cut)
+    return {"questions": [], "answer_key": {}}
+
+
+def _chunks(text: str) -> list[str]:
+    lines = normalize_text(text).split("\n")
+    chunks, cur, size = [], [], 0
+    q_start = re.compile(r"^\s*(?:QUEST[ÃA]O\s+\d+|\d{1,3}\s*[\.\)\-–—])", re.IGNORECASE)
+    for line in lines:
+        # corta preferencialmente no início de uma questão
+        if size > CHUNK_CHARS and (q_start.match(line) or size > CHUNK_CHARS * 1.4):
+            chunks.append("\n".join(cur))
+            cur, size = [], 0
+        cur.append(line)
+        size += len(line) + 1
+    if cur:
+        chunks.append("\n".join(cur))
+    return [c for c in chunks if c.strip()]
+
+
+def _merge(parts: list[dict]) -> dict:
+    key: dict[str, str] = {}
+    for p in parts:
+        for n, a in (p.get("answer_key") or {}).items():
+            if a:
+                key[str(n).lstrip("0") or "0"] = str(a)
+    seen, questions = set(), []
+    for p in parts:
+        for q in p.get("questions") or []:
+            stmt = re.sub(r"\s+", " ", str(q.get("statement") or "")).strip()
+            if len(stmt) < 10:
+                continue
+            number = str(q.get("number") or "").strip().lstrip("0") or str(len(questions) + 1)
+            sig = (number, stmt[:120].lower())
+            if sig in seen:
+                continue
+            seen.add(sig)
+            raw_opts = q.get("options") or {}
+            opts = {L: re.sub(r"\s+", " ", str(raw_opts.get(L) or raw_opts.get(L.lower()) or "")).strip() for L in LETTERS}
+            ans = str(q.get("answer") or key.get(number) or "").strip().upper()
+            ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
+            if sum(1 for v in opts.values() if v) < 2:
+                if ans not in ("CERTO", "ERRADO", "CERTA", "ERRADA"):
+                    if not ans:
+                        opts = {"A": "Certo", "B": "Errado", "C": "", "D": "", "E": ""}
+                        correct = None
+                    else:
+                        continue
+                else:
+                    opts = {"A": "Certo", "B": "Errado", "C": "", "D": "", "E": ""}
+                    correct = "A" if ans.startswith("CERT") else "B"
+            else:
+                m = re.search(r"\b([A-E])\b", ans)
+                correct = m.group(1) if m and opts.get(m.group(1)) else None
+            subject = str(q.get("subject") or "").strip() or "Não classificada"
+            expl = str(q.get("explanation") or "").strip()
+            questions.append({
+                "number": int(number) if number.isdigit() else len(questions) + 1,
+                "subject": subject[:120],
+                "topic": subject[:160] if subject != "Não classificada" else "Não classificado",
+                "statement": stmt,
+                "options": opts,
+                "correct": correct,
+                "explanation": expl,
+                "legal_basis": "",
+            })
+    return {
+        "questions": questions,
+        "found": len(questions),
+        "with_answer": sum(1 for q in questions if q["correct"]),
+        "with_explanation": sum(1 for q in questions if q["explanation"]),
+    }
+
+
+def extract_from_text(text: str) -> dict:
+    chunks = _chunks(text)
+    if not chunks:
+        return _merge([])
+    msgs = [[{"type": "text", "text": f"Trecho {i + 1} de {len(chunks)} do material:\n\n{c}"}] for i, c in enumerate(chunks)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        parts = list(pool.map(_call, msgs))
+    return _merge(parts)
+
+
+def extract_from_images(images: list[tuple[bytes, str]], per_call: int = 4) -> dict:
+    groups = [images[i:i + per_call] for i in range(0, len(images), per_call)]
+    msgs = []
+    for g in groups:
+        content = [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": base64.b64encode(b).decode()}}
+                   for b, mt in g]
+        content.append({"type": "text", "text": "Extraia as questões destas imagens (páginas em ordem)."})
+        msgs.append(content)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        parts = list(pool.map(_call, msgs))
+    return _merge(parts)

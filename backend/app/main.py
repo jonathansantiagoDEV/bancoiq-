@@ -2,6 +2,7 @@ from pathlib import Path
 import hashlib
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, cast, Integer
 from sqlalchemy.orm import Session
 from .config import settings
@@ -9,9 +10,9 @@ from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
-from .services.ingestion import extract_text
-from .services.parsing import parse_questions
-from .services import lei_seca
+from .services.ingestion import extract_text, ALLOWED_SUFFIXES
+from .services.pipeline import extract_questions
+from .services import lei_seca, ai_extract
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
@@ -24,13 +25,31 @@ def health():
 
 OWNER = "local-dev"
 
+def _extract(record: SourceFile) -> None:
+    """(Re)extrai o texto do arquivo guardado, se ele ainda existir no disco."""
+    path = Path(record.stored_path)
+    if not path.exists():
+        return
+    try:
+        text = extract_text(path, path.suffix)
+        record.extracted_text = text
+        record.status = ImportStatus.extracted if text.strip() else ImportStatus.needs_review
+    except Exception as exc:
+        record.extracted_text, record.status = f"[Falha na extração: {exc}]", ImportStatus.failed
+
+
 def build_questions(db: Session, record: SourceFile) -> dict:
-    """(Re)cria as questões de um arquivo a partir do texto extraído."""
+    """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
+    path = Path(record.stored_path)
+    parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix)
     old_ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=record.id).all()]
+    if old_ids and not parsed["found"]:
+        # não apaga o que já existia se a nova leitura não encontrou nada
+        db.commit()
+        return {**parsed, "found": 0, "method": method, "warning": warning or "Mantive as questões que já existiam."}
     if old_ids:
         db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
         db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
-    parsed = parse_questions(record.extracted_text or "")
     for q in parsed["questions"]:
         o = q["options"]
         db.add(Question(owner_id=OWNER, source_file_id=record.id, source_question_number=str(q["number"]),
@@ -40,43 +59,52 @@ def build_questions(db: Session, record: SourceFile) -> dict:
             answer_verified=bool(q["correct"])))
     record.status = ImportStatus.completed if parsed["found"] else ImportStatus.needs_review
     db.commit()
-    return parsed
+    return {**parsed, "method": method, "warning": warning}
 
-def summary_message(parsed: dict) -> str:
+def summary_message(parsed: dict, text: str = "") -> str:
     found = parsed["found"]
+    warn = (" " + parsed["warning"]) if parsed.get("warning") else ""
     if not found:
-        return "Arquivo salvo e texto extraído, mas não consegui identificar questões numeradas (1, 2, 3…) com alternativas A–E."
-    return f"{found} questões criadas ({parsed['with_answer']} com gabarito, {parsed['with_explanation']} com comentário)."
+        if not (text or "").strip() or text.startswith("["):
+            base = "Não consegui ler texto neste arquivo (pode ser uma foto/scan muito escura ou protegida)."
+        else:
+            base = "Li o arquivo, mas não encontrei questões com alternativas (A, B, C…) ou itens Certo/Errado com gabarito."
+        if not ai_extract.available():
+            base += " Dica: configure a leitura por IA (ANTHROPIC_API_KEY no Render) para ler layouts diferentes."
+        return base + warn
+    sem = found - parsed["with_answer"]
+    msg = f"{found} questões criadas ({parsed['with_answer']} com gabarito"
+    msg += f", {sem} sem gabarito no arquivo" if sem else ""
+    msg += f", {parsed['with_explanation']} com comentário)" if parsed["with_explanation"] else ")"
+    return msg + f" — lidas pelo {parsed.get('method', 'leitor automático')}." + warn
 
 @app.post("/imports", response_model=ImportOut)
 async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    allowed = {".pdf", ".docx", ".doc", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
     suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in allowed:
-        raise HTTPException(415, "Formato não suportado.")
+    if suffix not in ALLOWED_SUFFIXES:
+        raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
     content = await file.read()
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"Arquivo excede {settings.max_upload_mb} MB.")
     digest = hashlib.sha256(content).hexdigest()
-    existing = db.query(SourceFile).filter_by(sha256=digest, owner_id="local-dev").first()
-    if existing:
-        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
-        if have == 0:
-            parsed = build_questions(db, existing)
-            return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text), message="Arquivo já estava no acervo. " + summary_message(parsed), questions_created=parsed["found"])
-        return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text), message="Este arquivo já foi importado; nenhum duplicado foi criado.", questions_created=0)
     safe_name = f"{digest}{suffix}"
     target = Path(settings.upload_dir) / safe_name
     target.write_bytes(content)
-    try:
-        extracted = extract_text(target, suffix)
-        status = ImportStatus.extracted if extracted.strip() else ImportStatus.needs_review
-    except Exception as exc:
-        extracted, status = f"[Falha na extração: {exc}]", ImportStatus.failed
-    record = SourceFile(owner_id="local-dev", original_name=file.filename or safe_name, stored_path=str(target), mime_type=file.content_type or "application/octet-stream", sha256=digest, extracted_text=extracted, status=status)
+    existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=OWNER).first()
+    if existing:
+        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
+        if have == 0:  # já tinha sido enviado mas não gerou questões: lê de novo com o leitor novo
+            existing.stored_path = str(target)
+            _extract(existing)
+            db.commit()
+            parsed = await run_in_threadpool(build_questions, db, existing)
+            return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text or ""), message="Arquivo já estava no acervo e foi lido de novo. " + summary_message(parsed, existing.extracted_text), questions_created=parsed["found"])
+        return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text or ""), message=f"Este arquivo já foi importado ({have} questões); nenhum duplicado foi criado.", questions_created=0)
+    record = SourceFile(owner_id=OWNER, original_name=file.filename or safe_name, stored_path=str(target), mime_type=file.content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
+    await run_in_threadpool(_extract, record)
     db.add(record); db.commit(); db.refresh(record)
-    parsed = build_questions(db, record) if status == ImportStatus.extracted else {"found": 0, "with_answer": 0, "with_explanation": 0}
-    return ImportOut(id=record.id, original_name=record.original_name, status=record.status.value, extracted_characters=len(extracted), message=summary_message(parsed), questions_created=parsed["found"])
+    parsed = await run_in_threadpool(build_questions, db, record)
+    return ImportOut(id=record.id, original_name=record.original_name, status=record.status.value, extracted_characters=len(record.extracted_text or ""), message=summary_message(parsed, record.extracted_text), questions_created=parsed["found"])
 
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(db: Session = Depends(get_db)):
@@ -89,8 +117,9 @@ def reparse(file_id: int, db: Session = Depends(get_db)):
     f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
     if not f:
         raise HTTPException(404, "Arquivo não encontrado.")
+    _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
     parsed = build_questions(db, f)
-    return ImportOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), message=summary_message(parsed), questions_created=parsed["found"])
+    return ImportOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), message=summary_message(parsed, f.extracted_text), questions_created=parsed["found"])
 
 @app.get("/imports/{file_id}/preview")
 def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depends(get_db)):
