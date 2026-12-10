@@ -57,10 +57,8 @@ def ocr_image(img: Image.Image) -> str:
     if not lang:
         raise RuntimeError("OCR (Tesseract) não está instalado no servidor.")
     img = prepare_image(img)
-    text = pytesseract.image_to_string(img, lang=lang, config="--psm 4")  # uma coluna de texto
-    if len(text.strip()) < 40:
-        text = pytesseract.image_to_string(img, lang=lang, config="--psm 3")  # layout automático
-    return text
+    # psm 3 (layout automático) já lida com 1 ou 2 colunas; antes eram até 2 passadas por página
+    return pytesseract.image_to_string(img, lang=lang, config="--psm 3")
 
 
 def image_for_ai(path: Path) -> tuple[bytes, str]:
@@ -86,14 +84,14 @@ def scanned_pdf_pages(path: Path) -> list[int]:
     return [i for i, p in enumerate(doc) if len(p.get_text("text").strip()) < 40]
 
 
-def _pdf(path: Path) -> str:
+def _pdf(path: Path, ocr: bool = True) -> str:
     doc = fitz.open(path)
     parts = []
     for page in doc:
         text = page.get_text("text", sort=True)  # ordem de leitura (ajuda em PDF de 2 colunas)
-        if len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
+        if ocr and len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
             try:
-                pix = page.get_pixmap(matrix=fitz.Matrix(2.5, 2.5))
+                pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))  # ~144 dpi: bem mais rápido, mesma leitura
                 text = ocr_image(Image.open(io.BytesIO(pix.tobytes("png"))))
             except Exception:
                 pass
@@ -244,10 +242,11 @@ def _read_text(path: Path) -> str:
     return data.decode("latin-1", "ignore")
 
 
-def extract_text(path: Path, suffix: str) -> str:
+def extract_text(path: Path, suffix: str, ocr: bool = True) -> str:
+    """ocr=False pula o OCR de páginas escaneadas (útil quando a IA vai ler as imagens)."""
     suffix = suffix.lower()
     if suffix == ".pdf":
-        return _pdf(path)
+        return _pdf(path, ocr=ocr)
     if suffix == ".docx":
         return _docx(path)
     if suffix == ".doc":

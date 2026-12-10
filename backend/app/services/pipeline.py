@@ -1,18 +1,28 @@
 """Decide como ler as questões de um arquivo: leitor automático (grátis) e,
 se ele não der conta e houver chave configurada, leitura por IA."""
+import re
 from pathlib import Path
 
 from ..config import settings
 from . import ai_extract
-from .ingestion import IMAGE_SUFFIXES, image_for_ai, pdf_page_images, scanned_pdf_pages
+from .ingestion import IMAGE_SUFFIXES, extract_text, image_for_ai, pdf_page_images, scanned_pdf_pages
 from .parsing import parse_questions
 
 MAX_AI_PAGES = 60
 
 
-def _good(parsed: dict) -> bool:
+_HAS_KEY = re.compile(r"gabarito|resposta\s*:|respostas?\s+corretas?|\bgab\.?\s*[:\-]", re.IGNORECASE)
+
+
+def _good(parsed: dict, text: str) -> bool:
+    """O leitor automático deu conta? Se achou questões e o arquivo nem tem gabarito
+    escrito, chamar a IA só gasta minutos: ela também não vai achar resposta."""
     found = parsed["found"]
-    return found > 0 and parsed["with_answer"] >= 0.8 * found
+    if found == 0:
+        return False
+    if parsed["with_answer"] >= 0.8 * found:
+        return True
+    return not _HAS_KEY.search(text or "")
 
 
 def _better(a: dict, b: dict) -> bool:
@@ -27,7 +37,7 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
     if mode == "never" or not ai_extract.available():
         return heur, "leitor automático", ""
     is_image = suffix in IMAGE_SUFFIXES
-    if mode == "auto" and _good(heur) and not is_image:
+    if mode == "auto" and _good(heur, text) and not is_image:
         return heur, "leitor automático", ""
     has_file = bool(path and Path(path).exists())
     try:
@@ -45,6 +55,9 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
         else:
             ai = ai_extract.extract_from_text(text)
     except Exception as exc:
+        if has_file and suffix == ".pdf" and len((text or "").strip()) < 200:
+            # o OCR foi pulado porque a IA ia ler as imagens; como ela falhou, faz o OCR agora
+            heur = parse_questions(extract_text(Path(path), suffix, ocr=True))
         return heur, "leitor automático", f"A leitura por IA falhou ({exc}); usei o leitor automático."
     if _better(ai, heur) or (mode == "always" and ai["found"]):
         return ai, "IA (" + ("Gemini" if ai_extract.provider() == "gemini" else "Claude") + ")", ""

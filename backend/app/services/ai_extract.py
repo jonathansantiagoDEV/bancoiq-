@@ -19,6 +19,7 @@ from .normalize import normalize_text
 
 API_URL = "https://api.anthropic.com/v1/messages"
 CHUNK_CHARS = 9000
+GEMINI_CHUNK_CHARS = 24000  # Gemini: trechos maiores = menos chamadas na fila da camada grátis
 LETTERS = "ABCDE"
 
 SYSTEM = """Você extrai questões de provas e simulados de concursos a partir de texto ou imagem.
@@ -63,7 +64,7 @@ def available() -> bool:
 
 
 def _workers() -> int:
-    return 1 if provider() == "gemini" else 4  # a camada grátis do Gemini aceita poucas chamadas por minuto
+    return 2 if provider() == "gemini" else 4  # a camada grátis do Gemini aceita poucas chamadas por minuto
 
 
 def _call(content: list[dict]) -> dict:
@@ -82,17 +83,26 @@ def _call_gemini(content: list[dict]) -> dict:
     body = {
         "system_instruction": {"parts": [{"text": SYSTEM}]},
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0, "maxOutputTokens": 16000, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 16000, "responseMimeType": "application/json",
+                             # copiar questões não precisa de "raciocínio"; desligar deixa cada chamada muito mais rápida
+                             "thinkingConfig": {"thinkingBudget": 0}},
     }
     url = GEMINI_URL.format(model=settings.gemini_model)
     headers = {"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"}
     last_err = None
     for attempt in range(6):
         try:
-            r = httpx.post(url, headers=headers, json=body, timeout=240)
+            r = httpx.post(url, headers=headers, json=body, timeout=180)
+            if r.status_code == 400 and "thinking" in r.text.lower() and "thinkingConfig" in body["generationConfig"]:
+                body["generationConfig"].pop("thinkingConfig")  # modelo não aceita desligar o raciocínio
+                continue
             if r.status_code in (429, 500, 503):
                 last_err = f"HTTP {r.status_code} (limite da camada grátis do Gemini?)"
-                time.sleep(min(60, 10 * (attempt + 1)))  # espera o limite por minuto liberar
+                try:
+                    wait = float(r.headers.get("retry-after", ""))
+                except ValueError:
+                    wait = 5 * (attempt + 1)
+                time.sleep(min(60, max(2, wait)))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")
@@ -159,12 +169,13 @@ def _loads(text: str) -> dict:
 
 
 def _chunks(text: str) -> list[str]:
+    limit = GEMINI_CHUNK_CHARS if provider() == "gemini" else CHUNK_CHARS
     lines = normalize_text(text).split("\n")
     chunks, cur, size = [], [], 0
     q_start = re.compile(r"^\s*(?:QUEST[ÃA]O\s+\d+|\d{1,3}\s*[\.\)\-–—])", re.IGNORECASE)
     for line in lines:
         # corta preferencialmente no início de uma questão
-        if size > CHUNK_CHARS and (q_start.match(line) or size > CHUNK_CHARS * 1.4):
+        if size > limit and (q_start.match(line) or size > limit * 1.4):
             chunks.append("\n".join(cur))
             cur, size = [], 0
         cur.append(line)

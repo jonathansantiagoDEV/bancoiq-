@@ -10,7 +10,7 @@ from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
-from .services.ingestion import extract_text, ALLOWED_SUFFIXES
+from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
 from .services import lei_seca, ai_extract
 
@@ -31,7 +31,13 @@ def _extract(record: SourceFile) -> None:
     if not path.exists():
         return
     try:
-        text = extract_text(path, path.suffix)
+        # se a IA vai ler as páginas escaneadas como imagem, não faz OCR antes (era trabalho em dobro)
+        skip_ocr = False
+        if path.suffix.lower() == ".pdf" and ai_extract.available() and (settings.ai_mode or "auto").lower() != "never":
+            import fitz
+            total = len(fitz.open(path))
+            skip_ocr = total > 0 and len(scanned_pdf_pages(path)) >= total / 2  # mesma regra do pipeline
+        text = extract_text(path, path.suffix, ocr=not skip_ocr)
         record.extracted_text = text
         record.status = ImportStatus.extracted if text.strip() else ImportStatus.needs_review
     except Exception as exc:
@@ -95,7 +101,7 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
         have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
         if have == 0:  # já tinha sido enviado mas não gerou questões: lê de novo com o leitor novo
             existing.stored_path = str(target)
-            _extract(existing)
+            await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
             db.commit()
             parsed = await run_in_threadpool(build_questions, db, existing)
             return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text or ""), message="Arquivo já estava no acervo e foi lido de novo. " + summary_message(parsed, existing.extracted_text), questions_created=parsed["found"])
