@@ -5,7 +5,7 @@ import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
 
-type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null };
+type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; created_at:string };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
 type View = "painel"|"resolver"|"erros"|"acervo"|"importar"|"desempenho";
@@ -27,6 +27,7 @@ export default function Home() {
  const [sources,setSources] = useState<Source[]>([]);
  const [apiStats,setApiStats] = useState<Stats|null>(null);
  const [subjectFilter,setSubjectFilter] = useState("all");
+ const [fileFilter,setFileFilter] = useState<string>("all"); // "all" ou id do arquivo importado
  const [started,setStarted] = useState(false);
  const [finished,setFinished] = useState(false);
  const [index,setIndex] = useState(0);
@@ -49,8 +50,11 @@ export default function Home() {
 
  const isDemo = loaded && apiQuestions.length === 0;
  const base = apiQuestions.length ? apiQuestions : demo;
- const subjects = useMemo(()=>Array.from(new Set(base.map(x=>x.subject))).sort(),[base]);
- const pool = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? base : base.filter(x=>x.subject===subjectFilter),[base,subjectFilter,poolIds]);
+ // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
+ const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
+ const subjects = useMemo(()=>Array.from(new Set(byFile.map(x=>x.subject))).sort(),[byFile]);
+ const pool = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
  const q = pool[index];
  const correct = !!q?.correct_option && selected === q.correct_option;
  const answered = phase !== "answering";
@@ -60,7 +64,7 @@ export default function Home() {
  const loadStats = useCallback(async()=>{ try{ const r=await fetch(`${API}/stats`); if(r.ok){ setApiStats(await r.json()); setStatsAt(new Date()); } }catch{} },[]);
  useEffect(()=>{ loadQuestions(); },[loadQuestions]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ if(view==="acervo") loadSources(); if(view==="painel"||view==="desempenho") loadStats(); },[view,loadSources,loadStats]);
+ useEffect(()=>{ if(view==="acervo"||view==="resolver") loadSources(); if(view==="painel"||view==="desempenho") loadStats(); },[view,loadSources,loadStats]);
 
  // Painel e Desempenho atualizam sozinhos (tempo real): a cada 3 s enquanto a aba está aberta.
  useEffect(()=>{
@@ -93,12 +97,19 @@ export default function Home() {
  const goTo = (i:number) => enter(i,pool);
  const next = () => { if(reviewMode){ endSession(); setView("erros"); return; } if(index < pool.length-1) goTo(index+1); else setFinished(true); };
  const prev = () => { if(index>0) goTo(index-1); };
+ useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
+ // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
+ const answerFile = (id:number) => {
+   setPoolIds(null); setPoolTitle(""); setFileFilter(String(id)); setSubjectFilter("all");
+   setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
+   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setView("resolver");
+ };
  const startSession = () => { setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setStarted(true); };
  const endSession = () => { setPoolIds(null); setPoolTitle(""); setReviewMode(false); setStarted(false); setFinished(false); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); };
  const openQuestion = (id:number) => {
    const i = base.findIndex(x=>x.id===id); if(i<0) return;
    setPoolIds(null); setPoolTitle(""); setReviewMode(false);
-   setSubjectFilter("all"); setAttempts([]); setAnswersMap({}); setFinished(false); setStarted(true); setView("resolver");
+   setSubjectFilter("all"); setFileFilter("all"); setAttempts([]); setAnswersMap({}); setFinished(false); setStarted(true); setView("resolver");
    setIndex(i); setSelected(null); setPhase("answering"); setSeconds(LIMIT);
  };
  // Abre direto no gabarito comentado (sem cronômetro, sem registrar tentativa).
@@ -214,9 +225,15 @@ export default function Home() {
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
      <h1 className="mt-2 text-2xl font-bold">Pronto para começar?</h1>
      <p className="mt-2 text-sm leading-6 text-slate-600">{pool.length} questão(ões) nesta sessão. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
-     <label className={`mt-5 block text-sm font-medium text-slate-700 ${poolIds?"hidden":""}`}>Disciplina
-      <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1 block w-full max-w-sm rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todas ({base.length})</option>{subjects.map(s=><option key={s} value={s}>{s} ({base.filter(x=>x.subject===s).length})</option>)}</select>
-     </label>
+     <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
+      <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
+       <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos os arquivos misturados ({base.length})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{f.original_name} ({f.n})</option>)}</select>
+      </label>
+      <label className="block text-sm font-medium text-slate-700">Disciplina
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todas ({byFile.length})</option>{subjects.map(s=><option key={s} value={s}>{s} ({byFile.filter(x=>x.subject===s).length})</option>)}</select>
+      </label>
+     </div>
+     {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
      <button onClick={startSession} disabled={!pool.length} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
     </div>}
     {loaded && started && finished && <div className={`${card} sm:p-8`}>
@@ -256,7 +273,7 @@ export default function Home() {
     {acervoTab==="arquivos" && <>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
      {sources.length===0?<p className="mt-3 text-sm text-slate-500">Nenhum arquivo ainda. Vá em Importar materiais.</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div>
-       <div className="flex flex-wrap items-center gap-2"><button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
+       <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
           {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>
       </div>)}</div>}

@@ -16,6 +16,7 @@ class QuestionOut(BaseModel):
     explanation: str = ""
     legal_basis: str = ""
     source_question_number: Optional[str] = None
+    source_file_id: Optional[int] = None
 
 class AttemptIn(BaseModel):
     question_id: int
