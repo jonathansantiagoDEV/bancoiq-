@@ -1,0 +1,87 @@
+"""Gabarito em arquivo separado: simulado_dpe.pdf + simulado_dpe_gabarito.pdf.
+
+Funciona em qualquer ordem de envio: se o gabarito chega antes, ele fica guardado
+no acervo e é aplicado quando o arquivo de questões chegar (e vice-versa).
+Nomes aceitos: "X_gabarito", "X - gabarito", "X gabarito oficial", "gabarito_X",
+"X_respostas" (sem diferença de acento, maiúsculas, espaço, hífen ou _).
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from pathlib import Path
+
+from .parsing import ANS_TOKEN, GAB_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables
+
+KEY_WORDS = r"(?:gabaritos?|respostas?)(?:_(?:oficial|definitivo|preliminar|final))?"
+
+
+def _norm(name: str) -> str:
+    stem = Path(name).stem
+    stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode().lower()
+    stem = re.sub(r"[\s\-\.]+", "_", stem)
+    stem = re.sub(r"\(\d+\)$", "", stem)  # "arquivo (1)" do download duplicado
+    return re.sub(r"_+", "_", stem).strip("_")
+
+
+def key_base(name: str) -> str | None:
+    """Se o nome é de um arquivo de gabarito, devolve o nome-base das questões."""
+    n = _norm(name)
+    m = re.fullmatch(rf"(.+?)_(?:{KEY_WORDS})", n) or re.fullmatch(rf"(?:{KEY_WORDS})_(.+)", n)
+    return m.group(1) if m else None
+
+
+def base_name(name: str) -> str:
+    return _norm(name)
+
+
+def extract_key(text: str) -> dict[int, str]:
+    """Lê "1-B 2-C", "01. A", "Questão 3: E", tabela em colunas, "1 C 2 E" (Certo/Errado)…"""
+    lines = _clean(text or "")
+    key: dict[int, str] = {}
+    # 1) com título GABARITO (o parser já sabe ler)
+    key.update(_gabarito_tables(lines, 0))
+    # 2) o arquivo inteiro é o gabarito: não precisa de título
+    flat = " ".join(l for l in lines if not GAB_HEADING.match(l))
+    pairs = re.findall(
+        r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*[\-–—\.\):=|]*\s*(?:letra\s*|alternativa\s*)?\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
+        flat, re.IGNORECASE)
+    loose = {}
+    for n, a in pairs:
+        v = _answer_value(a)
+        if v and int(n) not in loose:
+            loose[int(n)] = v
+    # tabela em colunas sem título ("Questão 1 2 3" / "Gabarito A C E"): tira o rótulo das linhas
+    bare = [re.sub(r"^(?:quest\w*|n[º°o]\.?|q|gabarito|resposta\w*|resp\.?)\s*[:|]?\s*", "", l, flags=re.IGNORECASE) for l in lines]
+    cols = _column_pairs(bare)
+    for cand in (cols, loose):
+        if len(cand) > len(key) * 0.5:
+            for n, v in cand.items():
+                key.setdefault(n, v)
+    for n in [n for n, v in key.items() if v == "X"]:
+        key.pop(n)  # anulada
+    return key
+
+
+def apply_key(questions, key: dict[int, str]) -> int:
+    """Grava o gabarito nas questões pelo número. Retorna quantas foram atualizadas."""
+    done = 0
+    for q in questions:
+        try:
+            n = int(re.sub(r"\D", "", q.source_question_number or ""))
+        except ValueError:
+            continue
+        ans = key.get(n)
+        if not ans:
+            continue
+        opts = {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d, "E": q.option_e}
+        is_ce = (q.option_a or "").strip().lower() == "certo" and (q.option_b or "").strip().lower() == "errado"
+        if ans in ("CERTO", "ERRADO") or (is_ce and ans in ("C", "E")):
+            letter = "A" if ans in ("CERTO", "C") else "B"
+        else:
+            letter = ans if (opts.get(ans) or "").strip() else None
+        if letter:
+            q.correct_option = letter
+            q.answer_verified = True
+            done += 1
+    return done

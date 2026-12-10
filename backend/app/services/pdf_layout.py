@@ -1,0 +1,284 @@
+"""Leitor de PDFs "impressos" de sites/apps de questões (ex.: Microsoft Print to PDF).
+
+Nesses PDFs as letras A–E, o "Questão 935" e o círculo "A alternativa correta é a C"
+viram desenho, não texto. Sobra só o texto do enunciado e das alternativas, mas a
+POSIÇÃO de cada bloco entrega a estrutura:
+
+  enunciado ............ bloco na margem esquerda
+      alternativa ...... blocos recuados (um por alternativa, em ordem A, B, C…)
+  resolução ............ bloco na margem esquerda seguido de "(A) Incorreta. …"
+      "(C) Correta." ... diz o gabarito da questão
+
+As resoluções vêm na mesma ordem das questões, então cada resolução é ligada à
+questão mais antiga que ainda não tem gabarito.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+LETTERS = "ABCDE"
+ANALYSIS = re.compile(r"^\(([A-E])\)\s*(Correta|Incorreta|Certa|Errada)?", re.IGNORECASE)
+SAYS_ANSWER = re.compile(r"\b(?:alternativa|letra|gabarito)\s*(?:correta\s*(?:é|e)\s*(?:a\s*)?)?\(?([A-E])\)?\b", re.IGNORECASE)
+
+
+def fix_ligatures(text: str) -> str:
+    """Esses PDFs trocam "fi"/"fl" por um acento solto + espaço ("å rmativa" = afirmativa)."""
+    text = re.sub("\u030a ?", "fi", text)
+    return re.sub("\u030c ?", "fl", text)
+
+
+def _blocks(path: Path) -> list[tuple[float, str]]:
+    import fitz
+    out = []
+    for page in fitz.open(path):
+        for b in page.get_text("blocks", sort=True):
+            if b[6] != 0:  # só blocos de texto
+                continue
+            txt = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
+            if txt:
+                out.append((round(b[0]), txt))
+    return out
+
+
+def looks_like_layout_pdf(path: Path) -> bool:
+    """Texto sem marcadores de alternativa, mas com blocos recuados em série."""
+    try:
+        blocks = _blocks(path)
+    except Exception:
+        return False
+    if len(blocks) < 10:
+        return False
+    text = "\n".join(t for _, t in blocks)
+    has_markers = len(re.findall(r"(?m)^\s*[\(\[]?[A-Ea-e]\s*[\)\.\-]\s+(?!Incorreta|Correta|Certa|Errada)\w", text)) >= 5
+    left = min(x for x, _ in blocks)
+    indented = sum(1 for x, t in blocks if x > left + 15 and not ANALYSIS.match(t))
+    return not has_markers and indented >= 8
+
+
+Q_MARK = re.compile(r"^(?:.{0,6}\s)?Q\w{2,5}o\s+(\d{1,5})\b", re.IGNORECASE)          # "Questão 967" (OCR)
+R_MARK = re.compile(r"Resolu\w{2,5}\s+d\w\s+Q\w{2,5}o\s+(\d{1,5})\b", re.IGNORECASE)  # "Resolução da Questão 935"
+PAGE_NO = re.compile(r"(\d{1,5})\s*/\s*(\d{2,5})\s*$")                                     # rodapé "1451 / 5738"
+
+
+def _ocr_marks(page, lang: str) -> tuple[list[tuple[float, str, int]], int | None]:
+    """OCR só para achar os títulos desenhados (Questão N / Resolução da Questão N) e o nº da página."""
+    import io
+    import fitz
+    import pytesseract
+    from PIL import Image
+    zoom = 2.0
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY)
+    img = Image.open(io.BytesIO(pix.tobytes("png")))
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(img)
+    for b in page.get_text("blocks"):
+        if b[6] == 0:  # texto que já sai do PDF: pinta de branco, o OCR não precisa ler de novo
+            draw.rectangle([b[0] * zoom - 2, b[1] * zoom - 2, b[2] * zoom + 2, b[3] * zoom + 2], fill=255)
+    data = pytesseract.image_to_data(img, lang=lang, config="--psm 3", output_type=pytesseract.Output.DICT)
+    lines: dict[tuple, list] = {}
+    for k, w in enumerate(data["text"]):
+        if w.strip():
+            lines.setdefault((data["block_num"][k], data["par_num"][k], data["line_num"][k]), []).append((data["top"][k], w))
+    marks, book_page = [], None
+    for key, words in lines.items():
+        text = " ".join(w for _, w in words).strip()
+        y = min(t for t, _ in words) / zoom
+        if re.search(r"alternativa\s+correta", text, re.IGNORECASE):
+            letter = _badge_letter(page, data, key, zoom)
+            if letter:
+                marks.append((y, "A", letter))
+            continue
+        if m := R_MARK.search(text):
+            marks.append((y, "R", int(m.group(1))))
+        elif m := Q_MARK.search(text):
+            marks.append((y, "Q", int(m.group(1))))
+        elif (m := PAGE_NO.search(text)) and y > page.rect.height * 0.85:
+            book_page = int(m.group(1))
+    return marks, book_page
+
+
+def _badge_letter(page, data, key, zoom: float) -> str | None:
+    """Lê a letra dentro do círculo colorido de "A alternativa correta é a (C)".
+    Renderiza só esse pedacinho da página em alta resolução para não confundir C com E."""
+    import io
+    from collections import Counter
+    import fitz
+    import pytesseract
+    from PIL import Image, ImageOps
+    idx = [k for k in range(len(data["text"])) if (data["block_num"][k], data["par_num"][k], data["line_num"][k]) == key]
+    word = [k for k in idx if re.search(r"corret", data["text"][k], re.I)]
+    if not word:
+        return None
+    k = word[-1]  # mede pela palavra "correta" (o círculo é mais alto que o texto)
+    top, h = data["top"][k] / zoom, data["height"][k] / zoom
+    x0 = (data["left"][k] + data["width"][k]) / zoom
+    z = 8.0
+    clip = fitz.Rect(x0, top - h * 1.5, x0 + h * 9, top + h * 2.5)
+    crop = Image.open(io.BytesIO(page.get_pixmap(matrix=fitz.Matrix(z, z), clip=clip, colorspace=fitz.csGRAY).tobytes("png")))
+    tones = Counter(v for v in crop.getdata() if 60 < v < 215)
+    if not tones:
+        return None
+    tone = tones.most_common(1)[0][0]  # cor do círculo
+    w, hh = crop.size
+    px = crop.load()
+    need = h * z * 0.3
+    cols = [x for x in range(w) if sum(1 for y in range(0, hh, 2) if abs(px[x, y] - tone) <= 12) * 2 >= need]
+    rows = [y for y in range(hh) if sum(1 for x in range(0, w, 2) if abs(px[x, y] - tone) <= 12) * 2 >= need]
+    if not cols or not rows:
+        return None
+    circle = crop.crop((min(cols), min(rows), max(cols) + 1, max(rows) + 1))
+    letter = circle.point(lambda v: 0 if v > tone + (255 - tone) * 0.6 else 255)  # letra branca -> preta
+    from PIL import ImageDraw
+    cw, ch = letter.size
+    for corner in ((0, 0), (cw - 1, 0), (0, ch - 1), (cw - 1, ch - 1)):
+        if letter.getpixel(corner) == 0:
+            ImageDraw.floodfill(letter, corner, 255)  # fundo branco fora do círculo não é letra
+    box = ImageOps.invert(letter).getbbox()
+    if not box:
+        return None
+    letter = ImageOps.expand(letter.crop(box), border=20, fill=255)
+    for psm in (10, 8, 13):
+        t = pytesseract.image_to_string(letter, config=f"--psm {psm} -c tessedit_char_whitelist=ABCDE").strip()
+        if len(t) == 1 and t in "ABCDE":
+            return t
+    return None
+
+
+def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classificada") -> dict:
+    """Monta as questões pela posição dos blocos. Com OCR disponível, lê também os
+    números ("Questão 935") e liga cada resolução à questão certa, mesmo que o PDF
+    tenha páginas puladas."""
+    import fitz
+    doc = fitz.open(path)
+    empty = {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
+    events: list[tuple] = []  # ("gap",) | ("mark", tipo, n) | ("block", x, texto)
+    last_book = None
+    for page in doc:
+        items = []
+        for b in page.get_text("blocks", sort=True):
+            if b[6] == 0:
+                t = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
+                if t:
+                    items.append((b[1], 1, ("block", round(b[0]), t)))
+        if ocr_lang:
+            try:
+                marks, book = _ocr_marks(page, ocr_lang)
+            except Exception:
+                marks, book = [], None
+            if book is not None and last_book is not None and book != last_book + 1:
+                events.append(("gap",))  # o PDF pulou páginas do material original
+            last_book = book if book is not None else (last_book + 1 if last_book is not None else None)
+            items += [(y, 0, ("mark", kind, n)) for y, kind, n in marks]
+        events += [it[2] for it in sorted(items, key=lambda i: (i[0], i[1]))]
+    blocks = [e for e in events if e[0] == "block"]
+    if not blocks:
+        return empty
+    left = min(e[1] for e in blocks)
+    use_marks = any(e[0] == "mark" for e in events)
+
+    groups: list[dict] = []
+    cur = None
+
+    def new(kind, n=None):
+        nonlocal cur
+        cur = {"kind": kind, "n": n, "head": [], "opts": [], "analysis": [], "cut": False}
+        groups.append(cur)
+
+    for e in events:
+        if e[0] == "gap":
+            if cur:
+                cur["cut"] = True  # pode ter perdido alternativas na página que falta
+            cur = None  # o que vier antes do próximo título é resto de questão que não está no arquivo
+            continue
+        if e[0] == "mark":
+            if e[1] == "A":
+                if cur is not None:
+                    cur["badge"] = e[2]
+            else:
+                new("Q" if e[1] == "Q" else "R", e[2])
+            continue
+        _, x, t = e
+        if ANALYSIS.match(t):
+            k = "analysis"
+        else:
+            k = "indent" if x > left + 15 else "left"
+        if cur is None:
+            if use_marks:
+                continue
+            new("?")
+        if not use_marks and k == "left" and (cur["opts"] or cur["analysis"]):
+            new("?")  # sem OCR: cada bloco na margem abre uma questão/resolução nova
+        if k == "analysis":
+            cur["analysis"].append(t)
+        elif cur["analysis"]:
+            cur["analysis"][-1] += " " + t
+        elif k == "left" and not cur["opts"]:
+            cur["head"].append(t)
+        elif k == "left":
+            cur["analysis"].append(t)  # texto da resolução depois das alternativas
+        elif cur["opts"] and t[:1].islower():
+            cur["opts"][-1] += " " + t  # alternativa que continua na página seguinte
+        else:
+            cur["opts"].append(t)
+
+    def answer_of(g):
+        if g.get("badge"):
+            return g["badge"]  # o próprio material diz "A alternativa correta é a X"
+        verdicts = {}
+        for a in g["analysis"]:
+            m = ANALYSIS.match(a)
+            if m and m.group(2):
+                verdicts[m.group(1).upper()] = m.group(2).lower() in ("correta", "certa")
+        right = [L for L, ok in verdicts.items() if ok]
+        wrong = [L for L, ok in verdicts.items() if not ok]
+        if len(right) == 1:
+            return right[0]
+        if len(right) > 1 and len(wrong) == 1:
+            return wrong[0]  # "assinale a INCORRETA": as outras foram marcadas como corretas
+        m = SAYS_ANSWER.search(" ".join(g["head"]))
+        return m.group(1).upper() if m else None
+
+    from collections import Counter
+    sizes = Counter(len(g["opts"]) for g in groups if g["kind"] != "R" and not g["cut"] and 2 <= len(g["opts"]) <= 5)
+    usual = sizes.most_common(1)[0][0] if sizes else 2
+    questions, by_number, pending = [], {}, []
+    answers: dict[int, tuple[str | None, str]] = {}
+    for g in groups:
+        is_res = g["kind"] == "R" or (g["kind"] == "?" and g["analysis"] and not g["opts"])
+        if is_res:
+            expl = (" ".join(g["head"]) + "\n" + "\n".join(g["analysis"])).strip()
+            if g["n"] is not None:
+                answers[g["n"]] = (answer_of(g), expl)
+            elif pending:
+                q = pending.pop(0)
+                a = answer_of(g)
+                q["correct"] = a if a and q["options"].get(a) else None
+                q["explanation"] = expl
+            continue
+        if not (2 <= len(g["opts"]) <= 5) or (g["cut"] and len(g["opts"]) < usual):
+            continue  # questão cortada (página faltando) ou sem alternativas
+        stmt = " ".join(g["head"]).strip()
+        if len(stmt) < 15:
+            continue
+        number = g["n"] or len(questions) + 1
+        q = {"number": number, "subject": subject,
+             "topic": subject if subject != "Não classificada" else "Não classificado",
+             "statement": stmt, "options": {L: (g["opts"][i] if i < len(g["opts"]) else "") for i, L in enumerate(LETTERS)},
+             "correct": None, "explanation": "", "legal_basis": ""}
+        questions.append(q)
+        by_number[number] = q
+        if g["n"] is None:
+            pending.append(q)
+    for n, (a, expl) in answers.items():
+        q = by_number.get(n)
+        if q:
+            q["correct"] = a if a and q["options"].get(a) else None
+            q["explanation"] = expl
+    return {
+        "questions": questions,
+        "found": len(questions),
+        "with_answer": sum(1 for q in questions if q["correct"]),
+        "with_explanation": sum(1 for q in questions if q["explanation"]),
+        "answers_in_file": len(answers),
+    }

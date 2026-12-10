@@ -260,3 +260,17 @@ def extract_from_images(images: list[tuple[bytes, str]], per_call: int = 4) -> d
     with ThreadPoolExecutor(max_workers=min(3, _workers())) as pool:
         parts = list(pool.map(_call, msgs))
     return _merge(parts)
+
+
+def extract_answer_key(text: str) -> dict[int, str]:
+    """Só o quadro de gabarito (para arquivos "_gabarito" que o leitor local não entendeu)."""
+    key: dict[int, str] = {}
+    for c in _chunks(text):
+        part = _call([{"type": "text", "text": "Este arquivo é SÓ o gabarito de uma prova. Copie todas as respostas em "
+                                               "\"answer_key\" (número -> letra ou CERTO/ERRADO) e deixe \"questions\" vazio.\n\n" + c}])
+        for n, a in (part.get("answer_key") or {}).items():
+            digits = re.sub(r"\D", "", str(n))
+            a = str(a or "").strip().upper()
+            if digits and a:
+                key[int(digits)] = {"C": "CERTO", "E": "ERRADO"}.get(a, a) if a in ("CERTO", "ERRADO") else a
+    return key

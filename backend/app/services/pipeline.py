@@ -7,6 +7,7 @@ from ..config import settings
 from . import ai_extract
 from .ingestion import IMAGE_SUFFIXES, extract_text, image_for_ai, pdf_page_images, scanned_pdf_pages
 from .parsing import parse_questions
+from . import pdf_layout
 
 MAX_AI_PAGES = 60
 
@@ -33,13 +34,22 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
     """Retorna (resultado, método, aviso)."""
     suffix = (suffix or "").lower()
     heur = parse_questions(text or "")
+    has_file = bool(path and Path(path).exists())
+    if suffix == ".pdf" and has_file and heur["found"] < 5 and pdf_layout.looks_like_layout_pdf(Path(path)):
+        # PDF "impresso" de site de questões: letras e gabarito são desenho, não texto
+        from .ingestion import _ocr_lang
+        lay = pdf_layout.parse_layout_pdf(Path(path), ocr_lang=_ocr_lang())
+        if lay["found"] > heur["found"]:
+            sem = lay["found"] - lay["with_answer"]
+            warn = (f"{sem} questões ficaram sem gabarito porque a resolução delas não está neste PDF "
+                    f"(páginas puladas na impressão). Envie o PDF completo ou um arquivo “_gabarito”.") if sem else ""
+            return lay, "leitor de layout", warn
     mode = (settings.ai_mode or "auto").lower()
     if mode == "never" or not ai_extract.available():
         return heur, "leitor automático", ""
     is_image = suffix in IMAGE_SUFFIXES
     if mode == "auto" and _good(heur, text) and not is_image:
         return heur, "leitor automático", ""
-    has_file = bool(path and Path(path).exists())
     try:
         if is_image and has_file:
             ai = ai_extract.extract_from_images([image_for_ai(Path(path))])

@@ -37,7 +37,8 @@ export default function Home() {
  const [seconds,setSeconds] = useState(LIMIT);
  const [attempts,setAttempts] = useState<{correct:boolean; subject:string}[]>([]);
  const [answersMap,setAnswersMap] = useState<Record<number,string|null>>({});
- const [file,setFile] = useState<File|null>(null);
+ const [files,setFiles] = useState<File[]>([]); // pode mandar o arquivo e o "_gabarito" juntos
+ const file = files[0]||null;
  const [uploadMessage,setUploadMessage] = useState("");
  const [uploading,setUploading] = useState(false);
  const [busyId,setBusyId] = useState<number|null>(null);
@@ -136,16 +137,24 @@ export default function Home() {
 
  const errMsg = (e:unknown) => e instanceof TypeError ? `Não foi possível conectar à API (${API}). Verifique NEXT_PUBLIC_API_URL e o CORS do backend.` : (e instanceof Error ? e.message : "Falha na operação.");
  const upload = async () => {
-   if(!file) return;
+   if(!files.length) return;
    setUploading(true); setUploadMessage("");
-   const data = new FormData(); data.append("file",file);
+   // questões primeiro, "_gabarito" depois (o servidor aceita qualquer ordem, mas assim a mensagem fica mais clara)
+   const isKey = (n:string) => /(^|[\s_\-])(gabaritos?|respostas?)([\s_\-.]|$)/i.test(n);
+   const ordered = [...files].sort((a,b)=>Number(isKey(a.name))-Number(isKey(b.name)));
+   const msgs:string[] = [];
    try {
-     const r = await fetch(`${API}/imports`,{method:"POST",body:data});
-     const result = await r.json();
-     if(!r.ok) throw new Error(result.detail || "Falha no envio");
-     setUploadMessage(`${result.message} Texto extraído: ${result.extracted_characters} caracteres.`);
+     for (const f of ordered) {
+       if(ordered.length>1) setUploadMessage(`Lendo ${f.name}…`);
+       const data = new FormData(); data.append("file",f);
+       const r = await fetch(`${API}/imports`,{method:"POST",body:data});
+       const result = await r.json();
+       if(!r.ok) throw new Error(`${f.name}: ${result.detail || "Falha no envio"}`);
+       msgs.push(ordered.length>1 ? `${f.name}: ${result.message}` : `${result.message} Texto extraído: ${result.extracted_characters} caracteres.`);
+     }
+     setUploadMessage(msgs.join("\n"));
      await loadQuestions(); loadSources();
-   } catch(e) { setUploadMessage(errMsg(e)); }
+   } catch(e) { setUploadMessage([...msgs, errMsg(e)].join("\n")); }
    finally { setUploading(false); }
  };
  const reparse = async (id:number) => {
@@ -183,9 +192,9 @@ export default function Home() {
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
   <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDFs, DOCX ou imagens. O arquivo original é preservado e as questões numeradas são criadas automaticamente.</p>
-  <label className="mt-4 block cursor-pointer rounded-xl border-2 border-dashed border-slate-200 p-5 text-center hover:border-blue-400"><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{file?file.name:"Selecionar arquivo"}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito.</span><input type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+  <label className="mt-4 block cursor-pointer rounded-xl border-2 border-dashed border-slate-200 p-5 text-center hover:border-blue-400"><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
   <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Lendo o arquivo e separando as questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
-  {uploadMessage&&<p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
+  {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
  return <main className="min-h-screen">
@@ -278,7 +287,7 @@ export default function Home() {
           {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>
       </div>)}</div>}
-     {uploadMessage&&<p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
+     {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
     <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><button key={x.id} onClick={()=>openQuestion(x.id)} className="flex w-full items-start gap-3 py-3 text-left hover:bg-slate-50"><span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{x.source_question_number||x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${x.correct_option?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700"}`}>{x.correct_option?`Gab. ${x.correct_option}`:"Sem gabarito"}</span></button>)}</div>}</div>
     </>}

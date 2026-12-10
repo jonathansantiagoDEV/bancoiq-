@@ -12,7 +12,7 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract
+from .services import lei_seca, ai_extract, answer_key
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
@@ -44,8 +44,56 @@ def _extract(record: SourceFile) -> None:
         record.extracted_text, record.status = f"[Falha na extração: {exc}]", ImportStatus.failed
 
 
+def _key_from(record: SourceFile) -> dict[int, str]:
+    key = answer_key.extract_key(record.extracted_text or "")
+    if len(key) < 3 and ai_extract.available() and (record.extracted_text or "").strip():
+        try:
+            key = ai_extract.extract_answer_key(record.extracted_text) or key
+        except Exception:
+            pass
+    return key
+
+
+def link_answer_file(db: Session, record: SourceFile) -> dict:
+    """Arquivo "X_gabarito": guarda e aplica nas questões de "X" (se já estiver no acervo)."""
+    base = answer_key.key_base(record.original_name)
+    key = _key_from(record)
+    record.status = ImportStatus.completed if key else ImportStatus.needs_review
+    targets = [f for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()
+               if f.id != record.id and answer_key.key_base(f.original_name) is None
+               and answer_key.base_name(f.original_name) == base]
+    applied, names = 0, []
+    for f in targets:
+        qs = db.query(Question).filter_by(source_file_id=f.id).all()
+        applied += answer_key.apply_key(qs, key)
+        names.append(f.original_name)
+    db.commit()
+    if not key:
+        msg = "Não consegui ler respostas neste arquivo de gabarito."
+    elif names:
+        msg = f"Gabarito com {len(key)} respostas aplicado em {applied} questões de {', '.join(names)}."
+    else:
+        msg = (f"Gabarito com {len(key)} respostas guardado. Ele será aplicado sozinho quando você enviar "
+               f"o arquivo de questões com o mesmo nome (sem “_gabarito”).")
+    return {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0, "message": msg, "key_size": len(key)}
+
+
+def apply_pending_key(db: Session, record: SourceFile) -> int:
+    """Arquivo de questões: se o "_gabarito" dele já está no acervo, aplica agora."""
+    base = answer_key.base_name(record.original_name)
+    for f in db.query(SourceFile).filter_by(owner_id=OWNER).all():
+        if f.id != record.id and answer_key.key_base(f.original_name) == base:
+            key = _key_from(f)
+            n = answer_key.apply_key(db.query(Question).filter_by(source_file_id=record.id).all(), key)
+            db.commit()
+            return n
+    return 0
+
+
 def build_questions(db: Session, record: SourceFile) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
+    if answer_key.key_base(record.original_name):
+        return link_answer_file(db, record)
     path = Path(record.stored_path)
     parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix)
     old_ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=record.id).all()]
@@ -65,9 +113,16 @@ def build_questions(db: Session, record: SourceFile) -> dict:
             answer_verified=bool(q["correct"])))
     record.status = ImportStatus.completed if parsed["found"] else ImportStatus.needs_review
     db.commit()
+    from_key = apply_pending_key(db, record) if parsed["found"] else 0
+    if from_key:
+        parsed = {**parsed, "with_answer": db.query(func.count(Question.id)).filter(
+            Question.source_file_id == record.id, Question.correct_option.isnot(None)).scalar() or 0}
+        warning = (warning + " " if warning else "") + f"Gabarito do arquivo separado aplicado em {from_key} questões."
     return {**parsed, "method": method, "warning": warning}
 
 def summary_message(parsed: dict, text: str = "") -> str:
+    if parsed.get("message"):
+        return parsed["message"]
     found = parsed["found"]
     warn = (" " + parsed["warning"]) if parsed.get("warning") else ""
     if not found:
@@ -99,7 +154,7 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=OWNER).first()
     if existing:
         have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
-        if have == 0:  # já tinha sido enviado mas não gerou questões: lê de novo com o leitor novo
+        if have == 0 or answer_key.key_base(existing.original_name):  # sem questões, ou é um gabarito: processa de novo
             existing.stored_path = str(target)
             await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
             db.commit()
@@ -167,7 +222,7 @@ def reparse(file_id: int, db: Session = Depends(get_db)):
     if not f:
         raise HTTPException(404, "Arquivo não encontrado.")
     _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
-    parsed = build_questions(db, f)
+    parsed = build_questions(db, f)  # num "_gabarito", reaplica o gabarito
     return ImportOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), message=summary_message(parsed, f.extracted_text), questions_created=parsed["found"])
 
 @app.get("/imports/{file_id}/preview")
