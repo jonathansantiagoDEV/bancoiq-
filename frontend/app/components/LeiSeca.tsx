@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LeiPdfBar from "./LeiPdfBar";
+import { parseSelection } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -18,6 +20,7 @@ export default function LeiSeca({ api }: { api: string }) {
   const [term, setTerm] = useState("");
   const [jump, setJump] = useState("");
   const [link, setLink] = useState(""); const [paste, setPaste] = useState("");
+  const [arts, setArts] = useState("");
   const textRef = useRef<HTMLDivElement>(null);
 
   const loadCatalog = useCallback(async () => { try { const r = await fetch(`${api}/lei-seca`); if (r.ok) setCatalog(await r.json()); } catch {} }, [api]);
@@ -29,7 +32,7 @@ export default function LeiSeca({ api }: { api: string }) {
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
-      setLaw(j); setTerm(""); loadCatalog();
+      setLaw(j); setTerm(""); setArts(""); loadCatalog();
     } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
     finally { setLoading(null); }
   };
@@ -40,6 +43,25 @@ export default function LeiSeca({ api }: { api: string }) {
     if (!t) return lines.map((l, i) => [i, l] as const);
     return lines.map((l, i) => [i, l] as const).filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
   }, [lines, term]);
+  // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
+  const artLabel = useMemo(() => {
+    const m = new Map<number, { label: string; id: string }>(); let adct = false;
+    lines.forEach((l, i) => {
+      if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(l) && !/^art/i.test(l)) adct = true;
+      const a = l.match(/^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/);
+      if (a) { const suf = (a[2] || "").toUpperCase(); m.set(i, { label: `${adct ? "ADCT " : ""}${a[1]}${suf ? "-" + suf : ""}`, id: `${adct ? "A" : "C"}${a[1]}${suf}` }); }
+    });
+    return m;
+  }, [lines]);
+  const selected = useMemo(() => new Set(parseSelection(arts).keys.map(k => `${k.adct ? "A" : "C"}${k.num}${k.suffix}`)), [arts]);
+  const toggleArt = (label: string, id: string) => {
+    const parts = arts.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+    if (selected.has(id)) {
+      // remove só se foi digitado exatamente; intervalos continuam valendo
+      const rest = parts.filter(x => x.replace(/\s+/g, " ").toLowerCase() !== label.toLowerCase());
+      setArts(rest.join(", "));
+    } else setArts([...parts, label].join(", "));
+  };
   const goArt = () => {
     const n = jump.trim().replace(/\D/g, ""); if (!n) return;
     const re = new RegExp(`^art\\.?\\s*${n}\\s*(º|°|o|\\.|-|–|\\s|$)`, "i");
@@ -66,9 +88,11 @@ export default function LeiSeca({ api }: { api: string }) {
         <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"><Search size={15} className="text-slate-400" /><input value={term} onChange={e => setTerm(e.target.value)} placeholder="Buscar no texto…" className="w-full outline-none" /></label>
         <form onSubmit={e => { e.preventDefault(); goArt(); }} className="flex items-center gap-2"><input value={jump} onChange={e => setJump(e.target.value)} placeholder="Ir ao art. nº" className="w-32 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" /><button className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Ir</button></form>
       </div>
+      <LeiPdfBar title={law.title} text={law.text} url={law.url || undefined} fetchedAt={law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z")} arts={arts} setArts={setArts} term={term} />
       {term && <p className="mt-2 text-xs text-slate-500">{shown.length >= 400 ? "400+ trechos (refine a busca)" : `${shown.length} trecho(s)`}</p>}
       <div ref={textRef} className="mt-4 max-h-[640px] overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-7 text-slate-800">
-        {shown.map(([i, l]) => <p key={i} id={`ln-${i}`} className={isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"}>{l}</p>)}
+        {shown.map(([i, l]) => { const a = artLabel.get(i); return <p key={i} id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""}`}>
+          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className="mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600" />}{l}</p>; })}
       </div>
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
