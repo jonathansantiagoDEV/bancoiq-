@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2 } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null };
-type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; created_at:string };
+type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; created_at:string };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
 type View = "painel"|"resolver"|"erros"|"acervo"|"importar"|"desempenho";
 
@@ -39,6 +39,7 @@ export default function Home() {
  const [uploadMessage,setUploadMessage] = useState("");
  const [uploading,setUploading] = useState(false);
  const [busyId,setBusyId] = useState<number|null>(null);
+ const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
  const [poolIds,setPoolIds] = useState<number[]|null>(null);
  const [poolTitle,setPoolTitle] = useState("");
  const [reviewMode,setReviewMode] = useState(false);
@@ -146,6 +147,18 @@ export default function Home() {
    finally { setBusyId(null); }
  };
 
+ const removeSource = async (id:number, kind:"file"|"noanswer") => {
+   setBusyId(id); setUploadMessage(""); setConfirmDel(null);
+   try {
+     const r = await fetch(`${API}/imports/${id}${kind==="noanswer"?"/sem-gabarito":""}`,{method:"DELETE"});
+     const result = await r.json();
+     if(!r.ok) throw new Error(result.detail || "Falha ao excluir");
+     setUploadMessage(result.message);
+     await loadQuestions(); await loadSources();
+   } catch(e) { setUploadMessage(errMsg(e)); }
+   finally { setBusyId(null); }
+ };
+
  const session = useMemo(()=>({total:attempts.length,correct:attempts.filter(a=>a.correct).length}),[attempts]);
  const optionsText = q ? [q.option_a,q.option_b,q.option_c,q.option_d,q.option_e] : [];
  const mmss = `${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;
@@ -241,7 +254,13 @@ export default function Home() {
     {acervoTab==="lei" && <LeiSeca api={API}/>}
     {acervoTab==="arquivos" && <>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
-     {sources.length===0?<p className="mt-3 text-sm text-slate-500">Nenhum arquivo ainda. Vá em Importar materiais.</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div><button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button></div>)}</div>}
+     {sources.length===0?<p className="mt-3 text-sm text-slate-500">Nenhum arquivo ainda. Vá em Importar materiais.</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div>
+       {confirmDel?.id===s.id
+        ? <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-900"><span>{confirmDel.kind==="file"?`Excluir o arquivo e ${s.questions} questões? Suas respostas nelas também saem do desempenho.`:`Excluir as ${s.without_answer} questões sem gabarito?`}</span><button onClick={()=>removeSource(s.id,confirmDel.kind)} className="rounded-md bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700">Sim, excluir</button><button onClick={()=>setConfirmDel(null)} className="rounded-md border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-800">Cancelar</button></div>
+        : <div className="flex flex-wrap gap-2"><button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
+          {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
+          <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"><Trash2 size={14}/>Excluir arquivo</button></div>}
+      </div>)}</div>}
      {uploadMessage&&<p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
     <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><button key={x.id} onClick={()=>openQuestion(x.id)} className="flex w-full items-start gap-3 py-3 text-left hover:bg-slate-50"><span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{x.source_question_number||x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${x.correct_option?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700"}`}>{x.correct_option?`Gab. ${x.correct_option}`:"Sem gabarito"}</span></button>)}</div>}</div>

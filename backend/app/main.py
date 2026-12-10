@@ -109,8 +109,51 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(db: Session = Depends(get_db)):
     counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter_by(owner_id=OWNER).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
     files = db.query(SourceFile).filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all()
-    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), created_at=f.created_at.isoformat()) for f in files]
+    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), created_at=f.created_at.isoformat()) for f in files]
+
+
+def _delete_questions(db: Session, ids: list[int]) -> int:
+    """Apaga questões e as respostas registradas nelas (para o desempenho não ficar com 'fantasmas')."""
+    if not ids:
+        return 0
+    db.query(Attempt).filter(Attempt.question_id.in_(ids)).delete(synchronize_session=False)
+    db.query(Question).filter(Question.id.in_(ids)).delete(synchronize_session=False)
+    return len(ids)
+
+
+@app.delete("/imports/{file_id}")
+def delete_import(file_id: int, db: Session = Depends(get_db)):
+    """Exclui o arquivo do acervo junto com todas as questões dele."""
+    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
+    if not f:
+        raise HTTPException(404, "Arquivo não encontrado.")
+    ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=f.id).all()]
+    n = _delete_questions(db, ids)
+    try:
+        Path(f.stored_path).unlink(missing_ok=True)
+    except Exception:
+        pass
+    name = f.original_name
+    db.delete(f)
+    db.commit()
+    return {"deleted_questions": n, "message": f"“{name}” excluído do acervo ({n} questões removidas)."}
+
+
+@app.delete("/imports/{file_id}/sem-gabarito")
+def delete_unanswered(file_id: int, db: Session = Depends(get_db)):
+    """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
+    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
+    if not f:
+        raise HTTPException(404, "Arquivo não encontrado.")
+    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None)).all()]
+    n = _delete_questions(db, ids)
+    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).scalar() or 0
+    if left == 0:
+        f.status = ImportStatus.needs_review
+    db.commit()
+    return {"deleted_questions": n, "message": f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."}
 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
 def reparse(file_id: int, db: Session = Depends(get_db)):

@@ -37,6 +37,7 @@ class SourceOut(BaseModel):
     status: str
     extracted_characters: int
     questions: int
+    without_answer: int = 0
     created_at: str
 
 class SubjectStat(BaseModel):

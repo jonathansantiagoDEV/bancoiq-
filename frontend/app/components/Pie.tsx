@@ -28,6 +28,9 @@ function arc(cx: number, cy: number, r: number, a0: number, a1: number) {
 export default function Pie({ title, data, empty = "Sem dados ainda." }: { title: string; data: Slice[]; empty?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const total = data.reduce((n, d) => n + d.value, 0);
+  // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
+  // de 360° não aparece no SVG, então desenhamos um círculo inteiro
+  const visible = data.filter(d => d.value > 0);
   const S = 168, C = S / 2, R = 78;
   let acc = 0;
   const shown = hover !== null ? data[hover] : null;
@@ -38,13 +41,13 @@ export default function Pie({ title, data, empty = "Sem dados ainda." }: { title
         <div className="mt-4 flex flex-col items-center gap-4">
           <div className="relative shrink-0">
             <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
-              {data.length === 1
-                ? <circle cx={C} cy={C} r={R} fill={data[0].color} stroke="#fff" strokeWidth={2} />
-                : data.map((d, i) => {
+              {visible.length === 1
+                ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="#fff" strokeWidth={2}><title>{`${visible[0].label}: ${visible[0].value} (100%)`}</title></circle>
+                : data.map((d, i) => d.value <= 0 ? null : (() => {
                     const a0 = acc / total * Math.PI * 2; acc += d.value; const a1 = acc / total * Math.PI * 2;
                     return <path key={d.label} d={arc(C, C, hover === i ? R + 4 : R, a0, a1)} fill={d.color} stroke="#fff" strokeWidth={2}
                       onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ transition: "d .15s" }}><title>{`${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>;
-                  })}
+                  })())}
             </svg>
             {shown && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-slate-900/90 px-2 py-1 text-center text-xs font-semibold text-white">{Math.round(shown.value / total * 100)}%<div className="font-normal">{shown.value}</div></div>}
           </div>
