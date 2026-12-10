@@ -1,7 +1,7 @@
 """Leitura de questões por IA (Claude), usada quando o leitor automático não
 consegue entender o arquivo (layout diferente, foto torta, PDF escaneado…).
 
-Só funciona se a variável ANTHROPIC_API_KEY estiver configurada no servidor.
+Funciona com GEMINI_API_KEY (Google, tem camada gratuita) ou ANTHROPIC_API_KEY (paga).
 A IA só COPIA o que está no arquivo: ela é instruída a nunca inventar gabarito.
 """
 from __future__ import annotations
@@ -46,11 +46,67 @@ Responda APENAS com JSON válido, sem texto antes ou depois, sem ```:
  "answer_key":{"12":"B"}}"""
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def provider() -> str:
+    """Usa o Gemini (grátis) se houver GEMINI_API_KEY; senão Claude, se houver ANTHROPIC_API_KEY."""
+    if settings.gemini_api_key:
+        return "gemini"
+    if settings.anthropic_api_key:
+        return "anthropic"
+    return ""
+
+
 def available() -> bool:
-    return bool(settings.anthropic_api_key)
+    return bool(provider())
+
+
+def _workers() -> int:
+    return 1 if provider() == "gemini" else 4  # a camada grátis do Gemini aceita poucas chamadas por minuto
 
 
 def _call(content: list[dict]) -> dict:
+    if provider() == "gemini":
+        return _call_gemini(content)
+    return _call_anthropic(content)
+
+
+def _call_gemini(content: list[dict]) -> dict:
+    parts = []
+    for c in content:
+        if c["type"] == "text":
+            parts.append({"text": c["text"]})
+        elif c["type"] == "image":
+            parts.append({"inline_data": {"mime_type": c["source"]["media_type"], "data": c["source"]["data"]}})
+    body = {
+        "system_instruction": {"parts": [{"text": SYSTEM}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 16000, "responseMimeType": "application/json"},
+    }
+    url = GEMINI_URL.format(model=settings.gemini_model)
+    headers = {"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"}
+    last_err = None
+    for attempt in range(6):
+        try:
+            r = httpx.post(url, headers=headers, json=body, timeout=240)
+            if r.status_code in (429, 500, 503):
+                last_err = f"HTTP {r.status_code} (limite da camada grátis do Gemini?)"
+                time.sleep(min(60, 10 * (attempt + 1)))  # espera o limite por minuto liberar
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")
+            data = r.json()
+            cands = data.get("candidates") or []
+            text = "".join(p.get("text", "") for c in cands for p in (c.get("content") or {}).get("parts", []))
+            return _loads(text)
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_err = str(exc)
+            time.sleep(10)
+    raise RuntimeError(f"Gemini indisponível: {last_err}")
+
+
+def _call_anthropic(content: list[dict]) -> dict:
     headers = {
         "x-api-key": settings.anthropic_api_key,
         "anthropic-version": "2023-06-01",
@@ -177,7 +233,7 @@ def extract_from_text(text: str) -> dict:
     if not chunks:
         return _merge([])
     msgs = [[{"type": "text", "text": f"Trecho {i + 1} de {len(chunks)} do material:\n\n{c}"}] for i, c in enumerate(chunks)]
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=_workers()) as pool:
         parts = list(pool.map(_call, msgs))
     return _merge(parts)
 
@@ -190,6 +246,6 @@ def extract_from_images(images: list[tuple[bytes, str]], per_call: int = 4) -> d
                    for b, mt in g]
         content.append({"type": "text", "text": "Extraia as questões destas imagens (páginas em ordem)."})
         msgs.append(content)
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=min(3, _workers())) as pool:
         parts = list(pool.map(_call, msgs))
     return _merge(parts)

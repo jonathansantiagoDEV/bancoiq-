@@ -47,5 +47,5 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
     except Exception as exc:
         return heur, "leitor automático", f"A leitura por IA falhou ({exc}); usei o leitor automático."
     if _better(ai, heur) or (mode == "always" and ai["found"]):
-        return ai, "IA", ""
+        return ai, "IA (" + ("Gemini" if ai_extract.provider() == "gemini" else "Claude") + ")", ""
     return heur, "leitor automático", ""

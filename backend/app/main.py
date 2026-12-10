@@ -70,7 +70,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
         else:
             base = "Li o arquivo, mas não encontrei questões com alternativas (A, B, C…) ou itens Certo/Errado com gabarito."
         if not ai_extract.available():
-            base += " Dica: configure a leitura por IA (ANTHROPIC_API_KEY no Render) para ler layouts diferentes."
+            base += " Dica: ative a leitura por IA gratuita (GEMINI_API_KEY no Render) para ler layouts diferentes."
         return base + warn
     sem = found - parsed["with_answer"]
     msg = f"{found} questões criadas ({parsed['with_answer']} com gabarito"
