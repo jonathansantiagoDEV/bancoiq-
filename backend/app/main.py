@@ -1,7 +1,9 @@
 from pathlib import Path
 import hashlib
+import logging
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, cast, Integer
 from sqlalchemy.orm import Session
@@ -16,6 +18,17 @@ from .services import lei_seca, ai_extract, answer_key
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
+
+# Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
+# sem isso o navegador só mostra "não foi possível conectar".
+@app.middleware("http")
+async def show_errors(request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        logging.exception("Erro em %s %s", request.method, request.url.path)
+        return JSONResponse({"detail": f"Erro no servidor ({type(exc).__name__}). Veja os Logs no Render."}, status_code=500)
+
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()], allow_origin_regex=settings.cors_origin_regex, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 
@@ -38,6 +51,7 @@ def _extract(record: SourceFile) -> None:
             total = len(fitz.open(path))
             skip_ocr = total > 0 and len(scanned_pdf_pages(path)) >= total / 2  # mesma regra do pipeline
         text = extract_text(path, path.suffix, ocr=not skip_ocr)
+        text = text.replace("\x00", "")  # o PostgreSQL recusa o caractere nulo
         record.extracted_text = text
         record.status = ImportStatus.extracted if text.strip() else ImportStatus.needs_review
     except Exception as exc:

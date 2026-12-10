@@ -135,7 +135,7 @@ export default function Home() {
    window.setTimeout(()=>setPhase("comment"),2000);
  };
 
- const errMsg = (e:unknown) => e instanceof TypeError ? `Não foi possível conectar à API (${API}). Verifique NEXT_PUBLIC_API_URL e o CORS do backend.` : (e instanceof Error ? e.message : "Falha na operação.");
+ const errMsg = (e:unknown) => e instanceof TypeError ? `O servidor (${API}) não respondeu. Ele pode estar acordando ou ter reiniciado: espere 1 minuto e tente de novo. Se continuar, veja os Logs no Render.` : (e instanceof Error ? e.message : "Falha na operação.");
  const upload = async () => {
    if(!files.length) return;
    setUploading(true); setUploadMessage("");
@@ -144,6 +144,9 @@ export default function Home() {
    const ordered = [...files].sort((a,b)=>Number(isKey(a.name))-Number(isKey(b.name)));
    const msgs:string[] = [];
    try {
+     setUploadMessage("Acordando o servidor… pode levar cerca de 1 minuto.");
+     await fetch(`${API}/health`);
+     setUploadMessage("Enviando…");
      for (const f of ordered) {
        if(ordered.length>1) setUploadMessage(`Lendo ${f.name}…`);
        const data = new FormData(); data.append("file",f);
