@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-flash-latest"
     # "auto": IA só quando o leitor automático não der conta; "always": sempre IA; "never": nunca
     ai_mode: str = "auto"
+    # Seed do acervo auditado (332 questões) na inicialização. SEED_ACERVO=false desativa.
+    seed_acervo: bool = True
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 settings = Settings()

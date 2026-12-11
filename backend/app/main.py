@@ -14,10 +14,17 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
+if settings.seed_acervo:
+    try:
+        from .database import SessionLocal as _SessionLocal
+        with _SessionLocal() as _db:
+            seed.ensure_seed(_db, "local-dev")
+    except Exception:
+        logging.exception("Falha ao aplicar o seed do acervo auditado")
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
 
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
@@ -291,6 +298,18 @@ def aluno_id(aluno: str = Query("", max_length=64)) -> str:
     if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
         raise HTTPException(400, "Identificador do aluno ausente. Recarregue a página.")
     return "aluno:" + aluno
+
+
+@app.get("/attempts/resumo")
+def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Ids respondidos e ids cuja última tentativa foi erro (modos só-erros / só-não-respondidas)."""
+    rows = (db.query(Attempt.question_id, Attempt.is_correct)
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
+            .order_by(Attempt.id.asc()).all())
+    last: dict[int, bool] = {}
+    for qid, ok in rows:
+        last[qid] = bool(ok)
+    return {"answered_ids": sorted(last), "error_ids": sorted(q for q, ok in last.items() if not ok)}
 
 
 @app.delete("/attempts")
