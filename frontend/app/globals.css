@@ -45,10 +45,14 @@ button, input { font: inherit; }
 .dark .text-slate-800 { color: #e2e8f0; }
 .dark .text-slate-700 { color: #cbd5e1; }
 .dark .text-slate-600 { color: #a8b8d0; }
-.dark .text-slate-500 { color: #93a5c0; }
-.dark .text-slate-400 { color: #7e92b0; }
+.dark .text-slate-500 { color: #9db0ca; }
+.dark .text-slate-400 { color: #93a5c0; }
 .dark .text-blue-600 { color: #6cb0ff; }
 .dark .text-blue-900 { color: #bcd8ff; }
+/* variante com opacidade usada no parágrafo do banner de login: sem esta
+   regra ela escapava do remapeamento e ficava azul escuro sobre azul-marinho */
+.dark .text-blue-900\/80 { color: #c7ddff; }
+.dark .text-amber-600 { color: #fbbf24; }
 .dark .text-amber-700 { color: #fbbf24; }
 .dark .text-amber-800 { color: #fcd34d; }
 .dark .text-amber-900 { color: #fde68a; }
@@ -97,7 +101,7 @@ button, input { font: inherit; }
   background-color: #101c33; color: #e2e8f0; border-color: #2b4066;
 }
 .dark select option { background-color: #101c33; color: #e2e8f0; }
-.dark input::placeholder, .dark textarea::placeholder { color: #7e92b0; }
+.dark input::placeholder, .dark textarea::placeholder { color: #93a5c0; }
 
 /* sombras mais suaves no escuro */
 .dark .shadow-sm, .dark .shadow-xl { box-shadow: 0 1px 3px rgba(0, 0, 0, .45); }

@@ -326,3 +326,4 @@ criadas na primeira subida sem tocar em questões/respostas/importações.
   conta, 2º dispositivo vê e baixa, excluir some; regressão seed 332 +
   lote-03 importa +100 e reenvio recusado (total 432). Frontend:
   `npm run build` sem erro (rota `/` 36,3 kB).
+- Contraste no modo escuro: corrigido o parágrafo do banner de login (a variante `text-blue-900/80` escapava do remapeamento escuro e ficava azul escuro sobre azul-marinho; agora #c7ddff sobre #16283f, contraste ~10,8:1), `text-amber-600` remapeado e textos secundários/placeholder clareados — auditoria dos demais textos azuis/secundários e cartões verde/âmbar/vermelho já estava em WCAG AA; modo claro intacto e build do frontend sem erro.
