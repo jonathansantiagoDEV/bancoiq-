@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -21,6 +21,17 @@ const demo: Question[] = [
 const letters = ["A","B","C","D","E"] as const;
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const LIMIT = 180;
+// Alerta curto gerado pelo próprio navegador (3 bipes)
+function beep(){
+  try{
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext; if(!Ctx) return;
+    const ctx = new Ctx();
+    [0,0.35,0.7].forEach(t=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.type="square"; o.frequency.value=880;
+      g.gain.setValueAtTime(0.15,ctx.currentTime+t); g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+t+0.25);
+      o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime+t); o.stop(ctx.currentTime+t+0.26); });
+    window.setTimeout(()=>ctx.close(),1500);
+  }catch{}
+}
 const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
 const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
@@ -38,7 +49,8 @@ export default function Home() {
  const [index,setIndex] = useState(0);
  const [selected,setSelected] = useState<string|null>(null);
  const [phase,setPhase] = useState<"answering"|"feedback"|"comment">("answering");
- const [seconds,setSeconds] = useState(LIMIT);
+ const [seconds,setSeconds] = useState(LIMIT); // fica negativo quando passa dos 3 min (tempo extra)
+ const [paused,setPaused] = useState(false);
  const [attempts,setAttempts] = useState<{correct:boolean; subject:string}[]>([]);
  const [answersMap,setAnswersMap] = useState<Record<number,string|null>>({});
  const [files,setFiles] = useState<File[]>([]); // pode mandar o arquivo e o "_gabarito" juntos
@@ -81,42 +93,41 @@ export default function Home() {
  useEffect(()=>{ setShowOptions(false); },[q?.id,phase]);
 
  // O cronômetro só corre depois de "Iniciar" e enquanto a questão está aberta.
- const running = view==="resolver" && started && !finished && phase==="answering" && !!q;
+ // Pausado: o relógio para. Ao chegar em 00:00 a questão NÃO é encerrada:
+ // toca um alerta, o quadro do tempo pisca em vermelho e passa a contar o tempo extra.
+ const running = view==="resolver" && started && !finished && phase==="answering" && !!q && !paused;
  useEffect(()=>{
    if(!running) return;
-   const t = window.setInterval(()=>setSeconds(s=>Math.max(0,s-1)),1000);
+   const t = window.setInterval(()=>setSeconds(s=>s-1),1000);
    return ()=>window.clearInterval(t);
  },[running,index]);
- useEffect(()=>{
-   if(!running || seconds!==0 || !q) return;
-   setSelected(null); setPhase("comment"); setAnswersMap(m=>({...m,[q.id]:null}));
-   if(!isDemo) fetch(`${API}/attempts`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.id,timed_out:true,elapsed_seconds:LIMIT})}).then(()=>loadStats()).catch(()=>{});
-   setAttempts(a=>[...a,{correct:false,subject:q.subject}]);
- },[seconds,running,q,isDemo,loadStats]);
+ useEffect(()=>{ if(running && seconds===0) beep(); },[running,seconds]);
 
  const enter = (i:number, list:Question[]) => {
    const t = list[i]; if(!t) return;
-   setIndex(i); setReviewMode(false);
+   setIndex(i); setReviewMode(false); setPaused(false);
    if(t.id in answersMap){ setSelected(answersMap[t.id]); setPhase("comment"); }
-   else { setSelected(null); setPhase("answering"); setSeconds(LIMIT); }
+   else { setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
  };
  const goTo = (i:number) => enter(i,pool);
  const next = () => { if(reviewMode){ endSession(); setView("erros"); return; } if(index < pool.length-1) goTo(index+1); else setFinished(true); };
  const prev = () => { if(index>0) goTo(index-1); };
+ // Refazer: reabre a questão atual para responder de novo (a resposta anterior continua no histórico)
+ const redo = () => { if(!q) return; setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
    setPoolIds(null); setPoolTitle(""); setFileFilter(String(id)); setSubjectFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
-   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setView("resolver");
+   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
- const startSession = () => { setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setStarted(true); };
- const endSession = () => { setPoolIds(null); setPoolTitle(""); setReviewMode(false); setStarted(false); setFinished(false); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); };
+ const startSession = () => { setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setStarted(true); };
+ const endSession = () => { setPoolIds(null); setPoolTitle(""); setReviewMode(false); setStarted(false); setFinished(false); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); };
  const openQuestion = (id:number) => {
    const i = base.findIndex(x=>x.id===id); if(i<0) return;
    setPoolIds(null); setPoolTitle(""); setReviewMode(false);
    setSubjectFilter("all"); setFileFilter("all"); setAttempts([]); setAnswersMap({}); setFinished(false); setStarted(true); setView("resolver");
-   setIndex(i); setSelected(null); setPhase("answering"); setSeconds(LIMIT);
+   setIndex(i); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
  };
  // Abre direto no gabarito comentado (sem cronômetro, sem registrar tentativa).
  const reviewQuestion = (id:number) => {
@@ -127,10 +138,11 @@ export default function Home() {
  // Prepara uma sessão só com essas questões; o cronômetro só começa no "Iniciar".
  const redoQuestions = (ids:number[], title:string) => {
    setPoolIds(ids); setPoolTitle(title); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
-   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setView("resolver");
+   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const answer = (letter:string) => {
    if(phase!=="answering" || !q) return;
+   setPaused(false);
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
@@ -190,7 +202,9 @@ export default function Home() {
 
  const session = useMemo(()=>({total:attempts.length,correct:attempts.filter(a=>a.correct).length}),[attempts]);
  const optionsText = q ? [q.option_a,q.option_b,q.option_c,q.option_d,q.option_e] : [];
- const mmss = `${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;
+ const abs = Math.abs(seconds);
+ const mmss = `${seconds<0?"+":""}${String(Math.floor(abs/60)).padStart(2,"0")}:${String(abs%60).padStart(2,"0")}`;
+ const overtime = seconds<=0 && phase==="answering";
  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
  const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
@@ -266,17 +280,17 @@ export default function Home() {
     </div>
     <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><div className="text-xs font-semibold uppercase tracking-wider text-blue-600">{q.subject}</div><div className="mt-1 text-sm text-slate-500">{q.topic}</div></div><div className={`flex items-center gap-2 rounded-xl px-3 py-2 font-mono text-lg font-bold ${seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18}/>{mmss}</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><div className="text-xs font-semibold uppercase tracking-wider text-blue-600">{q.subject}</div><div className="mt-1 text-sm text-slate-500">{q.topic}</div></div><div className="flex items-center gap-2">{phase==="answering"&&!reviewMode&&<button onClick={()=>setPaused(p=>!p)} title={paused?"Continuar":"Pausar"} aria-label={paused?"Continuar o tempo":"Pausar o tempo"} className="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">{paused?<Play size={18}/>:<Pause size={18}/>}</button>}<div title={overtime?"Tempo de 3 min ultrapassado":undefined} className={`flex items-center gap-2 rounded-xl px-3 py-2 font-mono text-lg font-bold ${overtime?"timer-blink bg-red-600 text-white":paused?"bg-amber-50 text-amber-700":seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18}/>{paused?"Pausado ":""}{mmss}</div></div></div>
       <div className="mt-6 flex items-center justify-between text-sm text-slate-500"><span>Questão {index+1} de {pool.length}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Perfil FCC</span></div>
       <h1 className="mt-5 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>
       {phase==="comment" && showOptions ? <div className="mt-6 space-y-3">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{letters.map((letter,i)=>{ if(!optionsText[i]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsText[i]}</span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-6 space-y-3">{letters.map((letter,i)=>{ if(!optionsText[i]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsText[i]}</span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
        <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsText[letters.indexOf(q.correct_option as any)]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="text-sm font-bold text-slate-900">Comentário</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}</div></div>}
       {phase==="feedback"&&<div className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
-      <div className="mt-5 flex flex-wrap gap-2 sm:gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&<button onClick={()=>setShowOptions(v=>!v)} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base">{showOptions?<><EyeOff size={18}/> Ver gabarito comentado</>:<><Eye size={18}/> Ver alternativas</>}</button>}{phase==="comment"&&<button onClick={next} className="flex min-w-full flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-4 font-semibold sm:min-w-0 text-white shadow-sm transition hover:bg-blue-700">{reviewMode?"Voltar ao quadro de erros":index<pool.length-1?"Próxima questão":"Finalizar sessão"} <ChevronRight size={18}/></button>}</div>
+      <div className="mt-5 flex flex-wrap gap-2 sm:gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&!reviewMode&&<button onClick={redo} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base"><RotateCcw size={18}/> Refazer questão</button>}{phase==="comment"&&<button onClick={()=>setShowOptions(v=>!v)} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base">{showOptions?<><EyeOff size={18}/> Ver gabarito comentado</>:<><Eye size={18}/> Ver alternativas</>}</button>}{phase==="comment"&&<button onClick={next} className="flex min-w-full flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-4 font-semibold sm:min-w-0 text-white shadow-sm transition hover:bg-blue-700">{reviewMode?"Voltar ao quadro de erros":index<pool.length-1?"Próxima questão":"Finalizar sessão"} <ChevronRight size={18}/></button>}</div>
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-400"><span>As respostas são registradas no seu histórico.</span><span>{q.source_question_number?`Questão ${q.source_question_number} do arquivo`:isDemo?"Demonstração":`ID ${q.id}`}</span></div>
      </div>
      <div className="space-y-4">
-      <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-4 text-3xl font-bold">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><div className="mt-4 border-t border-white/10 pt-4 text-sm text-slate-200">Após responder, o sistema aguarda 2 segundos e apresenta o gabarito comentado. Você avança manualmente.</div></div>
+      <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-4 text-3xl font-bold">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><div className="mt-4 border-t border-white/10 pt-4 text-sm text-slate-200">Ao passar de 3 min, toca um alerta e o tempo pisca em vermelho, mas você ainda pode responder. Use o botão de pausa se precisar parar. Após responder, o sistema aguarda 2 segundos e apresenta o gabarito comentado. Você avança manualmente.</div></div>
       <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={endSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Encerrar sessão</button></div>
      </div>
     </div></>}

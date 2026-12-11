@@ -140,12 +140,18 @@ def limpar_campo(texto: str | None, comentario: bool = False) -> str:
 
 # --------------------------------------------------------------- validação
 def comentario_truncado(texto: str) -> bool:
-    t = (texto or "").lstrip(" \"“'«(")
+    raw = (texto or "").strip()
+    # lista numerada sem o item 1: "('Eram dez horas'); 2) A expressão..." = início perdido
+    if re.search(r"(?:^|[\s;.])2\)", raw) and not re.search(r"(?:^|[\s(;.:])1\)", raw):
+        return True
+    t = raw.lstrip(" \"“'«(")
     if not t:
         return False
     c = t[0]
-    if c.isdigit() or c.isupper():
+    if c.isdigit() or c.isupper() or c in "§":
         return False
+    if re.match(r"(?:art|arts|inc|al)\.\s*\d", t, re.IGNORECASE):
+        return False  # "art. 5º..." começa com abreviação, não está cortado
     return True  # começa com minúscula ou pontuação = cortado no meio da frase
 
 
