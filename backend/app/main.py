@@ -11,7 +11,7 @@ from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
-from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
+from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
 from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed
@@ -162,40 +162,84 @@ def build_questions(db: Session, record: SourceFile) -> dict:
         db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
         db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
     validas = len(novas) - problemas
-    parsed = {**parsed, "found": validas, "with_answer": sum(1 for _, x in novas if x.correct_option and not x.needs_review),
+    pendentes = sum(1 for _, x in novas if not x.correct_option
+                    and "alternativas faltando" not in (x.review_reasons or "")
+                    and "enunciado" not in (x.review_reasons or ""))
+    parsed = {**parsed, "found": validas, "read": len(parsed["questions"]),
+              "new": len(novas), "pending_answer": pendentes,
+              "with_answer": sum(1 for _, x in novas if x.correct_option and not x.needs_review),
               "duplicates": duplicadas, "problems": problemas}
     record.status = ImportStatus.completed if validas else ImportStatus.needs_review
     db.commit()
-    from_key = apply_pending_key(db, record) if parsed["found"] else 0
+    from_key = apply_pending_key(db, record) if novas else 0
     if from_key:
-        parsed = {**parsed, "with_answer": db.query(func.count(Question.id)).filter(
-            Question.source_file_id == record.id, Question.correct_option.isnot(None)).scalar() or 0}
+        # gabarito separado pode liberar questões que estavam aguardando
+        qs = db.query(Question).filter_by(source_file_id=record.id).all()
+        parsed = {**parsed,
+                  "found": sum(1 for x in qs if not x.needs_review),
+                  "pending_answer": sum(1 for x in qs if not x.correct_option
+                                        and "alternativas faltando" not in (x.review_reasons or "")
+                                        and "enunciado" not in (x.review_reasons or "")),
+                  "problems": sum(1 for x in qs if x.needs_review),
+                  "with_answer": sum(1 for x in qs if x.correct_option and not x.needs_review)}
         warning = (warning + " " if warning else "") + f"Gabarito do arquivo separado aplicado em {from_key} questões."
     return {**parsed, "method": method, "warning": warning}
 
 def summary_message(parsed: dict, text: str = "") -> str:
     if parsed.get("message"):
         return parsed["message"]
-    found = parsed["found"]
     warn = (" " + parsed["warning"]) if parsed.get("warning") else ""
-    extra = ""
-    if parsed.get("duplicates"):
-        extra += f" {parsed['duplicates']} repetidas de questões que já estavam no acervo foram ignoradas."
-    if parsed.get("problems"):
-        extra += f" {parsed['problems']} foram para “Questões com problema” (Meu acervo) por falta de enunciado, alternativa ou gabarito."
-    warn = extra + warn
-    if not found and (parsed.get("duplicates") or parsed.get("problems")):
-        return "Nenhuma questão nova entrou no acervo." + warn
-    if not found:
+    read = parsed.get("read", parsed["found"])
+    if not read:
         if not (text or "").strip() or text.startswith("["):
             base = "Não consegui ler texto neste arquivo (pode ser uma foto/scan muito escura ou protegida)."
         else:
-            base = "Li o arquivo, mas não encontrei questões com alternativas (A, B, C…) ou itens Certo/Errado com gabarito."
+            base = ("Li o arquivo, mas não encontrei questões (enunciado + alternativas, com ou sem "
+                    "letras A–E, ou itens Certo/Errado).")
         if not ai_extract.available():
-            base += " Dica: ative a leitura por IA gratuita (GEMINI_API_KEY no Render) para ler layouts diferentes."
+            base += (" A leitura por IA está desligada: para ativá-la, crie uma chave gratuita no "
+                     "Google AI Studio e cadastre a variável GEMINI_API_KEY no Render (Environment). "
+                     "Nunca cole a chave aqui no site.")
         return base + warn
-    msg = f"{found} questões entraram no banco (com enunciado, 5 alternativas e gabarito)"
-    return msg + f" — lidas pelo {parsed.get('method', 'leitor automático')}." + warn
+    partes = [f"Li {read} questões neste arquivo (pelo {parsed.get('method', 'leitor automático')})"]
+    partes.append(f"{parsed['found']} novas entraram prontas para resolver")
+    if parsed.get("pending_answer"):
+        partes.append(f"{parsed['pending_answer']} aguardando gabarito na Curadoria (Meu acervo) — "
+                      f"o gabarito não estava no arquivo e eu não invento resposta")
+    outros = (parsed.get("problems") or 0) - (parsed.get("pending_answer") or 0)
+    if outros > 0:
+        partes.append(f"{outros} com problema de enunciado/alternativas, na Curadoria")
+    if parsed.get("duplicates"):
+        partes.append(f"{parsed['duplicates']} repetidas ignoradas (já estavam no acervo)")
+    return ": ".join([partes[0], "; ".join(partes[1:])]) + "." + warn
+
+
+def _import_out(record: SourceFile, parsed: dict, prefix: str = "") -> ImportOut:
+    return ImportOut(
+        id=record.id, original_name=record.original_name, status=record.status.value,
+        extracted_characters=len(record.extracted_text or ""),
+        message=prefix + summary_message(parsed, record.extracted_text),
+        questions_created=parsed.get("found", 0), questions_read=parsed.get("read", parsed.get("found", 0)),
+        questions_new=parsed.get("new", parsed.get("found", 0)),
+        duplicates_ignored=parsed.get("duplicates", 0), pending_answer=parsed.get("pending_answer", 0),
+        with_problems=parsed.get("problems", 0), method=parsed.get("method", ""),
+        ai_available=ai_extract.available())
+
+def _backfill_hashes(db: Session) -> None:
+    """Registros antigos sem SHA-256 válido: calcula do arquivo guardado, se ele
+    ainda existir no disco. Sem arquivo no disco, o registro fica como está
+    (a recusa por duplicado vale para tudo que tem hash, inclusive os novos)."""
+    pendentes = [f for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()
+                 if not f.sha256 or len(f.sha256) != 64]
+    mudou = False
+    for f in pendentes:
+        p = Path(f.stored_path or "")
+        if p.is_file():
+            f.sha256 = hashlib.sha256(p.read_bytes()).hexdigest()
+            mudou = True
+    if mudou:
+        db.commit()
+
 
 @app.post("/imports", response_model=ImportOut)
 async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db)):
@@ -208,22 +252,57 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
     digest = hashlib.sha256(content).hexdigest()
     safe_name = f"{digest}{suffix}"
     target = Path(settings.upload_dir) / safe_name
-    target.write_bytes(content)
+    _backfill_hashes(db)
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=OWNER).first()
     if existing:
         have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
-        if have == 0 or answer_key.key_base(existing.original_name):  # sem questões, ou é um gabarito: processa de novo
-            existing.stored_path = str(target)
-            await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
-            db.commit()
-            parsed = await run_in_threadpool(build_questions, db, existing)
-            return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text or ""), message="Arquivo já estava no acervo e foi lido de novo. " + summary_message(parsed, existing.extracted_text), questions_created=parsed["found"])
-        return ImportOut(id=existing.id, original_name=existing.original_name, status=existing.status.value, extracted_characters=len(existing.extracted_text or ""), message=f"Este arquivo já foi importado ({have} questões); nenhum duplicado foi criado.", questions_created=0)
+        ja_entrou = have > 0 or (answer_key.key_base(existing.original_name)
+                                 and existing.status == ImportStatus.completed)
+        if ja_entrou:
+            # Mesmo conteúdo já importado com sucesso: recusa sem reprocessar,
+            # independente do nome com que o arquivo foi enviado desta vez.
+            tipo = "PDF" if suffix == ".pdf" else "arquivo"
+            detalhe = (f"Ele foi enviado antes como “{existing.original_name}” e trouxe "
+                       f"{have} {'questão' if have == 1 else 'questões'}; nada foi duplicado."
+                       if have else
+                       f"Ele foi enviado antes como “{existing.original_name}” e o gabarito já foi aplicado; nada foi duplicado.")
+            return ImportOut(id=existing.id, original_name=existing.original_name,
+                             status=existing.status.value,
+                             extracted_characters=len(existing.extracted_text or ""),
+                             message=f"Este {tipo} já consta na base de questões. {detalhe}",
+                             questions_created=0, questions_read=have, questions_new=0,
+                             duplicates_ignored=have, ai_available=ai_extract.available(),
+                             duplicado=True, questoes_existentes=have)
+        # Importação anterior não trouxe questão nenhuma: pode reenviar/reprocessar.
+        target.write_bytes(content)
+        existing.stored_path = str(target)
+        await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
+        db.commit()
+        parsed = await run_in_threadpool(build_questions, db, existing)
+        return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
+    target.write_bytes(content)
     record = SourceFile(owner_id=OWNER, original_name=file.filename or safe_name, stored_path=str(target), mime_type=file.content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     await run_in_threadpool(_extract, record)
     db.add(record); db.commit(); db.refresh(record)
     parsed = await run_in_threadpool(build_questions, db, record)
-    return ImportOut(id=record.id, original_name=record.original_name, status=record.status.value, extracted_characters=len(record.extracted_text or ""), message=summary_message(parsed, record.extracted_text), questions_created=parsed["found"])
+    return _import_out(record, parsed)
+
+@app.get("/imports/status")
+def imports_status():
+    """A tela Importar usa isto para dizer, em linguagem simples, se a leitura por IA está ligada."""
+    provider = ai_extract.provider()
+    return {
+        "ai_available": bool(provider),
+        "ai_provider": {"gemini": "Gemini (Google)", "anthropic": "Claude (Anthropic)"}.get(provider, ""),
+        "ai_mode": (settings.ai_mode or "auto").lower(),
+        "message": ("Leitura por IA ligada (" + provider + "): ela entra quando o leitor automático não dá conta do layout."
+                    if provider else
+                    "Leitura por IA desligada. O leitor automático já lê a maioria dos arquivos; "
+                    "para a IA ajudar nos layouts difíceis e fotos, crie uma chave gratuita no Google AI Studio "
+                    "e cadastre a variável GEMINI_API_KEY no Render (aba Environment do backend), depois faça redeploy. "
+                    "Nunca cole a chave aqui no site nem no chat."),
+    }
+
 
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(db: Session = Depends(get_db)):
@@ -282,7 +361,7 @@ def reparse(file_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Arquivo não encontrado.")
     _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
     parsed = build_questions(db, f)  # num "_gabarito", reaplica o gabarito
-    return ImportOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), message=summary_message(parsed, f.extracted_text), questions_created=parsed["found"])
+    return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
 def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depends(get_db)):
@@ -379,9 +458,35 @@ def acervo_saneamento(aplicar: bool = False, db: Session = Depends(get_db)):
 @app.get("/acervo/problemas")
 def acervo_problemas(db: Session = Depends(get_db)):
     qs = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).order_by(Question.id).all()
-    return [dict(id=q.id, source_file_id=q.source_file_id, numero=q.source_question_number, disciplina=q.subject,
+    nomes = {f.id: f.original_name for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()}
+    return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
+                 numero=q.source_question_number, disciplina=q.subject,
                  motivos=q.review_reasons, enunciado=q.statement, alternativas=curadoria.opcoes_de(q),
-                 gabarito=q.correct_option, comentario=q.explanation) for q in qs]
+                 gabarito=q.correct_option, sem_gabarito=not q.correct_option,
+                 comentario=q.explanation) for q in qs]
+
+
+@app.post("/acervo/problemas/{question_id}/gabarito")
+def marcar_gabarito(question_id: int, data: GabaritoIn, db: Session = Depends(get_db)):
+    """Curadoria com 1 clique: o John marca a alternativa correta de uma questão
+    que veio sem gabarito. Se era só isso que faltava, ela entra no acervo na hora."""
+    letra = (data.letra or "").strip().upper()
+    if letra not in tuple("ABCDE"):
+        raise HTTPException(400, "Letra inválida: use A, B, C, D ou E.")
+    q = db.query(Question).filter_by(id=question_id, owner_id=OWNER).first()
+    if not q:
+        raise HTTPException(404, "Questão não encontrada.")
+    if not (curadoria.opcoes_de(q).get(letra) or "").strip():
+        raise HTTPException(400, f"A alternativa {letra} está vazia nesta questão.")
+    q.correct_option = letra
+    q.answer_verified = True
+    saneamento.revalidar([q])
+    db.commit()
+    return {"ok": True, "id": q.id, "gabarito": letra, "needs_review": bool(q.needs_review),
+            "motivos": q.review_reasons,
+            "message": (f"Gabarito {letra} gravado. A questão entrou no acervo e já pode ser resolvida."
+                        if not q.needs_review else
+                        f"Gabarito {letra} gravado, mas a questão continua na Curadoria: {q.review_reasons}")}
 
 
 @app.get("/disciplinas")

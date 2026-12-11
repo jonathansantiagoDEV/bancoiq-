@@ -80,6 +80,9 @@ export default function Home() {
  const [files,setFiles] = useState<File[]>([]); // pode mandar o arquivo e o "_gabarito" juntos
  const file = files[0]||null;
  const [uploadMessage,setUploadMessage] = useState("");
+ const [importStatus,setImportStatus] = useState<{ai_available:boolean;ai_provider:string;message:string}|null>(null);
+ const [lastImport,setLastImport] = useState<any>(null);
+ const [uploadResults,setUploadResults] = useState<any[]>([]); // confirmação do último envio (sucesso ou duplicado)
  const [uploading,setUploading] = useState(false);
  const [busyId,setBusyId] = useState<number|null>(null);
  const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
@@ -108,7 +111,8 @@ export default function Home() {
  const loadHistory = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/attempts/resumo`)); if(r.ok) setHistory(await r.json()); }catch{} },[]);
  useEffect(()=>{ loadQuestions(); },[loadQuestions]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ if(view==="resolver") loadHistory(); if(view==="acervo"||view==="resolver") loadSources(); if(view==="painel"||view==="desempenho") loadStats(); },[view,loadSources,loadStats,loadHistory]);
+ useEffect(()=>{ if(view==="resolver") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
+   if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
  // Painel e Desempenho atualizam sozinhos (tempo real): a cada 3 s enquanto a aba está aberta.
  useEffect(()=>{
@@ -195,27 +199,35 @@ export default function Home() {
  };
  const errMsg = (e:unknown) => e instanceof TypeError ? `O servidor (${API}) não respondeu. Ele pode estar acordando ou ter reiniciado: espere 1 minuto e tente de novo. Se continuar, veja os Logs no Render.` : (e instanceof Error ? e.message : "Falha na operação.");
  const upload = async () => {
-   if(!files.length) return;
-   setUploading(true); setUploadMessage("");
+   if(!files.length || uploading) return;
+   setUploading(true); setUploadMessage(""); setUploadResults([]); setLastImport(null);
    // questões primeiro, "_gabarito" depois (o servidor aceita qualquer ordem, mas assim a mensagem fica mais clara)
    const isKey = (n:string) => /(^|[\s_\-])(gabaritos?|respostas?)([\s_\-.]|$)/i.test(n);
    const ordered = [...files].sort((a,b)=>Number(isKey(a.name))-Number(isKey(b.name)));
-   const msgs:string[] = [];
+   const results:any[] = [];
    try {
      setUploadMessage("Acordando o servidor… pode levar cerca de 1 minuto.");
      await fetch(`${API}/health`);
-     setUploadMessage("Enviando…");
      for (const f of ordered) {
-       if(ordered.length>1) setUploadMessage(`Lendo ${f.name}…`);
+       setUploadMessage(`Enviando e lendo questões de ${f.name}…`);
        const data = new FormData(); data.append("file",f);
        const r = await fetch(`${API}/imports`,{method:"POST",body:data});
        const result = await r.json();
        if(!r.ok) throw new Error(`${f.name}: ${result.detail || "Falha no envio"}`);
-       msgs.push(ordered.length>1 ? `${f.name}: ${result.message}` : `${result.message} Texto extraído: ${result.extracted_characters} caracteres.`);
+       results.push({...result, sent_name:f.name});
+       setLastImport(result);
      }
-     setUploadMessage(msgs.join("\n"));
-     await loadQuestions(); loadSources();
-   } catch(e) { setUploadMessage([...msgs, errMsg(e)].join("\n")); }
+     // Enviou (ou já constava): limpa a seleção para não parecer que ainda falta enviar.
+     setFiles([]); setUploadResults(results); setUploadMessage("");
+     await loadQuestions(); await loadSources();
+   } catch(e) {
+     // O que já entrou sai da seleção; o que falhou continua selecionado para tentar de novo.
+     const done = new Set(results.map(r=>r.sent_name));
+     setFiles(prev=>prev.filter(f=>!done.has(f.name)));
+     setUploadResults(results);
+     setUploadMessage(errMsg(e));
+     loadSources();
+   }
    finally { setUploading(false); }
  };
  const reparse = async (id:number) => {
@@ -255,9 +267,36 @@ export default function Home() {
 
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDFs, DOCX ou imagens. O arquivo original é preservado e as questões numeradas são criadas automaticamente.</p>
-  <label className="mt-4 block cursor-pointer rounded-xl border-2 border-dashed border-slate-200 p-5 text-center hover:border-blue-400"><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
-  <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Lendo o arquivo e separando as questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  <p className="mt-2 text-sm leading-6 text-slate-500">Jogue qualquer arquivo com questões — PDF, Word, TXT ou foto — que o site lê, separa enunciado e alternativas (com ou sem letras A–E, com ou sem numeração) e absorve para o acervo, sem duplicar o que já existe. Se o gabarito estiver no arquivo (tabela no fim, “Gabarito: C” ou alternativa destacada), ele é vinculado sozinho. Se não estiver, a questão fica <b>aguardando gabarito na Curadoria</b> (Meu acervo) para você marcar a correta com 1 toque — o site nunca inventa gabarito.</p>
+  {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
+  <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-200 p-5 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
+  <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
+    <div className="rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
+    <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
+  </div>}
+  {uploadResults.length>0 && (()=>{ const allDup = uploadResults.every(r=>r.duplicado); const someDup = uploadResults.some(r=>r.duplicado);
+    return <div className={`mt-4 rounded-2xl border p-4 ${allDup?"border-amber-200 bg-amber-50":"border-emerald-200 bg-emerald-50"}`} role="status">
+     <div className="flex items-start gap-3">
+      {allDup ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-500 text-white"><CheckCircle2 size={22}/></span>
+              : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><CheckCircle2 size={22}/></span>}
+      <div className="min-w-0 flex-1">
+       <div className={`font-bold ${allDup?"text-amber-900":"text-emerald-900"}`}>{allDup ? "Este PDF já consta na base de questões." : uploadResults.length>1 ? "Arquivos enviados e incorporados ao acervo" : "PDF enviado e incorporado ao acervo"}</div>
+       <div className="mt-1 space-y-2">
+        {uploadResults.map((r,i)=><div key={i} className="text-sm leading-6 text-slate-700">
+         <span className="break-words font-semibold">{r.sent_name||r.original_name}</span>
+         {r.duplicado
+           ? <span className="block text-amber-900">{r.message}</span>
+           : <span className="block">{r.questions_read??0} lidas · {r.questions_created??0} novas no acervo · {r.duplicates_ignored??0} repetidas ignoradas · {r.pending_answer??0} aguardando gabarito</span>}
+        </div>)}
+       </div>
+       {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava na base foi recusado, sem duplicar questões.</p>}
+      </div>
+     </div>
+     <button onClick={()=>{setUploadResults([]); setLastImport(null); setUploadMessage(""); document.getElementById("import-file-input")?.click();}} className="mt-4 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">Enviar outro arquivo</button>
+    </div>; })()}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
@@ -366,13 +405,33 @@ export default function Home() {
           {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>
       </div>)}</div>}
-     {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
+     {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
+    <div className="rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
+    <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
+  </div>}
+  {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
     <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
     </>}
    </>}
 
-   {view==="importar" && <div className="max-w-xl">{uploadCard}</div>}
+   {view==="importar" && <div className="max-w-xl space-y-5">{uploadCard}
+    <div className={card}>
+     <div className="font-bold">Arquivos já importados</div>
+     {sources.length===0
+       ? <p className="mt-2 text-sm text-slate-500">Nenhum arquivo importado ainda. Quando você enviar um PDF, ele aparece aqui.</p>
+       : <div className="mt-2 divide-y divide-slate-100">{sources.map(src=><div key={src.id} className="flex items-start gap-3 py-3">
+          <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600"/>
+          <div className="min-w-0 flex-1">
+           <div className="break-words text-sm font-semibold text-slate-800">{src.original_name}</div>
+           <div className="text-xs leading-5 text-slate-500">{src.questions} questões no acervo{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {src.without_answer} aguardando gabarito</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {src.with_problems} com problema</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
+          </div>
+         </div>)}</div>}
+     <p className="mt-3 text-xs leading-5 text-slate-400">Enviar de novo um arquivo igual a um destes é recusado na hora: o site reconhece o conteúdo e avisa que ele já consta na base de questões.</p>
+    </div>
+   </div>}
 
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">Seu progresso fica salvo só neste aparelho e não se mistura com o de outras pessoas.</p><button onClick={()=>setConfirmClear(true)} className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button></div>

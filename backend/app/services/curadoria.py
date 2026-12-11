@@ -185,14 +185,18 @@ def avisos(q: dict) -> list[str]:
 
 
 def problemas(q: dict) -> list[str]:
-    """Só o que impede resolver a questão: enunciado, 5 alternativas A–E e gabarito."""
+    """Só o que impede resolver a questão: enunciado, alternativas e gabarito.
+    Aceita 5 alternativas (FCC), 4 (várias bancas) e Certo/Errado (A/B)."""
     r = []
     if len(q.get("statement") or "") < 15:
         r.append("enunciado vazio ou curto demais")
-    faltando = [L for L in "ABCDE" if not (q["options"].get(L) or "").strip()]
-    if faltando:
+    opts = q["options"]
+    filled = [L for L in "ABCDE" if (opts.get(L) or "").strip()]
+    certo_errado = filled == ["A", "B"] and (opts.get("A") or "").strip().lower() == "certo"
+    if not certo_errado and filled not in (list("ABCD"), list("ABCDE")):
+        faltando = [L for L in "ABCDE" if L not in filled]
         r.append("alternativas faltando: " + ", ".join(faltando))
-    if (q.get("correct") or "") not in tuple("ABCDE"):
+    if (q.get("correct") or "") not in tuple("ABCDE") or not (opts.get(q.get("correct") or "") or "").strip():
         r.append("sem gabarito válido")
     return r
 

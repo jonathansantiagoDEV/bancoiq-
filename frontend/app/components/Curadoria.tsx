@@ -14,7 +14,7 @@ type Relatorio = {
   a_classificar: { id: number; numero: string | null; rotulo_antigo: string; enunciado: string }[];
   exemplos_duplicatas: { id_mantido: number; copias: number; disciplina: string; enunciado: string; gabaritos_divergentes: boolean }[];
 };
-type Problema = { id: number; numero: string | null; disciplina: string; motivos: string; enunciado: string; comentario: string };
+type Problema = { id: number; numero: string | null; disciplina: string; motivos: string; enunciado: string; comentario: string; arquivo?: string; alternativas?: Record<string, string>; gabarito?: string | null; sem_gabarito?: boolean };
 
 const box = "rounded-2xl bg-white p-4 shadow-sm sm:p-5";
 
@@ -25,8 +25,26 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
   const [probs, setProbs] = useState<Problema[]>([]);
   const [verProbs, setVerProbs] = useState(false);
 
+  const [marcando, setMarcando] = useState<number | null>(null);
+  const [aviso, setAviso] = useState("");
   const loadProbs = () => fetch(`${api}/acervo/problemas`).then(r => r.ok ? r.json() : []).then(setProbs).catch(() => {});
   useEffect(() => { loadProbs(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const marcarGabarito = async (id: number, letra: string) => {
+    setMarcando(id); setErro("");
+    try {
+      const r = await fetch(`${api}/acervo/problemas/${id}/gabarito`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ letra }),
+      });
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(result.detail || `Erro ${r.status}`);
+      setAviso(result.message || `Gabarito ${letra} gravado.`);
+      await loadProbs(); onChange();
+    } catch (e: any) { setErro(e.message || "Não foi possível gravar o gabarito."); }
+    setMarcando(null);
+  };
+  const aguardando = probs.filter(p => p.sem_gabarito);
+  const outros = probs.filter(p => !p.sem_gabarito);
 
   const rodar = async (aplicar: boolean) => {
     setBusy(true); setErro("");
@@ -67,10 +85,32 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
         <ul className="mt-2 space-y-1 text-xs">{rel.a_classificar.map(q => <li key={q.id}>#{q.id} (rótulo antigo: {q.rotulo_antigo || "—"}) — {q.enunciado}</li>)}</ul></details>}
     </div>}
 
+    {aguardando.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Aguardando gabarito ({aguardando.length})</div>
+      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões foram lidas do arquivo, mas o gabarito não estava nele — e o site não inventa resposta. Toque na alternativa correta e a questão entra no acervo na hora. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
+      {aviso && <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">{aviso}</p>}
+      <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{aguardando.map(p =>
+        <div key={p.id} className="py-3 text-xs">
+          <div className="break-words font-semibold text-amber-800">Q{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina}{p.arquivo ? ` · ${p.arquivo}` : ""}</div>
+          <div className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{p.enunciado}</div>
+          <div className="mt-2 space-y-1">{["A", "B", "C", "D", "E"].map(L => {
+            const texto = p.alternativas?.[L];
+            if (!texto) return null;
+            return <button key={L} disabled={marcando === p.id} onClick={() => marcarGabarito(p.id, L)}
+              className="flex w-full items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs leading-5 text-slate-700 hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-current/20 text-[11px] font-bold">{L}</span>
+              <span className="break-words">{texto}</span>
+              <span className="ml-auto shrink-0 font-semibold text-emerald-700">{marcando === p.id ? "gravando…" : "é a correta"}</span>
+            </button>;
+          })}</div>
+          {p.comentario && <div className="mt-1 break-words text-slate-500"><b>Comentário:</b> {p.comentario}</div>}
+        </div>)}</div>
+    </div>}
+
     <div className="mt-5 border-t border-slate-100 pt-4">
-      <button onClick={() => setVerProbs(!verProbs)} className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Questões com problema ({probs.length}) {verProbs ? "▲" : "▼"}</button>
+      <button onClick={() => setVerProbs(!verProbs)} className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Questões com problema ({outros.length}) {verProbs ? "▲" : "▼"}</button>
       <p className="mt-1 text-xs text-slate-500">Ficam fora do Resolver e das contagens até o arquivo ser reprocessado ou corrigido.</p>
-      {verProbs && <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{probs.length === 0 ? <p className="text-xs text-slate-500">Nenhuma.</p> : probs.map(p =>
+      {verProbs && <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{outros.length === 0 ? <p className="text-xs text-slate-500">Nenhuma.</p> : outros.map(p =>
         <div key={p.id} className="py-2 text-xs"><div className="break-words font-semibold text-amber-800">Q{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina} · {p.motivos}</div><div className="mt-1 whitespace-pre-line break-words text-slate-700">{p.enunciado}</div>{p.comentario && <div className="mt-1 break-words text-slate-500"><b>Comentário:</b> {p.comentario}</div>}</div>)}</div>}
     </div>
   </div>;

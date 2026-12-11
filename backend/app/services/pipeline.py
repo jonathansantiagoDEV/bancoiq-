@@ -35,14 +35,18 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
     suffix = (suffix or "").lower()
     heur = parse_questions(text or "")
     has_file = bool(path and Path(path).exists())
-    if suffix == ".pdf" and has_file and heur["found"] < 5 and pdf_layout.looks_like_layout_pdf(Path(path)):
-        # PDF "impresso" de site de questões: letras e gabarito são desenho, não texto
+    if suffix == ".pdf" and has_file and pdf_layout.looks_like_layout_pdf(Path(path)):
+        # PDF "impresso" de site de questões: letras e gabarito são desenho, não texto.
+        # O leitor de layout separa questão de resolução comentada e acha o gabarito
+        # nas resoluções; o leitor de texto, nesse formato, confunde resolução com questão.
         from .ingestion import _ocr_lang
         lay = pdf_layout.parse_layout_pdf(Path(path), ocr_lang=_ocr_lang())
-        if lay["found"] > heur["found"]:
+        # questão com gabarito vale mais: só prefere o texto se ele achar bem mais
+        if lay["found"] >= 3 and lay["found"] + 2 * lay["with_answer"] >= heur["found"] + 2 * heur["with_answer"]:
             sem = lay["found"] - lay["with_answer"]
-            warn = (f"{sem} questões ficaram sem gabarito porque a resolução delas não está neste PDF "
-                    f"(páginas puladas na impressão). Envie o PDF completo ou um arquivo “_gabarito”.") if sem else ""
+            warn = ("Neste PDF impresso, parte das resoluções não está no arquivo ou não deu para "
+                    "ligar com segurança à questão (páginas puladas na impressão); nesses casos o "
+                    "gabarito não é chutado.") if sem else ""
             return lay, "leitor de layout", warn
     mode = (settings.ai_mode or "auto").lower()
     if mode == "never" or not ai_extract.available():

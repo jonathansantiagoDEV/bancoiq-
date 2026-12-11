@@ -139,6 +139,30 @@ def _column_pairs(region: list[str]) -> dict[int, str]:
     return out
 
 
+def _gabarito_table_loose(lines: list[str]) -> dict[int, str]:
+    """Tabela de gabarito SEM título (ex.: fim do arquivo só com "1-A 2-B 3-C ...").
+    Só aceita linhas densas de pares número-letra, para não confundir com texto da questão."""
+    result: dict[int, str] = {}
+    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=]\s*\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)
+    for line in lines:
+        pairs = pair_re.findall(line)
+        if len(pairs) < 2:
+            continue
+        resto = pair_re.sub(" ", line)
+        resto = re.sub(r"[\s\|,;·/\\\-–—]+", "", resto)
+        # linha tem muito texto além dos pares: não é tabela (2 pares só com título "Gabarito:")
+        if len(resto) > 12 or (len(pairs) == 2 and not re.search(r"gabarito|respostas?", resto, re.IGNORECASE)):
+            continue
+        for n, a in pairs:
+            v = _answer_value(a)
+            if v:
+                result.setdefault(int(n), v)
+    # exige sequência razoável (começa perto do 1 e cobre a maioria dos números)
+    if len(result) >= 2 and min(result) <= 2 and len(result) >= 0.7 * max(result):
+        return result
+    return {}
+
+
 # ---------------------------------------------------------------- inícios de questão
 def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[int, int, str, str]]:
     out = []
@@ -225,7 +249,222 @@ def parse_questions(text: str) -> dict:
             best = res
         if pattern is Q_KW and res["found"] >= 3:
             break
+    # Alternativas SEM letras (blocos indentados ou parágrafos em sequência):
+    # só usa se o leitor com letras achou pouco, ou se este acha bem mais.
+    unl = parse_unlettered(text or "")
+    if unl["found"] and (best["found"] == 0 or (unl["found"] >= 3 and unl["found"] > best["found"] * 1.5)):
+        return unl
     return best
+
+
+# ---------------------------------------------------------------- sem letras A–E
+_STMT_HINT = re.compile(r"assinale|considere|julgue|alternativa (?:correta|incorreta)|afirmativa|"
+                        r"correto afirmar|incorreto afirmar|é correto|está correto|acerca|a respeito|"
+                        r"no que (?:tange|se refere)|quanto a|de acordo com|segundo|nos termos", re.IGNORECASE)
+_NUM_PREFIX = re.compile(r"^\s*(?:QUEST[ÃA]O\s+)?(\d{1,4})\s*[\.\)\-–—:]\s*", re.IGNORECASE)
+
+
+def _mk_question(number, stmt, opts_list, correct, expl=""):
+    options = {L: (opts_list[i] if i < len(opts_list) else "") for i, L in enumerate(LETTERS)}
+    if correct and not options.get(correct):
+        correct = None
+    return {"number": number, "subject": "Não classificada", "topic": "Não classificado",
+            "statement": stmt, "options": options, "correct": correct,
+            "explanation": expl, "legal_basis": ""}
+
+
+def _apply_tables(questions: list[dict], lines: list[str]) -> None:
+    """Vincula tabela de gabarito (com ou sem título) por número; sem numeração, pela ordem."""
+    table = _gabarito_tables(lines, 0) or _gabarito_table_loose(lines)
+    if not table:
+        return
+    numbered = [q for q in questions if q.get("_numbered")]
+    if len(numbered) >= max(3, len(questions) // 2):
+        for q in questions:
+            if not q["correct"] and table.get(q["number"]) and q["options"].get(table[q["number"]]):
+                q["correct"] = table[q["number"]]
+    elif len(table) >= len(questions) * 0.7:
+        for i, q in enumerate(questions, start=1):
+            if not q["correct"] and table.get(i) and q["options"].get(table[i]):
+                q["correct"] = table[i]
+
+
+def _finish_unlettered(questions: list[dict], lines: list[str]) -> dict:
+    _apply_tables(questions, lines)
+    for q in questions:
+        q.pop("_numbered", None)
+    return {"questions": questions, "found": len(questions),
+            "with_answer": sum(1 for q in questions if q["correct"]),
+            "with_explanation": sum(1 for q in questions if q["explanation"])}
+
+
+def _parse_indented(text: str) -> list[dict]:
+    """Enunciado na margem + alternativas indentadas (PDF impresso de site, TXT com recuo).
+    A ordem dos blocos indentados vira A, B, C, D, E."""
+    raw = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")  # texto cru: o recuo é a pista
+    questions, stmt, opts, opt_indent, correct = [], [], [], None, None
+
+    def flush():
+        nonlocal stmt, opts, correct
+        s = " ".join(stmt).strip()
+        m = _NUM_PREFIX.match(s)
+        number = int(m.group(1)) if m else len(questions) + 1
+        if m:
+            s = s[m.end():].strip()
+        # resolução comentada não é questão: alternativas "(A) Incorreta. … (B) Correta. …"
+        analise = sum(1 for o in opts if re.match(r"^\([A-E]\)\s*(?:Correta|Incorreta|Certa|Errada)\b", o, re.IGNORECASE))
+        if len(s) >= 25 and 4 <= len(opts) <= 5 and analise < 2 and not s[:1].islower():
+            q = _mk_question(number, s, opts, correct)
+            q["_numbered"] = bool(m)
+            questions.append(q)
+        stmt, opts, correct = [], [], None
+
+    for line in raw:
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" \t"))
+        t = re.sub(r"\s+", " ", line).strip()
+        t = re.sub("\u030c ?", "fl", re.sub("\u030a ?", "fi", t))  # ligaduras do PDF impresso
+        if NOISE.match(t):
+            continue
+        am = ANSWER_INLINE.match(t)
+        if am and opts and len(t) < 80:
+            correct = correct or _answer_value(am.group(1))
+            continue
+        if indent >= 3 and stmt:
+            if opt_indent is None:
+                opt_indent = indent
+            # continuação da alternativa: recuo maior, ou começa com minúscula
+            if opts and (indent > opt_indent + 1 or t[:1].islower()):
+                opts[-1] += " " + t
+            elif len(opts) < 5:
+                opts.append(t)
+            else:  # 6º bloco indentado: alternativas órfãs da próxima questão (sem enunciado) — descarta
+                flush()
+                stmt = []
+            continue
+        # linha na margem
+        if opts:
+            flush()
+            opt_indent = None
+        stmt.append(t)
+    flush()
+    return questions
+
+
+def _parse_paragraphs(text: str) -> list[dict]:
+    """Parágrafos separados por linha em branco: enunciado + 4/5 parágrafos de alternativa.
+    Exige pista de enunciado (termina em ':'/'?' ou comando típico) para não inventar questão."""
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", normalize_text(text))]
+    paras = [p for p in paras if p and not NOISE.match(p)]
+    questions = []
+    i = 0
+    while i < len(paras):
+        p = paras[i]
+        m = _NUM_PREFIX.match(p)
+        stmt = p[m.end():].strip() if m else p
+        is_stmt = len(stmt) >= 40 and (stmt.endswith((":", "?")) or _STMT_HINT.search(stmt))
+        if not is_stmt:
+            i += 1
+            continue
+        opts, correct, j = [], None, i + 1
+        while j < len(paras) and len(opts) < 5:
+            cand = paras[j]
+            am = ANSWER_INLINE.match(cand)
+            if am and len(cand) < 80 and opts:
+                correct = correct or _answer_value(am.group(1))
+                j += 1
+                break
+            if len(cand) > 450 or _NUM_PREFIX.match(cand) or GAB_HEADING.match(cand):
+                break
+            # parágrafo que já é o enunciado da próxima questão
+            if len(opts) >= 4 and len(cand) >= 40 and (cand.endswith((":", "?")) or _STMT_HINT.search(cand)):
+                break
+            opts.append(cand)
+            j += 1
+        # "Gabarito: C" logo depois das alternativas
+        if j < len(paras):
+            am = ANSWER_INLINE.match(paras[j])
+            if am and len(paras[j]) < 80 and not correct:
+                correct = _answer_value(am.group(1))
+                j += 1
+        if 4 <= len(opts) <= 5:
+            q = _mk_question(int(m.group(1)) if m else len(questions) + 1, stmt, opts, correct)
+            q["_numbered"] = bool(m)
+            questions.append(q)
+            i = j
+        else:
+            i += 1
+    return questions
+
+
+def _parse_lines(text: str) -> list[dict]:
+    """Uma alternativa por linha, sem letras: enunciado (numerado ou com comando
+    típico terminando em ':'/'?') seguido de 4/5 linhas de alternativa."""
+    lines = [re.sub(r"\s+", " ", l).strip() for l in normalize_text(text).split("\n")]
+    questions = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = _NUM_PREFIX.match(line)
+        stmt = line[m.end():].strip() if m else line
+        if len(stmt) < 25 or not (stmt.endswith((":", "?")) or _STMT_HINT.search(stmt)):
+            i += 1
+            continue
+        # enunciado pode quebrar em várias linhas até fechar com ':' ou '?'
+        j = i + 1
+        while not stmt.endswith((":", "?")) and j < len(lines) and lines[j] and len(stmt) < 600:
+            stmt += " " + lines[j]
+            j += 1
+        opts, correct = [], None
+        while j < len(lines) and len(opts) < 5:
+            cand = lines[j]
+            if not cand:
+                j += 1
+                if len(opts) >= 4:
+                    break
+                continue
+            am = ANSWER_INLINE.match(cand)
+            if am and len(cand) < 80 and opts:
+                correct = correct or _answer_value(am.group(1))
+                j += 1
+                break
+            if _NUM_PREFIX.match(cand) or GAB_HEADING.match(cand) or len(cand) > 450:
+                break
+            if opts and cand[:1].islower():  # continuação da alternativa anterior
+                opts[-1] += " " + cand
+            else:
+                opts.append(cand)
+            j += 1
+        if j < len(lines):
+            am = ANSWER_INLINE.match(lines[j])
+            if am and len(lines[j]) < 80 and not correct:
+                correct = _answer_value(am.group(1))
+                j += 1
+        if 4 <= len(opts) <= 5:
+            q = _mk_question(int(m.group(1)) if m else len(questions) + 1, stmt, opts, correct)
+            q["_numbered"] = bool(m)
+            questions.append(q)
+            i = j
+        else:
+            i += 1
+    return questions
+
+
+def parse_unlettered(text: str) -> dict:
+    """Questões sem letras nas alternativas e/ou sem numeração. Gabarito só se estiver
+    no arquivo (tabela ou "Gabarito: X"); sem gabarito, a questão vai para a Curadoria."""
+    if not (text or "").strip():
+        return {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
+    lines = _clean(text)
+    # remove a região da tabela de gabarito do fim para ela não virar "alternativa"
+    gab_idx = next((i for i in range(len(lines)) if GAB_HEADING.match(lines[i])), None)
+    body = text
+    if gab_idx is not None:
+        body = "\n".join(lines[:gab_idx])
+    candidates = [_parse_indented(body), _parse_paragraphs(body), _parse_lines(body)]
+    best = max(candidates, key=lambda qs: (len(qs), sum(1 for q in qs if q["correct"])))
+    return _finish_unlettered(best, lines)
 
 
 def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
@@ -281,6 +520,8 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
     unique_numbers = len(numbers) == len(set(numbers))
     matrix = {int(n): l.upper() for n, l in MATRIX.findall("\n".join(lines))} if unique_numbers else {}
     table = _gabarito_tables(lines, starts[0][0]) if unique_numbers and not matrix else {}
+    if unique_numbers and not matrix and not table:
+        table = _gabarito_table_loose(lines)  # tabela no fim sem o título "Gabarito"
 
     subject, topic = "Não classificada", "Não classificado"
     for line in lines[:starts[0][0]]:
@@ -325,7 +566,12 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
             om = OPT_START.match(line)
             if cur != "expl" and om and want < 5 and om.group(1).upper() == LETTERS[want]:
                 cur = LETTERS[want]
-                opts[cur] = [om.group(2)]
+                texto_opt = om.group(2).strip()
+                # gabarito destacado no próprio arquivo: "C) ✓ texto", "C) texto (correta)", "C) texto**"
+                if re.match(r"^[✓✔☑]\s*", texto_opt) or re.search(r"[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", texto_opt, re.IGNORECASE):
+                    inline = inline or cur
+                    texto_opt = re.sub(r"^[✓✔☑]\s*|[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", "", texto_opt, flags=re.IGNORECASE).strip()
+                opts[cur] = [texto_opt.rstrip("*").strip()]
                 want += 1
                 continue
             if cur == "stmt":

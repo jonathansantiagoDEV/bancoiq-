@@ -31,7 +31,19 @@ class ImportOut(BaseModel):
     status: str
     extracted_characters: int
     message: str
-    questions_created: int = 0
+    questions_created: int = 0  # novas que entraram prontas para resolver
+    questions_read: int = 0  # questões lidas no arquivo
+    questions_new: int = 0  # novas gravadas (prontas + aguardando gabarito/problema)
+    duplicates_ignored: int = 0
+    pending_answer: int = 0  # aguardando gabarito na Curadoria
+    with_problems: int = 0
+    method: str = ""
+    ai_available: bool = False
+    duplicado: bool = False  # mesmo conteúdo (SHA-256) já constava na base: envio recusado
+    questoes_existentes: int = 0  # quantas questões o arquivo já importado trouxe
+
+class GabaritoIn(BaseModel):
+    letra: str
 
 class SourceOut(BaseModel):
     id: int

@@ -219,6 +219,11 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
             cur["analysis"].append(t)  # texto da resolução depois das alternativas
         elif cur["opts"] and t[:1].islower():
             cur["opts"][-1] += " " + t  # alternativa que continua na página seguinte
+        elif len(cur["opts"]) >= 5:
+            # 6º bloco indentado sem enunciado novo: alternativas órfãs (página pulada).
+            # Não funde na questão anterior; vira grupo sem enunciado e é descartado depois.
+            new("?")
+            cur["opts"].append(t)
         else:
             cur["opts"].append(t)
 
@@ -239,6 +244,26 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
         m = SAYS_ANSWER.search(" ".join(g["head"]))
         return m.group(1).upper() if m else None
 
+    # Trava de segurança do vínculo resolução->questão: em PDF com páginas puladas,
+    # a resolução seguinte nem sempre é da questão mais antiga sem gabarito (no arquivo
+    # de teste, só 1 de 17 vínculos por ordem estava certo). Gabarito só entra se o
+    # texto da resolução realmente falar daquela questão (palavras significativas em
+    # comum com enunciado+alternativas); senão a questão aguarda na Curadoria.
+    import unicodedata
+    _STOP = set("a o e de da do das dos em no na nos nas um uma que se por pelo pela para com sem ao aos "
+                "é são foi ser como mais mas ou quando muito já também sua seu esta este isso esse essa "
+                "entre sobre após antes durante conforme segundo termos artigo alternativa correta "
+                "incorreta questão assinale afirmativa deve pode pois apenas".split())
+
+    def _words(t):
+        t = unicodedata.normalize("NFKD", (t or "").lower())
+        t = "".join(c for c in t if not unicodedata.combining(c))
+        return {w for w in re.findall(r"[a-z]{4,}", t) if w not in _STOP}
+
+    def link_ok(q, expl):
+        qw = _words(q["statement"] + " " + " ".join(q["options"].values()))
+        return len(qw & _words(expl)) >= 5
+
     from collections import Counter
     sizes = Counter(len(g["opts"]) for g in groups if g["kind"] != "R" and not g["cut"] and 2 <= len(g["opts"]) <= 5)
     usual = sizes.most_common(1)[0][0] if sizes else 2
@@ -253,8 +278,10 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
             elif pending:
                 q = pending.pop(0)
                 a = answer_of(g)
-                q["correct"] = a if a and q["options"].get(a) else None
-                q["explanation"] = expl
+                if a and q["options"].get(a) and link_ok(q, expl):
+                    q["correct"] = a
+                    q["explanation"] = expl
+                # sem vínculo confiável: não inventa gabarito; fica aguardando na Curadoria
             continue
         if not (2 <= len(g["opts"]) <= 5) or (g["cut"] and len(g["opts"]) < usual):
             continue  # questão cortada (página faltando) ou sem alternativas
@@ -262,18 +289,21 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
         if len(stmt) < 15:
             continue
         number = g["n"] or len(questions) + 1
+        opts = {L: (g["opts"][i] if i < len(g["opts"]) else "") for i, L in enumerate(LETTERS)}
+        badge = g.get("badge")  # selo "A alternativa correta é a X" na própria questão (OCR)
         q = {"number": number, "subject": subject,
              "topic": subject if subject != "Não classificada" else "Não classificado",
-             "statement": stmt, "options": {L: (g["opts"][i] if i < len(g["opts"]) else "") for i, L in enumerate(LETTERS)},
-             "correct": None, "explanation": "", "legal_basis": ""}
+             "statement": stmt, "options": opts,
+             "correct": badge if badge and opts.get(badge) else None,
+             "explanation": "", "legal_basis": ""}
         questions.append(q)
         by_number[number] = q
         if g["n"] is None:
             pending.append(q)
     for n, (a, expl) in answers.items():
         q = by_number.get(n)
-        if q:
-            q["correct"] = a if a and q["options"].get(a) else None
+        if q and a and q["options"].get(a) and link_ok(q, expl):
+            q["correct"] = a
             q["explanation"] = expl
     return {
         "questions": questions,

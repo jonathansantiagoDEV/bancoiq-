@@ -66,6 +66,8 @@ def normalize_text(text: str) -> str:
     out: list[str] = []
     for raw in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", raw).strip()
+        # negrito de Markdown em volta da alternativa: "**C) texto**" = gabarito destacado -> vira "C) ✓ texto"
+        line = re.sub(r"^\*\*\s*([\(\[]?[A-Ea-e]\s*[\)\].])\s*", r"\1 ✓ ", line)
         # bullets antes da alternativa: "• A) ..." / "- (A) ..."
         line = re.sub(r"^[•\*·]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]])", "", line)
         qm = _Q_FORMS.match(line)
