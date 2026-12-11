@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, NotebookPen, ChevronLeft, Eye, RotateCcw, AlertTriangle } from "lucide-react";
+import MapasMentais from "./MapasMentais";
 
 export type TopicError = { subject: string; topic: string; attempts: number; errors: number; error_rate: number; level: "red" | "yellow" | "green" };
 export type ErrorQuestion = { id: number; topic: string; statement: string; source_question_number?: string | null; wrong_count: number; attempts: number; last_correct: boolean };
@@ -13,9 +14,9 @@ export const LEVELS = {
   green:  { label: "Apenas revisar",      rule: "menos de 25% de erro", card: "border-emerald-300 bg-emerald-50", text: "text-emerald-900", badge: "bg-emerald-600 text-white", bar: "bg-emerald-500" },
 } as const;
 
-type Props = { api: string; onReview: (id: number) => void; onRedo: (ids: number[], title: string) => void };
+type Props = { api: string; authToken?: string; logado?: boolean; disciplinas?: string[]; onEntrar?: () => void; onIrParaMapas?: () => void; onReview: (id: number) => void; onRedo: (ids: number[], title: string) => void };
 
-export default function ErrorBoard({ api, onReview, onRedo }: Props) {
+export default function ErrorBoard({ api, authToken, logado = false, disciplinas = [], onEntrar = () => {}, onIrParaMapas, onReview, onRedo }: Props) {
   const [data, setData] = useState<ErrorsData | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"assuntos" | "cadernos">("assuntos");
@@ -24,9 +25,9 @@ export default function ErrorBoard({ api, onReview, onRedo }: Props) {
   const [onlyOpen, setOnlyOpen] = useState(false);
 
   const load = useCallback(async () => {
-    try { const r = await fetch(`${api}/errors?aluno=${(()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })()}`); if (!r.ok) throw new Error(); setData(await r.json()); setError(""); }
+    try { const r = await fetch(`${api}/errors?aluno=${(()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }); if (!r.ok) throw new Error(); setData(await r.json()); setError(""); }
     catch { setError(`Não foi possível carregar o quadro de erros (${api}).`); }
-  }, [api]);
+  }, [api, authToken]);
   useEffect(() => { load(); }, [load]);
 
   const levelOf = useMemo(() => { const m: Record<string, TopicError["level"]> = {}; data?.topics.forEach(t => { m[t.subject + "||" + t.topic] = t.level; }); return m; }, [data]);
@@ -35,6 +36,14 @@ export default function ErrorBoard({ api, onReview, onRedo }: Props) {
   const items = notebook ? notebook.questions.filter(q => (!topicFilter || q.topic === topicFilter) && (!onlyOpen || !q.last_correct)) : [];
   const totalErrQ = data?.notebooks.reduce((n, b) => n + b.total_questions, 0) ?? 0;
   const totalOpen = data?.notebooks.reduce((n, b) => n + b.open_questions, 0) ?? 0;
+  // Disciplinas dos erros, da que mais erra para a que menos erra: os mapas
+  // dessas matérias são sugeridos primeiro na revisão. Caderno aberto vem na frente.
+  const disciplinasErro = useMemo(() => {
+    const porDisc: Record<string, number> = {};
+    data?.topics.forEach(t => { if (t.errors > 0) porDisc[t.subject] = (porDisc[t.subject] || 0) + t.errors; });
+    const ordenadas = Object.entries(porDisc).sort((a, b) => b[1] - a[1]).map(([s]) => s);
+    return openSubject ? [openSubject, ...ordenadas.filter(s => s !== openSubject)] : ordenadas;
+  }, [data, openSubject]);
 
   return <>
     <div className={card}>
@@ -50,6 +59,9 @@ export default function ErrorBoard({ api, onReview, onRedo }: Props) {
 
     {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
     {!data && !error && <div className={card}>Carregando…</div>}
+
+    <MapasMentais api={api} authToken={authToken} logado={logado} disciplinas={disciplinas}
+      onEntrar={onEntrar} variante="revisao" disciplinasErro={disciplinasErro} onIrParaMapas={onIrParaMapas} />
 
     {data && <div className="flex gap-2">
       {([["assuntos", "Assuntos que mais errei"], ["cadernos", "Cadernos de erros"]] as const).map(([id, label]) =>

@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
 import Curadoria from "./components/Curadoria";
+import MapasMentais from "./components/MapasMentais";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -33,6 +34,22 @@ function alunoId(){
   }catch{ return "semarmazenamento"; }
 }
 const comAluno = (url:string) => `${url}${url.includes("?")?"&":"?"}aluno=${alunoId()}`;
+// Conta: com login, o progresso é da conta (qualquer dispositivo); sem login,
+// continua o id local deste aparelho. O token fica guardado no aparelho.
+type Usuario = { id:number; email:string; nome:string; tema:string };
+type Tema = "claro"|"escuro"|"automatico";
+const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
+function aplicarTema(pref:Tema){
+  try{
+    localStorage.setItem("bancoiq_tema", pref);
+    const escuro = pref==="escuro" || (pref==="automatico" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const h = document.documentElement;
+    h.classList.toggle("dark", escuro); h.dataset.tema = pref;
+    h.style.colorScheme = escuro ? "dark" : "light";
+    h.style.background = escuro ? "#0b1220" : "#f5f7fb";
+  }catch{}
+}
+const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
 // Alerta curto gerado pelo próprio navegador (3 bipes)
 function beep(){
   try{
@@ -90,8 +107,22 @@ export default function Home() {
  const [poolTitle,setPoolTitle] = useState("");
  const [reviewMode,setReviewMode] = useState(false);
  const [showOptions,setShowOptions] = useState(false);
- const [acervoTab,setAcervoTab] = useState<"arquivos"|"lei">("arquivos");
+ const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">("arquivos");
  const [statsAt,setStatsAt] = useState<Date|null>(null);
+ const [usuario,setUsuario] = useState<Usuario|null>(null);
+ const [authToken,setAuthToken] = useState("");
+ const [authChecked,setAuthChecked] = useState(false);
+ const [authModal,setAuthModal] = useState(false);
+ const [authMode,setAuthMode] = useState<"entrar"|"criar">("entrar");
+ const [authNome,setAuthNome] = useState("");
+ const [authEmail,setAuthEmail] = useState("");
+ const [authSenha,setAuthSenha] = useState("");
+ const [authErro,setAuthErro] = useState("");
+ const [authBusy,setAuthBusy] = useState(false);
+ const [claimCount,setClaimCount] = useState<number|null>(null); // respostas locais a oferecer para a conta
+ const [claimMapas,setClaimMapas] = useState(0); // mapas mentais locais a oferecer para a conta
+ const [claimMsg,setClaimMsg] = useState("");
+ const [tema,setTemaState] = useState<Tema>("automatico");
 
  const isDemo = loaded && apiQuestions.length === 0;
  const base = apiQuestions.length ? apiQuestions : demo;
@@ -107,9 +138,28 @@ export default function Home() {
 
  const loadQuestions = useCallback(async()=>{ try{ const r=await fetch(`${API}/questions`); if(r.ok) setApiQuestions(await r.json()); }catch{} setLoaded(true); },[]);
  const loadSources = useCallback(async()=>{ try{ const r=await fetch(`${API}/imports`); if(r.ok) setSources(await r.json()); }catch{} },[]);
- const loadStats = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/stats`)); if(r.ok){ setApiStats(await r.json()); setStatsAt(new Date()); } }catch{} },[]);
- const loadHistory = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/attempts/resumo`)); if(r.ok) setHistory(await r.json()); }catch{} },[]);
+ const authHeaders = useCallback((token=authToken):Record<string,string> => token ? {Authorization:`Bearer ${token}`} : {},[authToken]);
+ const loadStats = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/stats`),{headers:authHeaders()}); if(r.ok){ setApiStats(await r.json()); setStatsAt(new Date()); } }catch{} },[authHeaders]);
+ const loadHistory = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/attempts/resumo`),{headers:authHeaders()}); if(r.ok) setHistory(await r.json()); }catch{} },[authHeaders]);
  useEffect(()=>{ loadQuestions(); },[loadQuestions]);
+ useEffect(()=>{ // tema deste aparelho + conta já logada neste aparelho
+   const pref = temaGuardado(); setTemaState(pref); aplicarTema(pref);
+   const mq = window.matchMedia("(prefers-color-scheme: dark)");
+   const onChange = () => { if(temaGuardado()==="automatico") aplicarTema("automatico"); };
+   mq.addEventListener?.("change", onChange);
+   const token = tokenGuardado();
+   if(!token){ setAuthChecked(true); }
+   else {
+     fetch(`${API}/auth/eu`,{headers:{Authorization:`Bearer ${token}`}})
+       .then(async r=>{ if(!r.ok) throw new Error(); const u=await r.json(); setAuthToken(token); setUsuario(u);
+         if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); } })
+       .catch(()=>{ try{ localStorage.removeItem("bancoiq_token"); }catch{} })
+       .finally(()=>setAuthChecked(true));
+   }
+   return ()=>mq.removeEventListener?.("change", onChange);
+ },[]);
+ // trocou de conta (entrou/saiu): recarrega progresso da fonte certa
+ useEffect(()=>{ if(authChecked){ loadStats(); loadHistory(); } },[authToken,authChecked,loadStats,loadHistory]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ if(view==="resolver") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
@@ -188,13 +238,72 @@ export default function Home() {
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used)}]);
-   if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(()=>{loadStats();loadHistory();}).catch(()=>{});
+   if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(()=>{loadStats();loadHistory();}).catch(()=>{});
    window.setTimeout(()=>setPhase("comment"),2000);
  };
 
+
+ // ------------------------------------------------------------ conta e tema
+ const mudarTema = (pref:Tema) => {
+   setTemaState(pref); aplicarTema(pref);
+   if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({tema:pref})}).catch(()=>{});
+ };
+ const depoisDeEntrar = async (token:string, u:Usuario) => {
+   try{ localStorage.setItem("bancoiq_token", token); }catch{}
+   setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro("");
+   if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
+   // Este aparelho tem progresso/mapas de visitante? Oferece trazer para a conta.
+   try{
+     const [r, rm] = await Promise.all([
+       fetch(comAluno(`${API}/stats`)), // sem token: progresso local
+       fetch(comAluno(`${API}/mapas`)), // sem token: mapas locais
+     ]);
+     let respostas = 0, mapasLocais = 0;
+     if(r.ok){ const st = await r.json(); respostas = st.attempts||0; }
+     if(rm.ok){ const lista = await rm.json(); mapasLocais = Array.isArray(lista) ? lista.length : 0; }
+     if(respostas>0 || mapasLocais>0){ setClaimCount(respostas); setClaimMapas(mapasLocais); }
+   }catch{}
+ };
+ const enviarAuth = async () => {
+   if(authBusy) return;
+   setAuthErro("");
+   if(authMode==="criar" && authSenha.length<8){ setAuthErro("A senha precisa ter pelo menos 8 caracteres."); return; }
+   setAuthBusy(true);
+   try{
+     const r = await fetch(`${API}/auth/${authMode==="criar"?"registrar":"entrar"}`,{method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify(authMode==="criar"?{email:authEmail,senha:authSenha,nome:authNome}:{email:authEmail,senha:authSenha})});
+     const data = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(data.detail || "Não foi possível continuar. Tente de novo.");
+     await depoisDeEntrar(data.token, data.usuario);
+   }catch(e){ setAuthErro(e instanceof TypeError ? "O servidor não respondeu. Espere 1 minuto e tente de novo." : (e instanceof Error ? e.message : "Falha ao entrar.")); }
+   finally{ setAuthBusy(false); }
+ };
+ const sair = async () => {
+   try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
+   try{ localStorage.removeItem("bancoiq_token"); }catch{}
+   setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
+ };
+ const trazerProgresso = async () => {
+   try{
+     const r = await fetch(`${API}/auth/reivindicar`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({aluno:alunoId()})});
+     const data = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(data.detail || "Não foi possível trazer o progresso.");
+     setClaimMsg(data.message || "Progresso trazido para a sua conta.");
+   }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
+   setClaimCount(null); loadStats(); loadHistory();
+ };
+ const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setAuthModal(true); };
+ const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
+ const temaIcon = tema==="claro" ? <Sun size={17}/> : tema==="escuro" ? <Moon size={17}/> : <Monitor size={17}/>;
+ const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
+ const temaSelector = <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tema">
+   {([["claro","Claro",Sun],["escuro","Escuro",Moon],["automatico","Automático",Monitor]] as const).map(([id,label,Icon])=>
+     <button key={id} onClick={()=>mudarTema(id)} aria-pressed={tema===id} className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold ${tema===id?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}><Icon size={15}/>{label}</button>)}
+ </div>;
+
  const limparProgresso = async () => {
    setConfirmClear(false);
-   try{ const r=await fetch(comAluno(`${API}/attempts`),{method:"DELETE"}); if(!r.ok) throw new Error(); }catch{ window.alert("Não foi possível limpar agora. Tente de novo em 1 minuto."); return; }
+   try{ const r=await fetch(comAluno(`${API}/attempts`),{method:"DELETE",headers:authHeaders()}); if(!r.ok) throw new Error(); }catch{ window.alert("Não foi possível limpar agora. Tente de novo em 1 minuto."); return; }
    endSession(); setHistory({answered_ids:[],error_ids:[]}); await loadStats();
  };
  const errMsg = (e:unknown) => e instanceof TypeError ? `O servidor (${API}) não respondeu. Ele pode estar acordando ou ter reiniciado: espere 1 minuto e tente de novo. Se continuar, veja os Logs no Render.` : (e instanceof Error ? e.message : "Falha na operação.");
@@ -301,7 +410,10 @@ export default function Home() {
  </div>;
 
  return <main className="min-h-screen">
-  <header className="bg-[#101d35] text-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-500 p-2"><GraduationCap size={23}/></div><div><div className="font-bold tracking-wide">DPE-PB <span className="text-blue-300">QUESTÕES</span></div><div className="hidden text-xs text-slate-300 sm:block">Seu ambiente pessoal de preparação</div></div></div><div className="hidden items-center gap-2 text-sm text-slate-300 sm:flex"><span className="h-2 w-2 rounded-full bg-emerald-400"/> Banco pessoal de questões</div></div></header>
+  <header className="bg-[#101d35] text-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-500 p-2"><GraduationCap size={23}/></div><div><div className="font-bold tracking-wide">DPE-PB <span className="text-blue-300">QUESTÕES</span></div><div className="hidden text-xs text-slate-300 sm:block">Seu ambiente pessoal de preparação</div></div></div><div className="flex shrink-0 items-center gap-2">
+     <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20">{temaIcon}<span className="hidden sm:inline">{temaLabel}</span></button>
+     <button onClick={()=>abrirConta(usuario?"entrar":"entrar")} className="flex max-w-[150px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+    </div></div></header>
   <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-3 pb-28 pt-4 sm:px-5 sm:pt-7 lg:grid-cols-[230px_minmax(0,1fr)] lg:pb-7">
    <aside className="hidden space-y-2 lg:block">
     <div className="mb-4 rounded-2xl bg-white p-4 shadow-sm"><div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Área de estudos</div><div className="mt-1 text-lg font-bold">DPE-PB</div><div className="text-sm text-slate-500">Preparação direcionada</div></div>
@@ -312,6 +424,12 @@ export default function Home() {
 
    {view==="painel" && <>
     {demoBanner}
+    {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
+    {authChecked && !usuario && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4">
+      <div className="min-w-0"><div className="font-bold text-blue-900">Entre para ver seu progresso em qualquer dispositivo</div>
+      <p className="mt-1 text-sm leading-6 text-blue-900/80">Crie sua conta neste aparelho para trazer o progresso que já está aqui. Depois é só entrar com o mesmo e-mail e senha no computador ou em outro celular.</p></div>
+      <div className="flex shrink-0 gap-2"><button onClick={()=>abrirConta("criar")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Criar conta</button><button onClick={()=>abrirConta("entrar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Entrar</button></div>
+    </div>}
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
      <div className={card}><div className="text-sm text-slate-500">Questões no acervo</div><div className="mt-2 text-xl font-bold sm:text-2xl">{loaded?apiQuestions.length:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
      <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
@@ -392,10 +510,11 @@ export default function Home() {
     </div></>}
    </>}
 
-   {view==="erros" && <ErrorBoard api={API} onReview={reviewQuestion} onRedo={redoQuestions}/>}
+   {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
 
    {view==="acervo" && <>
-    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-slate-900 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-slate-900 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
+    {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
     {acervoTab==="lei" && <LeiSeca api={API}/>}
     {acervoTab==="arquivos" && <>
     <Curadoria api={API} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
@@ -434,7 +553,7 @@ export default function Home() {
    </div>}
 
    {view==="desempenho" && <>
-    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">Seu progresso fica salvo só neste aparelho e não se mistura com o de outras pessoas.</p><button onClick={()=>setConfirmClear(true)} className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">{usuario ? <>Progresso da sua conta (<b>{usuario.email}</b>): aparece em qualquer dispositivo em que você entrar.</> : <>Você está como visitante: o progresso fica só neste aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta</button> para ver em qualquer dispositivo.</>}</p><button onClick={()=>setConfirmClear(true)} className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button></div>
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
      <div className={card}><div className="text-sm text-slate-500">Taxa de acerto</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
@@ -445,6 +564,56 @@ export default function Home() {
 
    </section>
   </div>
+
+ {authModal&&(
+  <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setAuthModal(false)}>
+   <div role="dialog" aria-modal="true" aria-label="Conta" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+    {usuario ? <>
+     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-50 text-blue-600"><CircleUserRound size={24}/></div>
+     <h3 className="mt-3 break-words text-center text-lg font-bold text-slate-900">{usuario.nome || "Sua conta"}</h3>
+     <p className="break-words text-center text-sm text-slate-600">{usuario.email}</p>
+     <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-center text-xs leading-5 text-emerald-900">Seu progresso está na conta: entre com este e-mail e senha em qualquer dispositivo para continuar de onde parou.</p>
+     <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}
+      <p className="mt-2 text-xs text-slate-500">A escolha fica salva na conta e acompanha você nos outros aparelhos.</p></div>
+     <div className="mt-6 grid grid-cols-2 gap-3">
+      <button autoFocus onClick={()=>setAuthModal(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fechar</button>
+      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><LogOut size={15}/> Sair</button>
+     </div>
+    </> : <>
+     <h3 className="text-center text-lg font-bold text-slate-900">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
+     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Entre para ver seu progresso em qualquer dispositivo — celular, computador ou outro aparelho.</p>
+     <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
+      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
+      <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
+     </div>
+     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); enviarAuth();}}>
+      {authMode==="criar" && <label className="block text-sm font-medium text-slate-700">Nome (opcional)
+        <input type="text" autoComplete="name" value={authNome} onChange={e=>setAuthNome(e.target.value)} placeholder="Como quer ser chamado" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>}
+      <label className="block text-sm font-medium text-slate-700">E-mail
+        <input type="email" required autoComplete="email" inputMode="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="voce@exemplo.com" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+      <label className="block text-sm font-medium text-slate-700">Senha
+        <input type="password" required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
+      {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
+      <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? "Aguarde…" : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+     </form>
+     <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
+     <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+    </>}
+   </div>
+  </div>)}
+ {claimCount!==null && usuario && (
+  <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
+   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
+    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} resposta(s)</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} mapa(s) mental(is)</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
+    <div className="mt-6 grid grid-cols-2 gap-3">
+     <button onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
+     <button autoFocus onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
+    </div>
+   </div>
+  </div>)}
  {confirmEnd&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
@@ -461,7 +630,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Limpar seu progresso?</h3>
-    <p className="mt-2 text-center text-sm text-slate-600">Apaga suas respostas, o quadro de erros e o desempenho <b>neste aparelho</b>. As questões do banco não são apagadas. Isso não pode ser desfeito.</p>
+    <p className="mt-2 text-center text-sm text-slate-600">Apaga suas respostas, o quadro de erros e o desempenho {usuario ? <b>da sua conta, em todos os dispositivos</b> : <b>neste aparelho</b>}. As questões do banco não são apagadas. Isso não pode ser desfeito.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmClear(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
      <button onClick={limparProgresso} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700">Sim, limpar</button>

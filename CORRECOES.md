@@ -226,3 +226,103 @@ sem questões enviado 2x: não é recusado, é lido de novo. Frontend:
 Deploy: backup do Supabase antes, subir o zip ao GitHub, Render (backend)
 e Vercel (frontend) redeployam; nenhuma variável nova, nenhuma migração
 (coluna `sha256` já existia).
+
+---
+
+# Contas, progresso em qualquer dispositivo e tema (2026-12-11, rodada 5)
+
+## Conta com login (progresso sincronizado)
+- Novas tabelas criadas sozinhas na subida (`create_all`, sem apagar nada):
+  `users`, `auth_sessions`, `local_claims`. Nenhuma variável nova.
+- Senha guardada só como hash scrypt com salt (biblioteca padrão, sem
+  dependência nova). Sessão: token aleatório longo no aparelho, no banco só
+  o SHA-256 dele; vale 90 dias; **Sair** revoga aquele aparelho.
+- Endpoints: `POST /auth/registrar`, `POST /auth/entrar`, `POST /auth/sair`,
+  `GET /auth/eu`, `POST /auth/reivindicar`, `PUT /auth/preferencias`.
+  Erro de login é genérico ("E-mail ou senha incorretos"), e há limite de
+  tentativas seguidas por e-mail+IP.
+- Logado, o progresso é da conta (`attempts.owner_id = "user:<id>"`):
+  Painel, Resolver (só-erros/só-não-respondidas), Quadro de erros,
+  Evolução e Limpar progresso enxergam a conta em qualquer dispositivo.
+  Sem login, continua como antes: progresso só neste aparelho (visitante).
+- **Trazer o progresso do aparelho:** ao criar conta/entrar num aparelho que
+  já tem respostas de visitante, o site oferece "Trazer para a conta".
+  Repetir não duplica, e outra conta não consegue reivindicar o mesmo
+  aparelho.
+- **Como o John usa:** 1) no **celular onde o progresso está hoje**, toque em
+  **Entrar → Criar conta** (e-mail + senha de 8+ caracteres) e aceite
+  "Trazer para a conta"; 2) nos outros aparelhos, **Entrar** com o mesmo
+  e-mail e senha — o progresso aparece. Guarde bem a senha: **nesta versão
+  não há recuperação por e-mail**; esquecendo, só com reset manual no banco.
+
+## Tema Claro / Escuro / Automático
+- Botão no topo (sol/lua/automático, fácil no celular) e seletor na tela da
+  conta. Automático segue o sistema e muda junto com ele.
+- Preferência salva no aparelho e, logado, **na conta** — ao entrar em outro
+  aparelho, o tema salvo é aplicado. Script no layout aplica o tema antes
+  da primeira pintura (sem flash de tema errado).
+- Contraste revisado em Painel, Resolver, Erros, Acervo, Importar, Evolução,
+  login, modais, cartões verde/âmbar e feedback certo/errado: no escuro as
+  superfícies viram azul-marinho, textos clareiam e os destaques
+  (verde/âmbar/vermelho/azul) mantêm leitura.
+
+## Testes desta rodada (SQLite local, backend real via TestClient)
+33 verificações, todas passando: visitante responde 2 (1 certa) → cria conta
+→ reivindica (move 2, repetir move 0) → segundo cliente só com login vê as
+mesmas estatísticas, quadro de erros e resumo → responde no 2º dispositivo e
+o 1º vê (3 respostas, 2 acertos) → tema escuro salvo na conta é lido pelo
+2º cliente → conta B zerada, não rouba o progresso local (409) e limpar o
+progresso dela não toca na conta A → senha errada e e-mail inexistente têm a
+mesma mensagem → logout revoga só aquela sessão → senha e token guardados
+como hash. Regressão: seed 332, lote-03 importa +100, reenvio recusado como
+duplicado (total 432). Frontend: `npm run build` sem erro (rota `/` 30,9 kB);
+script anti-flash presente no HTML gerado.
+
+Deploy: backup do Supabase antes, subir o zip ao GitHub, Render (backend) e
+Vercel (frontend) redeployam; nenhuma variável nova. As tabelas novas são
+criadas na primeira subida sem tocar em questões/respostas/importações.
+
+## Mapas mentais no Acervo (biblioteca pessoal, separada das questões)
+- Nova aba **"Mapas mentais"** dentro de **Meu acervo**, com área própria de
+  adicionar (upload, título editável pré-preenchido pelo nome do arquivo e
+  disciplina opcional do edital) — visualmente separada do **Importar
+  materiais**, que continua sendo só para questões. Mapa não entra no
+  importador de questões e questão não entra na área de mapas.
+- **Formatos aceitos:** PDF e imagens JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
+  HEIC/HEIF, TIFF e ICO, até **15 MB por mapa**. O tipo é conferido pela
+  assinatura do arquivo, não só pela extensão (PNG renomeado entra como PNG;
+  texto disfarçado de imagem é recusado com mensagem clara).
+- **Onde fica guardado:** os bytes vão para a tabela nova `mapas_mentais` no
+  próprio banco (Supabase), porque o disco do Render é efêmero — assim o mapa
+  sobrevive a redeploy. Atenção ao espaço: o plano gratuito do Supabase tem
+  limite de banco (500 MB); mapas muito grandes comem esse espaço, por isso o
+  teto de 15 MB por arquivo. Prefira imagem comprimida/JPG quando der.
+- **Dono igual ao progresso:** logado, os mapas são da conta e aparecem em
+  qualquer dispositivo; visitante, ficam só neste aparelho — e ao criar
+  conta/entrar, o site oferece trazer respostas **e mapas** para a conta
+  ("Trazer para a conta"), sem duplicar e sem outra conta conseguir roubar.
+- **Duplicado recusado:** enviar o mesmo arquivo de novo (mesmo conteúdo,
+  mesmo renomeado) mostra "Este mapa já consta no seu acervo." e não duplica.
+  Outra conta não lista, não baixa e não exclui mapa que não é dela.
+- **Visualização:** cartões com miniatura (imagens comuns), busca por título e
+  filtro por disciplina; tocar abre em tela cheia com zoom (+/− e toque
+  duplo) para imagem e PDF embutido com botão de abrir em tela cheia/baixar
+  o original. Excluir pede confirmação. HEIC/HEIF fica guardado e baixável,
+  mas alguns navegadores não mostram direto na tela — a tela avisa e oferece
+  baixar; para ver no site, envie também em JPG/PNG. SVG é servido com
+  Content-Security-Policy sandbox (script dentro do SVG não executa).
+- **Na revisão:** o **Quadro de erros** ganhou a seção **"Mapas para
+  revisar"**, com os mapas das disciplinas em que o aluno mais erra primeiro
+  (selo "dos seus erros"; o caderno aberto puxa a disciplina dele para a
+  frente), para abrir o mapa da matéria sem sair do fluxo de revisão. Sem
+  mapa ainda, a seção convida a adicionar no Acervo.
+- **Como o John usa:** Meu acervo → **Mapas mentais** → escolher imagem/PDF →
+  ajustar título/disciplina → **Guardar mapa no acervo**. Para revisar:
+  Quadro de erros → **Mapas para revisar** → tocar no mapa.
+- Testes desta rodada (SQLite local, API real): 44 verificações — PNG/JPG/
+  WEBP/GIF/BMP/SVG/AVIF/HEIC/PDF entram, bytes baixados idênticos (hash),
+  duplicado recusado, inválido/vazio/grande demais recusados com mensagem,
+  isolamento entre visitante/contas, reivindicação move os mapas para a
+  conta, 2º dispositivo vê e baixa, excluir some; regressão seed 332 +
+  lote-03 importa +100 e reenvio recusado (total 432). Frontend:
+  `npm run build` sem erro (rota `/` 36,3 kB).

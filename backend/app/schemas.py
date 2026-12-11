@@ -99,3 +99,40 @@ class ErrorsOut(BaseModel):
 class LegalSource(BaseModel):
     url: Optional[str] = None
     content: Optional[str] = None
+
+class RegistrarIn(BaseModel):
+    email: str = ""
+    senha: str = ""
+    nome: Optional[str] = None
+
+class EntrarIn(BaseModel):
+    email: str = ""
+    senha: str = ""
+
+class UsuarioOut(BaseModel):
+    id: int
+    email: str
+    nome: str = ""
+    tema: str = "automatico"
+
+class AuthOut(BaseModel):
+    token: str
+    usuario: UsuarioOut
+    expira_em: str
+
+class ReivindicarIn(BaseModel):
+    aluno: str = ""  # id local do aparelho (sem o prefixo 'aluno:')
+
+class PreferenciasIn(BaseModel):
+    tema: str = "automatico"
+
+class MapaOut(BaseModel):
+    id: int
+    titulo: str = ""
+    disciplina: str = ""
+    nome_original: str = ""
+    content_type: str = ""
+    tamanho: int = 0
+    criado_em: str = ""
+    duplicado: bool = False  # mesmo conteúdo já constava no acervo do dono
+    message: str = ""

@@ -1,20 +1,20 @@
 from pathlib import Path
 import hashlib
 import logging
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, Query
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, cast, Integer
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
-from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental
+from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -45,6 +45,108 @@ def health():
     return {"status": "ok", "service": "dpe-pb-questoes"}
 
 OWNER = "local-dev"
+
+# ------------------------------------------------------------ contas e login
+# Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
+# id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
+# progresso é o da conta em qualquer dispositivo.
+def _usuario_out(u: User) -> UsuarioOut:
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico")
+
+def _token_do_header(authorization: str) -> str:
+    h = (authorization or "").strip()
+    return h[7:].strip() if h.lower().startswith("bearer ") else ""
+
+def usuario_atual(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+    user = auth_svc.usuario_do_token(db, _token_do_header(authorization))
+    if not user:
+        raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
+    return user
+
+@app.post("/auth/registrar", response_model=AuthOut)
+def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
+    email = auth_svc.normalizar_email(data.email)
+    if not auth_svc.email_valido(email):
+        raise HTTPException(400, "Informe um e-mail válido, por exemplo voce@exemplo.com.")
+    if len(data.senha or "") < 8:
+        raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
+    if db.query(User).filter_by(email=email).first():
+        raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
+    user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha))
+    db.add(user); db.commit(); db.refresh(user)
+    token, expira = auth_svc.criar_sessao(db, user)
+    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+
+@app.post("/auth/entrar", response_model=AuthOut)
+def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
+    email = auth_svc.normalizar_email(data.email)
+    ip = request.client.host if request.client else "?"
+    chave = f"{email}|{ip}"
+    if auth_svc.login_bloqueado(chave):
+        raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
+    user = db.query(User).filter_by(email=email).first()
+    if not auth_svc.conferir_ou_queimar(data.senha or "", user):
+        auth_svc.registrar_falha(chave)
+        raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
+    auth_svc.limpar_falhas(chave)
+    token, expira = auth_svc.criar_sessao(db, user)
+    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+
+@app.post("/auth/sair")
+def sair(authorization: str = Header(""), db: Session = Depends(get_db)):
+    auth_svc.revogar_token(db, _token_do_header(authorization))
+    return {"ok": True}
+
+@app.get("/auth/eu", response_model=UsuarioOut)
+def eu(user: User = Depends(usuario_atual)):
+    return _usuario_out(user)
+
+@app.put("/auth/preferencias", response_model=UsuarioOut)
+def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    tema = (data.tema or "").strip().lower()
+    if tema not in auth_svc.TEMAS:
+        raise HTTPException(400, "Tema inválido: use claro, escuro ou automatico.")
+    user.tema = tema
+    db.commit()
+    return _usuario_out(user)
+
+@app.post("/auth/reivindicar")
+def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Traz o progresso deste aparelho (id local) para a conta, uma única vez
+    por aparelho: repetir não duplica e outra conta não consegue roubar."""
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", data.aluno or ""):
+        raise HTTPException(400, "Identificador do aparelho inválido. Recarregue a página.")
+    local = "aluno:" + data.aluno
+    claim = db.query(LocalClaim).filter_by(local_id=local).first()
+    if claim and claim.user_id != user.id:
+        raise HTTPException(409, "O progresso deste aparelho já foi vinculado a outra conta e não pode ser movido.")
+    movidas = (db.query(Attempt).filter(Attempt.owner_id == local)
+               .update({Attempt.owner_id: f"user:{user.id}"}, synchronize_session=False))
+    # Mapas mentais do aparelho acompanham a conta no mesmo gesto. Se a conta
+    # já tem o mesmo arquivo (mesmo hash), a cópia do visitante é descartada.
+    mapas_movidos = 0
+    hashes_conta = {h for (h,) in db.query(MapaMental.sha256)
+                    .filter(MapaMental.owner_id == f"user:{user.id}").all()}
+    for mapa in db.query(MapaMental).filter(MapaMental.owner_id == local).all():
+        if mapa.sha256 in hashes_conta:
+            db.delete(mapa)
+        else:
+            mapa.owner_id = f"user:{user.id}"
+            hashes_conta.add(mapa.sha256)
+            mapas_movidos += 1
+    if not claim:
+        db.add(LocalClaim(local_id=local, user_id=user.id))
+    db.commit()
+    partes = []
+    if movidas:
+        partes.append(f"{movidas} resposta(s)")
+    if mapas_movidos:
+        partes.append(f"{mapas_movidos} mapa(s) mental(is)")
+    return {"movidas": movidas, "mapas_movidos": mapas_movidos,
+            "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
+                        if partes else "Nada novo neste aparelho para trazer para a conta.")}
+
 
 def _extract(record: SourceFile) -> None:
     """(Re)extrai o texto do arquivo guardado, se ele ainda existir no disco."""
@@ -370,9 +472,18 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depen
         raise HTTPException(404, "Arquivo não encontrado.")
     return {"total_characters": len(f.extracted_text or ""), "text": (f.extracted_text or "")[start:start + min(chars, 20000)]}
 
-def aluno_id(aluno: str = Query("", max_length=64)) -> str:
-    """Progresso é por aparelho: o site gera um id aleatório no navegador e manda em ?aluno=.
-    Sem id válido, o progresso não é misturado com o de ninguém."""
+def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
+             db: Session = Depends(get_db)) -> str:
+    """Dono do progresso: logado (Bearer válido) = a conta, em qualquer
+    dispositivo; visitante = id aleatório do aparelho em ?aluno=.
+    Token presente mas inválido/expirado = 401 (o site pede login de novo,
+    em vez de cair silenciosamente no progresso do aparelho)."""
+    token = _token_do_header(authorization)
+    if token:
+        user = auth_svc.usuario_do_token(db, token)
+        if not user:
+            raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
+        return f"user:{user.id}"
     import re as _re
     if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
         raise HTTPException(400, "Identificador do aluno ausente. Recarregue a página.")
@@ -396,6 +507,85 @@ def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_d
     n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
     db.commit()
     return {"removidas": n}
+
+
+# ------------------------------------------------------------ mapas mentais
+# Biblioteca pessoal no Acervo, separada do importador de questões: imagem ou
+# PDF guardado em bytes no banco (disco do Render é efêmero). Dono no mesmo
+# padrão do progresso: logado = conta em qualquer dispositivo; visitante =
+# só neste aparelho, e os mapas são reivindicados ao entrar/criar conta.
+def _mapa_out(m: MapaMental, duplicado: bool = False, message: str = "") -> MapaOut:
+    return MapaOut(id=m.id, titulo=m.titulo or "", disciplina=m.disciplina or "",
+                   nome_original=m.nome_original or "", content_type=m.content_type or "",
+                   tamanho=m.tamanho or 0,
+                   criado_em=m.criado_em.isoformat() if m.criado_em else "",
+                   duplicado=duplicado, message=message)
+
+
+@app.post("/mapas", response_model=MapaOut)
+async def enviar_mapa(file: UploadFile = File(...), titulo: str = Form(""),
+                      disciplina: str = Form(""),
+                      aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "O arquivo veio vazio. Escolha a imagem ou o PDF do mapa e tente de novo.")
+    if len(content) > mapas_svc.MAX_MAPA_MB * 1024 * 1024:
+        raise HTTPException(413, f"Este mapa tem {len(content) / 1024 / 1024:.1f} MB e o limite é "
+                                 f"{mapas_svc.MAX_MAPA_MB} MB por mapa. Comprima a imagem ou o PDF e envie de novo.")
+    tipo = mapas_svc.detectar_tipo(content)
+    if not tipo:
+        raise HTTPException(415, f"Não reconheci este arquivo como {mapas_svc.FORMATOS_TEXTO}. "
+                                 "Confira se é mesmo a imagem/PDF do mapa mental e tente de novo.")
+    digest = hashlib.sha256(content).hexdigest()
+    existente = db.query(MapaMental).filter_by(owner_id=aluno, sha256=digest).first()
+    if existente:
+        return _mapa_out(existente, duplicado=True,
+                         message=f"Este mapa já consta no seu acervo. Ele foi enviado antes como "
+                                 f"“{existente.titulo or existente.nome_original}”; nada foi duplicado.")
+    nome = (file.filename or "mapa").strip()[:255]
+    titulo_limpo = (titulo or "").strip()[:160] or Path(nome).stem.replace("_", " ").replace("-", " ").strip()[:160] or "Mapa mental"
+    disciplina_limpa = (disciplina or "").strip()[:120]
+    if disciplina_limpa and disciplina_limpa not in curadoria.EDITAL:
+        disciplina_limpa = ""  # disciplina é opcional; fora do edital, guarda sem disciplina
+    mapa = MapaMental(owner_id=aluno, titulo=titulo_limpo, disciplina=disciplina_limpa,
+                      nome_original=nome, content_type=tipo, tamanho=len(content),
+                      sha256=digest, dados=content)
+    db.add(mapa); db.commit(); db.refresh(mapa)
+    return _mapa_out(mapa, message=f"Mapa “{titulo_limpo}” guardado no seu acervo ({mapas_svc.rotulo(tipo)}).")
+
+
+@app.get("/mapas", response_model=list[MapaOut])
+def listar_mapas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    mapas = (db.query(MapaMental).filter(MapaMental.owner_id == aluno)
+             .order_by(MapaMental.id.desc()).all())
+    return [_mapa_out(m) for m in mapas]
+
+
+@app.get("/mapas/{mapa_id}/arquivo")
+def arquivo_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
+    if not mapa:
+        raise HTTPException(404, "Mapa não encontrado no seu acervo.")
+    nome_seguro = "".join(c for c in (mapa.nome_original or "mapa") if c not in '"\\/\r\n')[:120] or "mapa"
+    headers = {
+        "Content-Disposition": f'inline; filename="{nome_seguro}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=3600",
+    }
+    if mapa.content_type == "image/svg+xml":
+        # SVG pode conter script: sandbox impede execução no domínio do site
+        headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return Response(content=mapa.dados, media_type=mapa.content_type, headers=headers)
+
+
+@app.delete("/mapas/{mapa_id}")
+def excluir_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
+    if not mapa:
+        raise HTTPException(404, "Mapa não encontrado no seu acervo.")
+    titulo = mapa.titulo or mapa.nome_original
+    db.delete(mapa); db.commit()
+    return {"ok": True, "message": f"Mapa “{titulo}” excluído do seu acervo."}
 
 
 @app.get("/stats", response_model=StatsOut)
