@@ -37,24 +37,20 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
   };
 
   return <div className={box}>
-    <div className="flex items-center gap-2 font-bold"><ShieldCheck size={18} className="text-blue-600" /> Limpeza do acervo</div>
-    <p className="mt-2 text-sm text-slate-600">Remove questões repetidas, tira cabeçalho/rodapé que vazou do PDF, coloca as disciplinas com os nomes do edital e separa as questões incompletas. Primeiro simule: nada é gravado até você clicar em “Aplicar”.</p>
-    <div className="mt-3 flex flex-wrap gap-2">
-      <button disabled={busy} onClick={() => rodar(false)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busy ? "Processando…" : "1. Simular limpeza"}</button>
-      <button disabled={busy || !rel || rel.aplicado} onClick={() => rodar(true)} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40">2. Aplicar limpeza</button>
-    </div>
+    <div className="flex items-center gap-2 font-bold"><ShieldCheck size={18} className="text-blue-600" /> Questões repetidas</div>
+    <p className="mt-2 text-sm text-slate-600">Quando houver questões iguais, fica <b>uma</b> no banco e só as cópias saem. As respostas que você já deu nas cópias passam para a que fica. Pode clicar quantas vezes quiser: questão sem repetição nunca é apagada.</p>
+    <button disabled={busy} onClick={() => rodar(true)} className="mt-3 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">{busy ? "Filtrando…" : "Filtrar questões repetidas"}</button>
     {erro && <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-800">{erro}</p>}
 
     {rel && <div className="mt-4 space-y-4 text-sm">
       <div className={`rounded-lg p-3 text-xs ${rel.aplicado ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
-        {rel.aplicado ? "Limpeza aplicada." : "Simulação — nada foi alterado ainda."} Havia <b>{rel.antes_total}</b> questões;
-        {" "}<b>{rel.duplicadas_removidas}</b> duplicadas {rel.aplicado ? "removidas" : "seriam removidas"} ({rel.grupos_com_duplicata} grupos);
-        {" "}<b>{rel.depois_validas}</b> ficam no acervo e <b>{rel.com_problema}</b> vão para “Questões com problema”.
-        {rel.grupos_com_gabarito_divergente > 0 && <> Atenção: {rel.grupos_com_gabarito_divergente} grupos de cópias tinham gabaritos diferentes entre si (ficou a cópia com comentário mais completo).</>}
-        {" "}Respostas que você já tinha dado nas cópias passam para a cópia que fica.
+        {rel.duplicadas_removidas === 0 ? "Nenhuma questão repetida encontrada." : <>Havia <b>{rel.antes_total}</b> questões; <b>{rel.duplicadas_removidas}</b> cópias repetidas foram removidas, mantendo uma de cada ({rel.grupos_com_duplicata} questões tinham cópia).</>}
+        {" "}Agora há <b>{rel.depois_validas}</b> questões no banco{rel.com_problema > 0 && <> e <b>{rel.com_problema}</b> em “Questões com problema”</>}.
+        {rel.grupos_com_gabarito_divergente > 0 && <> Atenção: {rel.grupos_com_gabarito_divergente} questões tinham cópias com gabaritos diferentes (ficou a de comentário mais completo).</>}
       </div>
-      <table className="w-full text-xs"><thead><tr className="text-left text-slate-500"><th className="py-1">Disciplina (edital)</th><th className="py-1 text-right">Questões</th></tr></thead>
-        <tbody>{rel.por_disciplina.map(d => <tr key={d.disciplina} className="border-t border-slate-100"><td className="py-1">{d.disciplina}</td><td className={`py-1 text-right font-semibold ${d.questoes === 0 ? "text-red-600" : ""}`}>{d.questoes}</td></tr>)}</tbody></table>
+      <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Questões por disciplina</summary>
+      <table className="mt-2 w-full text-xs"><thead><tr className="text-left text-slate-500"><th className="py-1">Disciplina (edital)</th><th className="py-1 text-right">Questões</th></tr></thead>
+        <tbody>{rel.por_disciplina.map(d => <tr key={d.disciplina} className="border-t border-slate-100"><td className="py-1">{d.disciplina}</td><td className={`py-1 text-right font-semibold ${d.questoes === 0 ? "text-red-600" : ""}`}>{d.questoes}</td></tr>)}</tbody></table></details>
       {Object.keys(rel.motivos_problema).length > 0 && <div className="text-xs text-slate-600">Motivos dos problemas: {Object.entries(rel.motivos_problema).map(([m, n]) => `${m} (${n})`).join(" · ")}</div>}
       <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Mapa de conversão dos rótulos antigos</summary>
         <ul className="mt-2 space-y-1 text-xs">{rel.mapa_conversao.map(m => <li key={m.rotulo_antigo}><span className="text-slate-500">{m.rotulo_antigo}</span> → {Object.entries(m.destino).map(([d, n]) => `${d} (${n})`).join(", ")}</li>)}</ul></details>
@@ -67,8 +63,8 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
     <div className="mt-5 border-t border-slate-100 pt-4">
       <button onClick={() => setVerProbs(!verProbs)} className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Questões com problema ({probs.length}) {verProbs ? "▲" : "▼"}</button>
       <p className="mt-1 text-xs text-slate-500">Ficam fora do Resolver e das contagens até o arquivo ser reprocessado ou corrigido.</p>
-      {verProbs && <div className="mt-3 max-h-[420px] divide-y divide-slate-100 overflow-y-auto">{probs.length === 0 ? <p className="text-xs text-slate-500">Nenhuma.</p> : probs.map(p =>
-        <div key={p.id} className="py-2 text-xs"><div className="font-semibold text-amber-800">#{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina} · {p.motivos}</div><div className="mt-1 text-slate-700">{p.enunciado.slice(0, 200)}</div>{p.comentario && <div className="mt-1 text-slate-500">Comentário: {p.comentario.slice(0, 120)}…</div>}</div>)}</div>}
+      {verProbs && <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{probs.length === 0 ? <p className="text-xs text-slate-500">Nenhuma.</p> : probs.map(p =>
+        <div key={p.id} className="py-2 text-xs"><div className="break-words font-semibold text-amber-800">#{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina} · {p.motivos}</div><div className="mt-1 whitespace-pre-line break-words text-slate-700">{p.enunciado}</div>{p.comentario && <div className="mt-1 break-words text-slate-500"><b>Comentário:</b> {p.comentario}</div>}</div>)}</div>}
     </div>
   </div>;
 }
