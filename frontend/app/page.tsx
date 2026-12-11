@@ -4,9 +4,13 @@ import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, T
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
+import Curadoria from "./components/Curadoria";
+
+// Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
+const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null };
-type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; created_at:string };
+type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
 type View = "painel"|"resolver"|"erros"|"acervo"|"importar"|"desempenho";
 
@@ -54,7 +58,7 @@ export default function Home() {
  const base = apiQuestions.length ? apiQuestions : demo;
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>Array.from(new Set(byFile.map(x=>x.subject))).sort(),[byFile]);
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile]);
  const pool = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
  const q = pool[index];
@@ -243,7 +247,7 @@ export default function Home() {
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos os arquivos misturados ({base.length})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{f.original_name} ({f.n})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todas ({byFile.length})</option>{subjects.map(s=><option key={s} value={s}>{s} ({byFile.filter(x=>x.subject===s).length})</option>)}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todas ({byFile.length})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões — importe material":n})</option>; })}</select>
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
@@ -284,8 +288,9 @@ export default function Home() {
     <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-slate-900 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
     {acervoTab==="lei" && <LeiSeca api={API}/>}
     {acervoTab==="arquivos" && <>
+    <Curadoria api={API} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
-     {sources.length===0?<p className="mt-3 text-sm text-slate-500">Nenhum arquivo ainda. Vá em Importar materiais.</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div>
+     {sources.length===0?<p className="mt-3 text-sm text-slate-500">Nenhum arquivo ainda. Vá em Importar materiais.</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {s.with_problems} com problema</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div>
        <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
           {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>

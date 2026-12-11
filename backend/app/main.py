@@ -14,9 +14,10 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria
 
 Base.metadata.create_all(bind=engine)
+saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
 
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
@@ -80,6 +81,7 @@ def link_answer_file(db: Session, record: SourceFile) -> dict:
     for f in targets:
         qs = db.query(Question).filter_by(source_file_id=f.id).all()
         applied += answer_key.apply_key(qs, key)
+        saneamento.revalidar(qs)
         names.append(f.original_name)
     db.commit()
     if not key:
@@ -98,7 +100,9 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
     for f in db.query(SourceFile).filter_by(owner_id=OWNER).all():
         if f.id != record.id and answer_key.key_base(f.original_name) == base:
             key = _key_from(f)
-            n = answer_key.apply_key(db.query(Question).filter_by(source_file_id=record.id).all(), key)
+            qs = db.query(Question).filter_by(source_file_id=record.id).all()
+            n = answer_key.apply_key(qs, key)
+            saneamento.revalidar(qs)
             db.commit()
             return n
     return 0
@@ -115,17 +119,45 @@ def build_questions(db: Session, record: SourceFile) -> dict:
         # não apaga o que já existia se a nova leitura não encontrou nada
         db.commit()
         return {**parsed, "found": 0, "method": method, "warning": warning or "Mantive as questões que já existiam."}
+    # respostas já dadas nas questões antigas deste arquivo: guardadas pela chave do enunciado
+    old_attempts: dict[str, list[int]] = {}
     if old_ids:
-        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
-        db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
+        for oq in db.query(Question).filter(Question.id.in_(old_ids)).all():
+            k = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
+            old_attempts.setdefault(k, []).extend(a for (a,) in db.query(Attempt.id).filter_by(question_id=oq.id).all())
+    # chaves que já existem no acervo (outros arquivos) para não duplicar
+    existentes = {curadoria.chave(x.statement, curadoria.opcoes_de(x)): x.id for x in
+                  db.query(Question).filter(Question.owner_id == OWNER, ~Question.id.in_(old_ids or [0])).all()}
+    novas: list[tuple[str, Question]] = []
+    duplicadas = problemas = 0
     for q in parsed["questions"]:
+        saneamento.curar(q)
+        k = curadoria.chave(q["statement"], q["options"])
+        if k in existentes or any(k == kk for kk, _ in novas):
+            duplicadas += 1
+            continue
         o = q["options"]
-        db.add(Question(owner_id=OWNER, source_file_id=record.id, source_question_number=str(q["number"]),
+        problemas += 1 if q["problems"] else 0
+        nq = Question(owner_id=OWNER, source_file_id=record.id, source_question_number=str(q["number"]),
             subject=q["subject"], topic=q["topic"], statement=q["statement"],
             option_a=o["A"], option_b=o["B"], option_c=o["C"], option_d=o["D"], option_e=o["E"],
             correct_option=q["correct"], explanation=q["explanation"], legal_basis=q["legal_basis"],
-            answer_verified=bool(q["correct"])))
-    record.status = ImportStatus.completed if parsed["found"] else ImportStatus.needs_review
+            answer_verified=bool(q["correct"]), needs_review=bool(q["problems"]),
+            review_reasons="; ".join(q["problems"]), original_subject=q["original_subject"][:160])
+        db.add(nq)
+        novas.append((k, nq))
+    db.flush()
+    if old_ids:
+        # o histórico de respostas passa para a questão nova equivalente; o que não tiver par é apagado
+        for k, nq in novas:
+            if old_attempts.get(k):
+                db.query(Attempt).filter(Attempt.id.in_(old_attempts[k])).update({Attempt.question_id: nq.id}, synchronize_session=False)
+        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
+        db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
+    validas = len(novas) - problemas
+    parsed = {**parsed, "found": validas, "with_answer": sum(1 for _, x in novas if x.correct_option and not x.needs_review),
+              "duplicates": duplicadas, "problems": problemas}
+    record.status = ImportStatus.completed if validas else ImportStatus.needs_review
     db.commit()
     from_key = apply_pending_key(db, record) if parsed["found"] else 0
     if from_key:
@@ -139,6 +171,14 @@ def summary_message(parsed: dict, text: str = "") -> str:
         return parsed["message"]
     found = parsed["found"]
     warn = (" " + parsed["warning"]) if parsed.get("warning") else ""
+    extra = ""
+    if parsed.get("duplicates"):
+        extra += f" {parsed['duplicates']} repetidas de questões que já estavam no acervo foram ignoradas."
+    if parsed.get("problems"):
+        extra += f" {parsed['problems']} foram para “Questões com problema” (Meu acervo) por falta de alternativa, gabarito ou comentário."
+    warn = extra + warn
+    if not found and (parsed.get("duplicates") or parsed.get("problems")):
+        return "Nenhuma questão nova entrou no acervo." + warn
     if not found:
         if not (text or "").strip() or text.startswith("["):
             base = "Não consegui ler texto neste arquivo (pode ser uma foto/scan muito escura ou protegida)."
@@ -147,10 +187,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
         if not ai_extract.available():
             base += " Dica: ative a leitura por IA gratuita (GEMINI_API_KEY no Render) para ler layouts diferentes."
         return base + warn
-    sem = found - parsed["with_answer"]
-    msg = f"{found} questões criadas ({parsed['with_answer']} com gabarito"
-    msg += f", {sem} sem gabarito no arquivo" if sem else ""
-    msg += f", {parsed['with_explanation']} com comentário)" if parsed["with_explanation"] else ")"
+    msg = f"{found} questões completas entraram no acervo (enunciado, 5 alternativas, gabarito e comentário)"
     return msg + f" — lidas pelo {parsed.get('method', 'leitor automático')}." + warn
 
 @app.post("/imports", response_model=ImportOut)
@@ -183,10 +220,11 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
 
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(db: Session = Depends(get_db)):
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter_by(owner_id=OWNER).group_by(Question.source_file_id).all())
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
     no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
     files = db.query(SourceFile).filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all()
-    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), created_at=f.created_at.isoformat()) for f in files]
+    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat()) for f in files]
 
 
 def _delete_questions(db: Session, ids: list[int]) -> int:
@@ -248,14 +286,15 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depen
 
 @app.get("/stats", response_model=StatsOut)
 def stats(db: Session = Depends(get_db)):
-    total_q = db.query(func.count(Question.id)).filter_by(owner_id=OWNER).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
-            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None))
+            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .group_by(Question.subject).all())
     by = [SubjectStat(subject=r[0], total=r[1], correct=int(r[2] or 0), wrong=r[1] - int(r[2] or 0)) for r in rows]
-    avg = db.query(func.avg(Attempt.elapsed_seconds)).filter_by(owner_id=OWNER).scalar() or 0
+    avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
+           .filter(Attempt.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0)
     attempts = sum(b.total for b in by); correct = sum(b.correct for b in by)
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -267,7 +306,7 @@ def level_for(rate: int) -> str:
 def errors(db: Session = Depends(get_db)):
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number)
             .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None))
+            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .order_by(Attempt.id.asc()).all())
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
@@ -290,7 +329,34 @@ def errors(db: Session = Depends(get_db)):
 
 @app.get("/questions", response_model=list[QuestionOut])
 def list_questions(db: Session = Depends(get_db)):
-    return db.query(Question).filter_by(owner_id="local-dev").order_by(Question.id.asc()).all()
+    return db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).order_by(Question.id.asc()).all()
+
+
+# ------------------------------------------------------------ curadoria do acervo
+@app.post("/acervo/saneamento")
+def acervo_saneamento(aplicar: bool = False, db: Session = Depends(get_db)):
+    """aplicar=false: só simula e devolve o relatório. aplicar=true: grava.
+    Limpa cabeçalho/rodapé, converte disciplinas para o edital, separa questões
+    com problema e remove duplicatas (o histórico de respostas vai para a cópia que fica)."""
+    return saneamento.sanear(db, OWNER, aplicar)
+
+
+@app.get("/acervo/problemas")
+def acervo_problemas(db: Session = Depends(get_db)):
+    qs = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).order_by(Question.id).all()
+    return [dict(id=q.id, source_file_id=q.source_file_id, numero=q.source_question_number, disciplina=q.subject,
+                 motivos=q.review_reasons, enunciado=q.statement, alternativas=curadoria.opcoes_de(q),
+                 gabarito=q.correct_option, comentario=q.explanation) for q in qs]
+
+
+@app.get("/disciplinas")
+def disciplinas(db: Session = Depends(get_db)):
+    """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
+    cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
+        Question.owner_id == OWNER, Question.needs_review.isnot(True)).group_by(Question.subject).all())
+    return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
+                 bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
+            for i, d in enumerate(curadoria.TODAS)]
 
 @app.post("/attempts")
 def save_attempt(data: AttemptIn, db: Session = Depends(get_db)):

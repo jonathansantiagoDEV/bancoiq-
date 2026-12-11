@@ -1,0 +1,184 @@
+"""Curadoria do acervo: disciplinas do edital, limpeza de cabeçalho/rodapé,
+validação de qualidade e chave de duplicata.
+
+Usado na importação (cada questão nova) e no saneamento do acervo existente.
+"""
+import re
+import unicodedata
+
+A_CLASSIFICAR = "A classificar"
+
+# Ordem e nomes exatos do edital do Técnico da Defensoria (DPE-PB / FCC)
+EDITAL = [
+    "Língua Portuguesa",
+    "Legislação da Defensoria",
+    "Conhecimentos Jurídicos e Institucionais",
+    "Administração Pública Aplicada às Defensorias",
+    "Direito do Consumidor",
+    "Direito Constitucional",
+    "Direito Administrativo",
+    "Direitos Humanos",
+    "Direito da Criança e do Adolescente",
+    "Direito do Idoso",
+    "Direito da Pessoa com Deficiência",
+    "Direito da Mulher",
+    "Direito da Pessoa em Situação de Rua",
+]
+GRUPOS_VULNERAVEIS = EDITAL[8:]
+TODAS = EDITAL + [A_CLASSIFICAR]
+
+
+def norm(text: str | None) -> str:
+    """minúsculas, sem acento, sem pontuação e sem espaços extras."""
+    t = unicodedata.normalize("NFKD", text or "")
+    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
+    t = re.sub(r"[^a-z0-9]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+# --------------------------------------------------------------- disciplinas
+# Regras aplicadas sobre texto normalizado (sem acento). A ordem importa:
+# grupos vulneráveis antes das matérias gerais (ex.: "Direitos Humanos - Estatuto
+# do Idoso" vai para Direito do Idoso).
+_REGRAS: list[tuple[str, list[str]]] = [
+    ("Direito da Pessoa em Situação de Rua", [r"situacao de rua", r"populacao de rua", r"pop rua", r"7 ?053"]),
+    ("Direito do Idoso", [r"\bidos[oa]s?\b", r"pessoa idosa", r"10 ?741"]),
+    ("Direito da Pessoa com Deficiência", [r"deficiencia", r"\bpcd\b", r"13 ?146", r"\blbi\b"]),
+    ("Direito da Criança e do Adolescente", [r"\bcrianca", r"\badolescen", r"\beca\b", r"8 ?069"]),
+    ("Direito da Mulher", [r"\bmulher", r"maria da penha", r"11 ?340", r"violencia domestica", r"feminicidio"]),
+    ("Direito do Consumidor", [r"consumidor", r"\bcdc\b", r"8 ?078", r"\bfornecedor"]),
+    ("Língua Portuguesa", [r"portugues", r"gramatica", r"interpretacao de texto", r"\bcrase\b", r"concordancia",
+                           r"regencia", r"pontuacao", r"ortografia", r"\bsintaxe\b", r"compreensao de texto"]),
+    ("Legislação da Defensoria", [r"\blc ?80\b", r"lei complementar (n )?80\b", r"80 1994", r"80 94\b",
+                                  r"\blc ?205\b", r"205 2024", r"\blc ?58\b", r"58 2003",
+                                  r"lei organica da defensoria", r"\blegislacao\b"]),
+    ("Direitos Humanos", [r"direitos humanos", r"san jose", r"convencao americana", r"declaracao universal",
+                          r"\bdudh\b", r"interamerican"]),
+    ("Direito Administrativo", [r"direito administrativo", r"\badministrativ", r"licitac", r"14 ?133",
+                                r"8 ?112", r"improbidade", r"servidor(es)? public"]),
+    ("Administração Pública Aplicada às Defensorias", [r"administracao", r"orcament", r"financeir",
+                                                       r"gestao public", r"planejamento"]),
+    ("Direito Constitucional", [r"constitu", r"\bcf\b", r"cf 88"]),
+    ("Conhecimentos Jurídicos e Institucionais", [r"institucion", r"conhecimentos juridicos", r"nocoes de direito",
+                                                  r"\betica\b"]),
+]
+_REGRAS_C = [(nome, [re.compile(p) for p in pads]) for nome, pads in _REGRAS]
+
+# Rótulos que são lixo de PDF (cabeçalho, título de simulado, instruções) e nunca disciplina
+_LIXO = re.compile(r"duracao|tempo de prova|simulado|pagina|\bfolha\b|instruc|gabarito|cargo|caderno|"
+                   r"\bprova\b|\bfcc\b|\bdpe\b|\btecnico\b|candidato|boa sorte", re.IGNORECASE)
+
+
+def _match(texto_norm: str) -> str | None:
+    for nome, pads in _REGRAS_C:
+        if any(p.search(texto_norm) for p in pads):
+            return nome
+    return None
+
+
+def is_label_lixo(label: str | None) -> bool:
+    return bool(_LIXO.search(norm(label)))
+
+
+def disciplina_do_rotulo(label: str | None) -> str | None:
+    """Disciplina do edital correspondente a um rótulo, ou None se não dá para dizer."""
+    if not label or is_label_lixo(label):
+        return None
+    if label in EDITAL:
+        return label
+    return _match(norm(label))
+
+
+# Leis próprias dos grupos vulneráveis citadas no enunciado: decidem a disciplina
+# mesmo quando o rótulo antigo era genérico ("Legislação", "Direitos Humanos"...)
+_LEIS_GRUPOS = [
+    ("Direito da Pessoa em Situação de Rua", re.compile(r"situacao de rua|populacao de rua|decreto (n )?7 ?053")),
+    ("Direito do Idoso", re.compile(r"estatuto d[ao] (pessoa )?idos|10 ?741")),
+    ("Direito da Pessoa com Deficiência", re.compile(r"estatuto da pessoa com deficiencia|13 ?146|\blbi\b|pessoa com deficiencia")),
+    ("Direito da Criança e do Adolescente", re.compile(r"\beca\b|estatuto da crianca|8 ?069")),
+    ("Direito da Mulher", re.compile(r"maria da penha|11 ?340|feminicidio|violencia domestica")),
+]
+
+
+def classificar(subject: str | None, topic: str | None, statement: str | None) -> str:
+    """Disciplina do edital para a questão; 'A classificar' se nada se encaixa.
+    Ordem: grupo vulnerável no rótulo > lei de grupo vulnerável no enunciado >
+    demais matérias pelo rótulo > demais matérias pelo enunciado."""
+    partes = [x for x in (subject, topic) if x and not is_label_lixo(x)]
+    rotulo = _match(norm(" ".join(partes))) if partes else None
+    if rotulo in GRUPOS_VULNERAVEIS or rotulo == "Língua Portuguesa":
+        return rotulo
+    st = norm(statement)
+    for nome, pad in _LEIS_GRUPOS:
+        if pad.search(st):
+            return nome
+    return rotulo or _match(st) or A_CLASSIFICAR
+
+
+# --------------------------------------------------------------- limpeza
+# Pedaços de cabeçalho/rodapé que às vezes "grudam" no fim de uma alternativa/enunciado
+_VAZAMENTO = re.compile(
+    r"\s*(?:\bP[áa]g(?:ina)?\.?\s*\d+(?:\s*(?:de|/)\s*\d+)?\b"
+    r"|\bSIMULADO\b|\bSimulado\s+(?:Integral|DPE|FCC|\d)"
+    r"|\bDura[çc][ãa]o\s+Oficial\b|\bTempo\s+(?:de\s+prova|oficial)\b"
+    r"|\bwww\.|https?://|\bTodos os direitos reservados\b|©|\bMaterial\s+(?:de uso\s+)?exclusivo\b"
+    r"|\bDPE[-\s]?PB\s*[–—-]\s*T[ée]cnico\b|\bT[ÉE]CNICO DA DEFENSORIA\b).*$",
+    re.IGNORECASE | re.DOTALL,
+)
+_VAZAMENTO_COMENT = re.compile(r"\s*\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\s*$", re.IGNORECASE)
+
+
+def limpar_campo(texto: str | None, comentario: bool = False) -> str:
+    t = re.sub(r"\s+", " ", texto or "").strip()
+    if comentario:
+        return _VAZAMENTO_COMENT.sub("", t).strip()
+    m = _VAZAMENTO.search(t)
+    if m and m.start() > 0:
+        t = t[:m.start()]
+    return t.strip(" |–—-").strip()
+
+
+# --------------------------------------------------------------- validação
+def comentario_truncado(texto: str) -> bool:
+    t = (texto or "").lstrip(" \"“'«(")
+    if not t:
+        return False
+    c = t[0]
+    if c.isdigit() or c.isupper():
+        return False
+    return True  # começa com minúscula ou pontuação = cortado no meio da frase
+
+
+def problemas(q: dict) -> list[str]:
+    """q tem: statement, options{A..E}, correct, explanation, subject"""
+    r = []
+    if len(q.get("statement") or "") < 15:
+        r.append("enunciado vazio ou curto demais")
+    faltando = [L for L in "ABCDE" if not (q["options"].get(L) or "").strip()]
+    if faltando:
+        r.append("alternativas faltando: " + ", ".join(faltando))
+    if (q.get("correct") or "") not in tuple("ABCDE"):
+        r.append("sem gabarito válido")
+    exp = (q.get("explanation") or "").strip()
+    if not exp:
+        r.append("sem comentário")
+    elif comentario_truncado(exp):
+        r.append("comentário começa no meio da frase")
+    return r
+
+
+# --------------------------------------------------------------- duplicatas
+_ROTULO_ITEM = re.compile(r"\b(?:item|questao|quest)\s+\d+\b")
+
+
+def chave(statement: str, options: dict) -> str:
+    """enunciado normalizado + alternativas. Remove 'Item N'/'Questão N' do enunciado,
+    porque o mesmo texto aparece repetido só com esse número trocado."""
+    st = _ROTULO_ITEM.sub(" ", norm(statement))
+    st = re.sub(r"^\d+\s+", "", st)
+    st = re.sub(r"\s+", " ", st).strip()
+    return st + "||" + "|".join(norm(options.get(L)) for L in "ABCDE")
+
+
+def opcoes_de(q) -> dict:
+    return {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d, "E": q.option_e}

@@ -16,6 +16,7 @@ import re
 from collections import Counter
 
 from .normalize import normalize_text
+from .curadoria import is_label_lixo, disciplina_do_rotulo
 
 LETTERS = "ABCDE"
 Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Za-zÀ-ú]))?\s*([\.\)\-–—:\|]?)\s*(.*)$", re.IGNORECASE)
@@ -70,8 +71,15 @@ def _clean(text: str) -> list[str]:
     for l in lines:
         if l and NOISE.match(l):
             continue
-        if re.search(r"\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\s*$", l):  # rodapé "... Página 12"
-            continue
+        pm = re.search(r"\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\s*$", l)  # rodapé "... Página 12"
+        if pm:
+            if not OPT_START.match(l):
+                continue
+            # alternativa com o rodapé grudado: fica só a alternativa
+            from .curadoria import limpar_campo
+            l = limpar_campo(l[:pm.start()])
+            if not l:
+                continue
         # cabeçalho/rodapé repetido em várias páginas
         if l and freq[l] >= 4 and len(l) < 140 and not OPT_START.match(l) and not Q_KW.match(l) \
                 and not re.fullmatch(r"[A-E]\)?|CERTO|ERRADO", l, re.IGNORECASE) \
@@ -276,7 +284,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
 
     subject, topic = "Não classificada", "Não classificado"
     for line in lines[:starts[0][0]]:
-        if _is_heading(line):
+        if _is_heading(line) and not is_label_lixo(line):  # título de simulado/duração não vira disciplina
             subject = topic = line.title()
 
     questions = []
@@ -296,6 +304,8 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 break
             if not line:
                 continue
+            if _is_heading(line) and is_label_lixo(line):
+                continue  # cabeçalho/rodapé do PDF no meio da questão: descarta
             em = EXPL_START.match(line)
             if em and (opts or stmt):
                 cur = "expl"
@@ -323,7 +333,8 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
             elif cur == "expl":
                 expl.append(line)
             elif _is_heading(line) and want >= 2:
-                trailing_heading = line.title()
+                if disciplina_do_rotulo(line):  # só vira disciplina se for uma matéria de verdade
+                    trailing_heading = line.title()
             else:
                 opts[cur].append(line)
 

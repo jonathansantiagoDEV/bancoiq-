@@ -43,6 +43,10 @@ class Question(Base):
     explanation: Mapped[str] = mapped_column(Text, default="")
     legal_basis: Mapped[str] = mapped_column(Text, default="")
     answer_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Curadoria: questões com problema ficam fora do acervo do aluno até serem corrigidas
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    review_reasons: Mapped[str] = mapped_column(Text, default="")
+    original_subject: Mapped[str] = mapped_column(String(160), default="")  # rótulo antigo, antes do edital
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class Attempt(Base):
