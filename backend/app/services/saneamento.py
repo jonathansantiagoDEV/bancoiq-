@@ -7,7 +7,7 @@ Nunca apaga registros de source_files (arquivos-fonte) nem o texto extraído del
 from collections import Counter, defaultdict
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
-from ..models import Question, Attempt
+from ..models import Question, Attempt, SourceFile
 from . import curadoria as C
 
 COLUNAS_NOVAS = {
@@ -30,115 +30,183 @@ def garantir_colunas(engine) -> None:
         con.execute(text("UPDATE questions SET needs_review = FALSE WHERE needs_review IS NULL"))
 
 
-def curar(q: dict) -> dict:
-    """Aplica limpeza + disciplina do edital + validação num dicionário de questão
-    (formato do parser). Devolve o mesmo dicionário com 'problems' e 'original_subject'."""
+def curar(q: dict, fonte: str | None = None) -> dict:
+    """Limpeza + disciplina do edital + validação num dicionário de questão (formato do parser).
+    'problems' = o que impede resolver (vai para Questões com problema).
+    'warnings' = comentário a revisar (a questão continua no banco)."""
     q["options"] = {L: C.limpar_campo(q["options"].get(L)) for L in "ABCDE"}
     q["statement"] = C.limpar_campo(q.get("statement"))
     q["explanation"] = C.limpar_campo(q.get("explanation"), comentario=True)
+    q["recovered_comment"] = False
+    if q["explanation"] and C.comentario_truncado(q["explanation"]):
+        novo = C.recuperar_comentario(q["explanation"], fonte)
+        if novo:
+            q["explanation"], q["recovered_comment"] = C.limpar_campo(novo, comentario=True), True
     q["original_subject"] = q.get("original_subject") or q.get("subject") or ""
     q["subject"] = C.classificar(q["original_subject"], q.get("topic"), q["statement"])
-    if C.is_label_lixo(q.get("topic")):
-        q["topic"] = q["subject"]
+    topico = C.limpar_rotulo(q.get("topic"))
+    q["topic"] = topico if topico and not C.is_label_lixo(topico) else q["subject"]
     q["problems"] = C.problemas(q)
+    q["warnings"] = C.avisos(q)
     return q
+
+
+def motivos(q: dict) -> str:
+    return "; ".join(q["problems"] + q["warnings"])
 
 
 def revalidar(qs: list[Question]) -> None:
     """Recalcula 'com problema' depois que um gabarito separado foi aplicado."""
     for q in qs:
-        p = C.problemas({"statement": q.statement, "options": C.opcoes_de(q),
-                         "correct": q.correct_option, "explanation": q.explanation})
+        d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option, "explanation": q.explanation}
+        p, a = C.problemas(d), C.avisos(d)
         q.needs_review = bool(p)
-        q.review_reasons = "; ".join(p)
+        q.review_reasons = "; ".join(p + a)
 
 
 def _melhor(qs: list[Question]) -> Question:
-    """Fica a cópia sem problema, com comentário mais completo, com gabarito, mais antiga."""
-    return sorted(qs, key=lambda q: (bool(q.needs_review), -len(q.explanation or ""),
+    """Fica a cópia sem problema, sem aviso, com comentário mais completo, com gabarito, mais antiga."""
+    return sorted(qs, key=lambda q: (bool(q.needs_review), bool(q.review_reasons), -len(q.explanation or ""),
                                      q.correct_option is None, q.id))[0]
+
+
+def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
+    """1) chave exata: enunciado normalizado + alternativas normalizadas;
+    2) quase iguais: enunciado com similaridade >= 0,90, MESMO gabarito e alternativas
+       com similaridade >= 0,80 (a exigência das alternativas evita juntar questões
+       diferentes que só têm o mesmo comando, como 'assinale a alternativa correta')."""
+    pai = {q.id: q.id for q in qs}
+
+    def raiz(i):
+        while pai[i] != i:
+            pai[i] = pai[pai[i]]
+            i = pai[i]
+        return i
+
+    def unir(a, b):
+        ra, rb = raiz(a), raiz(b)
+        if ra != rb:
+            pai[max(ra, rb)] = min(ra, rb)
+
+    por_chave: dict[str, int] = {}
+    for q in qs:
+        k = C.chave(q.statement, C.opcoes_de(q))
+        if k in por_chave:
+            unir(por_chave[k], q.id)
+        else:
+            por_chave[k] = q.id
+    # quase iguais, comparando só dentro do mesmo gabarito
+    from difflib import SequenceMatcher
+    info = {q.id: (C.chave(q.statement, {}).split("||")[0], " ".join(C.norm(x) for x in C.opcoes_de(q).values())) for q in qs}
+    por_gab: dict[str, list[Question]] = defaultdict(list)
+    for q in qs:
+        if q.correct_option:
+            por_gab[q.correct_option].append(q)
+    for lista in por_gab.values():
+        for i, a in enumerate(lista):
+            ea, oa = info[a.id]
+            for b in lista[i + 1:]:
+                if raiz(a.id) == raiz(b.id):
+                    continue
+                eb, ob = info[b.id]
+                if abs(len(ea) - len(eb)) > 0.2 * max(len(ea), len(eb), 1):
+                    continue
+                sm = SequenceMatcher(None, ea, eb, autojunk=False)
+                if sm.real_quick_ratio() < 0.9 or sm.quick_ratio() < 0.9 or sm.ratio() < 0.9:
+                    continue
+                if SequenceMatcher(None, oa, ob, autojunk=False).ratio() >= 0.8:
+                    unir(a.id, b.id)
+    grupos: dict[int, list[Question]] = defaultdict(list)
+    for q in qs:
+        grupos[raiz(q.id)].append(q)
+    return [g for g in grupos.values() if len(g) > 1]
 
 
 def sanear(db: Session, owner: str, aplicar: bool) -> dict:
     todas = db.query(Question).filter_by(owner_id=owner).order_by(Question.id).all()
+    fontes = {f.id: f.extracted_text or "" for f in db.query(SourceFile).filter_by(owner_id=owner).all()}
     antes_total = len(todas)
-    antes_por_rotulo = Counter(q.subject for q in todas)
+    antes_ativas = sum(1 for q in todas if not q.needs_review)
+    estava_bloqueada = {q.id: bool(q.needs_review) for q in todas}
     mapa: dict[str, Counter] = defaultdict(Counter)
-    limpezas = 0
+    limpezas = recuperados = 0
 
-    # 1) limpeza + edital + validação
+    # 1) limpeza + comentário recuperado do arquivo-fonte + edital + validação
     for q in todas:
         d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option,
              "explanation": q.explanation, "subject": q.subject, "topic": q.topic,
              "original_subject": q.original_subject or q.subject}
-        curar(d)
-        mudou = (d["statement"] != q.statement or d["explanation"] != (q.explanation or "")
-                 or any(d["options"][L] != (C.opcoes_de(q)[L] or "") for L in "ABCDE"))
+        curar(d, fontes.get(q.source_file_id))
+        mudou = (d["statement"] != q.statement or any(d["options"][L] != (C.opcoes_de(q)[L] or "") for L in "ABCDE"))
         limpezas += 1 if mudou else 0
+        recuperados += 1 if d["recovered_comment"] else 0
         mapa[d["original_subject"]][d["subject"]] += 1
         q.statement = d["statement"]
         q.option_a, q.option_b, q.option_c, q.option_d, q.option_e = (d["options"][L] for L in "ABCDE")
         q.explanation = d["explanation"]
-        q.original_subject = d["original_subject"]
+        q.original_subject = d["original_subject"][:160]
         q.subject = d["subject"]
         q.topic = d["topic"]
         q.needs_review = bool(d["problems"])
-        q.review_reasons = "; ".join(d["problems"])
+        q.review_reasons = motivos(d)
 
-    # 2) duplicatas
-    grupos: dict[str, list[Question]] = defaultdict(list)
-    for q in todas:
-        grupos[C.chave(q.statement, C.opcoes_de(q))].append(q)
-    removidas, conflitos, exemplos = 0, 0, []
+    # 2) duplicatas (depois da limpeza)
+    grupos = _grupos_duplicadas(todas)
+    removidas, conflitos, lista_grupos = 0, 0, []
     ids_removidos: set[int] = set()
-    removidas_por_disc: Counter = Counter()
-    for qs in grupos.values():
-        if len(qs) < 2:
-            continue
+    for qs in grupos:
         fica = _melhor(qs)
-        gabs = {x.correct_option for x in qs if x.correct_option}
-        if len(gabs) > 1:
-            conflitos += 1
-        if len(exemplos) < 15:
-            exemplos.append({"id_mantido": fica.id, "copias": len(qs), "disciplina": fica.subject,
-                             "enunciado": fica.statement[:140], "gabaritos_divergentes": len(gabs) > 1})
         sai = [x.id for x in qs if x.id != fica.id]
-        # o histórico de respostas passa para a cópia que fica (desempenho não se perde)
+        conflitos += 1 if len({x.correct_option for x in qs if x.correct_option}) > 1 else 0
+        quase = len({C.chave(x.statement, C.opcoes_de(x)) for x in qs}) > 1
+        lista_grupos.append({"fica": fica.id, "removidas": sai, "disciplina": fica.subject,
+                             "criterio": "quase iguais" if quase else "idênticas",
+                             "enunciado": fica.statement[:160]})
+        # o histórico de respostas passa para a cópia que fica
         db.query(Attempt).filter(Attempt.question_id.in_(sai)).update(
             {Attempt.question_id: fica.id}, synchronize_session=False)
         for x in qs:
             if x.id != fica.id:
-                removidas_por_disc[fica.subject] += 1
                 db.delete(x)
         removidas += len(sai)
         ids_removidos.update(sai)
     db.flush()
 
     restantes = [q for q in todas if q.id not in ids_removidos]
-    validas = [q for q in restantes if not q.needs_review]
+    ativas = [q for q in restantes if not q.needs_review]
     com_problema = [q for q in restantes if q.needs_review]
-    por_disc = Counter(q.subject for q in validas)
-    motivos = Counter(m.split(":")[0] for q in com_problema for m in (q.review_reasons or "").split("; ") if m)
+    por_disc = Counter(q.subject for q in ativas)
+    recup_disc = Counter(q.subject for q in ativas if estava_bloqueada.get(q.id))
+    selo = Counter(q.subject for q in ativas if q.review_reasons)
+    grupos_prob: dict[str, list[int]] = defaultdict(list)
+    for q in com_problema:
+        grupos_prob[q.review_reasons.split(";")[0].split(":")[0].strip() or "outro"].append(q.id)
 
     relatorio = {
         "aplicado": aplicar,
         "antes_total": antes_total,
+        "antes_ativas": antes_ativas,
         "duplicadas_removidas": removidas,
-        "grupos_com_duplicata": sum(1 for g in grupos.values() if len(g) > 1),
-        "grupos_com_gabarito_divergente": conflitos,
+        "grupos_com_duplicata": len(grupos),
+        "grupos_duplicadas": lista_grupos,
         "campos_limpos": limpezas,
+        "comentarios_recuperados": recuperados,
         "depois_total": len(restantes),
-        "depois_validas": len(validas),
+        "depois_validas": len(ativas),
+        "recuperadas": sum(recup_disc.values()),
         "com_problema": len(com_problema),
-        "motivos_problema": dict(motivos),
-        "por_disciplina": [{"disciplina": d, "questoes": por_disc.get(d, 0)} for d in C.TODAS],
-        "removidas_por_disciplina": dict(removidas_por_disc),
-        "rotulos_antes": dict(antes_por_rotulo),
+        "com_selo_comentario": sum(selo.values()),
+        "problemas_por_motivo": [{"motivo": m, "questoes": len(ids), "ids": ids[:50]} for m, ids in grupos_prob.items()],
+        "motivos_problema": {m: len(ids) for m, ids in grupos_prob.items()},
+        "por_disciplina": [{"disciplina": d, "questoes": por_disc.get(d, 0), "recuperadas": recup_disc.get(d, 0),
+                            "comentario_a_revisar": selo.get(d, 0)} for d in C.TODAS],
         "mapa_conversao": [{"rotulo_antigo": k or "(vazio)", "destino": dict(v)}
                            for k, v in sorted(mapa.items(), key=lambda kv: -sum(kv[1].values()))],
         "a_classificar": [{"id": q.id, "numero": q.source_question_number, "rotulo_antigo": q.original_subject,
-                           "enunciado": q.statement[:160]} for q in validas if q.subject == C.A_CLASSIFICAR],
-        "exemplos_duplicatas": exemplos,
+                           "enunciado": q.statement[:160]} for q in ativas if q.subject == C.A_CLASSIFICAR],
+        "exemplos_duplicatas": [{"id_mantido": g["fica"], "copias": len(g["removidas"]) + 1, "disciplina": g["disciplina"],
+                                 "enunciado": g["enunciado"], "gabaritos_divergentes": False} for g in lista_grupos[:15]],
+        "grupos_com_gabarito_divergente": conflitos,
     }
     if aplicar:
         db.commit()

@@ -66,7 +66,16 @@ _REGRAS_C = [(nome, [re.compile(p) for p in pads]) for nome, pads in _REGRAS]
 
 # Rótulos que são lixo de PDF (cabeçalho, título de simulado, instruções) e nunca disciplina
 _LIXO = re.compile(r"duracao|tempo de prova|simulado|pagina|\bfolha\b|instruc|gabarito|cargo|caderno|"
-                   r"\bprova\b|\bfcc\b|\bdpe\b|\btecnico\b|candidato|boa sorte", re.IGNORECASE)
+                   r"\bprova\b|\bprovas\b|\bfcc\b|\bdpe\b|\btecnico\b|candidato|boa sorte|total de questoes|"
+                   r"\bpesos?\b|especialidade|estado da paraiba", re.IGNORECASE)
+
+
+def limpar_rotulo(label: str | None) -> str:
+    """'Língua Portuguesa / Total De Questões Pesos Das Provas' -> 'Língua Portuguesa'.
+    Mantém só os pedaços do rótulo que não são lixo de cabeçalho."""
+    partes = [p.strip() for p in re.split(r"\s*[/|•]\s*|\s+[–—-]\s+", label or "") if p.strip()]
+    boas = [p for p in partes if not _LIXO.search(norm(p))]
+    return " - ".join(boas)
 
 
 def _match(texto_norm: str) -> str | None:
@@ -104,7 +113,8 @@ def classificar(subject: str | None, topic: str | None, statement: str | None) -
     """Disciplina do edital para a questão; 'A classificar' se nada se encaixa.
     Ordem: grupo vulnerável no rótulo > lei de grupo vulnerável no enunciado >
     demais matérias pelo rótulo > demais matérias pelo enunciado."""
-    partes = [x for x in (subject, topic) if x and not is_label_lixo(x)]
+    partes = [limpar_rotulo(x) for x in (subject, topic) if x]
+    partes = [x for x in partes if x]
     rotulo = _match(norm(" ".join(partes))) if partes else None
     if rotulo in GRUPOS_VULNERAVEIS or rotulo == "Língua Portuguesa":
         return rotulo
@@ -125,13 +135,22 @@ _VAZAMENTO = re.compile(
     r"|\bDPE[-\s]?PB\s*[–—-]\s*T[ée]cnico\b|\bT[ÉE]CNICO DA DEFENSORIA\b).*$",
     re.IGNORECASE | re.DOTALL,
 )
-_VAZAMENTO_COMENT = re.compile(r"\s*\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\s*$", re.IGNORECASE)
+# Rodapés/cabeçalhos do PDF da DPE-PB que aparecem no meio do texto (quebra de página):
+# removidos como trecho, sem cortar o resto do campo.
+_RODAPES = re.compile(
+    r"\s*(?:Defensoria\s+P[úu]blica\s+do\s+Estado\s+da\s+Para[íi]ba\s*[-–—|:]?\s*Cargo\s*:?\s*T[ée]cnico(?:\s+(?:Sem|sem|SEM)\s+Especialidade)?"
+    r"|Cargo\s*:\s*T[ée]cnico(?:\s+Sem\s+Especialidade)?"
+    r"|Total\s+de\s+Quest[õo]es(?:\s*/?\s*Pesos\s+das\s+Provas)?|Pesos\s+das\s+Provas"
+    r"|\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\b"
+    r"|Dura[çc][ãa]o\s+Oficial(?:\s+M[ée]dia)?(?:\s+M[íi]nima)?)\s*",
+    re.IGNORECASE)
 
 
 def limpar_campo(texto: str | None, comentario: bool = False) -> str:
     t = re.sub(r"\s+", " ", texto or "").strip()
+    t = re.sub(r"\s+", " ", _RODAPES.sub(" ", t)).strip()
     if comentario:
-        return _VAZAMENTO_COMENT.sub("", t).strip()
+        return t
     m = _VAZAMENTO.search(t)
     if m and m.start() > 0:
         t = t[:m.start()]
@@ -155,8 +174,18 @@ def comentario_truncado(texto: str) -> bool:
     return True  # começa com minúscula ou pontuação = cortado no meio da frase
 
 
+def avisos(q: dict) -> list[str]:
+    """Problemas que NÃO tiram a questão do banco: só ganham o selo 'comentário a revisar'."""
+    exp = (q.get("explanation") or "").strip()
+    if not exp:
+        return ["sem comentário"]
+    if comentario_truncado(exp):
+        return ["comentário começa no meio da frase"]
+    return []
+
+
 def problemas(q: dict) -> list[str]:
-    """q tem: statement, options{A..E}, correct, explanation, subject"""
+    """Só o que impede resolver a questão: enunciado, 5 alternativas A–E e gabarito."""
     r = []
     if len(q.get("statement") or "") < 15:
         r.append("enunciado vazio ou curto demais")
@@ -165,12 +194,50 @@ def problemas(q: dict) -> list[str]:
         r.append("alternativas faltando: " + ", ".join(faltando))
     if (q.get("correct") or "") not in tuple("ABCDE"):
         r.append("sem gabarito válido")
-    exp = (q.get("explanation") or "").strip()
-    if not exp:
-        r.append("sem comentário")
-    elif comentario_truncado(exp):
-        r.append("comentário começa no meio da frase")
     return r
+
+
+# --------------------------------------------------------------- recuperar comentário
+_INICIO_COMENT = re.compile(
+    r"(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o|an[aá]lise)"
+    r"(?:\s+(?:do\s+gabarito|da\s+quest[aã]o))?\s*[:\-–—]\s*"
+    r"|(?:gabarito|resposta)(?:\s+(?:correta|comentado))?\s*[:\-–—]?\s*(?:letra\s+|alternativa\s+)?\(?[A-E]\)?\s*[\.\):\-–—]?\s*",
+    re.IGNORECASE)
+_FRONTEIRA = re.compile(r"(?:^|\n)\s*(?:quest[aã]o\s*\d+|\(?[Ee]\s*[\)\.\-–—][^\n]*)", re.IGNORECASE)
+
+
+def _esp(t: str) -> str:
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def recuperar_comentario(coment: str, fonte: str | None) -> str | None:
+    """Comentário cortado no começo: acha o trecho no texto original do arquivo e volta
+    até o marcador do comentário ('Comentário:', 'Gabarito: C.' ...) da mesma questão.
+    Devolve o comentário completo ou None se não der para recuperar com segurança."""
+    if not fonte or not coment:
+        return None
+    alvo = _esp(coment)[:60]
+    if len(alvo) < 12:
+        return None
+    # procura o trecho tolerando quebras de linha/espaços diferentes
+    pad = r"\s+".join(re.escape(w) for w in alvo.split(" "))
+    m = re.search(pad, fonte)
+    if not m:
+        return None
+    janela_ini = max(0, m.start() - 2500)
+    antes = fonte[janela_ini:m.start()]
+    # não atravessa o início da questão nem a alternativa E
+    lim = 0
+    for f in _FRONTEIRA.finditer(antes):
+        lim = f.end()
+    marcas = [x for x in _INICIO_COMENT.finditer(antes) if x.start() >= lim]
+    inicio = marcas[-1].end() if marcas else lim
+    prefixo = _esp(antes[inicio:])
+    if not prefixo or len(prefixo) > 1500:
+        return None
+    novo = _esp(prefixo + " " + _esp(coment)) if not prefixo.endswith(("(", "'", '"')) else prefixo + _esp(coment)
+    novo = re.sub(r"\s+([,.;:)])", r"\1", novo) if coment[:1] in ",.;:)" else novo
+    return novo if not comentario_truncado(novo) else None
 
 
 # --------------------------------------------------------------- duplicatas

@@ -24,7 +24,7 @@ export default function ErrorBoard({ api, onReview, onRedo }: Props) {
   const [onlyOpen, setOnlyOpen] = useState(false);
 
   const load = useCallback(async () => {
-    try { const r = await fetch(`${api}/errors`); if (!r.ok) throw new Error(); setData(await r.json()); setError(""); }
+    try { const r = await fetch(`${api}/errors?aluno=${(()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })()}`); if (!r.ok) throw new Error(); setData(await r.json()); setError(""); }
     catch { setError(`Não foi possível carregar o quadro de erros (${api}).`); }
   }, [api]);
   useEffect(() => { load(); }, [load]);

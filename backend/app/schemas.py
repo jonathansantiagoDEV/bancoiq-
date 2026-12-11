@@ -4,6 +4,7 @@ from typing import Optional
 class QuestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    review_reasons: str | None = ""
     subject: str
     topic: str
     statement: str

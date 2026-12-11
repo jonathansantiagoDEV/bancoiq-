@@ -6,7 +6,10 @@ type Relatorio = {
   aplicado: boolean; antes_total: number; duplicadas_removidas: number; grupos_com_duplicata: number;
   grupos_com_gabarito_divergente: number; campos_limpos: number; depois_total: number; depois_validas: number;
   com_problema: number; motivos_problema: Record<string, number>;
-  por_disciplina: { disciplina: string; questoes: number }[];
+  por_disciplina: { disciplina: string; questoes: number; recuperadas?: number; comentario_a_revisar?: number }[];
+  antes_ativas?: number; recuperadas?: number; comentarios_recuperados?: number; com_selo_comentario?: number;
+  problemas_por_motivo?: { motivo: string; questoes: number; ids: number[] }[];
+  grupos_duplicadas?: { fica: number; removidas: number[]; disciplina: string; criterio: string; enunciado: string }[];
   mapa_conversao: { rotulo_antigo: string; destino: Record<string, number> }[];
   a_classificar: { id: number; numero: string | null; rotulo_antigo: string; enunciado: string }[];
   exemplos_duplicatas: { id_mantido: number; copias: number; disciplina: string; enunciado: string; gabaritos_divergentes: boolean }[];
@@ -45,26 +48,30 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
     {rel && <div className="mt-4 space-y-4 text-sm">
       <div className={`rounded-lg p-3 text-xs ${rel.aplicado ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
         {rel.duplicadas_removidas === 0 ? "Nenhuma questão repetida encontrada." : <>Havia <b>{rel.antes_total}</b> questões; <b>{rel.duplicadas_removidas}</b> cópias repetidas foram removidas, mantendo uma de cada ({rel.grupos_com_duplicata} questões tinham cópia).</>}
-        {" "}Agora há <b>{rel.depois_validas}</b> questões no banco{rel.com_problema > 0 && <> e <b>{rel.com_problema}</b> em “Questões com problema”</>}.
+        {" "}Agora há <b>{rel.depois_validas}</b> questões no banco{rel.antes_ativas !== undefined && <> (antes: {rel.antes_ativas})</>}
+        {(rel.recuperadas ?? 0) > 0 && <>, <b>{rel.recuperadas}</b> recuperadas de “Questões com problema”</>}
+        {(rel.comentarios_recuperados ?? 0) > 0 && <>, <b>{rel.comentarios_recuperados}</b> comentários completados a partir do arquivo original</>}
+        {rel.com_problema > 0 && <>; <b>{rel.com_problema}</b> continuam com problema</>}.
+        {(rel.com_selo_comentario ?? 0) > 0 && <> {rel.com_selo_comentario} questões estão no banco com o selo “comentário a revisar”.</>}
         {rel.grupos_com_gabarito_divergente > 0 && <> Atenção: {rel.grupos_com_gabarito_divergente} questões tinham cópias com gabaritos diferentes (ficou a de comentário mais completo).</>}
       </div>
       <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Questões por disciplina</summary>
-      <table className="mt-2 w-full text-xs"><thead><tr className="text-left text-slate-500"><th className="py-1">Disciplina (edital)</th><th className="py-1 text-right">Questões</th></tr></thead>
-        <tbody>{rel.por_disciplina.map(d => <tr key={d.disciplina} className="border-t border-slate-100"><td className="py-1">{d.disciplina}</td><td className={`py-1 text-right font-semibold ${d.questoes === 0 ? "text-red-600" : ""}`}>{d.questoes}</td></tr>)}</tbody></table></details>
-      {Object.keys(rel.motivos_problema).length > 0 && <div className="text-xs text-slate-600">Motivos dos problemas: {Object.entries(rel.motivos_problema).map(([m, n]) => `${m} (${n})`).join(" · ")}</div>}
+      <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[420px] text-xs"><thead><tr className="text-left text-slate-500"><th className="py-1">Disciplina (edital)</th><th className="py-1 text-right">No banco</th><th className="py-1 text-right">Recuperadas</th><th className="py-1 text-right">Coment. a revisar</th></tr></thead>
+        <tbody>{rel.por_disciplina.map(d => <tr key={d.disciplina} className="border-t border-slate-100"><td className="py-1 pr-2">{d.disciplina}</td><td className={`py-1 text-right font-semibold ${d.questoes === 0 ? "text-red-600" : ""}`}>{d.questoes}</td><td className="py-1 text-right">{d.recuperadas ?? 0}</td><td className="py-1 text-right">{d.comentario_a_revisar ?? 0}</td></tr>)}</tbody></table></div></details>
+      {(rel.problemas_por_motivo ?? []).length > 0 && <div className="text-xs text-slate-600"><b>Ainda com problema, por motivo:</b><ul className="mt-1 space-y-1">{rel.problemas_por_motivo!.map(m => <li key={m.motivo} className="break-words">{m.motivo}: {m.questoes} (Q{m.ids.join(", Q")}{m.questoes > m.ids.length ? "…" : ""})</li>)}</ul></div>}
+      {(rel.grupos_duplicadas ?? []).length > 0 && <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Grupos de repetidas encontrados ({rel.grupos_duplicadas!.length})</summary>
+        <ul className="mt-2 space-y-1 text-xs">{rel.grupos_duplicadas!.map(g => <li key={g.fica} className="break-words">Ficou Q{g.fica}, saiu Q{g.removidas.join(", Q")} · {g.criterio} · {g.disciplina}: {g.enunciado}</li>)}</ul></details>}
       <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Mapa de conversão dos rótulos antigos</summary>
         <ul className="mt-2 space-y-1 text-xs">{rel.mapa_conversao.map(m => <li key={m.rotulo_antigo}><span className="text-slate-500">{m.rotulo_antigo}</span> → {Object.entries(m.destino).map(([d, n]) => `${d} (${n})`).join(", ")}</li>)}</ul></details>
       {rel.a_classificar.length > 0 && <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Questões em “A classificar” ({rel.a_classificar.length})</summary>
         <ul className="mt-2 space-y-1 text-xs">{rel.a_classificar.map(q => <li key={q.id}>#{q.id} (rótulo antigo: {q.rotulo_antigo || "—"}) — {q.enunciado}</li>)}</ul></details>}
-      {rel.exemplos_duplicatas.length > 0 && <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Exemplos de duplicatas</summary>
-        <ul className="mt-2 space-y-1 text-xs">{rel.exemplos_duplicatas.map(e => <li key={e.id_mantido}>{e.copias}× {e.disciplina}: {e.enunciado}{e.gabaritos_divergentes && <b className="text-red-600"> (gabaritos divergentes)</b>}</li>)}</ul></details>}
     </div>}
 
     <div className="mt-5 border-t border-slate-100 pt-4">
       <button onClick={() => setVerProbs(!verProbs)} className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Questões com problema ({probs.length}) {verProbs ? "▲" : "▼"}</button>
       <p className="mt-1 text-xs text-slate-500">Ficam fora do Resolver e das contagens até o arquivo ser reprocessado ou corrigido.</p>
       {verProbs && <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{probs.length === 0 ? <p className="text-xs text-slate-500">Nenhuma.</p> : probs.map(p =>
-        <div key={p.id} className="py-2 text-xs"><div className="break-words font-semibold text-amber-800">#{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina} · {p.motivos}</div><div className="mt-1 whitespace-pre-line break-words text-slate-700">{p.enunciado}</div>{p.comentario && <div className="mt-1 break-words text-slate-500"><b>Comentário:</b> {p.comentario}</div>}</div>)}</div>}
+        <div key={p.id} className="py-2 text-xs"><div className="break-words font-semibold text-amber-800">Q{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {p.disciplina} · {p.motivos}</div><div className="mt-1 whitespace-pre-line break-words text-slate-700">{p.enunciado}</div>{p.comentario && <div className="mt-1 break-words text-slate-500"><b>Comentário:</b> {p.comentario}</div>}</div>)}</div>}
     </div>
   </div>;
 }

@@ -1,7 +1,7 @@
 from pathlib import Path
 import hashlib
 import logging
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
@@ -131,7 +131,7 @@ def build_questions(db: Session, record: SourceFile) -> dict:
     novas: list[tuple[str, Question]] = []
     duplicadas = problemas = 0
     for q in parsed["questions"]:
-        saneamento.curar(q)
+        saneamento.curar(q, record.extracted_text or "")
         k = curadoria.chave(q["statement"], q["options"])
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
@@ -143,7 +143,7 @@ def build_questions(db: Session, record: SourceFile) -> dict:
             option_a=o["A"], option_b=o["B"], option_c=o["C"], option_d=o["D"], option_e=o["E"],
             correct_option=q["correct"], explanation=q["explanation"], legal_basis=q["legal_basis"],
             answer_verified=bool(q["correct"]), needs_review=bool(q["problems"]),
-            review_reasons="; ".join(q["problems"]), original_subject=q["original_subject"][:160])
+            review_reasons=saneamento.motivos(q), original_subject=q["original_subject"][:160])
         db.add(nq)
         novas.append((k, nq))
     db.flush()
@@ -175,7 +175,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
     if parsed.get("duplicates"):
         extra += f" {parsed['duplicates']} repetidas de questões que já estavam no acervo foram ignoradas."
     if parsed.get("problems"):
-        extra += f" {parsed['problems']} foram para “Questões com problema” (Meu acervo) por falta de alternativa, gabarito ou comentário."
+        extra += f" {parsed['problems']} foram para “Questões com problema” (Meu acervo) por falta de enunciado, alternativa ou gabarito."
     warn = extra + warn
     if not found and (parsed.get("duplicates") or parsed.get("problems")):
         return "Nenhuma questão nova entrou no acervo." + warn
@@ -187,7 +187,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
         if not ai_extract.available():
             base += " Dica: ative a leitura por IA gratuita (GEMINI_API_KEY no Render) para ler layouts diferentes."
         return base + warn
-    msg = f"{found} questões completas entraram no acervo (enunciado, 5 alternativas, gabarito e comentário)"
+    msg = f"{found} questões entraram no banco (com enunciado, 5 alternativas e gabarito)"
     return msg + f" — lidas pelo {parsed.get('method', 'leitor automático')}." + warn
 
 @app.post("/imports", response_model=ImportOut)
@@ -284,17 +284,33 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depen
         raise HTTPException(404, "Arquivo não encontrado.")
     return {"total_characters": len(f.extracted_text or ""), "text": (f.extracted_text or "")[start:start + min(chars, 20000)]}
 
+def aluno_id(aluno: str = Query("", max_length=64)) -> str:
+    """Progresso é por aparelho: o site gera um id aleatório no navegador e manda em ?aluno=.
+    Sem id válido, o progresso não é misturado com o de ninguém."""
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
+        raise HTTPException(400, "Identificador do aluno ausente. Recarregue a página.")
+    return "aluno:" + aluno
+
+
+@app.delete("/attempts")
+def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
+    db.commit()
+    return {"removidas": n}
+
+
 @app.get("/stats", response_model=StatsOut)
-def stats(db: Session = Depends(get_db)):
+def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     total_q = db.query(func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
-            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .group_by(Question.subject).all())
     by = [SubjectStat(subject=r[0], total=r[1], correct=int(r[2] or 0), wrong=r[1] - int(r[2] or 0)) for r in rows]
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
-           .filter(Attempt.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0)
+           .filter(Attempt.owner_id == aluno, Question.needs_review.isnot(True)).scalar() or 0)
     attempts = sum(b.total for b in by); correct = sum(b.correct for b in by)
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -303,10 +319,10 @@ def level_for(rate: int) -> str:
     return "red" if rate >= 50 else "yellow" if rate >= 25 else "green"
 
 @app.get("/errors", response_model=ErrorsOut)
-def errors(db: Session = Depends(get_db)):
+def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number)
             .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == OWNER, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .order_by(Attempt.id.asc()).all())
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
@@ -359,12 +375,12 @@ def disciplinas(db: Session = Depends(get_db)):
             for i, d in enumerate(curadoria.TODAS)]
 
 @app.post("/attempts")
-def save_attempt(data: AttemptIn, db: Session = Depends(get_db)):
+def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     q = db.query(Question).filter_by(id=data.question_id, owner_id="local-dev").first()
     if not q:
         raise HTTPException(404, "Questão não encontrada.")
     correct = None if not q.correct_option else (data.selected_option == q.correct_option and not data.timed_out)
-    attempt = Attempt(owner_id="local-dev", question_id=q.id, selected_option=data.selected_option, is_correct=correct, elapsed_seconds=max(0, data.elapsed_seconds), timed_out=data.timed_out)
+    attempt = Attempt(owner_id=aluno, question_id=q.id, selected_option=data.selected_option, is_correct=correct, elapsed_seconds=max(0, data.elapsed_seconds), timed_out=data.timed_out)
     db.add(attempt); db.commit(); db.refresh(attempt)
     return {"id": attempt.id, "is_correct": correct, "answer_verified": q.answer_verified, "correct_option": q.correct_option if q.answer_verified else None}
 
