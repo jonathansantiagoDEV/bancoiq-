@@ -120,8 +120,10 @@ export function parametrosVoz(
       rate: 1.1,
     };
   }
+  // Leitura da questão no estilo Comandante Zero: muito grave, firme,
+  // ritmo de comando (sem virar narrador neutro), mas inteligível.
   return {
-    pitch: genero === "masculina" ? 0.8 : genero === "feminina" ? 0.55 : 0.7,
-    rate: 0.97,
+    pitch: genero === "masculina" ? 0.6 : genero === "feminina" ? 0.45 : 0.55,
+    rate: 1.02,
   };
 }
