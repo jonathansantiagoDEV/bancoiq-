@@ -1,0 +1,203 @@
+"""Revisão espaçada + estatísticas por assunto.
+
+Regra da fila (simples e previsível para o aluno):
+- Errou (ou estourou o tempo): entra/volta para a fila vencendo em 1 dia.
+- Acertou com a revisão vencida: avança o intervalo — 1 -> 3 -> 7 -> 15 dias.
+- Acertou vencida no intervalo de 15 dias: conclui e sai da fila.
+- Errou na revisão: reinicia para 1 dia.
+- Acertou antes de vencer (ex.: refazer na mesma sessão): não avança nem
+  sai da fila — a revisão programada continua valendo, para não "pular"
+  o espaçamento decorando a resposta recém-vista.
+- Questão nunca errada não entra na fila só por acertar.
+
+Questões erradas antes desta versão entram na fila pela última tentativa:
+se a última resposta foi erro e ainda não há linha na fila, ela é criada
+vencendo 1 dia depois daquele erro (ou hoje, se já passou).
+"""
+from datetime import datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from ..models import Attempt, Question, RevisaoEspacada
+
+INTERVALOS = [1, 3, 7, 15]  # dias, por etapa
+MIN_TENTATIVAS_ASSUNTO = 5  # abaixo disso o assunto é "poucos dados"
+
+
+def _agora(agora: datetime | None) -> datetime:
+    return agora or datetime.utcnow()
+
+
+def registrar_resultado(db: Session, dono: str, question_id: int,
+                        acertou: bool | None, agora: datetime | None = None) -> dict | None:
+    """Atualiza a fila a partir de uma resposta. Não commita (quem chama
+    commita junto com a tentativa). Retorna um resumo para a tela ou None
+    quando a resposta não mexe na fila (sem gabarito, ou acerto de questão
+    que nunca esteve na fila)."""
+    if acertou is None:
+        return None
+    agora = _agora(agora)
+    linha = (db.query(RevisaoEspacada)
+             .filter_by(owner_id=dono, question_id=question_id).first())
+    if not acertou:
+        if linha is None:
+            linha = RevisaoEspacada(owner_id=dono, question_id=question_id,
+                                    vencimento=agora + timedelta(days=INTERVALOS[0]))
+            db.add(linha)
+        linha.etapa = 0
+        linha.vencimento = agora + timedelta(days=INTERVALOS[0])
+        linha.acertos_seguidos = 0
+        linha.erros = (linha.erros or 0) + 1
+        linha.concluida = False
+        linha.atualizado_em = agora
+        return {"na_fila": True, "etapa": 0, "intervalo_dias": INTERVALOS[0],
+                "vencimento": linha.vencimento.isoformat(), "concluida": False,
+                "mensagem": "Entrou na revisão espaçada: volta amanhã."}
+    # acertou
+    if linha is None or linha.concluida:
+        return None
+    if linha.vencimento > agora:
+        return {"na_fila": True, "etapa": linha.etapa,
+                "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
+                "vencimento": linha.vencimento.isoformat(), "concluida": False,
+                "mensagem": "Acertou, mas a revisão programada continua valendo."}
+    linha.acertos_seguidos = (linha.acertos_seguidos or 0) + 1
+    linha.atualizado_em = agora
+    if linha.etapa >= len(INTERVALOS) - 1:
+        linha.concluida = True
+        return {"na_fila": False, "etapa": linha.etapa, "intervalo_dias": INTERVALOS[-1],
+                "vencimento": linha.vencimento.isoformat(), "concluida": True,
+                "mensagem": "Revisão concluída: essa questão saiu da fila. 🎉"}
+    linha.etapa += 1
+    linha.vencimento = agora + timedelta(days=INTERVALOS[linha.etapa])
+    return {"na_fila": True, "etapa": linha.etapa,
+            "intervalo_dias": INTERVALOS[linha.etapa],
+            "vencimento": linha.vencimento.isoformat(), "concluida": False,
+            "mensagem": f"Boa! Próxima revisão em {INTERVALOS[linha.etapa]} dias."}
+
+
+def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
+    """Backfill preguiçoso e idempotente: questão cuja ÚLTIMA tentativa foi
+    erro e que ainda não tem linha na fila entra vencendo 1 dia após o erro
+    (ou agora, se já venceu). Não ressuscita questão concluída nem mexe em
+    quem já está na fila. Retorna quantas entraram."""
+    agora = _agora(agora)
+    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.created_at)
+            .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
+            .order_by(Attempt.id.asc()).all())
+    ultima: dict[int, tuple[bool, datetime]] = {}
+    for qid, ok, quando in rows:
+        ultima[qid] = (bool(ok), quando or agora)
+    existentes = {qid for (qid,) in db.query(RevisaoEspacada.question_id)
+                  .filter(RevisaoEspacada.owner_id == dono).all()}
+    novas = 0
+    for qid, (ok, quando) in ultima.items():
+        if ok or qid in existentes:
+            continue
+        venc = min(quando + timedelta(days=INTERVALOS[0]), agora)
+        db.add(RevisaoEspacada(owner_id=dono, question_id=qid, etapa=0,
+                               vencimento=venc, acertos_seguidos=0, erros=1,
+                               concluida=False, criado_em=agora, atualizado_em=agora))
+        novas += 1
+    if novas:
+        db.commit()
+    return novas
+
+
+def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
+    """Fila do dono: vencidas (para revisar hoje) + total ativo + próxima."""
+    agora = _agora(agora)
+    garantir_fila(db, dono, agora)
+    linhas = (db.query(RevisaoEspacada, Question)
+              .join(Question, Question.id == RevisaoEspacada.question_id)
+              .filter(RevisaoEspacada.owner_id == dono,
+                      RevisaoEspacada.concluida.isnot(True),
+                      Question.needs_review.isnot(True))
+              .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
+              .all())
+    vencidas, proximas = [], []
+    for linha, q in linhas:
+        item = {
+            "id": q.id, "subject": q.subject, "topic": q.topic,
+            "statement": q.statement,
+            "etapa": linha.etapa,
+            "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
+            "vencimento": linha.vencimento.isoformat() if linha.vencimento else "",
+            "erros": linha.erros or 0,
+            "acertos_seguidos": linha.acertos_seguidos or 0,
+            # selo oficial continua visível na revisão
+            "fonte": q.fonte or "", "nivel": q.nivel or "",
+            "exam_board": q.exam_board or "", "year": q.year,
+            "orgao": q.orgao or "", "cargo": q.cargo or "",
+        }
+        (vencidas if linha.vencimento <= agora else proximas).append(item)
+    concluidas = (db.query(RevisaoEspacada)
+                  .filter(RevisaoEspacada.owner_id == dono,
+                          RevisaoEspacada.concluida.is_(True)).count())
+    return {
+        "vencidas": len(vencidas),
+        "total_fila": len(vencidas) + len(proximas),
+        "concluidas": concluidas,
+        "proxima": proximas[0]["vencimento"] if proximas else None,
+        "questoes": vencidas,
+        "proximas": proximas[:20],
+        "intervalos_dias": INTERVALOS,
+    }
+
+
+def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
+                          nivel: str = "") -> dict:
+    """Desempenho por disciplina e assunto, do mais fraco para o mais forte.
+
+    Assuntos com menos de MIN_TENTATIVAS_ASSUNTO tentativas vão para o fim
+    marcados como "poucos dados" — 1 erro em 1 tentativa não é diagnóstico.
+    Filtros opcionais por fonte (oficial_fcc/inedita/material_john) e nível
+    (medio/superior) separam oficiais de inéditas sem perder a visão geral.
+    """
+    q = (db.query(Attempt, Question)
+         .join(Question, Question.id == Attempt.question_id)
+         .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None),
+                 Question.needs_review.isnot(True)))
+    if fonte:
+        q = q.filter(Question.fonte == fonte)
+    if nivel:
+        q = q.filter(Question.nivel == nivel)
+    assuntos: dict[tuple[str, str], dict] = {}
+    disciplinas: dict[str, dict] = {}
+    for tentativa, questao in q.all():
+        chave = (questao.subject or "Não classificada", questao.topic or "Não classificado")
+        a = assuntos.setdefault(chave, {"subject": chave[0], "topic": chave[1],
+                                        "attempts": 0, "correct": 0, "wrong": 0,
+                                        "last_at": None, "question_ids": set()})
+        d = disciplinas.setdefault(chave[0], {"subject": chave[0], "attempts": 0,
+                                              "correct": 0, "wrong": 0, "last_at": None})
+        for alvo in (a, d):
+            alvo["attempts"] += 1
+            alvo["correct"] += 1 if tentativa.is_correct else 0
+            alvo["wrong"] += 0 if tentativa.is_correct else 1
+            quando = tentativa.created_at
+            if quando and (alvo["last_at"] is None or quando > alvo["last_at"]):
+                alvo["last_at"] = quando
+        a["question_ids"].add(questao.id)
+
+    def fechar(item: dict) -> dict:
+        total = item["attempts"]
+        return {**{k: v for k, v in item.items() if k not in ("last_at", "question_ids")},
+                "accuracy": round(item["correct"] / total * 100) if total else 0,
+                "last_at": item["last_at"].isoformat() if item["last_at"] else None,
+                "poucos_dados": total < MIN_TENTATIVAS_ASSUNTO,
+                **({"question_ids": sorted(item["question_ids"])} if "question_ids" in item else {})}
+
+    lista_assuntos = [fechar(a) for a in assuntos.values()]
+    # fracos primeiro; poucos dados por último; desempate por mais tentativas
+    lista_assuntos.sort(key=lambda a: (a["poucos_dados"], a["accuracy"],
+                                       -a["attempts"], a["subject"], a["topic"]))
+    lista_disciplinas = [fechar(d) for d in disciplinas.values()]
+    lista_disciplinas.sort(key=lambda d: (d["poucos_dados"], d["accuracy"], -d["attempts"]))
+    total = sum(d["attempts"] for d in lista_disciplinas)
+    acertos = sum(d["correct"] for d in lista_disciplinas)
+    return {"fonte": fonte, "nivel": nivel,
+            "min_tentativas": MIN_TENTATIVAS_ASSUNTO,
+            "attempts": total, "correct": acertos, "wrong": total - acertos,
+            "accuracy": round(acertos / total * 100) if total else 0,
+            "by_subject": lista_disciplinas, "by_topic": lista_assuntos}

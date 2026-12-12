@@ -18,6 +18,13 @@ class QuestionOut(BaseModel):
     legal_basis: str = ""
     source_question_number: Optional[str] = None
     source_file_id: Optional[int] = None
+    # Metadados de prova (Fase 1) para o selo "FCC · ano · órgão · nível"
+    exam_board: str = "FCC"
+    year: Optional[int] = None
+    orgao: str = ""
+    cargo: str = ""
+    nivel: str = ""  # medio | superior | ""
+    fonte: str = ""  # oficial_fcc | inedita | material_john | ""
 
 class AttemptIn(BaseModel):
     question_id: int
@@ -41,6 +48,13 @@ class ImportOut(BaseModel):
     ai_available: bool = False
     duplicado: bool = False  # mesmo conteúdo (SHA-256) já constava na base: envio recusado
     questoes_existentes: int = 0  # quantas questões o arquivo já importado trouxe
+    # Metadados de prova aplicados nesta importação (eco para a tela confirmar)
+    banca: str = ""
+    ano: Optional[int] = None
+    orgao: str = ""
+    cargo: str = ""
+    nivel: str = ""
+    fonte: str = ""
 
 class GabaritoIn(BaseModel):
     letra: str
@@ -54,6 +68,13 @@ class SourceOut(BaseModel):
     with_problems: int = 0
     without_answer: int = 0
     created_at: str
+    banca: str = ""
+    ano: Optional[int] = None
+    orgao: str = ""
+    cargo: str = ""
+    nivel: str = ""
+    fonte: str = ""
+    prova_oficial: bool = False
 
 class SubjectStat(BaseModel):
     subject: str

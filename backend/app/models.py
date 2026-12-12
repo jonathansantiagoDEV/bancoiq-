@@ -20,6 +20,15 @@ class SourceFile(Base):
     mime_type: Mapped[str] = mapped_column(String(120))
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     extracted_text: Mapped[str] = mapped_column(Text, default="")
+    # Metadados de prova informados na importação (Fase 1 "Provas anteriores"):
+    # etiquetam todas as questões do arquivo e sobrevivem a reprocessar.
+    banca: Mapped[str] = mapped_column(String(80), default="")
+    ano: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    orgao: Mapped[str] = mapped_column(String(160), default="")
+    cargo: Mapped[str] = mapped_column(String(160), default="")
+    nivel: Mapped[str] = mapped_column(String(20), default="")  # medio | superior | ""
+    fonte: Mapped[str] = mapped_column(String(30), default="")  # oficial_fcc | inedita | material_john | ""
+    prova_oficial: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[ImportStatus] = mapped_column(Enum(ImportStatus), default=ImportStatus.uploaded)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -33,6 +42,11 @@ class Question(Base):
     topic: Mapped[str] = mapped_column(String(160), default="Não classificado")
     exam_board: Mapped[str] = mapped_column(String(80), default="FCC")
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Metadados de prova (Fase 1): vazio = não informado, nunca inventado.
+    orgao: Mapped[str] = mapped_column(String(160), default="", index=True)
+    cargo: Mapped[str] = mapped_column(String(160), default="")
+    nivel: Mapped[str] = mapped_column(String(20), default="", index=True)  # medio | superior | ""
+    fonte: Mapped[str] = mapped_column(String(30), default="", index=True)  # oficial_fcc | inedita | material_john | ""
     statement: Mapped[str] = mapped_column(Text)
     option_a: Mapped[str] = mapped_column(Text, default="")
     option_b: Mapped[str] = mapped_column(Text, default="")
@@ -59,6 +73,25 @@ class Attempt(Base):
     elapsed_seconds: Mapped[int] = mapped_column(Integer, default=0)
     timed_out: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class RevisaoEspacada(Base):
+    """Fila de revisão espaçada do aluno: questão errada volta em
+    1, 3, 7 e 15 dias; acertar vencida avança o intervalo, errar reinicia
+    e acertar no intervalo de 15 dias conclui (sai da fila). Uma linha por
+    questão e dono — nunca duplica. Dono no padrão do progresso:
+    'user:<id>' logado ou 'aluno:<id>' visitante."""
+    __tablename__ = "revisao_espacada"
+    __table_args__ = (UniqueConstraint("owner_id", "question_id", name="uq_revisao_owner_questao"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), index=True)
+    etapa: Mapped[int] = mapped_column(Integer, default=0)  # 0=1d, 1=3d, 2=7d, 3=15d
+    vencimento: Mapped[datetime] = mapped_column(DateTime, index=True)
+    acertos_seguidos: Mapped[int] = mapped_column(Integer, default=0)
+    erros: Mapped[int] = mapped_column(Integer, default=0)
+    concluida: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class LegalText(Base):
     """Texto de lei seca guardado (baixado da fonte oficial ou colado pelo usuário)."""

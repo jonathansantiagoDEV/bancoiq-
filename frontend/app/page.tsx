@@ -1,19 +1,21 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
 import Curadoria from "./components/Curadoria";
 import MapasMentais from "./components/MapasMentais";
+import ProvasAnteriores from "./components/ProvasAnteriores";
+import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
 
-type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null };
-type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string };
+type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
+type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"resolver"|"erros"|"acervo"|"importar"|"desempenho";
+type View = "painel"|"resolver"|"provas"|"erros"|"acervo"|"importar"|"desempenho";
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -61,9 +63,13 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
-const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", provas:"Provas", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
+const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
+// Selo de prova oficial: "FCC · 2023 · TRT-13 · nível médio" (só quando oficial)
+const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
+const seloOficial = (x:Question) => x.fonte!=="oficial_fcc" ? "" : [x.exam_board||"FCC", x.year?String(x.year):"", x.orgao||"", nivelLabel(x.nivel)].filter(Boolean).join(" · ");
+const seloFonte = (x:Question) => x.fonte==="inedita" ? ["Inédita",nivelLabel(x.nivel)].filter(Boolean).join(" · ") : x.fonte==="material_john" ? ["Meu material",nivelLabel(x.nivel)].filter(Boolean).join(" · ") : "";
 
 export default function Home() {
  const [view,setView] = useState<View>("painel");
@@ -101,10 +107,17 @@ export default function Home() {
  const [lastImport,setLastImport] = useState<any>(null);
  const [uploadResults,setUploadResults] = useState<any[]>([]); // confirmação do último envio (sucesso ou duplicado)
  const [uploading,setUploading] = useState(false);
+ const [impTipo,setImpTipo] = useState<""|"oficial_fcc"|"inedita"|"material_john">("");
+ const [impNivel,setImpNivel] = useState<""|"medio"|"superior">("");
+ const [impBanca,setImpBanca] = useState("");
+ const [impAno,setImpAno] = useState("");
+ const [impOrgao,setImpOrgao] = useState("");
+ const [impCargo,setImpCargo] = useState("");
  const [busyId,setBusyId] = useState<number|null>(null);
  const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
  const [poolIds,setPoolIds] = useState<number[]|null>(null);
  const [poolTitle,setPoolTitle] = useState("");
+ const [poolAplicaModo,setPoolAplicaModo] = useState(false); // seleção vinda de Provas anteriores respeita só-erros/só-não-respondidas
  const [reviewMode,setReviewMode] = useState(false);
  const [showOptions,setShowOptions] = useState(false);
  const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">("arquivos");
@@ -123,6 +136,7 @@ export default function Home() {
  const [claimMapas,setClaimMapas] = useState(0); // mapas mentais locais a oferecer para a conta
  const [claimMsg,setClaimMsg] = useState("");
  const [tema,setTemaState] = useState<Tema>("automatico");
+ const [revisaoMsg,setRevisaoMsg] = useState("");
 
  const isDemo = loaded && apiQuestions.length === 0;
  const base = apiQuestions.length ? apiQuestions : demo;
@@ -161,7 +175,7 @@ export default function Home() {
  // trocou de conta (entrou/saiu): recarrega progresso da fonte certa
  useEffect(()=>{ if(authChecked){ loadStats(); loadHistory(); } },[authToken,authChecked,loadStats,loadHistory]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ if(view==="resolver") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
+ useEffect(()=>{ if(view==="resolver"||view==="provas") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
  // Painel e Desempenho atualizam sozinhos (tempo real): a cada 3 s enquanto a aba está aberta.
@@ -197,39 +211,48 @@ export default function Home() {
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
-   setPoolIds(null); setPoolTitle(""); setFileFilter(String(id)); setSubjectFilter("all");
+   setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setFileFilter(String(id)); setSubjectFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const buildSession = (list:Question[]):SessionQ[] => {
    let items = [...list];
-   if(!poolIds && sessionMode==="erros") items = items.filter(x=>(history?.error_ids??[]).includes(x.id));
-   if(!poolIds && sessionMode==="nao") items = items.filter(x=>!(history?.answered_ids??[]).includes(x.id));
+   const aplicarModo = !poolIds || poolAplicaModo;
+   if(aplicarModo && sessionMode==="erros") items = items.filter(x=>(history?.error_ids??[]).includes(x.id));
+   if(aplicarModo && sessionMode==="nao") items = items.filter(x=>!(history?.answered_ids??[]).includes(x.id));
    if(shuffleQuestions) items = shuffled(items);
    if(sessionSize!=="all") items = items.slice(0,Number(sessionSize));
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
- const availableCount = poolIds ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
+ const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
  const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
- const endSession = () => { setPoolIds(null); setPoolTitle(""); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
+ const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
  const openQuestion = (id:number) => {
    const i = base.findIndex(x=>x.id===id); if(i<0) return;
-   setPoolIds(null); setPoolTitle(""); setReviewMode(false);
+   setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false);
    setSubjectFilter("all"); setFileFilter("all"); setAttempts([]); setAnswersMap({}); setFinished(false); setSessionQuestions(base.map(x=>({...x,displayLetters:[...letters]}))); setSessionStartedAt(Date.now()); setStarted(true); setView("resolver");
    setIndex(i); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
  };
  // Abre direto no gabarito comentado (sem cronômetro, sem registrar tentativa).
  const reviewQuestion = (id:number) => {
    if(!base.some(x=>x.id===id)) return;
-   setPoolIds([id]); setPoolTitle("Revisão"); setSubjectFilter("all"); setAttempts([]); setAnswersMap({[id]:null}); setFinished(false);
+   setPoolIds([id]); setPoolTitle("Revisão"); setPoolAplicaModo(false); setSubjectFilter("all"); setAttempts([]); setAnswersMap({[id]:null}); setFinished(false);
    setSessionQuestions(base.filter(x=>x.id===id).map(x=>({...x,displayLetters:[...letters]}))); setReviewMode(true); setStarted(true); setIndex(0); setSelected(null); setPhase("comment"); setView("resolver");
  };
  // Prepara uma sessão só com essas questões; o cronômetro só começa no "Iniciar".
  const redoQuestions = (ids:number[], title:string) => {
-   setPoolIds(ids); setPoolTitle(title); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
+   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(false); setSessionSize("all"); setShuffleQuestions(true); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
+ };
+ // Provas anteriores -> Resolver: a sessão só traz os ids do filtro, e os
+ // controles existentes (tamanho/embaralhar/modo) valem sobre essa seleção.
+ const montarSessaoProvas = (ids:number[], title:string) => {
+   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true);
+   setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
+   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
+   loadHistory(); setView("resolver"); window.scrollTo({top:0});
  };
  const answer = (letter:string) => {
    if(phase!=="answering" || !q) return;
@@ -238,7 +261,8 @@ export default function Home() {
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used)}]);
-   if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(()=>{loadStats();loadHistory();}).catch(()=>{});
+   setRevisaoMsg("");
+   if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(async r=>{ const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); }).catch(()=>{});
    window.setTimeout(()=>setPhase("comment"),2000);
  };
 
@@ -320,6 +344,14 @@ export default function Home() {
      for (const f of ordered) {
        setUploadMessage(`Enviando e lendo questões de ${f.name}…`);
        const data = new FormData(); data.append("file",f);
+       if(!isKey(f.name)){ // metadados de prova (opcionais) etiquetam as questões do arquivo
+         if(impBanca.trim()) data.append("banca",impBanca.trim());
+         if(impAno.trim()) data.append("ano",impAno.trim());
+         if(impOrgao.trim()) data.append("orgao",impOrgao.trim());
+         if(impCargo.trim()) data.append("cargo",impCargo.trim());
+         if(impNivel) data.append("nivel",impNivel);
+         if(impTipo){ data.append("fonte",impTipo); data.append("prova_oficial",impTipo==="oficial_fcc"?"true":"false"); }
+       }
        const r = await fetch(`${API}/imports`,{method:"POST",body:data});
        const result = await r.json();
        if(!r.ok) throw new Error(`${f.name}: ${result.detail || "Falha no envio"}`);
@@ -328,6 +360,7 @@ export default function Home() {
      }
      // Enviou (ou já constava): limpa a seleção para não parecer que ainda falta enviar.
      setFiles([]); setUploadResults(results); setUploadMessage("");
+     setImpTipo(""); setImpNivel(""); setImpBanca(""); setImpAno(""); setImpOrgao(""); setImpCargo("");
      await loadQuestions(); await loadSources();
    } catch(e) {
      // O que já entrou sai da seleção; o que falhou continua selecionado para tentar de novo.
@@ -379,6 +412,25 @@ export default function Home() {
   <p className="mt-2 text-sm leading-6 text-slate-500">Jogue qualquer arquivo com questões — PDF, Word, TXT ou foto — que o site lê, separa enunciado e alternativas (com ou sem letras A–E, com ou sem numeração) e absorve para o acervo, sem duplicar o que já existe. Se o gabarito estiver no arquivo (tabela no fim, “Gabarito: C” ou alternativa destacada), ele é vinculado sozinho. Se não estiver, a questão fica <b>aguardando gabarito na Curadoria</b> (Meu acervo) para você marcar a correta com 1 toque — o site nunca inventa gabarito.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-200 p-5 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
+  <div className="mt-4 rounded-xl border border-slate-200 p-3">
+   <div className="text-sm font-bold text-slate-800">É prova anterior? <span className="font-normal text-slate-500">(opcional, mas é o que alimenta a aba Provas anteriores)</span></div>
+   <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Tipo de material">
+    {([["","Não informar"],["oficial_fcc","Prova oficial"],["inedita","Questões inéditas"],["material_john","Meu material"]] as const).map(([v,label])=>
+     <button key={v||"nao"} type="button" onClick={()=>setImpTipo(v)} aria-pressed={impTipo===v} className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${impTipo===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
+   </div>
+   <div className="mt-3 text-sm font-medium text-slate-700">Nível das questões</div>
+   <div className="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="Nível das questões">
+    {([["","Não informar"],["medio","Médio"],["superior","Superior"]] as const).map(([v,label])=>
+     <button key={v||"nao"} type="button" onClick={()=>setImpNivel(v)} aria-pressed={impNivel===v} className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${impNivel===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
+   </div>
+   <div className="mt-3 grid grid-cols-2 gap-3">
+    <label className="block text-sm font-medium text-slate-700">Banca<input type="text" value={impBanca} onChange={e=>setImpBanca(e.target.value)} placeholder="FCC" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Ano da prova<input type="number" inputMode="numeric" min={1900} max={2100} value={impAno} onChange={e=>setImpAno(e.target.value)} placeholder="2023" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Ex.: TRT-13, DPE-PB" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Ex.: Técnico, Analista" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+   </div>
+   <p className="mt-2 text-xs leading-5 text-slate-500">Sem preencher nada, a importação funciona como sempre. Arquivo de gabarito (“_gabarito”) ignora estes campos. Se o PDF já estiver no acervo, reenviar com estas informações aplica a etiqueta sem duplicar.</p>
+  </div>
   <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
   {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
     <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
@@ -398,7 +450,7 @@ export default function Home() {
          <span className="break-words font-semibold">{r.sent_name||r.original_name}</span>
          {r.duplicado
            ? <span className="block text-amber-900">{r.message}</span>
-           : <span className="block">{r.questions_read??0} lidas · {r.questions_created??0} novas no acervo · {r.duplicates_ignored??0} repetidas ignoradas · {r.pending_answer??0} aguardando gabarito</span>}
+           : <span className="block">{r.questions_read??0} lidas · {r.questions_created??0} novas no acervo · {r.duplicates_ignored??0} repetidas ignoradas · {r.pending_answer??0} aguardando gabarito{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
         </div>)}
        </div>
        {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava na base foi recusado, sem duplicar questões.</p>}
@@ -430,6 +482,7 @@ export default function Home() {
       <p className="mt-1 text-sm leading-6 text-blue-900/80">Crie sua conta neste aparelho para trazer o progresso que já está aqui. Depois é só entrar com o mesmo e-mail e senha no computador ou em outro celular.</p></div>
       <div className="flex shrink-0 gap-2"><button onClick={()=>abrirConta("criar")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Criar conta</button><button onClick={()=>abrirConta("entrar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Entrar</button></div>
     </div>}
+    <RevisaoHoje key={authToken||"visitante"} api={API} authToken={authToken} compacto onRevisar={redoQuestions}/>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
      <div className={card}><div className="text-sm text-slate-500">Questões no acervo</div><div className="mt-2 text-xl font-bold sm:text-2xl">{loaded?apiQuestions.length:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
      <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
@@ -452,7 +505,7 @@ export default function Home() {
     {demoBanner}
     {!loaded && <div className={card}>Carregando questões…</div>}
     {loaded && !started && <div className={`${card} sm:p-8`}>
-     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questão(ões)</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");}}>Limpar seleção</button></div>}
+     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questão(ões)</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
      <h1 className="mt-2 text-2xl font-bold">Pronto para começar?</h1>
      <p className="mt-2 text-sm leading-6 text-slate-600">{availableCount} questão(ões) disponíveis{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${sessionSize}`:""}. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
@@ -470,7 +523,7 @@ export default function Home() {
        <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({availableCount})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Modo
-       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({history?pool.filter(x=>history.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({history?pool.filter(x=>!history.answered_ids.includes(x.id)).length:"…"})</option></select>
+       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({history?pool.filter(x=>history.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({history?pool.filter(x=>!history.answered_ids.includes(x.id)).length:"…"})</option></select>
       </label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
@@ -495,10 +548,10 @@ export default function Home() {
     <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4"><div className="min-w-0 flex-1"><div className="text-xs font-semibold uppercase tracking-wider text-blue-600 break-words">{q.subject}</div><div className="mt-1 text-sm text-slate-500 break-words">{q.topic}</div></div><div className="flex shrink-0 items-center gap-2">{phase==="answering"&&!reviewMode&&<button onClick={()=>setPaused(p=>!p)} title={paused?"Continuar":"Pausar"} aria-label={paused?"Continuar o tempo":"Pausar o tempo"} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">{paused?<Play size={18}/>:<Pause size={18}/>}</button>}<div title={overtime?"Tempo de 3 min ultrapassado":undefined} className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 font-mono text-base font-bold sm:gap-2 sm:px-3 sm:text-lg ${overtime?"timer-blink bg-red-600 text-white":paused?"bg-amber-50 text-amber-700":seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18} className="hidden sm:block"/>{paused&&<span className="hidden font-sans text-xs sm:inline">Pausado</span>}{mmss}</div></div></div>
-      <div className="mt-6 flex items-center justify-between text-sm text-slate-500"><span>Questão {index+1} de {activePool.length}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Perfil FCC</span></div>
+      <div className="mt-6 flex items-center justify-between text-sm text-slate-500"><span>Questão {index+1} de {activePool.length}</span>{seloOficial(q) ? <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900" title="Questão de prova oficial">{seloOficial(q)}</span> : seloFonte(q) ? <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{seloFonte(q)}</span> : <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Perfil FCC</span>}</div>
       <h1 className="mt-5 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>
       {phase==="comment" && showOptions ? <div className="mt-6 space-y-3">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsByLetter[letter]}</span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-6 space-y-3">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsByLetter[letter]}</span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
-       <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}</div></div>}
+       <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">🔁 {revisaoMsg}</p>}</div></div>}
       {phase==="feedback"&&<div className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
       <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&!reviewMode&&<button onClick={redo} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap"><RotateCcw size={18}/> Refazer questão</button>}{phase==="comment"&&<button onClick={()=>setShowOptions(v=>!v)} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base col-span-2 whitespace-nowrap sm:col-span-1">{showOptions?<><EyeOff size={18}/> Ver gabarito comentado</>:<><Eye size={18}/> Ver alternativas</>}</button>}{phase==="comment"&&<button onClick={next} className="col-span-2 flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-5 py-4 font-semibold text-white sm:min-w-[220px] shadow-sm transition hover:bg-blue-700">{reviewMode?"Voltar ao quadro de erros":index<activePool.length-1?"Próxima questão":"Finalizar sessão"} <ChevronRight size={18}/></button>}</div>
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-400"><span>As respostas são registradas no seu histórico.</span><span>{isDemo?"Demonstração":<>ID Q{q.id}{q.source_question_number?` · questão ${q.source_question_number} do arquivo`:""}</>}</span></div>
@@ -510,6 +563,8 @@ export default function Home() {
     </div></>}
    </>}
 
+   {view==="provas" && <ProvasAnteriores api={API} history={history} onMontar={montarSessaoProvas}/>}
+
    {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
 
    {view==="acervo" && <>
@@ -519,7 +574,7 @@ export default function Home() {
     {acervoTab==="arquivos" && <>
     <Curadoria api={API} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
-     {sources.length===0?<p className="mt-3 text-sm text-slate-500">{apiQuestions.length?`Acervo com ${apiQuestions.length} questões carregado no servidor.`:"Nenhum arquivo ainda. Vá em Importar materiais."}</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {s.with_problems} com problema</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div></div>
+     {sources.length===0?<p className="mt-3 text-sm text-slate-500">{apiQuestions.length?`Acervo com ${apiQuestions.length} questões carregado no servidor.`:"Nenhum arquivo ainda. Vá em Importar materiais."}</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {s.with_problems} com problema</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div>{(s.fonte||s.nivel||s.orgao||s.ano)&&<div className="text-xs font-semibold text-blue-900">{[s.fonte==="oficial_fcc"?"Prova oficial FCC":s.fonte==="inedita"?"Inéditas":s.fonte==="material_john"?"Meu material":"", nivelLabel(s.nivel), s.orgao||"", s.cargo||"", s.ano?String(s.ano):""].filter(Boolean).join(" · ")}</div>}</div>
        <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
           {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>
@@ -532,7 +587,7 @@ export default function Home() {
   </div>}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
-    <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
+    <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span>{seloOficial(x)?<span className="block text-[11px] font-semibold text-blue-900">{seloOficial(x)}</span>:seloFonte(x)?<span className="block text-[11px] text-slate-500">{seloFonte(x)}</span>:null}<span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
     </>}
    </>}
 
@@ -559,6 +614,8 @@ export default function Home() {
      <div className={card}><div className="text-sm text-slate-500">Taxa de acerto</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
      <div className={card}><div className="text-sm text-slate-500">Tempo médio por questão</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${apiStats.avg_seconds}s`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
     </div>
+    <RevisaoHoje key={authToken||"visitante"} api={API} authToken={authToken} onRevisar={redoQuestions}/>
+    <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
     <div className={card}><div className="font-bold">Acerto por disciplina</div>{!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>:<div className="mt-4 space-y-4">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=><div key={s.subject}><div className="flex justify-between text-sm"><span className="text-slate-700">{s.subject}</span><b>{pct(s.correct,s.total)}% <span className="font-normal text-slate-400">({s.correct}/{s.total})</span></b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(s.correct,s.total)}%`}}/></div></div>)}</div>}</div>
    </>}
 
@@ -650,7 +707,7 @@ export default function Home() {
    </div>
   </div>);})()}
   <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
-   <div className="mx-auto grid max-w-xl grid-cols-6">
+   <div className="mx-auto grid max-w-xl grid-cols-7">
     {navItems.map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[10px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={19}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
    </div>
   </nav>

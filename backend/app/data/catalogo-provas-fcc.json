@@ -1,0 +1,583 @@
+{
+ "versao": 1,
+ "descricao": "Catálogo curado de provas oficiais FCC relevantes ao edital DPE-PB Técnico. URLs oficiais verificadas; arquivo_preparado é a versão filtrada só com questões do edital e gabarito oficial, embutida no backend.",
+ "provas": [
+  {
+   "id": "fcc-2023-trt18-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2023,
+   "orgao": "TRT18 (GO)",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 42,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 17
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 10
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 8
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 7
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trt18122/provas/Prova-J10-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trt18122/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2023-trt18-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2022-pmrecife-agente-administrativo-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "Prefeitura do Recife",
+   "cargo": "Agente Administrativo da Assistência Social",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 51,
+   "disciplinas": [
+    {
+     "nome": "Administração Pública",
+     "questoes": 15
+    },
+    {
+     "nome": "Português",
+     "questoes": 12
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 7
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 6
+    },
+    {
+     "nome": "Direitos Humanos",
+     "questoes": 4
+    },
+    {
+     "nome": "Idoso",
+     "questoes": 2
+    },
+    {
+     "nome": "Criança e Adolescente",
+     "questoes": 2
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 2
+    },
+    {
+     "nome": "Situação de Rua",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/pmrec119/provas/Prova-J10-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/pmrec119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-pmrecife-agente-administrativo-medio.pdf"
+  },
+  {
+   "id": "fcc-2022-pmrecife-educador-social-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "Prefeitura do Recife",
+   "cargo": "Educador Social",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 12,
+   "disciplinas": [
+    {
+     "nome": "Constitucional",
+     "questoes": 3
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    },
+    {
+     "nome": "Mulher",
+     "questoes": 2
+    },
+    {
+     "nome": "Direitos Humanos",
+     "questoes": 1
+    },
+    {
+     "nome": "Situação de Rua",
+     "questoes": 1
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 1
+    },
+    {
+     "nome": "Idoso",
+     "questoes": 1
+    },
+    {
+     "nome": "Criança e Adolescente",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/pmrec119/provas/Prova-M13-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/pmrec119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-pmrecife-educador-social-medio.pdf"
+  },
+  {
+   "id": "fcc-2022-trt17-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "TRT17 (ES)",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 50,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 17
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 13
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 10
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 10
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trt17122/provas/Prova-M13-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trt17122/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-trt17-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2022-trt4-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "TRT4 (RS)",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 35,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 15
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 9
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 4
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 4
+    },
+    {
+     "nome": "Conhecimentos Jurídicos e Institucionais",
+     "questoes": 2
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trt4r122/provas/Prova-T15-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trt4r122/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-trt4-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2019-dpeam-assistente-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "DPE-AM",
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 58,
+   "disciplinas": [
+    {
+     "nome": "Administrativo",
+     "questoes": 16
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 15
+    },
+    {
+     "nome": "Português",
+     "questoes": 12
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 12
+    },
+    {
+     "nome": "Legislação da Defensoria",
+     "questoes": 2
+    },
+    {
+     "nome": "Conhecimentos Jurídicos e Institucionais",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/dpeam119/provas/Prova-B-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/dpeam119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-dpeam-assistente-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2019-tjma-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TJ-MA",
+   "cargo": "Técnico Judiciário - Apoio Técnico Administrativo",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 33,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 10
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 8
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 7
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 6
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/tjuma119/provas/Prova-I09-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/tjuma119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-tjma-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2019-trf3-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TRF3",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 28,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 8
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 7
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 7
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 4
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trf3r119/provas/Prova-03-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trf3r119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-trf3-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2019-trf4-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TRF4",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 28,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 14
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 6
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 6
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trf4r119/provas/Prova-05-Tipo-001.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trf4r119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-trf4-tecnico-medio.pdf"
+  },
+  {
+   "id": "fcc-2023-trt18-analista-administrativa-superior",
+   "banca": "FCC",
+   "ano": 2023,
+   "orgao": "TRT18 (GO)",
+   "cargo": "Analista Judiciário - Área Administrativa",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 41,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 15
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 12
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 8
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 6
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trt18122/provas/Prova-A01-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trt18122/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2023-trt18-analista-administrativa-superior.pdf"
+  },
+  {
+   "id": "fcc-2022-pmrecife-analista-assistente-social-superior",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "Prefeitura do Recife",
+   "cargo": "Analista em Assistência Social e Direitos Humanos - Assistente Social",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 47,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 12
+    },
+    {
+     "nome": "Direitos Humanos",
+     "questoes": 9
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 8
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 7
+    },
+    {
+     "nome": "Criança e Adolescente",
+     "questoes": 4
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 3
+    },
+    {
+     "nome": "Idoso",
+     "questoes": 3
+    },
+    {
+     "nome": "Mulher",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/pmrec119/provas/Prova-A01-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/pmrec119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-pmrecife-analista-assistente-social-superior.pdf"
+  },
+  {
+   "id": "fcc-2019-dpeam-analista-juridico-superior",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "DPE-AM",
+   "cargo": "Analista Jurídico de Defensoria - Ciências Jurídicas",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 34,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 10
+    },
+    {
+     "nome": "Direitos Humanos",
+     "questoes": 6
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 5
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 3
+    },
+    {
+     "nome": "Legislação da Defensoria",
+     "questoes": 2
+    },
+    {
+     "nome": "Conhecimentos Jurídicos e Institucionais",
+     "questoes": 2
+    },
+    {
+     "nome": "Idoso",
+     "questoes": 2
+    },
+    {
+     "nome": "Criança e Adolescente",
+     "questoes": 2
+    },
+    {
+     "nome": "Mulher",
+     "questoes": 1
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/dpeam119/provas/Prova-A-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/dpeam119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-dpeam-analista-juridico-superior.pdf"
+  },
+  {
+   "id": "fcc-2019-tjma-analista-assistente-social-superior",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TJ-MA",
+   "cargo": "Analista Judiciário - Assistente Social",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 14,
+   "disciplinas": [
+    {
+     "nome": "Criança e Adolescente",
+     "questoes": 6
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 2
+    },
+    {
+     "nome": "Mulher",
+     "questoes": 2
+    },
+    {
+     "nome": "Idoso",
+     "questoes": 1
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 1
+    },
+    {
+     "nome": "Situação de Rua",
+     "questoes": 1
+    },
+    {
+     "nome": "Administração Pública",
+     "questoes": 1
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/tjuma119/provas/Prova-E05-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/tjuma119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-tjma-analista-assistente-social-superior.pdf"
+  },
+  {
+   "id": "fcc-2019-tjma-analista-direito-superior",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TJ-MA",
+   "cargo": "Analista Judiciário - Direito",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 27,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 9
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 8
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 8
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/tjuma119/provas/Prova-D04-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/tjuma119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-tjma-analista-direito-superior.pdf"
+  },
+  {
+   "id": "fcc-2019-trf4-analista-judiciaria-superior",
+   "banca": "FCC",
+   "ano": 2019,
+   "orgao": "TRF4",
+   "cargo": "Analista Judiciário - Área Judiciária",
+   "nivel": "superior",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 23,
+   "disciplinas": [
+    {
+     "nome": "Português",
+     "questoes": 16
+    },
+    {
+     "nome": "Administrativo",
+     "questoes": 3
+    },
+    {
+     "nome": "Constitucional",
+     "questoes": 2
+    },
+    {
+     "nome": "Pessoa com Deficiência",
+     "questoes": 2
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trf4r119/provas/Prova-01-Tipo-001.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trf4r119/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2019-trf4-analista-judiciaria-superior.pdf"
+  }
+ ]
+}

@@ -1,0 +1,167 @@
+"""Catálogo de provas oficiais FCC com importação sob demanda.
+
+O John pediu captura automática dentro do site, não pacote de arquivos para
+importar na mão. O desenho honesto disso:
+
+- O índice é CURADO (``data/catalogo-provas-fcc.json``): provas oficiais
+  públicas da FCC relevantes ao edital, com URLs oficiais verificadas.
+  Não é busca infinita na internet nem raspagem de site de questões
+  (PCI/QConcursos/TecConcursos ficam fora, sempre).
+- Ao tocar em "Importar prova", o servidor baixa a prova e a página de
+  gabarito das URLs oficiais do índice (allowlist de domínios oficiais,
+  timeout, tamanho máximo, user-agent honesto) para confirmar que a fonte
+  oficial está no ar e é PDF de verdade.
+- A incorporação ao acervo usa a versão PREPARADA da mesma prova oficial,
+  embutida em ``data/provas/``: só as questões das disciplinas do edital,
+  sem anuladas, com o gabarito oficial já vinculado questão a questão.
+  Importar o PDF oficial cru traria também matemática, informática,
+  legislação interna do órgão etc. e dependeria de casar a tabela de
+  gabaritos da FCC por ordem — exatamente o tipo de vínculo que já
+  gravou gabarito errado neste projeto. A versão preparada é auditável
+  (JSONs no pacote de reserva) e entra pelo mesmo pipeline de importação,
+  com deduplicação por arquivo e por questão.
+- Se o download oficial falhar, nada é importado e o erro é amigável:
+  não existe fonte alternativa não-oficial.
+"""
+import json
+import os
+import unicodedata
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+CATALOGO_PATH = DATA_DIR / "catalogo-provas-fcc.json"
+PROVAS_DIR = DATA_DIR / "provas"
+
+# Só domínios oficiais: a banca e órgãos públicos brasileiros.
+DOMINIOS_PERMITIDOS = ("concursosfcc.com.br",)
+SUFIXOS_PERMITIDOS = (".gov.br", ".jus.br", ".def.br", ".mp.br", ".leg.br")
+
+USER_AGENT = "BancoIQ/1.0 (estudo pessoal DPE-PB; provas oficiais FCC)"
+TIMEOUT_S = 45
+MAX_DOWNLOAD_MB = 25
+
+
+def url_permitida(url: str) -> bool:
+    """Allowlist estrita: https + domínio oficial da banca ou do órgão."""
+    try:
+        p = urlparse(url or "")
+    except ValueError:
+        return False
+    if p.scheme != "https" or not p.hostname:
+        return False
+    host = p.hostname.lower()
+    if host in DOMINIOS_PERMITIDOS or any(host.endswith("." + d) for d in DOMINIOS_PERMITIDOS):
+        return True
+    return any(host.endswith(s) for s in SUFIXOS_PERMITIDOS)
+
+
+def carregar_catalogo() -> list[dict]:
+    try:
+        dados = json.loads(CATALOGO_PATH.read_text(encoding="utf-8"))
+        provas = dados.get("provas", [])
+    except Exception:
+        return []
+    # Defesa em profundidade: item com URL fora da allowlist nem aparece.
+    return [p for p in provas if url_permitida(p.get("url_prova", ""))
+            and url_permitida(p.get("url_gabarito", ""))]
+
+
+def buscar_prova(prova_id: str) -> dict | None:
+    for p in carregar_catalogo():
+        if p.get("id") == prova_id:
+            return p
+    return None
+
+
+def _sem_acento(valor: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", valor or "")
+                   if not unicodedata.combining(c)).lower()
+
+
+def filtrar(provas: list[dict], q: str = "", nivel: str = "", ano: str = "") -> list[dict]:
+    termos = [t for t in _sem_acento(q).split() if t]
+    saida = []
+    for p in provas:
+        if nivel and p.get("nivel") != nivel:
+            continue
+        if ano and str(p.get("ano")) != str(ano):
+            continue
+        if termos:
+            disciplinas = " ".join(d.get("nome", "") for d in p.get("disciplinas", []))
+            texto = _sem_acento(" ".join([
+                str(p.get("banca", "")), str(p.get("ano", "")), p.get("orgao", ""),
+                p.get("cargo", ""), p.get("nivel", ""), disciplinas]))
+            if not all(t in texto for t in termos):
+                continue
+        saida.append(p)
+    return saida
+
+
+class DownloadOficialError(Exception):
+    """Falha ao buscar a prova na fonte oficial (mensagem pronta p/ o John)."""
+
+
+def _baixar(url: str, *, espera_pdf: bool) -> bytes:
+    if not url_permitida(url):
+        raise DownloadOficialError(
+            "Esta prova aponta para um endereço fora da lista de fontes oficiais "
+            "permitidas, então não vou buscar. Avise para o catálogo ser corrigido.")
+    limite = MAX_DOWNLOAD_MB * 1024 * 1024
+    try:
+        # Proxy válido do ambiente é usado explicitamente; trust_env=False
+        # evita que variável malformada (ex.: NO_PROXY com colchete) quebre
+        # a busca oficial. Sem proxy, a conexão é direta (caso do Render).
+        proxy = (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+                 or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy") or "")
+        if proxy and any(c in proxy for c in "[] "):
+            proxy = ""
+        with httpx.Client(timeout=TIMEOUT_S, follow_redirects=True, trust_env=False,
+                          proxy=proxy or None,
+                          headers={"User-Agent": USER_AGENT}) as client, \
+                client.stream("GET", url) as r:
+            if not url_permitida(str(r.url)):
+                raise DownloadOficialError(
+                    "O site oficial redirecionou para um endereço não permitido; "
+                    "nada foi importado.")
+            if r.status_code != 200:
+                raise DownloadOficialError(
+                    f"O site oficial respondeu {r.status_code} ao buscar a prova. "
+                    "Ela pode ter saído do ar; tente de novo mais tarde.")
+            partes, total = [], 0
+            for chunk in r.iter_bytes(64 * 1024):
+                total += len(chunk)
+                if total > limite:
+                    raise DownloadOficialError(
+                        f"O arquivo oficial passou de {MAX_DOWNLOAD_MB} MB; nada foi importado.")
+                partes.append(chunk)
+            conteudo = b"".join(partes)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        raise DownloadOficialError(
+            "Não consegui falar com o site oficial da FCC agora (rede ou site fora do ar). "
+            "Nada foi importado; tente de novo em alguns minutos.")
+    if espera_pdf and not conteudo.startswith(b"%PDF"):
+        raise DownloadOficialError(
+            "O endereço oficial não devolveu um PDF de prova (pode ter mudado de lugar). "
+            "Nada foi importado.")
+    if not conteudo:
+        raise DownloadOficialError("O site oficial devolveu um arquivo vazio; nada foi importado.")
+    return conteudo
+
+
+def baixar_oficial(prova: dict) -> dict:
+    """Baixa prova + gabarito das URLs oficiais para validar a fonte ao vivo.
+
+    Devolve tamanhos baixados. Levanta DownloadOficialError com mensagem
+    amigável se qualquer parte falhar — nesse caso nada é importado.
+    """
+    pdf = _baixar(prova["url_prova"], espera_pdf=True)
+    gab = _baixar(prova["url_gabarito"], espera_pdf=False)
+    return {"prova_bytes": len(pdf), "gabarito_bytes": len(gab)}
+
+
+def arquivo_preparado(prova: dict) -> Path:
+    nome = Path(prova.get("arquivo_preparado", "")).name  # nunca sai da pasta
+    return PROVAS_DIR / nome

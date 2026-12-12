@@ -96,7 +96,7 @@ button, input { font: inherit; }
 .dark .hover\:border-emerald-500:hover { border-color: #10b981; }
 
 /* campos de formulário */
-.dark select, .dark input[type="text"], .dark input[type="email"],
+.dark select, .dark input[type="text"], .dark input[type="number"], .dark input[type="email"],
 .dark input[type="password"], .dark textarea {
   background-color: #101c33; color: #e2e8f0; border-color: #2b4066;
 }
@@ -109,3 +109,12 @@ button, input { font: inherit; }
 .dark .bg-blue-600 { background-color: #2563eb; }
 .dark .hover\:bg-blue-700:hover { background-color: #1d4ed8; }
 .dark .hover\:shadow-md:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+
+/* revisão espaçada (violeta) no escuro */
+.dark .bg-violet-50 { background-color: #221a3f; }
+.dark .bg-violet-100 { background-color: #31245c; }
+.dark .border-violet-200 { border-color: #4c3a8a; }
+.dark .text-violet-700 { color: #c4b5fd; }
+.dark .text-violet-800 { color: #ddd6fe; }
+.dark .text-violet-900 { color: #ede9fe; }
+.dark .text-violet-950 { color: #f5f3ff; }

@@ -10,14 +10,15 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
+metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
 if settings.seed_acervo:
     try:
         from .database import SessionLocal as _SessionLocal
@@ -25,6 +26,17 @@ if settings.seed_acervo:
             seed.ensure_seed(_db, "local-dev")
     except Exception:
         logging.exception("Falha ao aplicar o seed do acervo auditado")
+try:
+    # Backfill conservador de nível/fonte (seed -> medio/material_john;
+    # lote-NN -> medio/inedita; resto vazio). Só preenche vazio: rodar em
+    # toda subida é seguro e não sobrescreve etiqueta já gravada.
+    from .database import SessionLocal as _SessionLocal
+    with _SessionLocal() as _db:
+        _bf = metadados.backfill(_db, "local-dev")
+        if _bf["seed_etiquetadas"] or _bf["lote_etiquetadas"]:
+            logging.info("Metadados de prova (backfill): %s", _bf)
+except Exception:
+    logging.exception("Falha no backfill de metadados de prova")
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
 
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
@@ -135,6 +147,24 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
             mapa.owner_id = f"user:{user.id}"
             hashes_conta.add(mapa.sha256)
             mapas_movidos += 1
+    # Fila de revisão espaçada do aparelho acompanha a conta; se a conta já
+    # tem a questão na fila, fica a que vence primeiro (sem duplicar).
+    revisao_svc.garantir_fila(db, local)
+    fila_conta = {r.question_id: r for r in db.query(RevisaoEspacada)
+                  .filter(RevisaoEspacada.owner_id == f"user:{user.id}").all()}
+    revisoes_movidas = 0
+    for linha in db.query(RevisaoEspacada).filter(RevisaoEspacada.owner_id == local).all():
+        existente = fila_conta.get(linha.question_id)
+        if existente is None:
+            linha.owner_id = f"user:{user.id}"
+            fila_conta[linha.question_id] = linha
+            revisoes_movidas += 1
+        else:
+            if not linha.concluida and (existente.concluida or linha.vencimento < existente.vencimento):
+                existente.etapa, existente.vencimento = linha.etapa, linha.vencimento
+                existente.acertos_seguidos = linha.acertos_seguidos
+                existente.concluida = False
+            db.delete(linha)
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -143,7 +173,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         partes.append(f"{movidas} resposta(s)")
     if mapas_movidos:
         partes.append(f"{mapas_movidos} mapa(s) mental(is)")
-    return {"movidas": movidas, "mapas_movidos": mapas_movidos,
+    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas,
             "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
@@ -230,10 +260,16 @@ def build_questions(db: Session, record: SourceFile) -> dict:
         return {**parsed, "found": 0, "method": method, "warning": warning or "Mantive as questões que já existiam."}
     # respostas já dadas nas questões antigas deste arquivo: guardadas pela chave do enunciado
     old_attempts: dict[str, list[int]] = {}
+    old_meta: dict[str, dict] = {}
     if old_ids:
         for oq in db.query(Question).filter(Question.id.in_(old_ids)).all():
             k = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
             old_attempts.setdefault(k, []).extend(a for (a,) in db.query(Attempt.id).filter_by(question_id=oq.id).all())
+            # etiqueta de prova da questão antiga sobrevive ao reprocessar
+            old_meta.setdefault(k, {"banca": oq.exam_board or "", "ano": oq.year,
+                                    "orgao": oq.orgao or "", "cargo": oq.cargo or "",
+                                    "nivel": oq.nivel or "", "fonte": oq.fonte or ""})
+    meta_arquivo = metadados.meta_do_arquivo(record)
     # chaves que já existem no acervo (outros arquivos) para não duplicar
     existentes = {curadoria.chave(x.statement, curadoria.opcoes_de(x)): x.id for x in
                   db.query(Question).filter(Question.owner_id == OWNER, ~Question.id.in_(old_ids or [0])).all()}
@@ -253,6 +289,13 @@ def build_questions(db: Session, record: SourceFile) -> dict:
             correct_option=q["correct"], explanation=q["explanation"], legal_basis=q["legal_basis"],
             answer_verified=bool(q["correct"]), needs_review=bool(q["problems"]),
             review_reasons=saneamento.motivos(q), original_subject=q["original_subject"][:160])
+        # Metadados de prova: primeiro os da questão antiga equivalente
+        # (reprocessar não perde etiqueta), depois os do arquivo por cima
+        # apenas onde ainda estiver vazio. Sem metadados, nada muda.
+        if k in old_meta:
+            metadados.aplicar_na_questao(nq, old_meta[k])
+        if metadados.tem_metadados(meta_arquivo):
+            metadados.aplicar_na_questao(nq, meta_arquivo, so_vazios=True)
         db.add(nq)
         novas.append((k, nq))
     db.flush()
@@ -317,6 +360,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
 
 
 def _import_out(record: SourceFile, parsed: dict, prefix: str = "") -> ImportOut:
+    meta = metadados.meta_do_arquivo(record)
     return ImportOut(
         id=record.id, original_name=record.original_name, status=record.status.value,
         extracted_characters=len(record.extracted_text or ""),
@@ -325,7 +369,9 @@ def _import_out(record: SourceFile, parsed: dict, prefix: str = "") -> ImportOut
         questions_new=parsed.get("new", parsed.get("found", 0)),
         duplicates_ignored=parsed.get("duplicates", 0), pending_answer=parsed.get("pending_answer", 0),
         with_problems=parsed.get("problems", 0), method=parsed.get("method", ""),
-        ai_available=ai_extract.available())
+        ai_available=ai_extract.available(),
+        banca=meta["banca"], ano=meta["ano"], orgao=meta["orgao"], cargo=meta["cargo"],
+        nivel=meta["nivel"], fonte=meta["fonte"])
 
 def _backfill_hashes(db: Session) -> None:
     """Registros antigos sem SHA-256 válido: calcula do arquivo guardado, se ele
@@ -344,11 +390,39 @@ def _backfill_hashes(db: Session) -> None:
 
 
 @app.post("/imports", response_model=ImportOut)
-async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def import_file(file: UploadFile = File(...),
+                      banca: str = Form(""), ano: str = Form(""),
+                      orgao: str = Form(""), cargo: str = Form(""),
+                      nivel: str = Form(""), fonte: str = Form(""),
+                      prova_oficial: bool = Form(False),
+                      db: Session = Depends(get_db)):
+    # Metadados de prova opcionais (Fase 1): etiquetam todas as questões do
+    # arquivo. Sem informar nada, a importação é exatamente como antes.
+    # Arquivo "_gabarito" ignora metadados (ele não cria questões).
+    try:
+        meta = metadados.montar_metadados(banca=banca, ano=ano, orgao=orgao, cargo=cargo,
+                                          nivel=nivel, fonte=fonte, prova_oficial=prova_oficial)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    eh_gabarito = bool(answer_key.key_base(file.filename or ""))
+    if eh_gabarito:
+        meta = metadados.montar_metadados()
+    elif not metadados.tem_metadados(meta) and metadados.LOTE_RE.match(file.filename or ""):
+        # Mesma regra do backfill: lote-NN é lote de inéditas nível médio.
+        meta = metadados.montar_metadados(nivel="medio", fonte="inedita")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
     content = await file.read()
+    return await _importar_bytes(content, file.filename or "", file.content_type or "", meta, db)
+
+
+async def _importar_bytes(content: bytes, filename: str, content_type: str,
+                          meta: dict, db: Session) -> ImportOut:
+    """Núcleo da importação, reusado pelo upload manual e pelo catálogo de
+    provas oficiais (busca automática). Mesmas regras nos dois caminhos:
+    dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline."""
+    suffix = Path(filename or "").suffix.lower()
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"Arquivo excede {settings.max_upload_mb} MB.")
     digest = hashlib.sha256(content).hexdigest()
@@ -368,22 +442,39 @@ async def import_file(file: UploadFile = File(...), db: Session = Depends(get_db
                        f"{have} {'questão' if have == 1 else 'questões'}; nada foi duplicado."
                        if have else
                        f"Ele foi enviado antes como “{existing.original_name}” e o gabarito já foi aplicado; nada foi duplicado.")
+            # Reenviar com metadados etiqueta o que já existe (só campos
+            # vazios, sem duplicar nem sobrescrever etiqueta anterior) —
+            # assim dá para marcar como prova oficial um PDF já importado.
+            if metadados.tem_metadados(meta) and have:
+                metadados.aplicar_no_arquivo(existing, meta, so_vazios=True)
+                for q in db.query(Question).filter_by(source_file_id=existing.id).all():
+                    metadados.aplicar_na_questao(q, meta, so_vazios=True)
+                db.commit()
+                detalhe += " Os metadados informados foram aplicados às questões já existentes (onde ainda não havia etiqueta)."
+            meta_existente = metadados.meta_do_arquivo(existing)
             return ImportOut(id=existing.id, original_name=existing.original_name,
                              status=existing.status.value,
                              extracted_characters=len(existing.extracted_text or ""),
                              message=f"Este {tipo} já consta na base de questões. {detalhe}",
                              questions_created=0, questions_read=have, questions_new=0,
                              duplicates_ignored=have, ai_available=ai_extract.available(),
-                             duplicado=True, questoes_existentes=have)
+                             duplicado=True, questoes_existentes=have,
+                             banca=meta_existente["banca"], ano=meta_existente["ano"],
+                             orgao=meta_existente["orgao"], cargo=meta_existente["cargo"],
+                             nivel=meta_existente["nivel"], fonte=meta_existente["fonte"])
         # Importação anterior não trouxe questão nenhuma: pode reenviar/reprocessar.
         target.write_bytes(content)
         existing.stored_path = str(target)
+        if metadados.tem_metadados(meta):
+            metadados.aplicar_no_arquivo(existing, meta)
         await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
         db.commit()
         parsed = await run_in_threadpool(build_questions, db, existing)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
     target.write_bytes(content)
-    record = SourceFile(owner_id=OWNER, original_name=file.filename or safe_name, stored_path=str(target), mime_type=file.content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
+    record = SourceFile(owner_id=OWNER, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
+    if metadados.tem_metadados(meta):
+        metadados.aplicar_no_arquivo(record, meta)
     await run_in_threadpool(_extract, record)
     db.add(record); db.commit(); db.refresh(record)
     parsed = await run_in_threadpool(build_questions, db, record)
@@ -412,7 +503,98 @@ def list_imports(db: Session = Depends(get_db)):
     probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
     no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
     files = db.query(SourceFile).filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all()
-    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat()) for f in files]
+    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat(),
+                      banca=f.banca or "", ano=f.ano, orgao=f.orgao or "", cargo=f.cargo or "",
+                      nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=bool(f.prova_oficial)) for f in files]
+
+
+# --------------------------------------- catálogo de provas oficiais FCC
+# Busca e importação sob demanda dentro da aba Provas anteriores: o John
+# pesquisa, toca em "Importar prova" e o servidor busca a prova na fonte
+# oficial (allowlist), lê e incorpora ao acervo sozinho. Ver
+# services/catalogo.py para o desenho e os limites honestos.
+
+def _prova_no_acervo(db: Session, prova: dict) -> int:
+    """Questões desta prova já no acervo (0 = ainda não importada).
+
+    Reconhece tanto a importação pelo catálogo/manual do arquivo preparado
+    (mesmo nome) quanto questões oficiais já etiquetadas com o mesmo
+    órgão+cargo+ano — assim o selo "já no acervo" vale nos dois caminhos.
+    """
+    por_nome = (db.query(func.count(Question.id))
+                .join(SourceFile, Question.source_file_id == SourceFile.id)
+                .filter(Question.owner_id == OWNER,
+                        SourceFile.original_name == prova.get("arquivo_preparado", ""))
+                .scalar() or 0)
+    if por_nome:
+        return por_nome
+    return (db.query(func.count(Question.id))
+            .filter(Question.owner_id == OWNER, Question.fonte == "oficial_fcc",
+                    Question.orgao == prova.get("orgao", ""),
+                    Question.cargo == prova.get("cargo", ""),
+                    Question.year == prova.get("ano"))
+            .scalar() or 0)
+
+
+@app.get("/provas/catalogo")
+def provas_catalogo(q: str = Query("", max_length=120),
+                    nivel: str = Query("", max_length=20),
+                    ano: str = Query("", max_length=4),
+                    db: Session = Depends(get_db)):
+    try:
+        nivel_norm = metadados.normalizar_nivel(nivel) if nivel else ""
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    provas = catalogo.filtrar(catalogo.carregar_catalogo(), q=q, nivel=nivel_norm, ano=ano)
+    itens = []
+    for p in provas:
+        no_acervo = _prova_no_acervo(db, p)
+        itens.append({**p, "ja_no_acervo": no_acervo > 0, "questoes_no_acervo": no_acervo})
+    todas = catalogo.carregar_catalogo()
+    return {
+        "total": len(itens),
+        "anos": sorted({p["ano"] for p in todas}, reverse=True),
+        "niveis": {
+            "medio": sum(1 for p in todas if p.get("nivel") == "medio"),
+            "superior": sum(1 for p in todas if p.get("nivel") == "superior"),
+        },
+        "provas": itens,
+    }
+
+
+@app.post("/provas/catalogo/{prova_id}/importar", response_model=ImportOut)
+async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
+    prova = catalogo.buscar_prova(prova_id)
+    if not prova:
+        raise HTTPException(404, "Prova não encontrada no catálogo. Atualize a lista e tente de novo.")
+    ja = _prova_no_acervo(db, prova)
+    if ja:
+        raise HTTPException(409, f"Esta prova já consta na base de questões "
+                                 f"({ja} questões de {prova['orgao']} {prova['ano']} no acervo); nada foi duplicado.")
+    # 1) Busca ao vivo na fonte oficial (allowlist): confirma que prova e
+    # gabarito oficiais estão no ar. Se falhar, nada é importado.
+    try:
+        baixado = await run_in_threadpool(catalogo.baixar_oficial, prova)
+    except catalogo.DownloadOficialError as exc:
+        raise HTTPException(502, str(exc))
+    # 2) Incorpora a versão preparada da mesma prova oficial (só questões do
+    # edital, gabarito oficial vinculado), pelo mesmo pipeline do upload.
+    caminho = catalogo.arquivo_preparado(prova)
+    if not caminho.is_file():
+        raise HTTPException(500, "O arquivo preparado desta prova não está no servidor. "
+                                 "Avise para o catálogo ser corrigido; nada foi importado.")
+    meta = metadados.montar_metadados(
+        banca=prova.get("banca", "FCC"), ano=prova.get("ano"), orgao=prova.get("orgao", ""),
+        cargo=prova.get("cargo", ""), nivel=prova.get("nivel", ""),
+        fonte="oficial_fcc", prova_oficial=True)
+    resultado = await _importar_bytes(caminho.read_bytes(), caminho.name,
+                                      "application/pdf", meta, db)
+    if resultado.duplicado:
+        raise HTTPException(409, resultado.message)
+    resultado.message = (
+        f"Prova oficial buscada na FCC ({baixado['prova_bytes'] // 1024} KB) e incorporada ao acervo. "
+        + resultado.message)
+    return resultado
 
 
 def _delete_questions(db: Session, ids: list[int]) -> int:
@@ -420,6 +602,7 @@ def _delete_questions(db: Session, ids: list[int]) -> int:
     if not ids:
         return 0
     db.query(Attempt).filter(Attempt.question_id.in_(ids)).delete(synchronize_session=False)
+    db.query(RevisaoEspacada).filter(RevisaoEspacada.question_id.in_(ids)).delete(synchronize_session=False)
     db.query(Question).filter(Question.id.in_(ids)).delete(synchronize_session=False)
     return len(ids)
 
@@ -505,6 +688,7 @@ def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_
 @app.delete("/attempts")
 def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
+    db.query(RevisaoEspacada).filter(RevisaoEspacada.owner_id == aluno).delete(synchronize_session=False)
     db.commit()
     return {"removidas": n}
 
@@ -588,6 +772,29 @@ def excluir_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Dep
     return {"ok": True, "message": f"Mapa “{titulo}” excluído do seu acervo."}
 
 
+@app.get("/revisao/hoje")
+def revisao_hoje(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Revisão espaçada do dono: vencidas para revisar hoje (1/3/7/15 dias),
+    total na fila e próxima data. Questões erradas antes desta versão entram
+    na fila automaticamente pela última tentativa."""
+    return revisao_svc.fila(db, aluno)
+
+
+@app.get("/stats/assuntos")
+def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
+                   aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Desempenho por disciplina e assunto, mais fracos primeiro (assuntos
+    com menos de 5 tentativas marcados como poucos dados). Filtros opcionais
+    fonte=oficial_fcc|inedita|material_john e nivel=medio|superior."""
+    fonte = (fonte or "").strip().lower()
+    nivel = (nivel or "").strip().lower()
+    if fonte and fonte not in ("oficial_fcc", "inedita", "material_john"):
+        raise HTTPException(400, "Fonte inválida: use oficial_fcc, inedita ou material_john.")
+    if nivel and nivel not in ("medio", "superior"):
+        raise HTTPException(400, "Nível inválido: use medio ou superior.")
+    return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel)
+
+
 @app.get("/stats", response_model=StatsOut)
 def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     total_q = db.query(func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0
@@ -631,9 +838,70 @@ def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     notebooks.sort(key=lambda n: -n.open_questions)
     return ErrorsOut(topics=topic_out, notebooks=notebooks)
 
+def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
+                  banca: str = Query(""), ano: str = Query(""),
+                  orgao: str = Query(""), cargo: str = Query(""),
+                  nivel: str = Query(""), fonte: str = Query(""),
+                  subject: str = Query(""), topic: str = Query(""),
+                  exam_board: str = Query(""), year: str = Query("")) -> dict:
+    """Filtros de prova (Fase 1). Aceita nomes em português e os aliases em
+    inglês do modelo. nivel=medio|superior; fonte=oficial_fcc|inedita|
+    material_john. Sem filtro nenhum, o comportamento é o de antes."""
+    brutos = {"disciplina": disciplina or subject, "assunto": assunto or topic,
+              "banca": banca or exam_board, "ano": ano or year,
+              "orgao": orgao, "cargo": cargo, "nivel": nivel, "fonte": fonte}
+    try:
+        return metadados.normalizar_filtros(brutos)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.get("/questions", response_model=list[QuestionOut])
-def list_questions(db: Session = Depends(get_db)):
-    return db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).order_by(Question.id.asc()).all()
+def list_questions(filtros: dict = Depends(filtros_prova), db: Session = Depends(get_db)):
+    q = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
+    return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+
+
+@app.get("/questions/facetas")
+def questions_facetas(filtros: dict = Depends(filtros_prova), db: Session = Depends(get_db)):
+    """Valores distintos + contagem por filtro (disciplina, assunto, banca,
+    ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
+    ids do filtro atual — para a tela mostrar a contagem antes de começar.
+    A contagem de cada dimensão reflete os OUTROS filtros ativos."""
+    return metadados.facetas(db, OWNER, filtros)
+
+
+@app.get("/questions/sessao", response_model=list[QuestionOut])
+def questions_sessao(filtros: dict = Depends(filtros_prova),
+                     tamanho: int = Query(20, ge=0, le=5000),
+                     embaralhar: bool = Query(True),
+                     modo: str = Query("all"),
+                     aluno: str = Query("", max_length=64),
+                     authorization: str = Header(""),
+                     db: Session = Depends(get_db)):
+    """Monta uma sessão já filtrada (provas anteriores): só traz questões do
+    filtro. tamanho=0 = todas. modo=all|erros|nao (só-erros/só-não-respondidas
+    exigem o aluno logado ou ?aluno=, como o resto do progresso)."""
+    if modo not in ("all", "erros", "nao"):
+        raise HTTPException(400, "Modo inválido: use all, erros ou nao.")
+    q = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
+    questoes = metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+    if modo != "all":
+        dono = aluno_id(aluno, authorization, db)
+        rows = (db.query(Attempt.question_id, Attempt.is_correct)
+                .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
+                .order_by(Attempt.id.asc()).all())
+        ultimo: dict[int, bool] = {}
+        for qid, ok in rows:
+            ultimo[qid] = bool(ok)
+        if modo == "erros":
+            questoes = [x for x in questoes if ultimo.get(x.id) is False]
+        else:
+            questoes = [x for x in questoes if x.id not in ultimo]
+    if embaralhar:
+        import random as _random
+        _random.shuffle(questoes)
+    return questoes[:tamanho] if tamanho else questoes
 
 
 # ------------------------------------------------------------ curadoria do acervo
@@ -695,8 +963,10 @@ def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = 
         raise HTTPException(404, "Questão não encontrada.")
     correct = None if not q.correct_option else (data.selected_option == q.correct_option and not data.timed_out)
     attempt = Attempt(owner_id=aluno, question_id=q.id, selected_option=data.selected_option, is_correct=correct, elapsed_seconds=max(0, data.elapsed_seconds), timed_out=data.timed_out)
-    db.add(attempt); db.commit(); db.refresh(attempt)
-    return {"id": attempt.id, "is_correct": correct, "answer_verified": q.answer_verified, "correct_option": q.correct_option if q.answer_verified else None}
+    db.add(attempt)
+    revisao = revisao_svc.registrar_resultado(db, aluno, q.id, correct)
+    db.commit(); db.refresh(attempt)
+    return {"id": attempt.id, "is_correct": correct, "answer_verified": q.answer_verified, "correct_option": q.correct_option if q.answer_verified else None, "revisao": revisao}
 
 
 # ---------------- Lei seca ----------------

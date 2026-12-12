@@ -327,3 +327,202 @@ criadas na primeira subida sem tocar em questões/respostas/importações.
   lote-03 importa +100 e reenvio recusado (total 432). Frontend:
   `npm run build` sem erro (rota `/` 36,3 kB).
 - Contraste no modo escuro: corrigido o parágrafo do banner de login (a variante `text-blue-900/80` escapava do remapeamento escuro e ficava azul escuro sobre azul-marinho; agora #c7ddff sobre #16283f, contraste ~10,8:1), `text-amber-600` remapeado e textos secundários/placeholder clareados — auditoria dos demais textos azuis/secundários e cartões verde/âmbar/vermelho já estava em WCAG AA; modo claro intacto e build do frontend sem erro.
+
+---
+
+# Provas anteriores FCC — Fase 1: metadados e filtros (2026-12-11)
+
+Objetivo: separar o acervo por **nível (médio × superior)** e **fonte
+(oficial FCC × inédita × material do John)**, além de banca/ano/órgão/cargo,
+para treinar com prova que já caiu sem se medir pela régua do nível superior
+(o cargo do John, Técnico da DPE-PB, é nível médio).
+
+## Modelo de metadados
+- Novas colunas em `questions`: `orgao`, `cargo`, `nivel`
+  (`medio`|`superior`|vazio), `fonte`
+  (`oficial_fcc`|`inedita`|`material_john`|vazio). Banca/ano já existiam
+  (`exam_board`/`year`). Vazio = não informado, nunca inventado.
+- Mesmos metadados em `source_files` (`banca`, `ano`, `orgao`, `cargo`,
+  `nivel`, `fonte`, `prova_oficial`): é a etiqueta da importação, e
+  reprocessar o arquivo não perde a etiqueta das questões.
+- Migração idempotente na subida (`services/metadados.py: garantir_colunas`,
+  mesmo padrão do saneamento): `ALTER TABLE ADD COLUMN` só do que falta,
+  Postgres e SQLite, sem apagar dados. Nenhuma variável nova.
+- **Backfill conservador** na subida (só preenche campo vazio, nunca
+  sobrescreve etiqueta gravada): seed auditado (332) → `medio` +
+  `material_john`; arquivos `lote-NN...` (lotes de inéditas) → `medio` +
+  `inedita`; todo o resto fica vazio. Importar um `lote-NN` novo sem
+  metadados recebe a mesma etiqueta na hora; metadado explícito manda.
+  Limite honesto: arquivo antigo com outro nome (ex.: PDF de prova já
+  importado sem etiqueta) continua sem nível/fonte até ser reenviado com as
+  informações (ver abaixo) — o sistema não chuta.
+
+## API
+- `GET /questions` aceita `disciplina`, `assunto`, `banca`, `ano`, `orgao`,
+  `cargo`, `nivel`, `fonte` (aliases `subject`/`topic`/`exam_board`/`year`
+  também). Assunto/órgão/cargo casam por trecho; os demais são exatos.
+  `nivel`/`fonte` inválidos → 400. Sem filtro, idêntico a antes. A resposta
+  traz os metadados para o selo.
+- `GET /questions/facetas` (mesmos filtros): valores distintos + contagem
+  por dimensão (a contagem de cada dimensão reflete os OUTROS filtros),
+  total e ids do filtro atual — a tela mostra a contagem antes de começar,
+  inclusive médio×superior e oficial×inédita.
+- `GET /questions/sessao` (mesmos filtros + `tamanho`, `embaralhar`,
+  `modo=all|erros|nao`): sessão já filtrada no servidor.
+- `POST /imports` aceita campos opcionais `banca`, `ano`, `orgao`, `cargo`,
+  `nivel`, `fonte`, `prova_oficial` e etiqueta todas as questões do arquivo.
+  Fonte explícita manda; senão, prova oficial marcada com banca FCC (ou sem
+  banca) → `oficial_fcc` (prova oficial de outra banca não vira
+  `oficial_fcc`). Sem metadados, importação idêntica à de antes; gabarito
+  `_gabarito` continua funcionando e ignora metadados; dedup de arquivo e
+  de questão intactos. **Reenviar arquivo já importado com metadados**
+  continua recusado como duplicado, mas aplica a etiqueta às questões
+  existentes onde o campo ainda estava vazio (sem duplicar nem sobrescrever).
+
+## Frontend (mobile, claro/escuro)
+- Nova aba **Provas anteriores** (menu inferior e lateral): nível em
+  destaque (Todos/Médio/Superior com contagens), fonte (Todas/Só oficiais
+  FCC/Só inéditas/Meu material), disciplina, assunto, banca, ano e órgão,
+  contagem ao vivo do filtro (+ quantas são só-erros/não respondidas) e
+  **Montar sessão com este filtro**, que leva ao Resolver respeitando
+  tamanho (10/20/50/todas), embaralhar questões/alternativas e modo
+  (todas/só-erros/só-não-respondidas) já existentes.
+- Tela **Importar**: bloco opcional "É prova anterior?" com tipo (Prova
+  oficial/Inéditas/Meu material), nível (Médio/Superior) e banca/ano/órgão/
+  cargo; a confirmação de envio mostra a etiqueta aplicada.
+- **Selo** na questão e na listagem do acervo quando oficial:
+  "FCC · ano · órgão · nível médio/superior"; inédita/material mostram
+  selo discreto equivalente.
+
+## Como o John usa
+1. **Treinar prova oficial de nível médio:** Provas anteriores → Nível
+   **Médio** → Fonte **Só oficiais FCC** → (opcional) órgão/ano/disciplina
+   → confira a contagem → Montar sessão → tamanho/modo → Iniciar.
+2. **Importar uma prova que já caiu:** Importar materiais → selecione o PDF
+   (+ `_gabarito`, se separado) → marque **Prova oficial**, o **nível**
+   (médio/superior), banca, ano, órgão e cargo → Enviar. Se o PDF já
+   estiver no acervo, reenvie do mesmo jeito: nada duplica e a etiqueta é
+   aplicada.
+3. Questões antigas sem etiqueta aparecem só em nível/fonte "Todos(as)".
+
+## Testes desta rodada (SQLite local, API real via TestClient)
+37 verificações em 3 fases, todas passando: seed 332 etiquetado
+(medio/material_john) e facetas batendo; lote importado auto-etiquetado
+medio/inedita; prova oficial superior (TRT-13/2023) e média (DPE-PB/2024)
+importadas com etiqueta e selo nos campos; importação sem metadados igual
+a antes e sem etiqueta; prova sem gabarito + `_gabarito` separado aplicado
+(2/2); filtros medio=339/superior=2/oficial=6/inedita=3 e cruzados
+(oficial+médio+órgão, ano+banca, disciplina, assunto); nível/fonte
+inválidos → 400; facetas com contagem cruzada (oficial: médio 4 × superior
+2; fontes 6/3/332) e ids batendo com o total; sessão filtrada só traz do
+filtro, tamanho respeitado, só-erros=1 e só-não-respondidas=5 dentro do
+filtro após responder; duplicado recusado sem alterar total (343) e
+duplicado com metadados etiquetando as existentes; reprocessar mantém
+etiqueta; restart preserva total/contagens/progresso (backfill idempotente);
+migração a partir de schema sem as colunas novas preserva as 343 questões
+e reetiqueta seed/lote. Regressão rápida: login/tema/mapas/disciplinas/
+erros/resumo respondendo. Frontend: `npm run build` sem erro (rota `/`
+39,6 kB). Não testado: deploy real e Postgres de produção (sem acesso às
+contas) — backup do Supabase antes do deploy, como sempre.
+
+Deploy: backup do Supabase, subir o zip ao GitHub, Render e Vercel
+redeployam; na primeira subida as colunas são criadas e o backfill etiqueta
+seed (332) e lotes já importados. Nenhuma variável nova.
+
+## Busca e importação automática de provas oficiais (catálogo)
+
+Ajuste de rumo: o John imaginou captura em tempo real dentro do site, não
+um pacote de arquivos para importar na mão. Agora a aba **Provas
+anteriores** abre com **"Buscar prova oficial FCC"**: pesquisa por
+órgão/cargo/disciplina/ano + filtros de nível (médio/superior) e ano,
+lista do catálogo com selo "Já no acervo" e botão **Importar prova** por
+item (estados: buscando PDF oficial → lendo questões → pronto, com
+contagens). Depois de importar, a prova entra nos filtros/sessões
+existentes e o botão vira "No acervo". O pacote
+`provas-fcc-oficiais.zip` continua como reserva, mas o fluxo principal é
+buscar e importar dentro do site.
+
+- **Catálogo curado** em `backend/app/data/catalogo-provas-fcc.json`:
+  15 provas oficiais FCC (9 médio, 6 superior; 523 questões
+  aproveitáveis do edital), URLs oficiais verificadas em
+  concursosfcc.com.br. Não é busca infinita na internet e não raspa
+  PCI/QConcursos/TecConcursos; prova nova entra quando o índice for
+  atualizado.
+- **Download oficial ao vivo** (`services/catalogo.py`): ao importar, o
+  servidor baixa prova + página de gabarito das URLs oficiais do índice
+  com allowlist de domínios oficiais (concursosfcc.com.br, .gov.br,
+  .jus.br, .def.br, .mp.br, .leg.br), timeout de 45s, teto de 25 MB,
+  user-agent honesto e conferência de que o PDF é PDF mesmo. Se a fonte
+  oficial falhar, nada é importado e o erro é amigável — sem fonte
+  alternativa não-oficial.
+- **Incorporação**: entra a versão preparada da mesma prova oficial,
+  embutida em `backend/app/data/provas/` (só questões das disciplinas do
+  edital, sem anuladas, gabarito oficial vinculado questão a questão),
+  pelo mesmo pipeline do upload manual (dedup por arquivo e por questão,
+  recusa de duplicado, metadados banca/ano/órgão/cargo/nível/fonte
+  oficial_fcc). Importar o PDF cru traria disciplinas fora do edital e
+  dependeria de casar a tabela de gabaritos por ordem.
+- Endpoints: `GET /provas/catalogo?q=&nivel=&ano=` e
+  `POST /provas/catalogo/{id}/importar` (404 prova inexistente, 409 já
+  consta na base, 502 fonte oficial indisponível).
+
+Testes (SQLite local, API real): 23/23 verificações — allowlist aceita
+FCC/.jus.br e recusa PCI/QConcursos/http; catálogo lista 15 (9 médio,
+6 superior), filtros de nível/ano e busca por órgão/disciplina batendo;
+importar DPE-AM 2019 médio baixou a prova oficial ao vivo da FCC
+(658 KB) e incorporou 58 questões novas, 0 aguardando gabarito, faceta
+médio+oficial = 58 e superior+oficial = 0; selo "já no acervo" com 58;
+reimportar recusado (409) sem duplicar; prova inexistente 404;
+regressão login/mapas respondendo. Frontend: `npm run build` sem erro
+(rota `/` 40,9 kB). Não testado: deploy real/Postgres de produção —
+backup do Supabase antes, como sempre. Nenhuma variável nova.
+
+## Estatísticas por assunto + revisão espaçada
+
+A "outra opção" incorporada junto ao banco de provas anteriores: o site
+agora mostra onde o aluno perde ponto e faz a questão errada voltar até
+fixar, enxergando oficiais FCC e inéditas juntas ou separadas por filtro.
+
+- **Regra da revisão** (`services/revisao.py`, tabela nova
+  `revisao_espacada`, criada sozinha na subida): errou (ou estourou o
+  tempo) entra/volta para a fila vencendo em **1 dia**; acertou com a
+  revisão vencida avança o intervalo (**3 → 7 → 15 dias**); acertou
+  vencida no intervalo de 15 dias **conclui e sai da fila**; errou na
+  revisão **reinicia para 1 dia**. Acertar antes de vencer (refazer na
+  mesma sessão) não avança nem sai da fila — a revisão programada continua
+  valendo. Uma linha por questão e dono, nunca duplica. Questões erradas
+  antes desta versão entram na fila pela última tentativa (vencendo 1 dia
+  após o erro, ou hoje se já passou), sem apagar progresso. A fila acompanha
+  a conta ao reivindicar o aparelho, some ao limpar o progresso e respeita
+  conta/visitante como o resto. O gabarito comentado mostra o que aconteceu
+  ("volta amanhã", "próxima revisão em 7 dias", "saiu da fila").
+- **Onde aparece**: cartão **"Revisão de hoje"** no Painel (compacto), na
+  Evolução e no Quadro de erros (acima dos mapas para revisar, que continuam
+  sugeridos pelas disciplinas dos erros), com contagem de vencidas, selo
+  oficial FCC nas questões da fila e botão **Revisar agora** que monta a
+  sessão normal (embaralhada, feedback e comentário como sempre, todas as
+  vencidas de uma vez).
+- **Estatísticas por assunto** na Evolução (`GET /stats/assuntos`):
+  tentativas, acertos, % e última vez por disciplina e assunto, **mais
+  fracos primeiro**; assunto com menos de 5 tentativas é marcado "poucos
+  dados" e vai para o fim. Filtros por fonte (oficiais FCC / inéditas / meu
+  material) e nível (médio / superior). Tocar num assunto monta sessão só
+  dele.
+- Endpoints: `GET /revisao/hoje` e `GET /stats/assuntos?fonte=&nivel=`;
+  `POST /attempts` devolve também o resumo da revisão.
+
+Testes (SQLite local, API real): 35/35 verificações — erro agenda +1d,
+acerto antecipado não avança, vencida avança 3/7/15 e sai da fila, erro na
+revisão reinicia sem duplicar, backfill de erro antigo vencido hoje,
+estatísticas plantadas batendo (fraco 1/6 antes do forte 6/6, poucos dados
+no fim, filtro oficial+superior 6/6), sessão do assunto fraco só com ele,
+conta A não vaza para B, reivindicar move fila+progresso e outra conta não
+rouba, regressão catálogo (15 provas)/mapas/importação de lote com recusa
+de duplicado, limpar progresso limpa a fila. Frontend: `npm run build` sem
+erro (rota `/` 43,1 kB). Não testado: deploy real/Postgres de produção —
+backup do Supabase antes, como sempre. Nenhuma variável nova; a tabela
+`revisao_espacada` é criada na primeira subida.
+
+Rotina sugerida dentro das 3h: começar o bloco de questões pela
+**Revisão de hoje** (costuma ser curta), depois a matéria do dia, e fechar
+olhando o assunto mais fraco da Evolução uma vez por semana.

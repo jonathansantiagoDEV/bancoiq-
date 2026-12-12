@@ -53,6 +53,12 @@ def _apply_item(q: Question, item: dict) -> None:
     q.legal_basis = ""
     q.answer_verified = bool(item.get("gab"))
     q.needs_review = False
+    # Fase 1: o acervo auditado é o material do John, nível médio. Só preenche
+    # vazio: se uma questão do seed for reetiquetada depois, o seed não apaga.
+    if not (getattr(q, "nivel", "") or ""):
+        q.nivel = "medio"
+    if not (getattr(q, "fonte", "") or ""):
+        q.fonte = "material_john"
     q.review_reasons = "comentário a revisar" if item.get("comentario_truncado") else ""
     q.original_subject = (item.get("header") or "")[:160]
 

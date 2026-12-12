@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, NotebookPen, ChevronLeft, Eye, RotateCcw, AlertTriangle } from "lucide-react";
 import MapasMentais from "./MapasMentais";
+import { RevisaoHoje } from "./Revisao";
 
 export type TopicError = { subject: string; topic: string; attempts: number; errors: number; error_rate: number; level: "red" | "yellow" | "green" };
 export type ErrorQuestion = { id: number; topic: string; statement: string; source_question_number?: string | null; wrong_count: number; attempts: number; last_correct: boolean };
@@ -59,6 +60,8 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
 
     {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
     {!data && !error && <div className={card}>Carregando…</div>}
+
+    <RevisaoHoje api={api} authToken={authToken} onRevisar={onRedo} />
 
     <MapasMentais api={api} authToken={authToken} logado={logado} disciplinas={disciplinas}
       onEntrar={onEntrar} variante="revisao" disciplinasErro={disciplinasErro} onIrParaMapas={onIrParaMapas} />
