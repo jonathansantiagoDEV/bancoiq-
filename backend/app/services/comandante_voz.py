@@ -2,44 +2,38 @@
 
 A voz do aparelho (speechSynthesis) foi proibida pelo John: saía outra
 voz, feia, que não era o comandante. Aqui o áudio é gerado no servidor,
-igual em qualquer aparelho:
+igual em qualquer aparelho: edge-tts, voz masculina pt-BR grave
+(pt-BR-AntonioNeural) com pitch reduzido (-30Hz) e ritmo firme (-5%) —
+mesma família grave das reações gravadas. Gratuito, sem chave.
 
-1. Principal: edge-tts, voz masculina pt-BR grave (pt-BR-AntonioNeural)
-   com pitch reduzido (-30Hz) e ritmo firme (-5%) — mesma família grave
-   das reações gravadas. Gratuito, sem chave.
-2. Reserva: Piper local (voz masculina pt-BR "faber"), modelo baixado
-   uma vez e guardado em storage/. Só entra se o serviço principal
-   falhar; pitch abaixado via taxa de amostragem.
+Memória (aviso do Render, plano gratuito = 512 MB): a antiga reserva
+local Piper foi REMOVIDA. O modelo ONNX (63 MB em disco) + onnxruntime
+residente passava de 200 MB de RAM e ficava carregado para sempre no
+processo — era o maior consumidor do backend e o provável gatilho do
+aviso de memória excedida. Se o edge-tts falhar, a leitura falha com
+aviso honesto no painel (botão "Ouvir enunciado" tenta de novo); nunca
+sai voz feminina nem voz do aparelho.
 
-Cache em disco por hash do texto: revisitar a questão não sintetiza de
-novo. Nunca devolve voz feminina nem voz do aparelho.
+Cache no Supabase (tabela comandante_audio_cache, via DATABASE_URL já
+existente — sem chave nova): revisitar a questão não sintetiza de novo,
+nem depois de redeploy (o disco do Render é efêmero). Limite total de
+tamanho com limpeza dos áudios menos usados recentemente.
 """
 import asyncio
 import hashlib
-import io
 import logging
 import os
 import re
-import threading
-import urllib.request
-import wave
-from pathlib import Path
+from datetime import datetime
 
 VOZ_EDGE = "pt-BR-AntonioNeural"  # masculina pt-BR
 PITCH_EDGE = "-30Hz"              # mais grave, estilo Comandante Zero
 RITMO_EDGE = "-5%"                # firme, inteligível
 MAX_CHARS = 4000
 TIMEOUT_S = 25
-
-_CACHE_DIR = Path(os.environ.get("COMANDANTE_CACHE_DIR", "storage/comandante-cache"))
-_lock = threading.Lock()
-_piper_voice = None
-
-_PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium"
-_PIPER_ARQUIVOS = {
-    "voz.onnx": f"{_PIPER_BASE}/pt_BR-faber-medium.onnx",
-    "voz.onnx.json": f"{_PIPER_BASE}/pt_BR-faber-medium.onnx.json",
-}
+# Teto do cache no Supabase: enunciado típico gera ~100-300 KB de MP3,
+# então 60 MB guardam centenas de leituras sem pesar no plano gratuito.
+CACHE_MAX_BYTES = int(os.environ.get("COMANDANTE_CACHE_MAX_MB", "60")) * 1024 * 1024
 
 
 def limpar_texto(texto: str) -> str:
@@ -47,9 +41,51 @@ def limpar_texto(texto: str) -> str:
     return texto[:MAX_CHARS]
 
 
-def _cache_path(texto: str, ext: str) -> Path:
-    h = hashlib.sha256(texto.encode("utf-8")).hexdigest()
-    return _CACHE_DIR / f"{h}.{ext}"
+def _hash(texto: str) -> str:
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+# ------------------------------------------------------- cache no Supabase
+def _cache_buscar(texto: str) -> tuple[bytes, str] | None:
+    from ..database import SessionLocal
+    from ..models import ComandanteAudioCache
+
+    with SessionLocal() as db:
+        linha = db.get(ComandanteAudioCache, _hash(texto))
+        if linha is None or not linha.dados or len(linha.dados) < 1000:
+            return None
+        audio, media = bytes(linha.dados), linha.media_type or "audio/mpeg"
+        linha.ultimo_uso = datetime.utcnow()
+        db.commit()
+        return audio, media
+
+
+def _cache_guardar(texto: str, audio: bytes, media: str) -> None:
+    from sqlalchemy import func
+    from ..database import SessionLocal
+    from ..models import ComandanteAudioCache
+
+    with SessionLocal() as db:
+        h = _hash(texto)
+        linha = db.get(ComandanteAudioCache, h)
+        if linha is None:
+            linha = ComandanteAudioCache(hash=h)
+            db.add(linha)
+        linha.media_type, linha.tamanho, linha.dados = media, len(audio), audio
+        linha.ultimo_uso = datetime.utcnow()
+        db.commit()
+        # Limpeza: passou do teto, apaga os menos usados até voltar ao limite.
+        total = db.query(func.coalesce(func.sum(ComandanteAudioCache.tamanho), 0)).scalar() or 0
+        if total > CACHE_MAX_BYTES:
+            antigos = (db.query(ComandanteAudioCache.hash, ComandanteAudioCache.tamanho)
+                       .filter(ComandanteAudioCache.hash != h)
+                       .order_by(ComandanteAudioCache.ultimo_uso.asc()).all())
+            for hash_antigo, tamanho in antigos:
+                if total <= CACHE_MAX_BYTES:
+                    break
+                db.query(ComandanteAudioCache).filter_by(hash=hash_antigo).delete()
+                total -= tamanho or 0
+            db.commit()
 
 
 async def _sintetizar_edge(texto: str) -> bytes:
@@ -67,7 +103,7 @@ async def _sintetizar_edge(texto: str) -> bytes:
     if atual:
         blocos.append(atual)
 
-    audio = b""
+    pedacos: list[bytes] = []
     for bloco in blocos:
         comunicador = edge_tts.Communicate(
             bloco, VOZ_EDGE, pitch=PITCH_EDGE, rate=RITMO_EDGE,
@@ -75,74 +111,36 @@ async def _sintetizar_edge(texto: str) -> bytes:
         )
         async for trecho in comunicador.stream():
             if trecho["type"] == "audio":
-                audio += trecho["data"]
+                pedacos.append(trecho["data"])
+    audio = b"".join(pedacos)
     if len(audio) < 1000:
         raise RuntimeError("edge-tts devolveu áudio vazio")
     return audio
 
 
-def _garantir_modelo_piper() -> Path:
-    pasta = _CACHE_DIR / "piper"
-    pasta.mkdir(parents=True, exist_ok=True)
-    for nome, url in _PIPER_ARQUIVOS.items():
-        destino = pasta / nome
-        if destino.exists() and destino.stat().st_size > 1000:
-            continue
-        tmp = destino.with_suffix(destino.suffix + ".tmp")
-        urllib.request.urlretrieve(url, tmp)
-        tmp.replace(destino)
-    return pasta / "voz.onnx"
-
-
-def _sintetizar_piper(texto: str) -> bytes:
-    global _piper_voice
-    with _lock:
-        if _piper_voice is None:
-            from piper import PiperVoice
-
-            _piper_voice = PiperVoice.load(str(_garantir_modelo_piper()))
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as wav:
-            _piper_voice.synthesize_wav(texto, wav)
-    # Abaixa o pitch (mais grave) reduzindo a taxa declarada em 15%.
-    dados = buffer.getvalue()
-    with wave.open(io.BytesIO(dados), "rb") as origem:
-        params = origem.getparams()
-        frames = origem.readframes(origem.getnframes())
-    saida = io.BytesIO()
-    with wave.open(saida, "wb") as destino:
-        destino.setparams(params)
-        destino.setframerate(int(params.framerate * 0.85))
-        destino.writeframes(frames)
-    return saida.getvalue()
-
-
 async def ler_questao(texto_bruto: str) -> tuple[bytes, str]:
-    """Devolve (áudio, media_type). Levanta RuntimeError se tudo falhar."""
+    """Devolve (áudio, media_type). Levanta RuntimeError se a síntese falhar."""
     texto = limpar_texto(texto_bruto)
     if not texto:
         raise ValueError("texto vazio")
-    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    for ext, media in (("mp3", "audio/mpeg"), ("wav", "audio/wav")):
-        caminho = _cache_path(texto, ext)
-        if caminho.exists() and caminho.stat().st_size > 1000:
-            return caminho.read_bytes(), media
+    try:
+        em_cache = await asyncio.to_thread(_cache_buscar, texto)
+    except Exception:
+        logging.exception("Cache de leitura do comandante indisponível; sintetizando")
+        em_cache = None
+    if em_cache:
+        return em_cache
 
     ultimo_erro: Exception | None = None
-    for tentativa in range(2):  # timeout/falha: tenta uma vez de novo
+    for _tentativa in range(2):  # timeout/falha: tenta uma vez de novo
         try:
             audio = await asyncio.wait_for(_sintetizar_edge(texto), timeout=TIMEOUT_S)
-            _cache_path(texto, "mp3").write_bytes(audio)
+            try:
+                await asyncio.to_thread(_cache_guardar, texto, audio, "audio/mpeg")
+            except Exception:
+                logging.exception("Não consegui guardar a leitura no cache do Supabase")
             return audio, "audio/mpeg"
-        except Exception as exc:  # rede/serviço: cai para a reserva local
+        except Exception as exc:
             ultimo_erro = exc
             logging.warning("Leitura do comandante (edge-tts) falhou: %s", exc)
-    try:
-        audio = await asyncio.wait_for(
-            asyncio.to_thread(_sintetizar_piper, texto), timeout=120
-        )
-        _cache_path(texto, "wav").write_bytes(audio)
-        return audio, "audio/wav"
-    except Exception as exc:
-        logging.exception("Leitura do comandante (piper) falhou")
-        raise RuntimeError("não foi possível gerar a leitura") from (ultimo_erro or exc)
+    raise RuntimeError("não foi possível gerar a leitura") from ultimo_erro

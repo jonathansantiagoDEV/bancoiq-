@@ -52,13 +52,83 @@ export function useComandantePrefs(): [ComandantePrefs, (p: Partial<ComandantePr
 const API_COMANDANTE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 let geracaoAudio = 0;
 const cacheLeitura = new Map<string, Promise<string>>();
+// Versão visível no interruptor: o John confirma no celular se a
+// versão nova já chegou (cache antigo era uma das causas do silêncio).
+export const VERSAO_VOZ_COMANDANTE = "voz-2";
+
+// ------------------------------------------------- elemento de áudio único
+// CAUSA RAIZ no celular: cada áudio criava um `new Audio()` novo DEPOIS
+// de um fetch assíncrono. No Chrome Android, play() fora do gesto do
+// usuário é bloqueado (NotAllowedError) e a leitura morria em silêncio.
+// Correção: UM elemento reutilizável, desbloqueado dentro do toque
+// (ligar/iniciar/ouvir), usado para abertura, leitura e reações. Um
+// elemento que já tocou num gesto pode tocar depois sem novo gesto.
+let elementoAudio: HTMLAudioElement | null = null;
+let desbloqueado = false;
+let idReproducao = 0;
+let pendenteBloqueado: (() => void) | null = null;
+const SILENCIO = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+function obterElementoAudio(): HTMLAudioElement {
+  if (!elementoAudio) {
+    elementoAudio = new Audio();
+    elementoAudio.preload = "auto";
+    // playsInline: sem isso alguns navegadores móveis tratam como vídeo.
+    elementoAudio.setAttribute("playsinline", "true");
+  }
+  return elementoAudio;
+}
 
 export function desbloquearComandante() {
-  // Toque do usuário (ligar/iniciar): destrava o áudio do navegador.
+  // Chamar SINCRONAMENTE dentro do toque (ligar/iniciar/ouvir enunciado).
   try {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctx) void new Ctx().resume();
   } catch {}
+  try {
+    const audio = obterElementoAudio();
+    if (desbloqueado || !audio.paused) return;
+    const volume = audio.volume;
+    audio.volume = 0;
+    audio.src = SILENCIO;
+    const promessa = audio.play();
+    const concluir = () => {
+      try { audio.pause(); audio.currentTime = 0; } catch {}
+      audio.volume = volume;
+      desbloqueado = true;
+    };
+    if (promessa && typeof promessa.catch === "function") {
+      promessa.then(concluir).catch(() => { audio.volume = volume; });
+    } else concluir();
+  } catch {}
+}
+
+// Se um play() for bloqueado, o próximo toque em qualquer lugar da tela
+// tenta de novo — sem o John precisar adivinhar o que aconteceu.
+let desbloqueioGlobalInstalado = false;
+function instalarDesbloqueioGlobal() {
+  if (desbloqueioGlobalInstalado || typeof document === "undefined") return;
+  desbloqueioGlobalInstalado = true;
+  const aoTocar = () => {
+    desbloquearComandante();
+    if (pendenteBloqueado) {
+      const tentar = pendenteBloqueado;
+      pendenteBloqueado = null;
+      tentar();
+    }
+  };
+  document.addEventListener("pointerdown", aoTocar, true);
+  document.addEventListener("keydown", aoTocar, true);
+}
+
+// Acorda o servidor gratuito (Render hiberna) já na tela de configuração,
+// para a primeira leitura não pagar o custo de acordar + sintetizar.
+let aquecido = false;
+export function aquecerComandante() {
+  if (aquecido || typeof window === "undefined") return;
+  aquecido = true;
+  instalarDesbloqueioGlobal();
+  void fetch(`${API_COMANDANTE}/comandante/aquecer`).catch(() => { aquecido = false; });
 }
 
 function buscarAudioLeitura(texto: string): Promise<string> {
@@ -69,7 +139,7 @@ function buscarAudioLeitura(texto: string): Promise<string> {
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       try {
         const controle = new AbortController();
-        const limite = window.setTimeout(() => controle.abort(), 45000);
+        const limite = window.setTimeout(() => controle.abort(), 60000); // Render frio pode demorar
         const r = await fetch(`${API_COMANDANTE}/comandante/ler`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -99,54 +169,73 @@ export function preCarregarLeitura(texto: string) {
 // Frases de reação pré-gravadas em /comandante-voz/*.mp3: voz masculina
 // grave e firme, igual em qualquer aparelho — sem depender da voz que o
 // navegador entrega. Um áudio por vez: tocar outro para o anterior.
-let audioAtual: HTMLAudioElement | null = null;
 const EVENTO_AUDIO_PAROU = "bancoiq-comandante-audio-parou";
 function avisarAudioParou() {
   try { window.dispatchEvent(new Event(EVENTO_AUDIO_PAROU)); } catch {}
 }
 export function pararAudioGravado() {
-  if (!audioAtual) return;
-  try { audioAtual.pause(); audioAtual.currentTime = 0; } catch {}
-  audioAtual = null;
+  idReproducao++;
+  pendenteBloqueado = null;
+  if (elementoAudio) {
+    try { elementoAudio.pause(); elementoAudio.currentTime = 0; } catch {}
+    elementoAudio.onended = null;
+    elementoAudio.onerror = null;
+  }
   avisarAudioParou();
 }
-// Reação é SOMENTE o MP3 gravado do Comandante Zero. Se o arquivo
-// falhar (rede/play rejeitado), tenta o MP3 de novo uma vez; em
-// último caso, silêncio + aoFalhar. NUNCA cai para a voz do aparelho
-// — era essa a "outra voz" que o John ouviu ao responder.
+// Reação/leitura é SOMENTE áudio do comandante (MP3 gravado ou gerado no
+// servidor). Se o play() for bloqueado pelo navegador móvel, chama
+// aoBloqueado e guarda a tentativa para o próximo toque — nunca silêncio
+// misterioso, nunca voz do aparelho.
 export function tocarAudioGravado(
   src: string,
-  opcoes?: { aoTerminar?: () => void; aoFalhar?: () => void },
+  opcoes?: { aoTerminar?: () => void; aoFalhar?: () => void; aoBloqueado?: () => void },
 ) {
   if (typeof window === "undefined") return false;
-  pararAudioGravado();
+  instalarDesbloqueioGlobal();
+  const meuId = ++idReproducao;
+  pendenteBloqueado = null;
+  const audio = obterElementoAudio();
   let tentativas = 0;
+  let resolvido = false;
+  const vigente = () => meuId === idReproducao && !resolvido;
+  const falhou = () => {
+    if (!vigente()) return;
+    if (tentativas < 2) { tentar(); return; }
+    resolvido = true;
+    avisarAudioParou();
+    opcoes?.aoFalhar?.();
+  };
   const tentar = () => {
+    if (!vigente()) return;
     tentativas++;
-    const audio = new Audio(tentativas > 1 && !src.startsWith("blob:") ? `${src}?retry=1` : src);
-    audio.preload = "auto";
-    audioAtual = audio;
-    let resolvido = false;
-    const falhou = () => {
-      if (resolvido) return;
-      resolvido = true;
-      if (audioAtual !== audio) return; // outro áudio assumiu: não interfere
-      audioAtual = null;
-      if (tentativas < 2) { tentar(); return; }
-      avisarAudioParou();
-      opcoes?.aoFalhar?.();
-    };
-    audio.addEventListener("error", falhou);
-    audio.addEventListener("ended", () => {
-      if (resolvido) return;
-      resolvido = true;
-      if (audioAtual === audio) audioAtual = null;
-      avisarAudioParou();
-      opcoes?.aoTerminar?.();
-    });
     try {
+      audio.pause();
+      audio.src = tentativas > 1 && !src.startsWith("blob:") && !src.startsWith("data:") ? `${src}?retry=1` : src;
+      audio.volume = 1;
+      audio.onended = () => {
+        if (!vigente()) return;
+        resolvido = true;
+        avisarAudioParou();
+        opcoes?.aoTerminar?.();
+      };
+      audio.onerror = falhou;
       const promessa = audio.play();
-      if (promessa && typeof promessa.catch === "function") promessa.catch(falhou);
+      if (promessa && typeof promessa.catch === "function") {
+        promessa.then(() => { desbloqueado = true; }).catch((erro: unknown) => {
+          if (!vigente()) return;
+          const nome = (erro as { name?: string })?.name || "";
+          if (nome === "NotAllowedError") {
+            // Autoplay bloqueado: avisa e tenta de novo no próximo toque.
+            resolvido = true;
+            pendenteBloqueado = () => tocarAudioGravado(src, opcoes);
+            avisarAudioParou();
+            opcoes?.aoBloqueado?.();
+          } else if (nome === "AbortError") {
+            // play() interrompido por pause()/troca de src: não é falha.
+          } else falhou();
+        });
+      }
     } catch { falhou(); }
   };
   tentar();
@@ -201,17 +290,18 @@ export function BotaoComandanteZero() {
 // ------------------------------------------------------------ interruptor
 export function ComandanteToggle() {
   const [prefs, mudar] = useComandantePrefs();
+  useEffect(() => { if (prefs.ligado) aquecerComandante(); }, [prefs.ligado]);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5">
       <img src="/comandante.webp" alt="" width={28} height={37} className="h-9 w-7 shrink-0 rounded-md object-cover object-top" />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-bold text-red-900">Modo Comandante</div>
-        <div className="text-xs text-red-900/80">Comandante Zero — Operação DPE-PB: lê o enunciado e grita contigo.</div>
+        <div className="text-xs text-red-900/80">Comandante Zero — Operação DPE-PB: lê o enunciado e grita contigo. <span className="opacity-60">({VERSAO_VOZ_COMANDANTE})</span></div>
       </div>
       <button
         type="button" role="switch" aria-checked={prefs.ligado}
         aria-label="Modo Comandante"
-        onClick={() => { if (prefs.ligado) pararVoz(); else desbloquearComandante(); mudar({ ligado: !prefs.ligado, voz: true, auto: true }); }}
+        onClick={() => { if (prefs.ligado) pararVoz(); else { desbloquearComandante(); aquecerComandante(); } mudar({ ligado: !prefs.ligado, voz: true, auto: true }); }}
         className={`relative h-7 w-12 shrink-0 rounded-full transition ${prefs.ligado ? "bg-red-600" : "bg-slate-300"}`}
       >
         <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${prefs.ligado ? "left-[22px]" : "left-0.5"}`} />
@@ -238,41 +328,61 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
   respondendo: boolean;
 }) {
   const [prefs] = useComandantePrefs();
-  const [lendo, setLendo] = useState(false);
+  // Estado da leitura SEMPRE visível: preparando, lendo, bloqueada ou
+  // falhou (com botão manual). Silêncio sem explicação é proibido.
+  const [estadoLeitura, setEstadoLeitura] = useState<"ociosa" | "preparando" | "lendo" | "bloqueada" | "falhou">("ociosa");
   const [aviso, setAviso] = useState("");
   const ultimaReacao = useRef(0);
-
-  // Trocar de questão interrompe qualquer leitura em andamento.
-  useEffect(() => { pararVoz(); setLendo(false); setAviso(""); }, [questaoId]);
-  useEffect(() => () => pararVoz(), []);
-
-  // Leitura automática: abriu a questão com o comandante ligado, ele lê.
-  // Se há fala de abertura (neutro), ela toca primeiro e a leitura
-  // encadeia ao terminar — um áudio por vez, sem narrador.
   const textoRef = useRef(textoQuestao);
   textoRef.current = textoQuestao;
+
+  useEffect(() => { if (prefs.ligado) aquecerComandante(); }, [prefs.ligado]);
+
+  // Trocar de questão interrompe qualquer leitura em andamento.
+  useEffect(() => { pararVoz(); setEstadoLeitura("ociosa"); setAviso(""); }, [questaoId]);
+  useEffect(() => () => pararVoz(), []);
+
   const lerQuestao = useCallback(() => {
     const geracao = geracaoAudio;
     const texto = textoRef.current;
     setAviso("");
+    setEstadoLeitura("preparando"); // indicador imediato, mesmo com servidor lento
     void buscarAudioLeitura(texto).then((url) => {
       if (geracao !== geracaoAudio) return; // respondeu/avançou: não fala
-      setLendo(true);
       tocarAudioGravado(url, {
-        aoTerminar: () => setLendo(false),
-        aoFalhar: () => { setLendo(false); setAviso("Soldado, não consegui tocar a leitura agora. Minhas reações continuam firmes!"); },
+        aoTerminar: () => setEstadoLeitura("ociosa"),
+        aoBloqueado: () => {
+          setEstadoLeitura("bloqueada");
+          setAviso("Soldado, o navegador bloqueou minha voz automática. Toque em Ouvir enunciado!");
+        },
+        aoFalhar: () => {
+          setEstadoLeitura("falhou");
+          setAviso("Soldado, não consegui tocar a leitura agora. Toque em Ouvir enunciado para tentar de novo!");
+        },
       });
+      setEstadoLeitura("lendo");
     }).catch(() => {
       if (geracao !== geracaoAudio) return;
-      setLendo(false);
-      setAviso("Soldado, o servidor não conseguiu gerar minha leitura agora. Responde a questão que eu reajo do mesmo jeito!");
+      setEstadoLeitura("falhou");
+      setAviso("Soldado, o servidor não conseguiu gerar minha leitura agora. Toque em Ouvir enunciado para tentar de novo!");
     });
   }, []);
+
+  // Botão manual: o toque desbloqueia o elemento e a leitura entra
+  // mesmo se o fetch demorar (elemento já autorizado pelo gesto).
+  const ouvirManual = useCallback(() => {
+    desbloquearComandante();
+    lerQuestao();
+  }, [lerQuestao]);
+
   useEffect(() => {
     if (!prefs.ligado || !respondendo) return;
-    // Abertura pendente (ainda não tocada): quem encadeia a leitura é
-    // o efeito da reação, ao terminar/falhar o MP3 de abertura.
-    if (reacao?.tipo === "neutro" && reacao.id !== ultimaReacao.current) return;
+    // Abertura pendente: busca o áudio da leitura JÁ (em paralelo com a
+    // abertura) para não somar latências; quem toca é o encadeamento.
+    if (reacao?.tipo === "neutro" && reacao.id !== ultimaReacao.current) {
+      preCarregarLeitura(textoRef.current);
+      return;
+    }
     const t = window.setTimeout(lerQuestao, 60);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,17 +394,17 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
 
   // Reação/abertura: SOMENTE MP3 gravado do Zero, nunca voz do aparelho.
   // prefs nasce desligado e carrega no efeito seguinte; por isso NÃO
-  // marcar a reação como tocada antes de prefs.ligado ser verdade —
-  // era isso que matava a abertura (e, com ela, a leitura) ao iniciar.
+  // marcar a reação como tocada antes de prefs.ligado ser verdade.
+  // Abertura bloqueada/falhada NÃO bloqueia a leitura: ela entra mesmo assim.
   useEffect(() => {
     if (!reacao || reacao.id === ultimaReacao.current) return;
     if (!prefs.ligado) return; // aguarda prefs carregarem; não consome
     ultimaReacao.current = reacao.id;
-    setLendo(false);
+    setEstadoLeitura("ociosa");
     pararVoz(); // responder interrompe leitura e o Comandante Zero
     const depois = reacao.tipo === "neutro" && respondendo ? lerQuestao : undefined;
     if (reacao.audio) {
-      tocarAudioGravado(reacao.audio, { aoTerminar: depois, aoFalhar: depois });
+      tocarAudioGravado(reacao.audio, { aoTerminar: depois, aoFalhar: depois, aoBloqueado: depois });
     } else {
       depois?.(); // sem MP3: silêncio visual, jamais TTS do aparelho
     }
@@ -302,7 +412,6 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
   }, [reacao, prefs.ligado]);
 
   if (!prefs.ligado) return null;
-
 
   const frase = reacao?.frase || "ATENÇÃO, SOLDADO! APRESENTE-SE! HOJE NÃO É DIA DE DESCULPAS. É DIA DE EVOLUÇÃO!";
   const anim = reacao ? (reacao.tipo === "esculacho" ? "comandante-tremida" : "comandante-pulso") : "comandante-entra";
@@ -318,13 +427,24 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante Zero</div>
         <p className={`mt-1 break-words text-sm font-bold leading-6 ${reacao?.tipo === "elogio" ? "text-emerald-800" : "text-red-900"}`}>{frase}</p>
+        {estadoLeitura === "preparando" && (
+          <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-red-800">
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-red-300 border-t-red-700" aria-hidden="true" />
+            Comandante preparando a leitura do enunciado…
+          </p>
+        )}
+        {estadoLeitura === "lendo" && <p className="mt-1 text-xs font-semibold text-red-800">Comandante lendo o enunciado…</p>}
         {aviso && <p className="mt-1 text-xs font-medium text-red-800">{aviso}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          {lendo && (
-            <button type="button" onClick={() => { pararVoz(); setLendo(false); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+          {respondendo && estadoLeitura === "lendo" ? (
+            <button type="button" onClick={() => { pararVoz(); setEstadoLeitura("ociosa"); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
               <Square size={14} /> Parar o comandante
             </button>
-          )}
+          ) : respondendo ? (
+            <button type="button" onClick={ouvirManual} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+              <Volume2 size={14} /> Ouvir enunciado
+            </button>
+          ) : null}
           <BotaoComandanteZero />
         </div>
       </div>

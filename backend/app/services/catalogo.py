@@ -104,7 +104,8 @@ class DownloadOficialError(Exception):
     """Falha ao buscar a prova na fonte oficial (mensagem pronta p/ o John)."""
 
 
-def _baixar(url: str, *, espera_pdf: bool) -> bytes:
+def _baixar(url: str, *, espera_pdf: bool) -> int:
+    """Valida a fonte oficial em fluxo e devolve só o tamanho baixado."""
     if not url_permitida(url):
         raise DownloadOficialError(
             "Esta prova aponta para um endereço fora da lista de fontes oficiais "
@@ -130,14 +131,19 @@ def _baixar(url: str, *, espera_pdf: bool) -> bytes:
                 raise DownloadOficialError(
                     f"O site oficial respondeu {r.status_code} ao buscar a prova. "
                     "Ela pode ter saído do ar; tente de novo mais tarde.")
-            partes, total = [], 0
+            # Fluxo com descarte: a validação só precisa do tamanho e dos
+            # primeiros bytes. Antes os PDFs inteiros (prova + gabarito,
+            # até 25 MB cada) ficavam residentes na RAM do Render (512 MB)
+            # só para serem medidos e jogados fora.
+            inicio, total = b"", 0
             for chunk in r.iter_bytes(64 * 1024):
+                if len(inicio) < 8:
+                    inicio = (inicio + chunk)[:8]
                 total += len(chunk)
                 if total > limite:
                     raise DownloadOficialError(
                         f"O arquivo oficial passou de {MAX_DOWNLOAD_MB} MB; nada foi importado.")
-                partes.append(chunk)
-            conteudo = b"".join(partes)
+            conteudo = inicio
     except (httpx.HTTPError, httpx.InvalidURL):
         raise DownloadOficialError(
             "Não consegui falar com o site oficial da FCC agora (rede ou site fora do ar). "
@@ -146,9 +152,9 @@ def _baixar(url: str, *, espera_pdf: bool) -> bytes:
         raise DownloadOficialError(
             "O endereço oficial não devolveu um PDF de prova (pode ter mudado de lugar). "
             "Nada foi importado.")
-    if not conteudo:
+    if not total:
         raise DownloadOficialError("O site oficial devolveu um arquivo vazio; nada foi importado.")
-    return conteudo
+    return total
 
 
 def baixar_oficial(prova: dict) -> dict:
@@ -159,7 +165,7 @@ def baixar_oficial(prova: dict) -> dict:
     """
     pdf = _baixar(prova["url_prova"], espera_pdf=True)
     gab = _baixar(prova["url_gabarito"], espera_pdf=False)
-    return {"prova_bytes": len(pdf), "gabarito_bytes": len(gab)}
+    return {"prova_bytes": pdf, "gabarito_bytes": gab}
 
 
 def arquivo_preparado(prova: dict) -> Path:

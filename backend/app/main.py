@@ -1,9 +1,12 @@
 from pathlib import Path
 import hashlib
 import logging
+import os
+import shutil
+import tempfile
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, cast, Integer
 from sqlalchemy.orm import Session
@@ -65,6 +68,20 @@ from pydantic import BaseModel as _BaseModel
 class _LerIn(_BaseModel):
     texto: str
 
+@app.get("/comandante/aquecer")
+async def comandante_aquecer():
+    # Acorda o servidor gratuito e valida o caminho de síntese já na tela
+    # de configuração, para a 1ª leitura não pagar cold start + síntese.
+    # Não bloqueia: sintetiza em segundo plano e responde na hora.
+    import asyncio as _asyncio
+    async def _aquecer():
+        try:
+            await comandante_voz.ler_questao("Atenção, soldado.")
+        except Exception:
+            logging.warning("Aquecimento da voz do comandante falhou", exc_info=True)
+    _asyncio.create_task(_aquecer())
+    return {"status": "aquecendo"}
+
 @app.post("/comandante/ler")
 async def comandante_ler(data: _LerIn):
     try:
@@ -77,6 +94,47 @@ async def comandante_ler(data: _LerIn):
                     headers={"Cache-Control": "public, max-age=86400"})
 
 OWNER = "local-dev"
+
+def _hash_arquivo(path: Path) -> str:
+    """SHA-256 em fluxo: nunca carrega o arquivo inteiro na memória."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for bloco in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+async def _receber_upload(file: UploadFile, limite_mb: int) -> tuple[Path, str, int]:
+    """Recebe o upload em fluxo para arquivo temporário, com teto aplicado
+    durante a leitura. Antes: file.read() trazia até 40 MB (mapa: 15 MB)
+    para a RAM e ainda copiava; no Render gratuito (512 MB) isso somava
+    com o resto do processo e disparava o aviso de memória.
+    Devolve (caminho_temporário, sha256, tamanho)."""
+    limite = limite_mb * 1024 * 1024
+    Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+    fd, nome_tmp = tempfile.mkstemp(dir=settings.upload_dir, prefix=".recebendo-")
+    h, total = hashlib.sha256(), 0
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            while True:
+                bloco = await file.read(1024 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > limite:
+                    raise HTTPException(413, f"Arquivo excede {limite_mb} MB.")
+                h.update(bloco)
+                fh.write(bloco)
+    except BaseException:
+        Path(nome_tmp).unlink(missing_ok=True)
+        raise
+    return Path(nome_tmp), h.hexdigest(), total
+
+
+def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
+    """len(extracted_text) calculado no Supabase, sem trazer o texto."""
+    return db.query(func.coalesce(func.length(SourceFile.extracted_text), 0)).filter_by(id=file_id).scalar() or 0
+
 
 # ------------------------------------------------------------ contas e login
 # Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
@@ -236,7 +294,7 @@ def link_answer_file(db: Session, record: SourceFile) -> dict:
     base = answer_key.key_base(record.original_name)
     key = _key_from(record)
     record.status = ImportStatus.completed if key else ImportStatus.needs_review
-    targets = [f for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()
+    targets = [f for f in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all()
                if f.id != record.id and answer_key.key_base(f.original_name) is None
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
@@ -259,9 +317,9 @@ def link_answer_file(db: Session, record: SourceFile) -> dict:
 def apply_pending_key(db: Session, record: SourceFile) -> int:
     """Arquivo de questões: se o "_gabarito" dele já está no acervo, aplica agora."""
     base = answer_key.base_name(record.original_name)
-    for f in db.query(SourceFile).filter_by(owner_id=OWNER).all():
-        if f.id != record.id and answer_key.key_base(f.original_name) == base:
-            key = _key_from(f)
+    for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all():
+        if fid != record.id and answer_key.key_base(nome) == base:
+            key = _key_from(db.get(SourceFile, fid))
             qs = db.query(Question).filter_by(source_file_id=record.id).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
@@ -294,8 +352,13 @@ def build_questions(db: Session, record: SourceFile) -> dict:
                                     "nivel": oq.nivel or "", "fonte": oq.fonte or ""})
     meta_arquivo = metadados.meta_do_arquivo(record)
     # chaves que já existem no acervo (outros arquivos) para não duplicar
-    existentes = {curadoria.chave(x.statement, curadoria.opcoes_de(x)): x.id for x in
-                  db.query(Question).filter(Question.owner_id == OWNER, ~Question.id.in_(old_ids or [0])).all()}
+    existentes = {}
+    for xid, stmt, oa, ob, oc, od, oe in (db.query(
+            Question.id, Question.statement, Question.option_a, Question.option_b,
+            Question.option_c, Question.option_d, Question.option_e)
+            .filter(Question.owner_id == OWNER, ~Question.id.in_(old_ids or [0]))
+            .yield_per(500)):
+        existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = xid
     novas: list[tuple[str, Question]] = []
     duplicadas = problemas = 0
     for q in parsed["questions"]:
@@ -400,13 +463,16 @@ def _backfill_hashes(db: Session) -> None:
     """Registros antigos sem SHA-256 válido: calcula do arquivo guardado, se ele
     ainda existir no disco. Sem arquivo no disco, o registro fica como está
     (a recusa por duplicado vale para tudo que tem hash, inclusive os novos)."""
-    pendentes = [f for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()
-                 if not f.sha256 or len(f.sha256) != 64]
+    pendentes = [(fid, sha, caminho) for fid, sha, caminho in
+                 db.query(SourceFile.id, SourceFile.sha256, SourceFile.stored_path)
+                 .filter_by(owner_id=OWNER).all()
+                 if not sha or len(sha) != 64]
     mudou = False
-    for f in pendentes:
-        p = Path(f.stored_path or "")
+    for fid, _sha, caminho in pendentes:
+        p = Path(caminho or "")
         if p.is_file():
-            f.sha256 = hashlib.sha256(p.read_bytes()).hexdigest()
+            db.query(SourceFile).filter_by(id=fid).update(
+                {SourceFile.sha256: _hash_arquivo(p)}, synchronize_session=False)
             mudou = True
     if mudou:
         db.commit()
@@ -436,21 +502,39 @@ async def import_file(file: UploadFile = File(...),
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
-    content = await file.read()
-    return await _importar_bytes(content, file.filename or "", file.content_type or "", meta, db)
+    tmp, digest, _tamanho = await _receber_upload(file, settings.max_upload_mb)
+    return await _importar_arquivo(tmp, digest, file.filename or "",
+                                   file.content_type or "", meta, db, mover=True)
 
 
-async def _importar_bytes(content: bytes, filename: str, content_type: str,
-                          meta: dict, db: Session) -> ImportOut:
+async def _importar_arquivo(origem: Path, digest: str, filename: str, content_type: str,
+                            meta: dict, db: Session, mover: bool) -> ImportOut:
     """Núcleo da importação, reusado pelo upload manual e pelo catálogo de
     provas oficiais (busca automática). Mesmas regras nos dois caminhos:
-    dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline."""
+    dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline.
+    O arquivo já está em disco (upload em fluxo ou prova preparada): nada
+    de bytes inteiros residentes na RAM. mover=True consome o temporário
+    do upload; mover=False copia (arquivo preparado do catálogo fica)."""
     suffix = Path(filename or "").suffix.lower()
-    if len(content) > settings.max_upload_mb * 1024 * 1024:
+    if origem.stat().st_size > settings.max_upload_mb * 1024 * 1024:
+        if mover:
+            origem.unlink(missing_ok=True)
         raise HTTPException(413, f"Arquivo excede {settings.max_upload_mb} MB.")
-    digest = hashlib.sha256(content).hexdigest()
     safe_name = f"{digest}{suffix}"
     target = Path(settings.upload_dir) / safe_name
+
+    def _guardar() -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if origem.resolve() == target.resolve():
+            return
+        if mover:
+            os.replace(origem, target)
+        else:
+            shutil.copyfile(origem, target)
+
+    def _descartar() -> None:
+        if mover:
+            origem.unlink(missing_ok=True)
     _backfill_hashes(db)
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=OWNER).first()
     if existing:
@@ -475,9 +559,10 @@ async def _importar_bytes(content: bytes, filename: str, content_type: str,
                 db.commit()
                 detalhe += " Os metadados informados foram aplicados às questões já existentes (onde ainda não havia etiqueta)."
             meta_existente = metadados.meta_do_arquivo(existing)
+            _descartar()
             return ImportOut(id=existing.id, original_name=existing.original_name,
                              status=existing.status.value,
-                             extracted_characters=len(existing.extracted_text or ""),
+                             extracted_characters=_tamanho_texto_extraido(db, existing.id),
                              message=f"Este {tipo} já consta na base de questões. {detalhe}",
                              questions_created=0, questions_read=have, questions_new=0,
                              duplicates_ignored=have, ai_available=ai_extract.available(),
@@ -486,7 +571,7 @@ async def _importar_bytes(content: bytes, filename: str, content_type: str,
                              orgao=meta_existente["orgao"], cargo=meta_existente["cargo"],
                              nivel=meta_existente["nivel"], fonte=meta_existente["fonte"])
         # Importação anterior não trouxe questão nenhuma: pode reenviar/reprocessar.
-        target.write_bytes(content)
+        _guardar()
         existing.stored_path = str(target)
         if metadados.tem_metadados(meta):
             metadados.aplicar_no_arquivo(existing, meta)
@@ -494,7 +579,7 @@ async def _importar_bytes(content: bytes, filename: str, content_type: str,
         db.commit()
         parsed = await run_in_threadpool(build_questions, db, existing)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
-    target.write_bytes(content)
+    _guardar()
     record = SourceFile(owner_id=OWNER, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     if metadados.tem_metadados(meta):
         metadados.aplicar_no_arquivo(record, meta)
@@ -525,8 +610,15 @@ def list_imports(db: Session = Depends(get_db)):
     counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
     probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
     no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
-    files = db.query(SourceFile).filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all()
-    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=len(f.extracted_text or ""), questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat(),
+    # Só as colunas da listagem + tamanho do texto calculado no banco:
+    # carregar extracted_text de todos os arquivos era pico de RAM à toa.
+    files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
+                      func.coalesce(func.length(SourceFile.extracted_text), 0).label("chars"),
+                      SourceFile.created_at, SourceFile.banca, SourceFile.ano,
+                      SourceFile.orgao, SourceFile.cargo, SourceFile.nivel,
+                      SourceFile.fonte, SourceFile.prova_oficial)
+             .filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all())
+    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat(),
                       banca=f.banca or "", ano=f.ano, orgao=f.orgao or "", cargo=f.cargo or "",
                       nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=bool(f.prova_oficial)) for f in files]
 
@@ -610,8 +702,8 @@ async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
         banca=prova.get("banca", "FCC"), ano=prova.get("ano"), orgao=prova.get("orgao", ""),
         cargo=prova.get("cargo", ""), nivel=prova.get("nivel", ""),
         fonte="oficial_fcc", prova_oficial=True)
-    resultado = await _importar_bytes(caminho.read_bytes(), caminho.name,
-                                      "application/pdf", meta, db)
+    resultado = await _importar_arquivo(caminho, _hash_arquivo(caminho), caminho.name,
+                                        "application/pdf", meta, db, mover=False)
     if resultado.duplicado:
         raise HTTPException(409, resultado.message)
     resultado.message = (
@@ -677,7 +769,10 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depen
     f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
     if not f:
         raise HTTPException(404, "Arquivo não encontrado.")
-    return {"total_characters": len(f.extracted_text or ""), "text": (f.extracted_text or "")[start:start + min(chars, 20000)]}
+    total, trecho = (db.query(func.coalesce(func.length(SourceFile.extracted_text), 0),
+                              func.substring(SourceFile.extracted_text, start + 1, min(chars, 20000)))
+                     .filter_by(id=f.id).one())
+    return {"total_characters": total or 0, "text": trecho or ""}
 
 def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
              db: Session = Depends(get_db)) -> str:
@@ -738,12 +833,24 @@ def _mapa_out(m: MapaMental, duplicado: bool = False, message: str = "") -> Mapa
 async def enviar_mapa(file: UploadFile = File(...), titulo: str = Form(""),
                       disciplina: str = Form(""),
                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    content = await file.read()
+    # Fluxo com teto durante a leitura (antes: até 15 MB inteiros na RAM
+    # antes de conferir o limite). Os bytes finais vão para o Supabase,
+    # como sempre — uma única cópia, sem duplicar no caminho.
+    limite = mapas_svc.MAX_MAPA_MB * 1024 * 1024
+    pedacos, total = [], 0
+    while True:
+        bloco = await file.read(1024 * 1024)
+        if not bloco:
+            break
+        total += len(bloco)
+        if total > limite:
+            raise HTTPException(413, f"Este mapa passou de {mapas_svc.MAX_MAPA_MB} MB e o limite é "
+                                     f"{mapas_svc.MAX_MAPA_MB} MB por mapa. Comprima a imagem ou o PDF e envie de novo.")
+        pedacos.append(bloco)
+    content = b"".join(pedacos)
+    del pedacos
     if not content:
         raise HTTPException(400, "O arquivo veio vazio. Escolha a imagem ou o PDF do mapa e tente de novo.")
-    if len(content) > mapas_svc.MAX_MAPA_MB * 1024 * 1024:
-        raise HTTPException(413, f"Este mapa tem {len(content) / 1024 / 1024:.1f} MB e o limite é "
-                                 f"{mapas_svc.MAX_MAPA_MB} MB por mapa. Comprima a imagem ou o PDF e envie de novo.")
     tipo = mapas_svc.detectar_tipo(content)
     if not tipo:
         raise HTTPException(415, f"Não reconheci este arquivo como {mapas_svc.FORMATOS_TEXTO}. "
@@ -787,7 +894,26 @@ def arquivo_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Dep
     if mapa.content_type == "image/svg+xml":
         # SVG pode conter script: sandbox impede execução no domínio do site
         headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
-    return Response(content=mapa.dados, media_type=mapa.content_type, headers=headers)
+    # Fluxo em pedaços direto do Supabase: antes os até 15 MB do mapa
+    # eram carregados inteiros na RAM do Render a cada visualização.
+    from .database import SessionLocal as _SessionLocal
+    mapa_id_local, tamanho_total = mapa.id, mapa.tamanho or 0
+    headers["Content-Length"] = str(tamanho_total)
+
+    def _pedacos():
+        with _SessionLocal() as sessao:
+            pos = 1  # substring é 1-indexado (Postgres e SQLite)
+            while True:
+                trecho = (sessao.query(func.substring(MapaMental.dados, pos, 256 * 1024))
+                          .filter_by(id=mapa_id_local).scalar())
+                if not trecho:
+                    break
+                yield bytes(trecho)
+                pos += len(trecho)
+                if len(trecho) < 256 * 1024:
+                    break
+
+    return StreamingResponse(_pedacos(), media_type=mapa.content_type, headers=headers)
 
 
 @app.delete("/mapas/{mapa_id}")
@@ -1019,8 +1145,11 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     exigem o aluno logado ou ?aluno=, como o resto do progresso)."""
     if modo not in ("all", "erros", "nao"):
         raise HTTPException(400, "Modo inválido: use all, erros ou nao.")
-    q = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
-    questoes = metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+    # IDs primeiro (leves), questões completas só as que entram na sessão:
+    # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
+    # era carregado na RAM para depois fatiar 20.
+    q = db.query(Question.id).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
+    ids = [i for (i,) in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()]
     if modo != "all":
         dono = aluno_id(aluno, authorization, db)
         rows = (db.query(Attempt.question_id, Attempt.is_correct)
@@ -1030,13 +1159,18 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
         for qid, ok in rows:
             ultimo[qid] = bool(ok)
         if modo == "erros":
-            questoes = [x for x in questoes if ultimo.get(x.id) is False]
+            ids = [i for i in ids if ultimo.get(i) is False]
         else:
-            questoes = [x for x in questoes if x.id not in ultimo]
+            ids = [i for i in ids if i not in ultimo]
     if embaralhar:
         import random as _random
-        _random.shuffle(questoes)
-    return questoes[:tamanho] if tamanho else questoes
+        _random.shuffle(ids)
+    if tamanho:
+        ids = ids[:tamanho]
+    if not ids:
+        return []
+    por_id = {x.id: x for x in db.query(Question).filter(Question.id.in_(ids)).all()}
+    return [por_id[i] for i in ids if i in por_id]
 
 
 # ------------------------------------------------------------ curadoria do acervo
@@ -1051,7 +1185,7 @@ def acervo_saneamento(aplicar: bool = False, db: Session = Depends(get_db)):
 @app.get("/acervo/problemas")
 def acervo_problemas(db: Session = Depends(get_db)):
     qs = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).order_by(Question.id).all()
-    nomes = {f.id: f.original_name for f in db.query(SourceFile).filter_by(owner_id=OWNER).all()}
+    nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all())
     return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
                  numero=q.source_question_number, disciplina=q.subject,
                  motivos=q.review_reasons, enunciado=q.statement, alternativas=curadoria.opcoes_de(q),

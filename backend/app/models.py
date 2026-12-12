@@ -192,3 +192,17 @@ class MapaMental(Base):
     # deferred: a listagem não carrega os bytes, só o download/visualização
     dados: Mapped[bytes] = deferred(mapped_column(LargeBinary))
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class ComandanteAudioCache(Base):
+    """Cache das leituras do Comandante Zero guardado NO SUPABASE (Postgres),
+    não no disco/memória do Render (plano gratuito: 512 MB de RAM e disco
+    efêmero). Chave = SHA-256 do enunciado limpo; revisitar a questão não
+    sintetiza de novo, nem depois de redeploy. Tamanho total limitado com
+    limpeza dos menos usados (ver services/comandante_voz.py)."""
+    __tablename__ = "comandante_audio_cache"
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    media_type: Mapped[str] = mapped_column(String(40), default="audio/mpeg")
+    tamanho: Mapped[int] = mapped_column(Integer, default=0)
+    dados: Mapped[bytes] = deferred(mapped_column(LargeBinary))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    ultimo_uso: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

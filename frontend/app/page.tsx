@@ -10,7 +10,7 @@ import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
 import SeloOrigem from "./components/SeloOrigem";
-import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, useComandantePrefs, type Reacao } from "./components/Comandante";
+import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
 import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, type EstadoZero } from "./lib/comandanteZeroFalas";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -229,7 +229,7 @@ export default function Home() {
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
- const startSession = () => { if(comandantePrefs.ligado) desbloquearComandante(); const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true);
+ const startSession = () => { if(comandantePrefs.ligado) { desbloquearComandante(); aquecerComandante(); } const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); if(comandantePrefs.ligado && list.length) preCarregarLeitura(list[0].statement); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true);
    // Comandante Zero: abertura do treinamento (ou retorno, se ficou 2+ dias sem treinar)
    comandanteEstado.current = ESTADO_ZERO_INICIAL;
    if(comandantePrefs.ligado && list.length){
