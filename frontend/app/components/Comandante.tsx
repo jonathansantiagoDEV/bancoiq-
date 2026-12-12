@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Megaphone, Square, Volume2, VolumeX } from "lucide-react";
-import { fraseSimulado } from "../lib/comandanteFrases";
+import { AUDIO_COMANDANTE_ZERO, AUDIO_TESTE_COMANDANTE, audioSimulado, fraseSimulado } from "../lib/comandanteFrases";
+import { ESTADO_ZERO_INICIAL, falaEncerramentoZero } from "../lib/comandanteZeroFalas";
 import {
   escolherVoz, generoDaVoz, parametrosVoz, vozesPortuguesOrdenadas,
 } from "../lib/comandanteVoz";
@@ -11,11 +12,14 @@ import {
 // telas por evento. Desligado = site exatamente como antes.
 export type ComandantePrefs = {
   ligado: boolean; voz: boolean; auto: boolean;
+  // "gravada" = áudios pré-gravados do comandante (padrão);
+  // "navegador" = speechSynthesis do aparelho (reserva/avançado).
+  fonteVoz: "gravada" | "navegador";
   vozURI: string; // "" = automática (melhor voz masculina do aparelho)
 };
 const CHAVE = "bancoiq_comandante";
 const EVENTO = "bancoiq-comandante";
-const PADRAO: ComandantePrefs = { ligado: false, voz: false, auto: false, vozURI: "" };
+const PADRAO: ComandantePrefs = { ligado: false, voz: false, auto: false, fonteVoz: "gravada", vozURI: "" };
 
 function lerPrefs(): ComandantePrefs {
   try {
@@ -24,6 +28,7 @@ function lerPrefs(): ComandantePrefs {
     const p = JSON.parse(raw);
     return {
       ligado: !!p.ligado, voz: !!p.voz, auto: !!p.auto,
+      fonteVoz: p.fonteVoz === "navegador" ? "navegador" : "gravada",
       vozURI: typeof p.vozURI === "string" ? p.vozURI : "",
     };
   } catch { return PADRAO; }
@@ -54,6 +59,7 @@ export function vozSuportada() {
 export function falar(texto: string, energetico = false, vozURI?: string) {
   if (!vozSuportada()) return false;
   try {
+    pararAudioGravado();
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto);
     u.lang = "pt-BR";
@@ -75,7 +81,61 @@ export function falar(texto: string, energetico = false, vozURI?: string) {
     return true;
   } catch { return false; }
 }
+// ------------------------------------------------- voz gravada (MP3)
+// Frases de reação pré-gravadas em /comandante-voz/*.mp3: voz masculina
+// grave e firme, igual em qualquer aparelho — sem depender da voz que o
+// navegador entrega. Um áudio por vez: tocar outro para o anterior.
+let audioAtual: HTMLAudioElement | null = null;
+const EVENTO_AUDIO_PAROU = "bancoiq-comandante-audio-parou";
+function avisarAudioParou() {
+  try { window.dispatchEvent(new Event(EVENTO_AUDIO_PAROU)); } catch {}
+}
+export function pararAudioGravado() {
+  if (!audioAtual) return;
+  try { audioAtual.pause(); audioAtual.currentTime = 0; } catch {}
+  audioAtual = null;
+  avisarAudioParou();
+}
+export function tocarAudioGravado(
+  src: string,
+  textoReserva?: string,
+  opcoes?: { aoTerminar?: () => void; aoFalhar?: () => void },
+) {
+  if (typeof window === "undefined") return false;
+  try {
+    try { window.speechSynthesis?.cancel(); } catch {}
+    pararAudioGravado();
+    const audio = new Audio(src);
+    audio.preload = "auto";
+    audioAtual = audio;
+    let reservaUsada = false;
+    const reserva = () => {
+      if (reservaUsada) return;
+      reservaUsada = true;
+      if (audioAtual === audio) audioAtual = null;
+      avisarAudioParou();
+      opcoes?.aoFalhar?.();
+      // Áudio falhou (rede/arquivo): cai para a voz do navegador.
+      if (textoReserva) falar(textoReserva, true);
+    };
+    audio.addEventListener("error", reserva);
+    audio.addEventListener("ended", () => {
+      if (audioAtual === audio) audioAtual = null;
+      avisarAudioParou();
+      opcoes?.aoTerminar?.();
+    });
+    const promessa = audio.play();
+    if (promessa && typeof promessa.catch === "function") promessa.catch(reserva);
+    return true;
+  } catch {
+    opcoes?.aoFalhar?.();
+    if (textoReserva) return falar(textoReserva, true);
+    return false;
+  }
+}
+// Para tudo: leitura do navegador e áudio gravado (sem sobrepor).
 export function pararVoz() {
+  pararAudioGravado();
   try { window.speechSynthesis?.cancel(); } catch {}
 }
 
@@ -97,47 +157,104 @@ function useVozesPt(): SpeechSynthesisVoice[] {
 
 // Seletor de voz + teste: o John ouve e escolhe, sem ficar refém da
 // voz que o navegador entrega por padrão neste aparelho.
+const FRASE_TESTE = "É ASSIM, SOLDADO! A Defensoria já tá separando tua cadeira!";
 export function SeletorVozComandante() {
   const [prefs, mudar] = useComandantePrefs();
   const vozes = useVozesPt();
-  if (!vozSuportada()) return null;
   const automatica = vozes[0];
+  const testar = () => {
+    if (prefs.fonteVoz === "gravada") tocarAudioGravado(AUDIO_TESTE_COMANDANTE, FRASE_TESTE);
+    else falar(FRASE_TESTE, true);
+  };
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-1.5 text-xs font-medium text-red-900">
         Voz do comandante
         <select
-          value={prefs.vozURI}
-          onChange={(e) => mudar({ vozURI: e.target.value })}
-          className="max-w-[220px] rounded-lg border border-red-300 bg-white px-2 py-2 text-xs font-semibold text-red-900"
-          aria-label="Voz do comandante"
+          value={prefs.fonteVoz}
+          onChange={(e) => { pararVoz(); mudar({ fonteVoz: e.target.value === "navegador" ? "navegador" : "gravada" }); }}
+          className="max-w-[240px] rounded-lg border border-red-300 bg-white px-2 py-2 text-xs font-semibold text-red-900"
+          aria-label="Fonte da voz do comandante"
         >
-          <option value="">
-            Automática{automatica ? ` (${automatica.name})` : ""}
-          </option>
-          {vozes.map((v) => (
-            <option key={v.voiceURI} value={v.voiceURI}>
-              {v.name} ({v.lang})
-              {generoDaVoz(v) === "masculina" ? " — masculina"
-                : generoDaVoz(v) === "feminina" ? " — feminina" : ""}
-            </option>
-          ))}
+          <option value="gravada">Voz do comandante (gravada)</option>
+          <option value="navegador">Voz do navegador (reserva)</option>
         </select>
       </label>
+      {prefs.fonteVoz === "navegador" && vozSuportada() && (
+        <label className="flex items-center gap-1.5 text-xs font-medium text-red-900">
+          Voz do aparelho
+          <select
+            value={prefs.vozURI}
+            onChange={(e) => mudar({ vozURI: e.target.value })}
+            className="max-w-[220px] rounded-lg border border-red-300 bg-white px-2 py-2 text-xs font-semibold text-red-900"
+            aria-label="Voz do aparelho"
+          >
+            <option value="">
+              Automática{automatica ? ` (${automatica.name})` : ""}
+            </option>
+            {vozes.map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {v.name} ({v.lang})
+                {generoDaVoz(v) === "masculina" ? " — masculina"
+                  : generoDaVoz(v) === "feminina" ? " — feminina" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button
         type="button"
-        onClick={() => falar("É ASSIM, SOLDADO! A Defensoria já tá separando tua cadeira!", true)}
+        onClick={testar}
         className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-900 hover:bg-red-100"
       >
         <Volume2 size={14} /> Testar voz
       </button>
-      {vozes.length === 0 && (
+      {prefs.fonteVoz === "navegador" && vozes.length === 0 && (
         <span className="text-xs font-medium text-red-800">
           Nenhuma voz em português encontrada neste aparelho ainda — o
           comandante fala com a voz padrão, bem grave.
         </span>
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------- Comandante Zero (voz do John)
+// Apresentação gravada pelo próprio John ("Comandante Zero — Operação
+// DPE-PB"). Só toca quando ele toca no botão; tocar de novo, iniciar
+// questão, responder ou desligar o modo interrompe (pararVoz global).
+export function BotaoComandanteZero() {
+  const [tocando, setTocando] = useState(false);
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    const parou = () => setTocando(false);
+    window.addEventListener(EVENTO_AUDIO_PAROU, parou);
+    return () => window.removeEventListener(EVENTO_AUDIO_PAROU, parou);
+  }, []);
+  const alternar = () => {
+    if (tocando) { pararVoz(); setTocando(false); return; }
+    setAviso("");
+    const ok = tocarAudioGravado(AUDIO_COMANDANTE_ZERO, undefined, {
+      aoTerminar: () => setTocando(false),
+      aoFalhar: () => {
+        setTocando(false);
+        setAviso("Não consegui tocar o áudio do Comandante Zero agora. Confere a conexão e tenta de novo, SOLDADO!");
+      },
+    });
+    setTocando(ok);
+    if (!ok) setAviso("Não consegui tocar o áudio do Comandante Zero agora. Tenta de novo, SOLDADO!");
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button" onClick={alternar} aria-pressed={tocando}
+        className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700"
+      >
+        {tocando ? <><Square size={14} /> Parar o Comandante Zero</> : <><Megaphone size={14} /> Ouvir o Comandante Zero</>}
+      </button>
+      <span className="text-xs font-medium text-red-900/80">Operação DPE-PB — com a tua voz, John.</span>
+      {aviso && <span className="w-full text-xs font-medium text-red-800">{aviso}</span>}
+    </span>
   );
 }
 
@@ -149,7 +266,7 @@ export function ComandanteToggle() {
       <img src="/comandante.webp" alt="" width={28} height={37} className="h-9 w-7 shrink-0 rounded-md object-cover object-top" />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-bold text-red-900">Modo Comandante</div>
-        <div className="text-xs text-red-900/80">Você em anime, lendo a questão e gritando contigo.</div>
+        <div className="text-xs text-red-900/80">Comandante Zero — Operação DPE-PB: lê a questão e grita contigo.</div>
       </div>
       <button
         type="button" role="switch" aria-checked={prefs.ligado}
@@ -162,7 +279,10 @@ export function ComandanteToggle() {
       <span className="text-xs font-semibold text-red-900">{prefs.ligado ? "Ligado" : "Desligado"}</span>
       {prefs.ligado && (
         <div className="w-full border-t border-red-200 pt-2.5">
-          <SeletorVozComandante />
+          <BotaoComandanteZero />
+          <div className="mt-2.5">
+            <SeletorVozComandante />
+          </div>
         </div>
       )}
     </div>
@@ -170,7 +290,7 @@ export function ComandanteToggle() {
 }
 
 // ------------------------------------------------------------ painel na questão
-export type Reacao = { tipo: "elogio" | "esculacho"; frase: string; id: number } | null;
+export type Reacao = { tipo: "elogio" | "esculacho" | "neutro"; frase: string; audio?: string; id: number } | null;
 
 export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }: {
   questaoId: number;
@@ -199,7 +319,16 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
     if (!reacao || reacao.id === ultimaReacao.current) return;
     ultimaReacao.current = reacao.id;
     setLendo(false);
-    if (prefs.ligado && prefs.voz) falar(reacao.frase, true);
+    // Responder interrompe o Comandante Zero (e qualquer leitura); se a
+    // voz da reação estiver ligada, ela toca em seguida, sem sobrepor.
+    pararVoz();
+    if (prefs.ligado && prefs.voz) {
+      if (prefs.fonteVoz === "gravada" && reacao.audio) {
+        tocarAudioGravado(reacao.audio, reacao.frase);
+      } else {
+        falar(reacao.frase, true);
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reacao]);
 
@@ -217,7 +346,7 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
     }
   };
 
-  const frase = reacao?.frase || "ATENÇÃO, SOLDADO! Lê a questão com calma e responde como quem quer a vaga!";
+  const frase = reacao?.frase || "ATENÇÃO, SOLDADO! APRESENTE-SE! HOJE NÃO É DIA DE DESCULPAS. É DIA DE EVOLUÇÃO!";
   const anim = reacao ? (reacao.tipo === "esculacho" ? "comandante-tremida" : "comandante-pulso") : "comandante-entra";
 
   return (
@@ -229,7 +358,7 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
         key={reacao?.id ?? "espera"}
       />
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante John</div>
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante Zero</div>
         <p className={`mt-1 break-words text-sm font-bold leading-6 ${reacao?.tipo === "elogio" ? "text-emerald-800" : "text-red-900"}`}>{frase}</p>
         {aviso && <p className="mt-1 text-xs font-medium text-red-800">{aviso}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -249,8 +378,46 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
           </label>
         </div>
         <div className="mt-2.5">
+          <BotaoComandanteZero />
+        </div>
+        <div className="mt-2.5">
           <SeletorVozComandante />
         </div>
+      </div>
+    </div>
+  );
+}
+
+
+// ------------------------------------------------- encerramento da sessão
+export function ComandanteEncerramento({ percentual, total }: { percentual: number; total: number }) {
+  const [prefs] = useComandantePrefs();
+  const [fala] = useState(() => falaEncerramentoZero(percentual, ESTADO_ZERO_INICIAL));
+  const jaTocou = useRef(false);
+  const ouvir = useCallback(() => {
+    if (prefs.fonteVoz === "gravada") tocarAudioGravado(fala.audio, fala.frase);
+    else falar(fala.frase, true);
+  }, [fala, prefs.fonteVoz]);
+  useEffect(() => {
+    if (!prefs.ligado || !prefs.voz || jaTocou.current || total === 0) return;
+    jaTocou.current = true;
+    ouvir();
+  }, [prefs.ligado, prefs.voz, total, ouvir]);
+  useEffect(() => () => pararVoz(), []);
+  if (!prefs.ligado || total === 0) return null;
+  return (
+    <div className="comandante-entra mt-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4" aria-live="polite">
+      <img src="/comandante.webp" alt="Você em forma de anime, como comandante, gritando" width={72} height={95}
+        className={`${percentual >= 70 ? "comandante-pulso" : "comandante-tremida"} h-20 w-14 shrink-0 rounded-xl object-cover object-top shadow-sm sm:h-24 sm:w-[72px]`} />
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante Zero — encerramento</div>
+        <p className={`mt-1 break-words text-sm font-bold leading-6 ${percentual >= 70 ? "text-emerald-800" : "text-red-900"}`}>{fala.frase}</p>
+        {prefs.voz && (
+          <button type="button" onClick={ouvir}
+            className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+            <Volume2 size={14} /> Ouvir o comandante
+          </button>
+        )}
       </div>
     </div>
   );
@@ -259,17 +426,30 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
 // ------------------------------------------------------------ resultado do simulado
 export function ComandanteSimulado({ nota }: { nota: number }) {
   const [prefs] = useComandantePrefs();
-  if (!prefs.ligado) return null;
   const frase = fraseSimulado(nota);
+  const jaTocou = useRef(false);
+  const ouvir = useCallback(() => {
+    if (prefs.fonteVoz === "gravada") tocarAudioGravado(audioSimulado(nota), frase);
+    else falar(frase, true);
+  }, [nota, frase, prefs.fonteVoz]);
+  // Resultado só aparece depois de entregar o simulado (interação do
+  // John): toca a frase da faixa uma vez, se a voz estiver ligada.
+  useEffect(() => {
+    if (!prefs.ligado || !prefs.voz || jaTocou.current) return;
+    jaTocou.current = true;
+    ouvir();
+  }, [prefs.ligado, prefs.voz, ouvir]);
+  useEffect(() => () => pararVoz(), []);
+  if (!prefs.ligado) return null;
   return (
     <div className="comandante-entra flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4" aria-live="polite">
       <img src="/comandante.webp" alt="Você em forma de anime, como comandante, gritando" width={72} height={95}
         className={`${nota >= 70 ? "comandante-pulso" : "comandante-tremida"} h-20 w-14 shrink-0 rounded-xl object-cover object-top shadow-sm sm:h-24 sm:w-[72px]`} />
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante John</div>
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">Comandante Zero</div>
         <p className={`mt-1 break-words text-sm font-bold leading-6 ${nota >= 70 ? "text-emerald-800" : "text-red-900"}`}>{frase}</p>
         {prefs.voz && (
-          <button type="button" onClick={() => falar(frase, true)}
+          <button type="button" onClick={ouvir}
             className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
             <Volume2 size={14} /> Ouvir o comandante
           </button>

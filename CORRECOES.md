@@ -680,3 +680,111 @@ disponíveis dependem do aparelho/navegador — se o aparelho do John só
 tiver voz feminina em pt, ela soa grave pelo pitch, mas não vira voz
 masculina de verdade; o seletor mostra o que existe para ele escolher.
 Deploy pelo caminho de sempre; nenhuma variável nova.
+
+## Modo Comandante — voz gravada de verdade (2026-12-12)
+
+O John rejeitou a voz do navegador (feminina/feia no aparelho dele) e
+insistiu na voz. Agora as reações do comandante são **áudios
+pré-gravados** em `frontend/public/comandante-voz/`, com voz sintética
+masculina, grave e firme em pt-BR, **sem efeitos de pitch/eco** (ele
+achou os efeitos feios nos testes). São **34 MP3** (1,56 MiB no total,
+mono 80 kbps): `elogio-01..14`, `esculacho-01..14`, 5 de resultado de
+simulado por faixa de nota (`simulado-85/70/55/40/00`) e `teste.mp3`.
+
+- Um áudio por molde de frase, na mesma ordem de `ELOGIOS`/`ESCULACHOS`
+  em `frontend/app/lib/comandanteFrases.ts`. Moldes com variável
+  (disciplina/assunto/sequência) e faixas de simulado (nota) têm áudio
+  em **versão genérica equivalente, sem a variável**: a tela mostra a
+  frase completa com contexto, o áudio toca a versão genérica.
+- Padrão novo: **"Voz do comandante (gravada)"** no seletor. A voz do
+  navegador continua disponível como reserva/avançado
+  (`fonteVoz: "navegador"` nas preferências do aparelho) e é a reserva
+  automática se um MP3 falhar ao carregar/tocar.
+- Reação no treino toca o MP3 do molde sorteado quando a voz está
+  ligada (continua desligada por padrão). "Testar voz" toca
+  `teste.mp3`. Um áudio por vez: trocar de questão, responder de novo,
+  desligar a voz/modo ou ler a questão para o áudio anterior.
+- Simulado: silêncio durante a prova; no resultado, toca a frase da
+  faixa de nota uma vez (só aparece após entregar) se a voz estiver
+  ligada, com botão "Ouvir o comandante" para repetir.
+- **Leitura da questão continua na voz do navegador** (não dá para
+  pré-gravar questão), com a seleção de voz masculina já corrigida.
+  Frases gravadas são fixas: frase nova exige gerar o MP3 dela.
+- Backend intocado. Testes: mapa frase→arquivo 45/45 (34 referências
+  únicas, todos existem, sem órfãos, 1.000 sorteios sem repetição
+  imediata, áudio sempre do molde sorteado, faixas do simulado);
+  ffprobe em todos (duração > 0, 2,8–8,5 s); `npm run build` sem erro
+  (rota `/` 54,4 kB); servidor local servindo página e MP3s com 200.
+- Deploy pelo caminho de sempre; nenhuma variável nova. Atenção ao
+  subir: a pasta `frontend/public/comandante-voz/` com os 34 MP3 faz
+  parte do pacote e precisa ir junto.
+
+## Modo Comandante — Comandante Zero, a voz real do John (2026-12-12)
+
+O John gravou a própria voz se apresentando como **"Comandante Zero"**
+e iniciando a **"Operação DPE-PB"**. O áudio tratado (corte de
+silêncio, normalização, compressão leve; ~29,5 s) entrou em
+`frontend/public/comandante-voz/comandante-zero.mp3`
+(`AUDIO_COMANDANTE_ZERO` em `frontend/app/lib/comandanteFrases.ts`).
+
+- Botão **"Ouvir o Comandante Zero"** (`BotaoComandanteZero` em
+  `frontend/app/components/Comandante.tsx`), com o aviso "Operação
+  DPE-PB — com a tua voz, John": aparece no interruptor do Modo
+  Comandante (quando ligado, na montagem da sessão) e no painel da
+  questão. **Nunca toca sozinho** — só quando o John toca no botão.
+- Tocar de novo para ("Parar o Comandante Zero"); iniciar/trocar de
+  questão, responder, ler a questão ou desligar o modo também
+  interrompe (tudo passa pelo `pararVoz` global, um áudio por vez, sem
+  sobrepor elogio/esculacho). O estado do botão acompanha paradas
+  externas pelo evento `bancoiq-comandante-audio-parou`.
+- Se o MP3 falhar ao carregar/tocar, aviso amigável na tela, sem
+  quebrar a sessão e sem cair para a voz do navegador (é a voz dele,
+  não se substitui). Os 34 áudios de elogio/esculacho/simulado, a voz
+  do navegador como reserva e a leitura de questão seguem iguais.
+- Backend intocado. Deploy pelo caminho de sempre; nenhuma variável
+  nova. A pasta `frontend/public/comandante-voz/` inteira (agora 35
+  MP3) precisa ir junto no upload.
+
+## Modo Comandante — biblioteca oficial Comandante Zero (2026-12-12)
+
+O John enviou a biblioteca oficial de falas do **Comandante Zero —
+Operação DPE-PB** e o código de lógica (contadores de acertos/erros
+seguidos, frase especial a partir de 5 seguidos, não repetir a última
+fala). Ela substituiu as frases antigas de elogio/esculacho.
+
+- Biblioteca em `frontend/app/lib/comandanteZeroFalas.ts`, textos do
+  John preservados, sem as indicações entre colchetes: abertura (5),
+  erros comuns (10), broncas pesadas (10), sequência de erros (10),
+  acertos (10), sequências de acertos (6), recuperação (5), retorno
+  após ausência (4), encerramento (6), frases curtas (19) e a
+  assinatura oficial — **86 falas**.
+- **85 MP3 novos** em `frontend/public/comandante-voz/zero/` (mono
+  80 kbps, ~3,7 MB), um por fala, nomeados por categoria
+  (`erro-01.mp3`, `acerto-01.mp3`, ...), na voz masculina grave
+  aprovada, sem efeitos. A assinatura continua sendo a **voz real do
+  John** (`comandante-zero.mp3`, botão "Ouvir o Comandante Zero",
+  nunca toca sozinha). Os 28 áudios antigos `elogio-*`/`esculacho-*`
+  saíram; `teste.mp3` e os 5 de simulado ficaram.
+- Intensidade pela sequência: 1º erro = erro comum, 2º = bronca
+  pesada, 3+ = sequência de erros (frase própria nos 3 e nos 5
+  seguidos); acerto comum, sequência em 3/5/10, e acertar depois de
+  3+ erros = recuperação. Frase curta ocasional (~15%) nas reações
+  comuns, respeitando a polaridade. **Nunca repete frase das últimas
+  5 interações** quando há alternativa (frase de número fechado já
+  usada cai para genérica da categoria).
+- Abertura ao iniciar sessão com o modo ligado; se ficou 2+ dias sem
+  treinar, fala de retorno (data guardada neste aparelho).
+  Encerramento na tela de resultado conforme o desempenho (sem elogiar
+  resultado ruim), com botão para ouvir. Simulado segue silencioso
+  durante a prova, com a frase de resultado no fim. Voz continua
+  desligada por padrão; um áudio por vez; MP3 que falhar cai para a
+  voz do navegador; leitura da questão segue no navegador.
+- Backend intocado. Testes da lógica **43/43** (contagens por
+  categoria, mapa fala→áudio 85/85 sem órfãos, escalada de
+  erros/acertos, recuperação, curta por polaridade, anti-repetição em
+  200 + 1.000 sorteios, encerramento por desempenho, assinatura);
+  ffprobe nos 85 (1,4–7,6 s); `npm run build` sem erro (rota `/`
+  57,5 kB); servidor local servindo página e MP3s com 200.
+- Deploy pelo caminho de sempre; nenhuma variável nova. Atenção ao
+  subir: `frontend/public/comandante-voz/` inteira (agora com a
+  subpasta `zero/`, 92 MP3 no total) precisa ir junto.

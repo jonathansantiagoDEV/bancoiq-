@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
@@ -9,8 +9,8 @@ import MapasMentais from "./components/MapasMentais";
 import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
-import { ComandanteToggle, ComandantePanel, useComandantePrefs, type Reacao } from "./components/Comandante";
-import { escolherFrase } from "./lib/comandanteFrases";
+import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, useComandantePrefs, type Reacao } from "./components/Comandante";
+import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, type EstadoZero } from "./lib/comandanteZeroFalas";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -141,7 +141,8 @@ export default function Home() {
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [revisaoMsg,setRevisaoMsg] = useState("");
  const [reacao,setReacao] = useState<Reacao>(null);
- const [comandantePrefs] = useComandantePrefs(); // Modo Comandante: elogio/esculacho da última resposta
+ const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
+ const comandanteEstado = useRef<EstadoZero>(ESTADO_ZERO_INICIAL); // sequências + anti-repetição
 
  const isDemo = loaded && apiQuestions.length === 0;
  const base = apiQuestions.length ? apiQuestions : demo;
@@ -230,7 +231,17 @@ export default function Home() {
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
- const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); setReacao(null); };
+ const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true);
+   // Comandante Zero: abertura do treinamento (ou retorno, se ficou 2+ dias sem treinar)
+   comandanteEstado.current = ESTADO_ZERO_INICIAL;
+   if(comandantePrefs.ligado && list.length){
+     let retorno = false;
+     try{ const ultima = Number(localStorage.getItem("bancoiq_comandante_ultima_sessao")||0); retorno = ultima>0 && Date.now()-ultima > 2*24*60*60*1000; localStorage.setItem("bancoiq_comandante_ultima_sessao", String(Date.now())); }catch{}
+     const fala = falaAberturaZero(comandanteEstado.current,{retornoAposAusencia:retorno});
+     comandanteEstado.current = fala.estado;
+     setReacao({tipo:"neutro", id:Date.now(), frase:fala.frase, audio:fala.audio});
+   } else setReacao(null);
+ };
  const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
@@ -265,10 +276,10 @@ export default function Home() {
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
-   // Modo Comandante: sequência de acertos/erros incluindo esta resposta
-   let sequencia = 1;
-   for(let i=attempts.length-1;i>=0;i--){ if(attempts[i].id!==q.id && attempts[i].correct===ok) sequencia++; else if(attempts[i].id!==q.id) break; }
-   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:escolherFrase(ok?"elogio":"esculacho",{disciplina:q.subject,assunto:q.topic,sequencia},reacao?.frase)});
+   // Comandante Zero: intensidade pela sequência de acertos/erros
+   const fala=falaRespostaZero(ok, comandanteEstado.current);
+   comandanteEstado.current = fala.estado;
+   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:fala.frase, audio:fala.audio});
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used)}]);
    setRevisaoMsg("");
    if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(async r=>{ const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); }).catch(()=>{});
@@ -544,6 +555,7 @@ export default function Home() {
     {loaded && started && finished && <div className={`${card} sm:p-8`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
      <h1 className="mt-2 text-2xl font-bold">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
+     <ComandanteEncerramento percentual={pct(session.correct,session.total)} total={session.total}/>
      <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questão(ões) não respondida(s)`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
