@@ -1,0 +1,447 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
+
+// Simulado estilo prova DPE-PB (Fase 4): 60 questões em 3 horas,
+// 20 de Conhecimentos Gerais (peso 1) + 40 de Específicos (peso 2),
+// nota máxima 100. Sem feedback durante — o gabarito só aparece na
+// entrega. Respostas salvas no servidor: sair e voltar retoma onde
+// parou, com o relógio correndo (prova de verdade não pausa).
+
+type Questao = { ordem: number; id: number; bloco: string; peso: number;
+  subject: string; topic: string; statement: string;
+  option_a: string; option_b: string; option_c: string; option_d: string; option_e: string;
+  resposta: string | null; marcada_revisar: boolean;
+  exam_board?: string; year?: number | null; orgao?: string; nivel?: string; fonte?: string;
+  correct_option?: string; acertou?: boolean; explanation?: string; legal_basis?: string };
+type Composicao = { total?: number; nao_respondidas?: number;
+  fontes?: Record<string, number>;
+  blocos?: Record<string, { rotulo: string; esperado: number; montadas: number;
+    completado_com?: Record<string, number> }> };
+type Resultado = { nota: number; nota_maxima: number;
+  acertos_gerais: number; total_gerais: number;
+  acertos_especificos: number; total_especificos: number;
+  em_branco: number; tempo_usado_segundos: number | null; tempo_esgotado: boolean;
+  por_disciplina: { subject: string; total: number; correct: number; accuracy: number }[];
+  por_assunto: { subject: string; topic: string; total: number; correct: number; accuracy: number }[];
+  erros: Questao[]; composicao: Composicao };
+type Simulado = { id: number; status: string; prazo_em: string | null;
+  restante_segundos: number; total: number; respondidas: number; em_branco: number;
+  marcadas_revisar: number; total_gerais: number; total_especificos: number;
+  nota: number | null; nota_maxima: number; acertos_gerais: number | null;
+  acertos_especificos: number | null; tempo_usado_segundos: number | null;
+  tempo_esgotado: boolean; entregue_em: string | null; iniciado_em: string | null;
+  composicao: Composicao; questoes?: Questao[]; resultado?: Resultado; retomado?: boolean };
+
+const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
+const nivelLabel = (n?: string) => n === "medio" ? "nível médio" : n === "superior" ? "nível superior" : "";
+const selo = (x: Questao) => x.fonte === "oficial_fcc"
+  ? [x.exam_board || "FCC", x.year ? String(x.year) : "", x.orgao || "", nivelLabel(x.nivel)].filter(Boolean).join(" · ")
+  : x.fonte === "inedita" ? ["Inédita", nivelLabel(x.nivel)].filter(Boolean).join(" · ")
+  : x.fonte === "material_john" ? "Meu material" : "";
+const blocoLabel = (b: string) => b === "gerais" ? "Conhecimentos Gerais · peso 1" : "Conhecimentos Específicos · peso 2";
+const hms = (s: number) => {
+  s = Math.max(0, Math.floor(s));
+  return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+const tempoLegivel = (s: number | null) => s === null ? "—"
+  : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}min`
+  : `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, "0")}s`;
+const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais FCC"
+  : f === "inedita" ? "inéditas" : f === "material_john" ? "do seu material" : "sem etiqueta";
+
+export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
+  { api: string; authToken?: string;
+    onRevisarErros: (ids: number[], title: string) => void; onEntregue?: () => void }) {
+  const [simulado, setSimulado] = useState<Simulado | null>(null);
+  const [historico, setHistorico] = useState<Simulado[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+  const [idx, setIdx] = useState(0);
+  const [restante, setRestante] = useState(0);
+  const [confirmEntregar, setConfirmEntregar] = useState(false);
+  const [confirmAbandonar, setConfirmAbandonar] = useState(false);
+  const [verErros, setVerErros] = useState(false);
+  const entregandoRef = useRef(false);
+
+  const headers = useCallback((): Record<string, string> =>
+    authToken ? { Authorization: `Bearer ${authToken}` } : {}, [authToken]);
+  const url = useCallback((path: string) =>
+    `${api}${path}${path.includes("?") ? "&" : "?"}aluno=${alunoLocal()}`, [api]);
+
+  const loadHistorico = useCallback(async () => {
+    try {
+      const r = await fetch(url("/simulados/historico"), { headers: headers() });
+      if (r.ok) setHistorico((await r.json()).simulados || []);
+    } catch { /* histórico é secundário */ }
+  }, [url, headers]);
+
+  const load = useCallback(async () => {
+    setCarregando(true);
+    try {
+      const r = await fetch(url("/simulados/atual"), { headers: headers() });
+      if (!r.ok) throw new Error();
+      const data = await r.json();
+      const atual: Simulado | null = data.simulado;
+      setSimulado(atual && atual.status === "em_andamento" ? atual : null);
+      if (atual?.status === "entregue") { // tempo zerou enquanto estava fora
+        setSimulado(atual); setVerErros(false); onEntregue?.();
+      }
+      setErro("");
+    } catch { setErro("Não foi possível carregar o simulado. Espere 1 minuto e tente de novo."); }
+    finally { setCarregando(false); }
+    loadHistorico();
+  }, [url, headers, loadHistorico, onEntregue]);
+  useEffect(() => { load(); }, [load]);
+
+  const emProva = simulado?.status === "em_andamento";
+  // Cronômetro regressivo pelo prazo gravado no servidor.
+  useEffect(() => {
+    if (!emProva || !simulado?.prazo_em) return;
+    const prazo = new Date(simulado.prazo_em).getTime();
+    const tick = () => setRestante(Math.max(0, Math.round((prazo - Date.now()) / 1000)));
+    tick();
+    const t = window.setInterval(tick, 1000);
+    return () => window.clearInterval(t);
+  }, [emProva, simulado?.prazo_em]);
+
+  const entregar = useCallback(async (automatico = false) => {
+    if (!simulado || entregandoRef.current) return;
+    entregandoRef.current = true;
+    setBusy(true); setConfirmEntregar(false);
+    try {
+      const r = await fetch(url(`/simulados/${simulado.id}/entregar`),
+        { method: "POST", headers: headers() });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
+      setSimulado(data); setVerErros(false); setIdx(0);
+      loadHistorico(); onEntregue?.();
+      window.scrollTo({ top: 0 });
+    } catch (e) {
+      if (!automatico) setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
+    } finally { setBusy(false); entregandoRef.current = false; }
+  }, [simulado, url, headers, loadHistorico, onEntregue]);
+
+  // Entrega automática ao zerar o tempo.
+  useEffect(() => {
+    if (emProva && restante === 0 && simulado?.prazo_em
+        && Date.now() >= new Date(simulado.prazo_em).getTime()) entregar(true);
+  }, [emProva, restante, simulado?.prazo_em, entregar]);
+
+  const iniciar = async () => {
+    if (busy) return;
+    setBusy(true); setErro("");
+    try {
+      const r = await fetch(url("/simulados"), {
+        method: "POST", headers: { "Content-Type": "application/json", ...headers() },
+        body: JSON.stringify({}),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
+      setSimulado(data); setIdx(0); setVerErros(false);
+      window.scrollTo({ top: 0 });
+    } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível montar o simulado."); }
+    finally { setBusy(false); }
+  };
+
+  const salvar = async (questao: Questao, mudanca: { resposta?: string | null; marcada_revisar?: boolean }) => {
+    if (!simulado || !emProva) return;
+    setSimulado(s => s ? { ...s, questoes: (s.questoes || []).map(x =>
+      x.ordem === questao.ordem ? { ...x, ...mudanca } : x) } : s);
+    try {
+      const r = await fetch(url(`/simulados/${simulado.id}/questoes/${questao.ordem}`), {
+        method: "PUT", headers: { "Content-Type": "application/json", ...headers() },
+        body: JSON.stringify(mudanca),
+      });
+      if (r.status === 409) { entregar(true); return; } // tempo acabou no servidor
+      if (!r.ok) throw new Error();
+    } catch { setErro("Uma resposta não foi salva no servidor. Confira a conexão — ela continua marcada aqui."); }
+  };
+
+  const abandonar = async () => {
+    if (!simulado || busy) return;
+    setBusy(true); setConfirmAbandonar(false);
+    try {
+      await fetch(url(`/simulados/${simulado.id}/abandonar`), { method: "POST", headers: headers() });
+      setSimulado(null); setIdx(0);
+    } catch { setErro("Não foi possível abandonar agora. Tente de novo."); }
+    finally { setBusy(false); }
+  };
+
+  const abrirHistorico = async (id: number) => {
+    setBusy(true); setErro("");
+    try {
+      const r = await fetch(url(`/simulados/${id}`), { headers: headers() });
+      if (!r.ok) throw new Error();
+      setSimulado(await r.json()); setVerErros(false); window.scrollTo({ top: 0 });
+    } catch { setErro("Não foi possível abrir esse simulado do histórico."); }
+    finally { setBusy(false); }
+  };
+
+  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
+  if (carregando) return <div className={card} aria-label="carregando simulado">
+    <div className="h-4 w-48 animate-pulse rounded bg-slate-200" />
+    <div className="mt-3 h-4 w-72 animate-pulse rounded bg-slate-200" /></div>;
+
+  // ---------------------------------------------------------- resultado
+  if (simulado?.status === "entregue" && simulado.resultado) {
+    const r = simulado.resultado;
+    const comp = r.composicao || {};
+    const completados = Object.entries(comp.blocos || {})
+      .flatMap(([bloco, b]) => Object.entries(b.completado_com || {})
+        .map(([d, n]) => `${n} de ${d} completando ${b.rotulo}`));
+    const fontes = Object.entries(comp.fontes || {})
+      .map(([f, n]) => `${n} ${fonteLabel(f)}`).join(" · ");
+    return <div className="space-y-5">
+      {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
+      <div className={`${card} sm:p-8`}>
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-600">
+          <Trophy size={16} /> Simulado entregue{r.tempo_esgotado ? " (tempo esgotado)" : ""}
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-1">
+          <span className="text-5xl font-extrabold text-slate-900">{r.nota}</span>
+          <span className="pb-1.5 text-lg font-semibold text-slate-500">de {r.nota_maxima} pontos</span>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Gerais (peso 1)</div>
+            <div className="mt-1 text-lg font-bold">{r.acertos_gerais}/{r.total_gerais} <span className="text-sm font-semibold text-slate-500">= {r.acertos_gerais} pts</span></div></div>
+          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Específicos (peso 2)</div>
+            <div className="mt-1 text-lg font-bold">{r.acertos_especificos}/{r.total_especificos} <span className="text-sm font-semibold text-slate-500">= {r.acertos_especificos * 2} pts</span></div></div>
+          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Tempo usado</div>
+            <div className="mt-1 text-lg font-bold">{tempoLegivel(r.tempo_usado_segundos)}</div></div>
+          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Em branco (conta como erro)</div>
+            <div className="mt-1 text-lg font-bold">{r.em_branco}</div></div>
+        </div>
+        <p className="mt-4 text-xs leading-5 text-slate-500">
+          Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} questões
+          {fontes ? <> ({fontes})</> : ""}{typeof comp.nao_respondidas === "number" ? <>, {comp.nao_respondidas} que você ainda não tinha respondido</> : ""}.
+          {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
+          {" "}As respostas já entraram no seu progresso, nas estatísticas por assunto e os erros na revisão espaçada.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {r.erros.length > 0 && <button onClick={() => onRevisarErros(r.erros.map(e => e.id), "Erros do simulado")}
+            className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">
+            Revisar erros ({r.erros.length})</button>}
+          <button onClick={() => setVerErros(v => !v)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            {verErros ? "Ocultar gabarito comentado" : "Ver gabarito comentado dos erros"}</button>
+          <button onClick={iniciar} disabled={busy} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
+            {busy ? "Montando…" : "Novo simulado"}</button>
+          <button onClick={() => { setSimulado(null); loadHistorico(); }} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            Voltar</button>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className={card}><div className="font-bold">Por disciplina (mais fracas primeiro)</div>
+          <div className="mt-4 space-y-3">{r.por_disciplina.map(d => <div key={d.subject}>
+            <div className="flex justify-between gap-2 text-sm"><span className="text-slate-700">{d.subject}</span>
+              <b>{d.correct}/{d.total} ({d.accuracy}%)</b></div>
+            <div className="mt-1 h-2 rounded-full bg-slate-100">
+              <div className={`h-2 rounded-full ${d.accuracy < 50 ? "bg-red-500" : d.accuracy < 75 ? "bg-amber-500" : "bg-emerald-500"}`}
+                style={{ width: `${d.accuracy}%` }} /></div></div>)}</div></div>
+        <div className={card}><div className="font-bold">Assuntos mais fracos neste simulado</div>
+          <div className="mt-4 space-y-2">{r.por_assunto.slice(0, 10).map(a =>
+            <div key={a.subject + a.topic} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+              <div className="min-w-0"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{a.subject}</div>
+                <div className="truncate text-sm font-bold text-slate-800">{a.topic}</div></div>
+              <div className={`shrink-0 text-base font-extrabold ${a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>
+                {a.correct}/{a.total}</div></div>)}</div></div>
+      </div>
+
+      {verErros && <div className={card}><div className="font-bold">Erros com gabarito comentado ({r.erros.length})</div>
+        {r.erros.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nenhum erro. 🎉</p>
+        : <div className="mt-4 space-y-4">{r.erros.map(e => <div key={e.ordem} className="rounded-xl border border-slate-200 p-4">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-blue-600">
+              <span>Questão {e.ordem} · {e.subject}</span>
+              {selo(e) && <span className="rounded-full bg-blue-50 px-2 py-0.5 normal-case text-blue-900">{selo(e)}</span>}
+            </div>
+            <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">{e.statement}</p>
+            <p className="mt-2 text-sm text-slate-700">Sua resposta: <b className="text-red-700">{e.resposta || "em branco"}</b>
+              {" "}· Gabarito: <b className="text-emerald-700">{e.correct_option}</b>
+              {e.correct_option && <> — {({ A: e.option_a, B: e.option_b, C: e.option_c, D: e.option_d, E: e.option_e } as Record<string, string>)[e.correct_option]}</>}</p>
+            {e.explanation && <p className="mt-2 text-sm leading-6 text-slate-700">{e.explanation}</p>}
+            {e.legal_basis && <p className="mt-2 text-xs font-semibold text-slate-600">Fundamentação: {e.legal_basis}</p>}
+          </div>)}</div>}
+      </div>}
+    </div>;
+  }
+
+  // ---------------------------------------------------------- em prova
+  if (emProva && simulado?.questoes?.length) {
+    const questoes = simulado.questoes;
+    const q = questoes[Math.min(idx, questoes.length - 1)];
+    const respondidas = questoes.filter(x => x.resposta).length;
+    const emBranco = questoes.length - respondidas;
+    const marcadas = questoes.filter(x => x.marcada_revisar).length;
+    const opcoes: Record<string, string> = { A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d, E: q.option_e };
+    const urgente = restante <= 15 * 60;
+    return <div className="space-y-5">
+      {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-[#142442] text-white"}`}>
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide opacity-80"><Timer size={14} /> Tempo restante</div>
+          <div className="mt-1 font-mono text-2xl font-extrabold sm:text-3xl">{hms(restante)}</div>
+        </div>
+        <div className={card}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
+          <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-400">/{questoes.length}</span></div>
+          <div className="text-xs text-slate-500">{emBranco} em branco · {marcadas} marcada(s)</div></div>
+        <button onClick={() => setConfirmEntregar(true)} disabled={busy}
+          className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-emerald-600 p-4 font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40">
+          <ClipboardCheck size={22} /> Entregar prova</button>
+      </div>
+
+      <div className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-bold">Mapa de questões</div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-blue-600" />respondida</span>
+            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-slate-200" />em branco</span>
+            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-amber-500" />marcada p/ revisar</span>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-10 gap-1.5 sm:grid-cols-12 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
+          {questoes.map((x, i) => <button key={x.ordem} onClick={() => setIdx(i)}
+            aria-label={`Questão ${x.ordem}${x.resposta ? ", respondida" : ", em branco"}${x.marcada_revisar ? ", marcada para revisar" : ""}`}
+            aria-current={i === idx ? "true" : undefined}
+            className={`relative grid h-9 place-items-center rounded-lg text-xs font-bold transition ${
+              x.marcada_revisar ? "bg-amber-500 text-white"
+              : x.resposta ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
+              i === idx ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>{x.ordem}</button>)}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Questões 1–{simulado.total_gerais}: Gerais (peso 1) · {simulado.total_gerais + 1}–{questoes.length}: Específicos (peso 2).</p>
+      </div>
+
+      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">{blocoLabel(q.bloco)}</div>
+            <div className="mt-1 break-words font-bold text-slate-900">{q.subject}</div>
+            <div className="break-words text-sm text-slate-500">{q.topic}</div>
+          </div>
+          {selo(q) && <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">{selo(q)}</span>}
+        </div>
+        <div className="mt-4 text-sm text-slate-500">Questão {q.ordem} de {questoes.length}</div>
+        <h1 className="mt-3 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>
+        <div className="mt-6 space-y-3">
+          {(["A", "B", "C", "D", "E"] as const).map(letra => opcoes[letra] ? (
+            <button key={letra} aria-pressed={q.resposta === letra}
+              onClick={() => salvar(q, { resposta: q.resposta === letra ? null : letra })}
+              className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${
+                q.resposta === letra ? "border-blue-600 bg-blue-50 text-slate-900"
+                : "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
+                q.resposta === letra ? "bg-blue-600 text-white" : "border border-slate-200"}`}>{letra}</span>
+              <span className="pt-1 text-sm leading-6">{opcoes[letra]}</span>
+            </button>) : null)}
+        </div>
+        <p className="mt-3 text-xs text-slate-400">Toque de novo na alternativa marcada para desmarcar. Sem correção durante a prova, como no dia real.</p>
+        <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
+          <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+            <ChevronLeft size={18} /> Anterior</button>
+          <button onClick={() => salvar(q, { marcada_revisar: !q.marcada_revisar })} aria-pressed={q.marcada_revisar}
+            className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${
+              q.marcada_revisar ? "border-amber-300 bg-amber-50 text-amber-800"
+              : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+            <Bookmark size={16} /> {q.marcada_revisar ? "Marcada p/ revisar" : "Marcar p/ revisar"}</button>
+          {idx < questoes.length - 1
+            ? <button onClick={() => setIdx(i => i + 1)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700">
+                Próxima questão <ChevronRight size={18} /></button>
+            : <button onClick={() => setConfirmEntregar(true)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700">
+                <Flag size={16} /> Entregar prova</button>}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          <span className="text-xs text-slate-400">Suas respostas são salvas no servidor. Se sair, a prova continua aqui — mas o relógio não para.</span>
+          <button onClick={() => setConfirmAbandonar(true)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:underline">
+            <Trash2 size={13} /> Abandonar simulado</button>
+        </div>
+      </div>
+
+      {confirmEntregar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
+        <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
+          <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h3>
+          <p className="mt-2 text-center text-sm leading-6 text-slate-600">
+            {respondidas} respondida(s) de {questoes.length}
+            {emBranco > 0 && <> · <b className="text-red-700">{emBranco} em branco</b> (branco conta como erro)</>}
+            {marcadas > 0 && <> · {marcadas} marcada(s) para revisar</>}.
+            {" "}Faltam <b>{hms(restante)}</b>. Depois de entregar não dá para mudar resposta.</p>
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button autoFocus onClick={() => setConfirmEntregar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
+            <button onClick={() => entregar()} disabled={busy} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40">
+              {busy ? "Corrigindo…" : "Entregar"}</button>
+          </div>
+        </div></div>}
+      {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmAbandonar(false)}>
+        <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
+          <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
+          <p className="mt-2 text-center text-sm leading-6 text-slate-600">
+            As {respondidas} resposta(s) marcadas serão descartadas e nada entra no seu progresso.
+            Se só precisa parar um pouco, feche a página: a prova fica salva para retomar (o relógio continua).</p>
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button autoFocus onClick={() => setConfirmAbandonar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
+            <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">Abandonar</button>
+          </div>
+        </div></div>}
+    </div>;
+  }
+
+  // ---------------------------------------------------------- início + histórico
+  const melhor = historico.reduce((m, s) => Math.max(m, s.nota ?? 0), 0);
+  return <div className="space-y-5">
+    {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
+    <div className={`${card} sm:p-8`}>
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600">
+        <AlarmClock size={16} /> Simulado estilo prova · DPE-PB Técnico (FCC)</div>
+      <h1 className="mt-2 text-2xl font-bold">60 questões, 3 horas, nota de 0 a 100</h1>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Gerais · 20 questões · peso 1</div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">Língua Portuguesa, Legislação da Defensoria e Conhecimentos Jurídicos e Institucionais. Vale até 20 pontos.</p></div>
+        <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Específicos · 40 questões · peso 2</div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">Administração Pública, Consumidor, Constitucional, Administrativo, Direitos Humanos e grupos vulneráveis. Vale até 80 pontos.</p></div>
+      </div>
+      <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-600">
+        <li>Sem correção durante a prova e sem pausa no relógio — igual ao dia real. Ao zerar o tempo, entrega sozinho.</li>
+        <li>Questão em branco conta como erro. Você pode marcar para revisar e trocar resposta até entregar.</li>
+        <li>A montagem prioriza <b>questões oficiais FCC</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
+        <li>Ao entregar, as respostas entram no progresso e os erros vão para a revisão espaçada.</li>
+      </ul>
+      <button onClick={iniciar} disabled={busy}
+        className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40">
+        <Play size={18} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
+      <p className="mt-3 text-xs text-slate-400">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima da prova de fevereiro.</p>
+    </div>
+
+    <div className={card}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="font-bold">Histórico de simulados</div>
+        <button onClick={loadHistorico} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600">
+          <RefreshCw size={13} /> Atualizar</button>
+      </div>
+      {historico.length === 0
+        ? <p className="mt-3 text-sm text-slate-500">Nenhum simulado entregue ainda. O primeiro vira seu termômetro: a meta é subir semana a semana.</p>
+        : <>
+          <p className="mt-2 text-sm text-slate-600">{historico.length} simulado(s) · melhor nota <b>{melhor}/100</b>
+            {historico.length > 1 && <> · último <b>{historico[0].nota}/100</b></>}</p>
+          <div className="mt-3 space-y-2">{historico.map(s => (
+            <button key={s.id} onClick={() => abrirHistorico(s.id)} disabled={busy}
+              className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left transition hover:border-blue-400 hover:bg-blue-50 disabled:opacity-40">
+              <div>
+                <div className="text-sm font-bold text-slate-800">
+                  {s.entregue_em ? new Date(s.entregue_em).toLocaleDateString("pt-BR") : ""} · nota {s.nota}/{s.nota_maxima}</div>
+                <div className="text-xs text-slate-500">Gerais {s.acertos_gerais}/{s.total_gerais} · Específicos {s.acertos_especificos}/{s.total_especificos}
+                  {" "}· {tempoLegivel(s.tempo_usado_segundos)}{s.tempo_esgotado ? " · tempo esgotado" : ""}</div>
+              </div>
+              <div className="h-2 w-28 overflow-hidden rounded-full bg-slate-100">
+                <div className={`h-2 rounded-full ${(s.nota ?? 0) < 50 ? "bg-red-500" : (s.nota ?? 0) < 75 ? "bg-amber-500" : "bg-emerald-500"}`}
+                  style={{ width: `${s.nota_maxima ? (s.nota ?? 0) / s.nota_maxima * 100 : 0}%` }} /></div>
+            </button>))}</div>
+        </>}
+    </div>
+  </div>;
+}

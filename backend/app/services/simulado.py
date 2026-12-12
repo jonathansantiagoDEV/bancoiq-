@@ -1,0 +1,340 @@
+"""Simulado estilo prova da DPE-PB, Técnico da Defensoria (FCC) — Fase 4.
+
+Formato do edital: 60 questões, 3 horas, sem redação.
+- 20 de Conhecimentos Gerais, peso 1 (máx. 20 pontos)
+- 40 de Conhecimentos Específicos, peso 2 (máx. 80 pontos)
+- Nota máxima ponderada: 100.
+
+A distribuição por disciplina dentro de cada bloco é uma APROXIMAÇÃO
+razoável do edital (a FCC não garante réplica): Gerais puxa Português;
+Específicos puxa Constitucional/Administrativo e cobre todos os grupos
+vulneráveis. Se uma disciplina não tiver questões suficientes no acervo,
+completa com outras do MESMO bloco e a composição real fica registrada e
+mostrada no resultado — nunca trava nem inventa questão. Questão sem
+gabarito ou em curadoria nunca entra.
+
+Prioridade de montagem: questão que o aluno ainda NÃO respondeu vem
+antes da já respondida (simulado repetido com questão decorada infla a
+nota e perde o valor de termômetro); dentro de cada grupo, oficial FCC
+primeiro, depois inédita, depois material/sem etiqueta. No primeiro
+simulado, com oficiais ainda não respondidas, a prova sai quase toda
+oficial. Sem repetida dentro do mesmo simulado.
+
+Durante a prova o gabarito NÃO vai para a tela (sem correct_option nem
+comentário) e não há feedback de acerto — diferente do treino. As
+respostas são salvas no servidor a cada marcação: sair e voltar retoma
+onde parou, com o relógio correndo pelo prazo gravado (prova de verdade
+não pausa). Ao entregar (ou ao zerar o tempo, na próxima visita/chamada),
+cada questão vira UMA tentativa no histórico — branco conta como erro —
+e alimenta estatísticas e revisão espaçada como o treino, sem duplicar:
+entregar de novo devolve o mesmo resultado sem gerar tentativa nova.
+Abandonar (com confirmação na tela) não registra tentativa nenhuma.
+"""
+import json
+import random
+from datetime import datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from ..models import Attempt, Question, Simulado, SimuladoQuestao
+from . import revisao as revisao_svc
+
+DURACAO_PADRAO = 3 * 60 * 60  # 3 horas, como no edital
+
+# Cotas por disciplina (aproximação do edital — ver docstring).
+COTAS = {
+    "gerais": {
+        "Língua Portuguesa": 10,
+        "Legislação da Defensoria": 6,
+        "Conhecimentos Jurídicos e Institucionais": 4,
+    },
+    "especificos": {
+        "Administração Pública Aplicada às Defensorias": 6,
+        "Direito do Consumidor": 4,
+        "Direito Constitucional": 7,
+        "Direito Administrativo": 7,
+        "Direitos Humanos": 4,
+        "Direito da Criança e do Adolescente": 3,
+        "Direito do Idoso": 2,
+        "Direito da Pessoa com Deficiência": 3,
+        "Direito da Mulher": 2,
+        "Direito da Pessoa em Situação de Rua": 2,
+    },
+}
+PESOS = {"gerais": 1, "especificos": 2}
+TOTAIS = {"gerais": 20, "especificos": 40}
+ROTULOS = {"gerais": "Conhecimentos Gerais", "especificos": "Conhecimentos Específicos"}
+_FONTE_PRIORIDADE = {"oficial_fcc": 0, "inedita": 1, "material_john": 2, "": 3}
+
+
+def _agora(agora: datetime | None) -> datetime:
+    return agora or datetime.utcnow()
+
+
+def _ordenar_pool(questoes: list[Question], respondidas: set[int],
+                  rng: random.Random) -> list[Question]:
+    """Não respondida antes; dentro do grupo, oficial primeiro. Sorteio
+    dentro de cada faixa."""
+    embaralhadas = list(questoes)
+    rng.shuffle(embaralhadas)
+    return sorted(embaralhadas,
+                  key=lambda q: (1 if q.id in respondidas else 0,
+                                 _FONTE_PRIORIDADE.get(q.fonte or "", 3)))
+
+
+def montar(db: Session, dono: str, owner_acervo: str,
+           rng: random.Random | None = None) -> tuple[list[tuple[Question, str]], dict]:
+    """Escolhe as 60 questões (20/40) e devolve (questão, bloco) na ordem da
+    prova + a composição real. Disciplina sem questões suficientes é
+    completada com outras do mesmo bloco (registrado em 'completado_com')."""
+    rng = rng or random.Random()
+    disciplinas = [d for bloco in COTAS.values() for d in bloco]
+    pool = (db.query(Question)
+            .filter(Question.owner_id == owner_acervo,
+                    Question.needs_review.isnot(True),
+                    Question.correct_option.isnot(None),
+                    Question.subject.in_(disciplinas))
+            .all())
+    respondidas = {qid for (qid,) in db.query(Attempt.question_id)
+                   .filter(Attempt.owner_id == dono,
+                           Attempt.is_correct.isnot(None)).distinct().all()}
+    por_disciplina: dict[str, list[Question]] = {d: [] for d in disciplinas}
+    for q in pool:
+        por_disciplina[q.subject].append(q)
+    for d in disciplinas:
+        por_disciplina[d] = _ordenar_pool(por_disciplina[d], respondidas, rng)
+
+    escolhidas: list[tuple[Question, str]] = []
+    usadas: set[int] = set()
+    composicao: dict = {"blocos": {}, "fontes": {}, "nao_respondidas": 0}
+    for bloco, cotas in COTAS.items():
+        falta = 0
+        detalhe = {}
+        selecionadas_bloco: list[Question] = []
+        for disciplina, cota in cotas.items():
+            pegas = [q for q in por_disciplina[disciplina] if q.id not in usadas][:cota]
+            for q in pegas:
+                usadas.add(q.id)
+                selecionadas_bloco.append(q)
+            detalhe[disciplina] = {"cota": cota, "montadas": len(pegas)}
+            falta += cota - len(pegas)
+        completado: dict[str, int] = {}
+        if falta > 0:
+            # completa com outras disciplinas do mesmo bloco, mesma prioridade
+            resto = _ordenar_pool(
+                [q for d in cotas for q in por_disciplina[d] if q.id not in usadas],
+                respondidas, rng)
+            for q in resto[:falta]:
+                usadas.add(q.id)
+                selecionadas_bloco.append(q)
+                completado[q.subject] = completado.get(q.subject, 0) + 1
+                detalhe[q.subject]["montadas"] += 1
+        for q in selecionadas_bloco:
+            escolhidas.append((q, bloco))
+            fonte = q.fonte or "sem_etiqueta"
+            composicao["fontes"][fonte] = composicao["fontes"].get(fonte, 0) + 1
+            if q.id not in respondidas:
+                composicao["nao_respondidas"] += 1
+        composicao["blocos"][bloco] = {
+            "rotulo": ROTULOS[bloco], "peso": PESOS[bloco],
+            "esperado": TOTAIS[bloco], "montadas": len(selecionadas_bloco),
+            "disciplinas": detalhe, "completado_com": completado,
+        }
+    composicao["total"] = len(escolhidas)
+    return escolhidas, composicao
+
+
+def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Question]]:
+    return (db.query(SimuladoQuestao, Question)
+            .join(Question, Question.id == SimuladoQuestao.question_id)
+            .filter(SimuladoQuestao.simulado_id == simulado.id)
+            .order_by(SimuladoQuestao.ordem.asc()).all())
+
+
+def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
+    """Questão do simulado. Sem revelar: NADA de gabarito/comentário."""
+    out = {
+        "ordem": item.ordem, "id": q.id, "bloco": item.bloco, "peso": item.peso,
+        "subject": q.subject, "topic": q.topic, "statement": q.statement,
+        "option_a": q.option_a, "option_b": q.option_b, "option_c": q.option_c,
+        "option_d": q.option_d, "option_e": q.option_e,
+        "resposta": item.resposta, "marcada_revisar": bool(item.marcada_revisar),
+        "exam_board": q.exam_board or "", "year": q.year, "orgao": q.orgao or "",
+        "cargo": q.cargo or "", "nivel": q.nivel or "", "fonte": q.fonte or "",
+    }
+    if revelar:
+        out.update({"correct_option": q.correct_option, "acertou": bool(item.acertou),
+                    "explanation": q.explanation or "", "legal_basis": q.legal_basis or ""})
+    return out
+
+
+def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> dict:
+    agora = _agora(agora)
+    itens = _itens(db, simulado)
+    respondidas = sum(1 for item, _ in itens if item.resposta)
+    return {
+        "id": simulado.id, "status": simulado.status,
+        "iniciado_em": simulado.iniciado_em.isoformat() if simulado.iniciado_em else None,
+        "prazo_em": simulado.prazo_em.isoformat() if simulado.prazo_em else None,
+        "entregue_em": simulado.entregue_em.isoformat() if simulado.entregue_em else None,
+        "duracao_segundos": simulado.duracao_segundos,
+        "restante_segundos": max(0, int((simulado.prazo_em - agora).total_seconds()))
+        if simulado.status == "em_andamento" and simulado.prazo_em else 0,
+        "tempo_usado_segundos": simulado.tempo_usado_segundos,
+        "tempo_esgotado": bool(simulado.tempo_esgotado),
+        "total": len(itens), "respondidas": respondidas,
+        "em_branco": len(itens) - respondidas,
+        "marcadas_revisar": sum(1 for item, _ in itens if item.marcada_revisar),
+        "total_gerais": simulado.total_gerais,
+        "total_especificos": simulado.total_especificos,
+        "nota": simulado.nota, "nota_maxima": simulado.nota_maxima,
+        "acertos_gerais": simulado.acertos_gerais,
+        "acertos_especificos": simulado.acertos_especificos,
+        "composicao": json.loads(simulado.composicao or "{}"),
+    }
+
+
+def detalhe(db: Session, simulado: Simulado, agora: datetime | None = None) -> dict:
+    """Simulado completo: em andamento sem gabarito; entregue com resultado."""
+    out = resumo(db, simulado, agora)
+    revelar = simulado.status == "entregue"
+    out["questoes"] = [_questao_out(item, q, revelar) for item, q in _itens(db, simulado)]
+    if revelar:
+        out["resultado"] = _resultado(db, simulado)
+    return out
+
+
+def _resultado(db: Session, simulado: Simulado) -> dict:
+    itens = _itens(db, simulado)
+    por_disciplina: dict[str, dict] = {}
+    por_assunto: dict[tuple[str, str], dict] = {}
+    erros = []
+    for item, q in itens:
+        for alvo in (por_disciplina.setdefault(
+                q.subject, {"subject": q.subject, "total": 0, "correct": 0, "bloco": item.bloco}),
+                     por_assunto.setdefault(
+                (q.subject, q.topic or "Não classificado"),
+                {"subject": q.subject, "topic": q.topic or "Não classificado",
+                 "total": 0, "correct": 0})):
+            alvo["total"] += 1
+            alvo["correct"] += 1 if item.acertou else 0
+        if not item.acertou:
+            erros.append(_questao_out(item, q, revelar=True))
+    def fechar(lista: list[dict]) -> list[dict]:
+        for x in lista:
+            x["wrong"] = x["total"] - x["correct"]
+            x["accuracy"] = round(x["correct"] / x["total"] * 100) if x["total"] else 0
+        # mais fracos primeiro; desempate por mais questões
+        return sorted(lista, key=lambda x: (x["accuracy"], -x["total"],
+                                            x.get("subject", ""), x.get("topic", "")))
+    return {
+        "nota": simulado.nota, "nota_maxima": simulado.nota_maxima,
+        "acertos_gerais": simulado.acertos_gerais, "total_gerais": simulado.total_gerais,
+        "acertos_especificos": simulado.acertos_especificos,
+        "total_especificos": simulado.total_especificos,
+        "em_branco": sum(1 for item, _ in itens if not item.resposta),
+        "tempo_usado_segundos": simulado.tempo_usado_segundos,
+        "tempo_esgotado": bool(simulado.tempo_esgotado),
+        "por_disciplina": fechar(list(por_disciplina.values())),
+        "por_assunto": fechar(list(por_assunto.values())),
+        "erros": erros,
+        "composicao": json.loads(simulado.composicao or "{}"),
+    }
+
+
+def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
+             tempo_esgotado: bool = False) -> Simulado:
+    """Corrige, grava UMA tentativa por questão (branco = erro) e alimenta
+    estatísticas/revisão espaçada. Idempotente: já entregue, devolve como
+    está, sem duplicar tentativa nem mexer na fila de novo."""
+    if simulado.status == "entregue":
+        return simulado
+    agora = _agora(agora)
+    itens = _itens(db, simulado)
+    total = len(itens) or 1
+    tempo_usado = min(simulado.duracao_segundos,
+                      max(0, int((agora - simulado.iniciado_em).total_seconds())))
+    if tempo_esgotado:
+        tempo_usado = simulado.duracao_segundos
+    por_questao = tempo_usado // total  # tempo médio, p/ estatística não zerar
+    acertos = {"gerais": 0, "especificos": 0}
+    for item, q in itens:
+        acertou = bool(item.resposta) and item.resposta == q.correct_option
+        item.acertou = acertou
+        if acertou:
+            acertos[item.bloco] += 1
+        tentativa = Attempt(owner_id=simulado.owner_id, question_id=q.id,
+                            selected_option=item.resposta, is_correct=acertou,
+                            elapsed_seconds=por_questao,
+                            timed_out=bool(tempo_esgotado and not item.resposta))
+        db.add(tentativa)
+        db.flush()
+        item.attempt_id = tentativa.id
+        revisao_svc.registrar_resultado(db, simulado.owner_id, q.id, acertou, agora)
+    simulado.acertos_gerais = acertos["gerais"]
+    simulado.acertos_especificos = acertos["especificos"]
+    simulado.nota = (acertos["gerais"] * PESOS["gerais"]
+                     + acertos["especificos"] * PESOS["especificos"])
+    simulado.status = "entregue"
+    simulado.entregue_em = agora
+    simulado.tempo_usado_segundos = tempo_usado
+    simulado.tempo_esgotado = bool(tempo_esgotado)
+    db.commit()
+    db.refresh(simulado)
+    return simulado
+
+
+def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | None:
+    """Simulado em andamento do dono. Se o prazo já zerou, entrega sozinho
+    (tempo esgotado) e devolve o entregue — é a entrega automática."""
+    agora = _agora(agora)
+    simulado = (db.query(Simulado)
+                .filter(Simulado.owner_id == dono, Simulado.status == "em_andamento")
+                .order_by(Simulado.id.desc()).first())
+    if simulado and simulado.prazo_em and agora >= simulado.prazo_em:
+        return entregar(db, simulado, agora, tempo_esgotado=True)
+    return simulado
+
+
+def criar(db: Session, dono: str, owner_acervo: str,
+          duracao_segundos: int = DURACAO_PADRAO,
+          agora: datetime | None = None,
+          rng: random.Random | None = None) -> tuple[Simulado, bool]:
+    """Inicia um simulado novo — ou retoma o que já está em andamento
+    (retornou=True), para não perder a prova ao tocar em iniciar de novo.
+    duracao_segundos menor que 3h existe só para teste interno; a tela
+    sempre usa o padrão do edital."""
+    agora = _agora(agora)
+    existente = atual(db, dono, agora)
+    if existente and existente.status == "em_andamento":
+        return existente, True
+    escolhidas, composicao = montar(db, dono, owner_acervo, rng)
+    if not escolhidas:
+        raise ValueError("Não há questões com gabarito no acervo para montar o simulado. "
+                         "Importe material ou provas anteriores primeiro.")
+    duracao = max(5, min(int(duracao_segundos or DURACAO_PADRAO), DURACAO_PADRAO))
+    simulado = Simulado(
+        owner_id=dono, status="em_andamento", iniciado_em=agora,
+        prazo_em=agora + timedelta(seconds=duracao), duracao_segundos=duracao,
+        total_gerais=sum(1 for _, b in escolhidas if b == "gerais"),
+        total_especificos=sum(1 for _, b in escolhidas if b == "especificos"),
+        composicao=json.dumps(composicao, ensure_ascii=False))
+    simulado.nota_maxima = (simulado.total_gerais * PESOS["gerais"]
+                            + simulado.total_especificos * PESOS["especificos"])
+    db.add(simulado)
+    db.flush()
+    for ordem, (q, bloco) in enumerate(escolhidas, start=1):
+        db.add(SimuladoQuestao(simulado_id=simulado.id, question_id=q.id,
+                               ordem=ordem, bloco=bloco, peso=PESOS[bloco]))
+    db.commit()
+    db.refresh(simulado)
+    return simulado, False
+
+
+def historico(db: Session, dono: str, limite: int = 30) -> list[dict]:
+    """Simulados entregues, do mais recente para o mais antigo (evolução)."""
+    linhas = (db.query(Simulado)
+              .filter(Simulado.owner_id == dono, Simulado.status == "entregue")
+              .order_by(Simulado.entregue_em.desc(), Simulado.id.desc())
+              .limit(limite).all())
+    return [resumo(db, s) for s in linhas]

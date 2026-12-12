@@ -93,6 +93,47 @@ class RevisaoEspacada(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+class Simulado(Base):
+    """Simulado estilo prova DPE-PB (Fase 4): 20 Gerais peso 1 + 40
+    Específicos peso 2 = nota máxima 100, 3 horas. Dono no padrão do
+    progresso: 'user:<id>' logado ou 'aluno:<id>' visitante. O estado
+    (respostas/marcações) fica no servidor: fechar a página e voltar
+    retoma onde parou, com o relógio correndo pelo prazo gravado."""
+    __tablename__ = "simulados"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="em_andamento", index=True)  # em_andamento | entregue | abandonado
+    iniciado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    prazo_em: Mapped[datetime] = mapped_column(DateTime)
+    entregue_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duracao_segundos: Mapped[int] = mapped_column(Integer, default=3 * 60 * 60)
+    tempo_usado_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tempo_esgotado: Mapped[bool] = mapped_column(Boolean, default=False)
+    nota: Mapped[int | None] = mapped_column(Integer, nullable=True)  # pontos ponderados
+    nota_maxima: Mapped[int] = mapped_column(Integer, default=100)
+    acertos_gerais: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_gerais: Mapped[int] = mapped_column(Integer, default=0)
+    acertos_especificos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_especificos: Mapped[int] = mapped_column(Integer, default=0)
+    composicao: Mapped[str] = mapped_column(Text, default="{}")  # JSON: composição real montada
+
+
+class SimuladoQuestao(Base):
+    __tablename__ = "simulado_questoes"
+    __table_args__ = (UniqueConstraint("simulado_id", "ordem", name="uq_simulado_ordem"),
+                      UniqueConstraint("simulado_id", "question_id", name="uq_simulado_questao"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    simulado_id: Mapped[int] = mapped_column(ForeignKey("simulados.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), index=True)
+    ordem: Mapped[int] = mapped_column(Integer)  # 1..60, como na prova
+    bloco: Mapped[str] = mapped_column(String(20))  # gerais | especificos
+    peso: Mapped[int] = mapped_column(Integer, default=1)
+    resposta: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    marcada_revisar: Mapped[bool] = mapped_column(Boolean, default=False)
+    acertou: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # só após entregar
+    attempt_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # tentativa gerada na entrega
+
+
 class LegalText(Base):
     """Texto de lei seca guardado (baixado da fonte oficial ou colado pelo usuário)."""
     __tablename__ = "legal_texts"

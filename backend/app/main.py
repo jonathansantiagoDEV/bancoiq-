@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada
-from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao
+from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -165,6 +165,9 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
                 existente.acertos_seguidos = linha.acertos_seguidos
                 existente.concluida = False
             db.delete(linha)
+    # Histórico e simulado em andamento do aparelho acompanham a conta.
+    simulados_movidos = (db.query(Simulado).filter(Simulado.owner_id == local)
+                         .update({Simulado.owner_id: f"user:{user.id}"}, synchronize_session=False))
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -173,7 +176,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         partes.append(f"{movidas} resposta(s)")
     if mapas_movidos:
         partes.append(f"{mapas_movidos} mapa(s) mental(is)")
-    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas,
+    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos,
             "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
@@ -603,6 +606,7 @@ def _delete_questions(db: Session, ids: list[int]) -> int:
         return 0
     db.query(Attempt).filter(Attempt.question_id.in_(ids)).delete(synchronize_session=False)
     db.query(RevisaoEspacada).filter(RevisaoEspacada.question_id.in_(ids)).delete(synchronize_session=False)
+    db.query(SimuladoQuestao).filter(SimuladoQuestao.question_id.in_(ids)).delete(synchronize_session=False)
     db.query(Question).filter(Question.id.in_(ids)).delete(synchronize_session=False)
     return len(ids)
 
@@ -689,8 +693,12 @@ def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_
 def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
     db.query(RevisaoEspacada).filter(RevisaoEspacada.owner_id == aluno).delete(synchronize_session=False)
+    ids_sim = [i for (i,) in db.query(Simulado.id).filter(Simulado.owner_id == aluno).all()]
+    if ids_sim:
+        db.query(SimuladoQuestao).filter(SimuladoQuestao.simulado_id.in_(ids_sim)).delete(synchronize_session=False)
+        db.query(Simulado).filter(Simulado.id.in_(ids_sim)).delete(synchronize_session=False)
     db.commit()
-    return {"removidas": n}
+    return {"removidas": n, "simulados_removidos": len(ids_sim)}
 
 
 # ------------------------------------------------------------ mapas mentais
@@ -793,6 +801,113 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
     if nivel and nivel not in ("medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio ou superior.")
     return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel)
+
+
+# ------------------------------------------------------------ simulado (Fase 4)
+# Prova estilo edital: 20 Gerais peso 1 + 40 Específicos peso 2 = 100,
+# 3 horas, sem feedback durante e sem gabarito na tela antes de entregar.
+# Respostas salvas no servidor: sair e voltar retoma onde parou, com o
+# relógio correndo. Entregar gera uma tentativa por questão (branco =
+# erro) e alimenta estatísticas/revisão espaçada sem duplicar.
+def _simulado_do_dono(db: Session, simulado_id: int, aluno: str) -> Simulado:
+    simulado = db.query(Simulado).filter_by(id=simulado_id, owner_id=aluno).first()
+    if not simulado:
+        raise HTTPException(404, "Simulado não encontrado.")
+    return simulado
+
+
+@app.post("/simulados")
+def criar_simulado(data: SimuladoIn | None = None, aluno: str = Depends(aluno_id),
+                   db: Session = Depends(get_db)):
+    """Inicia o simulado (ou retoma o que já está em andamento)."""
+    try:
+        simulado, retomado = simulado_svc.criar(
+            db, aluno, OWNER,
+            duracao_segundos=(data.duracao_segundos if data and data.duracao_segundos
+                              else simulado_svc.DURACAO_PADRAO))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    out = simulado_svc.detalhe(db, simulado)
+    out["retomado"] = retomado
+    return out
+
+
+@app.get("/simulados/atual")
+def simulado_atual(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Simulado em andamento para retomar; se o tempo zerou, ele já vem
+    entregue automaticamente (tempo_esgotado=true, com resultado)."""
+    simulado = simulado_svc.atual(db, aluno)
+    if not simulado:
+        return {"simulado": None}
+    return {"simulado": simulado_svc.detalhe(db, simulado)}
+
+
+@app.get("/simulados/historico")
+def simulados_historico(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return {"simulados": simulado_svc.historico(db, aluno)}
+
+
+@app.get("/simulados/{simulado_id}")
+def obter_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+                   db: Session = Depends(get_db)):
+    simulado = _simulado_do_dono(db, simulado_id, aluno)
+    if simulado.status == "em_andamento" and simulado.prazo_em \
+            and datetime.utcnow() >= simulado.prazo_em:
+        simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=True)
+    return simulado_svc.detalhe(db, simulado)
+
+
+@app.put("/simulados/{simulado_id}/questoes/{ordem}")
+def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
+                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Salva (ou troca/desmarca) a resposta e a marcação de revisar.
+    Sem feedback de acerto: a resposta só é conferida na entrega."""
+    simulado = _simulado_do_dono(db, simulado_id, aluno)
+    if simulado.status != "em_andamento":
+        raise HTTPException(409, "Este simulado já foi encerrado.")
+    if simulado.prazo_em and datetime.utcnow() >= simulado.prazo_em:
+        simulado_svc.entregar(db, simulado, tempo_esgotado=True)
+        raise HTTPException(409, "O tempo do simulado acabou e ele foi entregue automaticamente.")
+    item = (db.query(SimuladoQuestao)
+            .filter_by(simulado_id=simulado.id, ordem=ordem).first())
+    if not item:
+        raise HTTPException(404, "Questão não encontrada neste simulado.")
+    if data.resposta is not None:
+        letra = data.resposta.strip().upper()
+        if letra and letra not in tuple("ABCDE"):
+            raise HTTPException(400, "Resposta inválida: use A, B, C, D, E ou vazio para desmarcar.")
+        item.resposta = letra or None
+    if data.marcada_revisar is not None:
+        item.marcada_revisar = bool(data.marcada_revisar)
+    db.commit()
+    return {"ordem": item.ordem, "resposta": item.resposta,
+            "marcada_revisar": bool(item.marcada_revisar)}
+
+
+@app.post("/simulados/{simulado_id}/entregar")
+def entregar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+                      db: Session = Depends(get_db)):
+    """Entrega e corrige. Repetir a entrega devolve o mesmo resultado,
+    sem duplicar tentativas. Prazo já zerado = tempo esgotado."""
+    simulado = _simulado_do_dono(db, simulado_id, aluno)
+    if simulado.status == "abandonado":
+        raise HTTPException(409, "Este simulado foi abandonado e não pode ser entregue.")
+    esgotado = bool(simulado.status == "em_andamento" and simulado.prazo_em
+                    and datetime.utcnow() >= simulado.prazo_em)
+    simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=esgotado)
+    return simulado_svc.detalhe(db, simulado)
+
+
+@app.post("/simulados/{simulado_id}/abandonar")
+def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+                       db: Session = Depends(get_db)):
+    """Abandona sem registrar tentativa (a tela confirma antes)."""
+    simulado = _simulado_do_dono(db, simulado_id, aluno)
+    if simulado.status == "em_andamento":
+        simulado.status = "abandonado"
+        db.commit()
+    return {"ok": True, "status": simulado.status,
+            "message": "Simulado abandonado. Nenhuma resposta foi registrada no seu progresso."}
 
 
 @app.get("/stats", response_model=StatsOut)

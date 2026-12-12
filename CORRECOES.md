@@ -526,3 +526,75 @@ backup do Supabase antes, como sempre. Nenhuma variável nova; a tabela
 Rotina sugerida dentro das 3h: começar o bloco de questões pela
 **Revisão de hoje** (costuma ser curta), depois a matéria do dia, e fechar
 olhando o assunto mais fraco da Evolução uma vez por semana.
+
+## Fase 4 — Simulado estilo prova (DPE-PB Técnico, FCC)
+
+Aba **Simulado** no menu (celular e computador): prova no formato do
+edital, para ser o termômetro semanal até fevereiro.
+
+- **Formato**: 60 questões, **3 horas**, sem redação. **20 de
+  Conhecimentos Gerais, peso 1** (Português 10, Legislação da Defensoria
+  6, Conhecimentos Jurídicos e Institucionais 4) + **40 de
+  Conhecimentos Específicos, peso 2** (Administração Pública 6,
+  Consumidor 4, Constitucional 7, Administrativo 7, Direitos Humanos 4,
+  Criança/Adolescente 3, Idoso 2, PcD 3, Mulher 2, Situação de Rua 2).
+  **Nota máxima ponderada: 100.** A distribuição por disciplina é uma
+  aproximação razoável do edital, não réplica garantida da FCC.
+- **Montagem** (`services/simulado.py`, tabelas novas `simulados` e
+  `simulado_questoes`, criadas sozinhas na subida): questão ainda não
+  respondida vem antes da já respondida (questão decorada infla a nota);
+  dentro do grupo, **oficial FCC primeiro**, depois inédita, depois
+  material/sem etiqueta. Sem repetida no mesmo simulado; questão sem
+  gabarito ou em curadoria nunca entra. Se uma disciplina não tiver
+  questões suficientes, completa com outras do **mesmo bloco** e a
+  composição real (fontes, não respondidas, completados) aparece no
+  resultado — nunca trava nem inventa questão. Com as 15 provas oficiais
+  importadas e nada respondido, a prova sai com ~54 oficiais + 6
+  inéditas (Legislação da Defensoria só tem 4 oficiais e Consumidor não
+  tem nenhuma no catálogo); sem importar as oficiais, sai com inéditas
+  dos lotes + Português do material original.
+- **Durante**: cronômetro regressivo de 3h visível (vermelho nos últimos
+  15 min), mapa de questões (respondida/em branco/marcada para revisar),
+  anterior/próxima e toque direto no mapa, marcar para revisar, trocar
+  ou desmarcar resposta, **sem feedback de acerto e sem gabarito na
+  tela** (o servidor nem envia). Respostas salvas no servidor a cada
+  marcação: sair e voltar **retoma onde parou, com o relógio correndo**
+  (prova de verdade não pausa). Entrega com confirmação mostrando
+  quantas em branco; ao zerar o tempo, **entrega automática**.
+  Abandonar exige confirmação e não registra tentativa nenhuma.
+- **Resultado**: nota ponderada /100, acertos por bloco (Gerais x/20,
+  Específicos x/40, com os pontos de cada bloco), tempo usado, brancos,
+  quebra por disciplina e assuntos mais fracos, erros com gabarito
+  comentado e botão **Revisar erros**. **Histórico** de simulados com
+  data, nota, blocos e tempo, respeitando conta/visitante; tocar num
+  simulado antigo reabre o resultado dele.
+- **Integração**: entregar grava **uma tentativa por questão** (branco
+  conta como erro) — entra em progresso, estatísticas por assunto e os
+  erros alimentam a revisão espaçada 1/3/7/15, sem duplicar (entregar
+  de novo devolve o mesmo resultado). Histórico e simulado em andamento
+  acompanham a conta ao reivindicar o aparelho e somem ao limpar o
+  progresso.
+- Endpoints: `POST /simulados` (inicia ou retoma), `GET
+  /simulados/atual`, `GET /simulados/historico`, `GET /simulados/{id}`,
+  `PUT /simulados/{id}/questoes/{ordem}` (resposta/marca, sem feedback),
+  `POST /simulados/{id}/entregar`, `POST /simulados/{id}/abandonar`.
+  Duração menor que 3h só via parâmetro interno de teste, nunca na tela.
+
+Testes (SQLite local, API real): **50/50 verificações** — montagem
+20/40 com cotas, pesos e nota máxima 100; sem gabarito/comentário
+durante; oficiais priorizadas e 2º simulado priorizando não respondidas;
+retomar pelo atual e pelo iniciar; outro aluno não vê nem acessa;
+respostas salvas no servidor; **nota 75 com 15/20 + 30/40 (15 + 60)**,
+2 brancos contados como erro; 60 tentativas gravadas uma única vez,
+15 erros na fila de revisão, estatísticas enxergando as 60; reentregar
+idempotente; histórico separado por dono; abandonar sem registrar;
+tempo esgotado com duração interna de 5s (responder após o prazo = 409
++ entrega automática, GET atual também entrega sozinho); sem
+Consumidor/CJI no acervo ainda monta 20/40 completando do mesmo bloco
+com registro na composição; reivindicar move histórico para a conta e
+limpar progresso apaga os simulados; regressão catálogo (15
+provas)/login/mapas/estatísticas/revisão/sessão. Frontend: `npm run
+build` sem erro (rota `/` 49 kB). Não testado: deploy real/Postgres de
+produção — backup do Supabase antes, como sempre. Nenhuma variável
+nova; as tabelas `simulados`/`simulado_questoes` são criadas na
+primeira subida.

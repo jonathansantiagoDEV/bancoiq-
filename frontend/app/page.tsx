@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark } from "lucide-react";
+import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -8,6 +8,7 @@ import Curadoria from "./components/Curadoria";
 import MapasMentais from "./components/MapasMentais";
 import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
+import Simulado from "./components/Simulado";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -15,7 +16,7 @@ const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"resolver"|"provas"|"erros"|"acervo"|"importar"|"desempenho";
+type View = "painel"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho";
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -63,8 +64,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", provas:"Provas", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
-const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", provas:"Provas", simulado:"Simulado", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
+const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulado",Timer],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 // Selo de prova oficial: "FCC · 2023 · TRT-13 · nível médio" (só quando oficial)
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
@@ -563,6 +564,8 @@ export default function Home() {
     </div></>}
    </>}
 
+   {view==="simulado" && <Simulado key={authToken||"visitante"} api={API} authToken={authToken} onRevisarErros={redoQuestions} onEntregue={()=>{loadStats();loadHistory();}}/>}
+
    {view==="provas" && <ProvasAnteriores api={API} history={history} onMontar={montarSessaoProvas}/>}
 
    {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
@@ -707,7 +710,7 @@ export default function Home() {
    </div>
   </div>);})()}
   <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
-   <div className="mx-auto grid max-w-xl grid-cols-7">
+   <div className="mx-auto grid max-w-xl grid-cols-8">
     {navItems.map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[10px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={19}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
    </div>
   </nav>

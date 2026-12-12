@@ -147,6 +147,15 @@ class ReivindicarIn(BaseModel):
 class PreferenciasIn(BaseModel):
     tema: str = "automatico"
 
+class SimuladoIn(BaseModel):
+    # Só para teste interno (cronômetro/entrega automática); a tela nunca
+    # envia — o padrão é 3h do edital e valores acima disso são cortados.
+    duracao_segundos: Optional[int] = None
+
+class SimuladoRespostaIn(BaseModel):
+    resposta: Optional[str] = None  # A-E, ou null para desmarcar (voltar ao branco)
+    marcada_revisar: Optional[bool] = None
+
 class MapaOut(BaseModel):
     id: int
     titulo: str = ""
