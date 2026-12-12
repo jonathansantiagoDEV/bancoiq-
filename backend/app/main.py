@@ -14,7 +14,7 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -55,6 +55,26 @@ Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "dpe-pb-questoes"}
+
+
+# ------------------------------------------------- leitura do Comandante Zero
+# Áudio gerado no servidor (voz masculina grave pt-BR), igual em qualquer
+# aparelho. A voz do aparelho (speechSynthesis) é proibida: saía outra voz.
+from pydantic import BaseModel as _BaseModel
+
+class _LerIn(_BaseModel):
+    texto: str
+
+@app.post("/comandante/ler")
+async def comandante_ler(data: _LerIn):
+    try:
+        audio, media = await comandante_voz.ler_questao(data.texto)
+    except ValueError:
+        raise HTTPException(400, "Texto vazio para leitura.")
+    except RuntimeError:
+        raise HTTPException(503, "O comandante não conseguiu ler agora. Tenta de novo, SOLDADO!")
+    return Response(content=audio, media_type=media,
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 OWNER = "local-dev"
 
@@ -930,15 +950,15 @@ def level_for(rate: int) -> str:
 
 @app.get("/errors", response_model=ErrorsOut)
 def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number)
+    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .order_by(Attempt.id.asc()).all())
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
-    for qid, ok, _aid, subject, topic, statement, num in rows:
+    for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
         t = topics.setdefault((subject, topic), [0, 0]); t[0] += 1; t[1] += 0 if ok else 1
-        d = qs.setdefault(qid, dict(id=qid, subject=subject, topic=topic, statement=statement, source_question_number=num, wrong_count=0, attempts=0, last_correct=False))
+        d = qs.setdefault(qid, dict(id=qid, subject=subject, topic=topic, statement=statement, source_question_number=num, wrong_count=0, attempts=0, last_correct=False, exam_board=exam_board or "", year=year, orgao=orgao or "", nivel=nivel or "", fonte=fonte or ""))
         d["attempts"] += 1; d["wrong_count"] += 0 if ok else 1; d["last_correct"] = bool(ok)
     topic_out = [TopicError(subject=k[0], topic=k[1], attempts=v[0], errors=v[1], error_rate=round(v[1] / v[0] * 100), level=level_for(round(v[1] / v[0] * 100))) for k, v in topics.items()]
     topic_out.sort(key=lambda t: (-t.error_rate, -t.errors))

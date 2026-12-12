@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Play, RefreshCw, TrendingDown } from "lucide-react";
+import SeloOrigem from "./SeloOrigem";
 
 // Revisão espaçada + estatísticas por assunto.
 // Regra: errou volta em 1 dia; acertou vencida avança 3 -> 7 -> 15 dias;
@@ -18,10 +19,6 @@ type StatsAssuntos = { attempts: number; correct: number; accuracy: number;
   by_subject: { subject: string; attempts: number; correct: number; accuracy: number; poucos_dados: boolean }[] };
 
 const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
-const nivelLabel = (n?: string) => n === "medio" ? "nível médio" : n === "superior" ? "nível superior" : "";
-const selo = (x: ItemFila) => x.fonte === "oficial_fcc"
-  ? [x.exam_board || "FCC", x.year ? String(x.year) : "", x.orgao || "", nivelLabel(x.nivel)].filter(Boolean).join(" · ")
-  : x.fonte === "inedita" ? ["Inédita", nivelLabel(x.nivel)].filter(Boolean).join(" · ") : "";
 const dataBR = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("pt-BR") : "";
 
 export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
@@ -68,7 +65,7 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
           {vencidas.slice(0, 5).map(x => <div key={x.id} className="rounded-xl bg-white/80 p-3">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-violet-700">
               <span>{x.subject}</span>
-              {selo(x) && <span className="rounded-full bg-blue-50 px-2 py-0.5 normal-case text-blue-900">{selo(x)}</span>}
+              <SeloOrigem questao={x} className="normal-case" />
               <span className="rounded-full bg-violet-100 px-2 py-0.5 normal-case">intervalo de {x.intervalo_dias} dia(s)</span>
             </div>
             <div className="mt-1 line-clamp-2 text-sm text-slate-800">{x.statement}</div>

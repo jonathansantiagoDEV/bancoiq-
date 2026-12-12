@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ComandanteSimulado } from "./Comandante";
+import SeloOrigem from "./SeloOrigem";
 import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
 // Simulado estilo prova DPE-PB (Fase 4): 60 questões em 3 horas,
@@ -35,11 +36,6 @@ type Simulado = { id: number; status: string; prazo_em: string | null;
   composicao: Composicao; questoes?: Questao[]; resultado?: Resultado; retomado?: boolean };
 
 const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
-const nivelLabel = (n?: string) => n === "medio" ? "nível médio" : n === "superior" ? "nível superior" : "";
-const selo = (x: Questao) => x.fonte === "oficial_fcc"
-  ? [x.exam_board || "FCC", x.year ? String(x.year) : "", x.orgao || "", nivelLabel(x.nivel)].filter(Boolean).join(" · ")
-  : x.fonte === "inedita" ? ["Inédita", nivelLabel(x.nivel)].filter(Boolean).join(" · ")
-  : x.fonte === "material_john" ? "Meu material" : "";
 const blocoLabel = (b: string) => b === "gerais" ? "Conhecimentos Gerais · peso 1" : "Conhecimentos Específicos · peso 2";
 const hms = (s: number) => {
   s = Math.max(0, Math.floor(s));
@@ -256,7 +252,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         : <div className="mt-4 space-y-4">{r.erros.map(e => <div key={e.ordem} className="rounded-xl border border-slate-200 p-4">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-blue-600">
               <span>Questão {e.ordem} · {e.subject}</span>
-              {selo(e) && <span className="rounded-full bg-blue-50 px-2 py-0.5 normal-case text-blue-900">{selo(e)}</span>}
+              <SeloOrigem questao={e} className="normal-case" />
             </div>
             <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">{e.statement}</p>
             <p className="mt-2 text-sm text-slate-700">Sua resposta: <b className="text-red-700">{e.resposta || "em branco"}</b>
@@ -321,7 +317,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             <div className="mt-1 break-words font-bold text-slate-900">{q.subject}</div>
             <div className="break-words text-sm text-slate-500">{q.topic}</div>
           </div>
-          {selo(q) && <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">{selo(q)}</span>}
+          <SeloOrigem questao={q} className="shrink-0" />
         </div>
         <div className="mt-4 text-sm text-slate-500">Questão {q.ordem} de {questoes.length}</div>
         <h1 className="mt-3 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>

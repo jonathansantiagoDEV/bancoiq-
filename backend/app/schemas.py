@@ -106,6 +106,12 @@ class ErrorQuestion(BaseModel):
     wrong_count: int
     attempts: int
     last_correct: bool
+    # Origem para o selo no quadro de erros (oficial × inédita × material)
+    exam_board: str = ""
+    year: Optional[int] = None
+    orgao: str = ""
+    nivel: str = ""
+    fonte: str = ""
 
 class Notebook(BaseModel):
     subject: str

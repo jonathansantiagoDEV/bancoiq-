@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, NotebookPen, ChevronLeft, Eye, RotateCcw, AlertTriangle } from "lucide-react";
 import MapasMentais from "./MapasMentais";
 import { RevisaoHoje } from "./Revisao";
+import SeloOrigem from "./SeloOrigem";
 
 export type TopicError = { subject: string; topic: string; attempts: number; errors: number; error_rate: number; level: "red" | "yellow" | "green" };
-export type ErrorQuestion = { id: number; topic: string; statement: string; source_question_number?: string | null; wrong_count: number; attempts: number; last_correct: boolean };
+export type ErrorQuestion = { id: number; topic: string; statement: string; source_question_number?: string | null; wrong_count: number; attempts: number; last_correct: boolean; fonte?: string; exam_board?: string; year?: number | null; orgao?: string; nivel?: string };
 export type Notebook = { subject: string; total_questions: number; open_questions: number; questions: ErrorQuestion[] };
 type ErrorsData = { topics: TopicError[]; notebooks: Notebook[] };
 
@@ -110,7 +111,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
           <div key={q.id} className="flex flex-wrap items-start gap-3 py-3">
             <span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{q.source_question_number || q.id}</span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${L.badge}`}>{L.label}</span><span className="truncate text-xs font-semibold text-slate-600">{q.topic}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${L.badge}`}>{L.label}</span><SeloOrigem questao={q} /><span className="truncate text-xs font-semibold text-slate-600">{q.topic}</span></div>
               <div className="mt-1 line-clamp-2 text-sm text-slate-800">{q.statement}</div>
               <div className="mt-1 text-xs text-slate-500">Errou {q.wrong_count}x em {q.attempts} tentativa(s) · {q.last_correct ? <b className="text-emerald-700">acertou na última</b> : <b className="text-red-700">errou na última</b>}</div>
             </div>

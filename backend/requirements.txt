@@ -13,3 +13,5 @@ lxml==5.3.0
 httpx==0.28.1
 striprtf==0.0.29
 pillow-heif==0.22.0
+edge-tts==7.4.2
+piper-tts==1.9.1
