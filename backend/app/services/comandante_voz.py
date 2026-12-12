@@ -3,7 +3,7 @@
 A voz do aparelho (speechSynthesis) foi proibida pelo John: saía outra
 voz, feia, que não era o comandante. Aqui o áudio é gerado no servidor,
 igual em qualquer aparelho: edge-tts, voz masculina pt-BR grave
-(pt-BR-AntonioNeural) com pitch reduzido (-30Hz) e ritmo firme (-5%) —
+(pt-BR-AntonioNeural) com pitch reduzido (-15Hz) e ritmo firme (-5%) —
 mesma família grave das reações gravadas. Gratuito, sem chave.
 
 Memória (aviso do Render, plano gratuito = 512 MB): a antiga reserva
@@ -27,7 +27,8 @@ import re
 from datetime import datetime
 
 VOZ_EDGE = "pt-BR-AntonioNeural"  # masculina pt-BR
-PITCH_EDGE = "-30Hz"              # mais grave, estilo Comandante Zero
+PITCH_EDGE = "-15Hz"              # grave e firme, sem soar artificial (John achou -30Hz "engraçado")
+VERSAO_VOZ = "voz-3"              # entra na chave do cache: muda a voz, invalida áudios antigos
 RITMO_EDGE = "-5%"                # firme, inteligível
 MAX_CHARS = 4000
 TIMEOUT_S = 25
@@ -42,7 +43,7 @@ def limpar_texto(texto: str) -> str:
 
 
 def _hash(texto: str) -> str:
-    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{VERSAO_VOZ}:{PITCH_EDGE}:{texto}".encode("utf-8")).hexdigest()
 
 
 # ------------------------------------------------------- cache no Supabase

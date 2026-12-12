@@ -54,7 +54,7 @@ let geracaoAudio = 0;
 const cacheLeitura = new Map<string, Promise<string>>();
 // Versão visível no interruptor: o John confirma no celular se a
 // versão nova já chegou (cache antigo era uma das causas do silêncio).
-export const VERSAO_VOZ_COMANDANTE = "voz-2";
+export const VERSAO_VOZ_COMANDANTE = "voz-3";
 
 // ------------------------------------------------- elemento de áudio único
 // CAUSA RAIZ no celular: cada áudio criava um `new Audio()` novo DEPOIS
@@ -93,8 +93,12 @@ export function desbloquearComandante() {
     audio.src = SILENCIO;
     const promessa = audio.play();
     const concluir = () => {
-      try { audio.pause(); audio.currentTime = 0; } catch {}
-      audio.volume = volume;
+      // Só pausa se o elemento ainda estiver no silêncio: se a reação/
+      // leitura já trocou o src, pausar aqui mataria o áudio do John.
+      if (audio.src === SILENCIO) {
+        try { audio.pause(); audio.currentTime = 0; } catch {}
+        audio.volume = volume;
+      }
       desbloqueado = true;
     };
     if (promessa && typeof promessa.catch === "function") {
@@ -201,7 +205,7 @@ export function tocarAudioGravado(
   const vigente = () => meuId === idReproducao && !resolvido;
   const falhou = () => {
     if (!vigente()) return;
-    if (tentativas < 2) { tentar(); return; }
+    if (tentativas < 3) { tentar(); return; }
     resolvido = true;
     avisarAudioParou();
     opcoes?.aoFalhar?.();
@@ -211,7 +215,10 @@ export function tocarAudioGravado(
     tentativas++;
     try {
       audio.pause();
-      audio.src = tentativas > 1 && !src.startsWith("blob:") && !src.startsWith("data:") ? `${src}?retry=1` : src;
+      audio.src = tentativas > 2 && !src.startsWith("blob:") && !src.startsWith("data:") ? `${src}?retry=1` : src;
+      // load() explícito: no Chrome Android, trocar o src do elemento
+      // reutilizado sem load() pode deixar o play() pendurado/abortado.
+      try { audio.load(); } catch {}
       audio.volume = 1;
       audio.onended = () => {
         if (!vigente()) return;
@@ -232,7 +239,12 @@ export function tocarAudioGravado(
             avisarAudioParou();
             opcoes?.aoBloqueado?.();
           } else if (nome === "AbortError") {
-            // play() interrompido por pause()/troca de src: não é falha.
+            // CAUSA do esculacho mudo (voz-2): responder pausa a leitura
+            // e troca o src do mesmo elemento; o play() da reação rejeita
+            // com AbortError e a reprodução NÃO começa. Ignorar = silêncio.
+            // Correção: retentar já, com load() novo, enquanto vigente.
+            if (audio.paused && tentativas < 4) window.setTimeout(() => { if (vigente() && audio.paused) tentar(); }, 60);
+            else if (audio.paused) falhou();
           } else falhou();
         });
       }
@@ -332,6 +344,7 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
   // falhou (com botão manual). Silêncio sem explicação é proibido.
   const [estadoLeitura, setEstadoLeitura] = useState<"ociosa" | "preparando" | "lendo" | "bloqueada" | "falhou">("ociosa");
   const [aviso, setAviso] = useState("");
+  const [reacaoFalhou, setReacaoFalhou] = useState(false);
   const ultimaReacao = useRef(0);
   const textoRef = useRef(textoQuestao);
   textoRef.current = textoQuestao;
@@ -401,10 +414,15 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
     if (!prefs.ligado) return; // aguarda prefs carregarem; não consome
     ultimaReacao.current = reacao.id;
     setEstadoLeitura("ociosa");
+    setReacaoFalhou(false);
     pararVoz(); // responder interrompe leitura e o Comandante Zero
     const depois = reacao.tipo === "neutro" && respondendo ? lerQuestao : undefined;
     if (reacao.audio) {
-      tocarAudioGravado(reacao.audio, { aoTerminar: depois, aoFalhar: depois, aoBloqueado: depois });
+      tocarAudioGravado(reacao.audio, {
+        aoTerminar: depois,
+        aoFalhar: depois ?? (() => { setReacaoFalhou(true); setAviso("Soldado, minha reação não tocou. Toque em Ouvir reação!"); }),
+        aoBloqueado: depois ?? (() => { setReacaoFalhou(true); setAviso("Soldado, o navegador bloqueou minha reação. Toque em Ouvir reação!"); }),
+      });
     } else {
       depois?.(); // sem MP3: silêncio visual, jamais TTS do aparelho
     }
@@ -445,6 +463,11 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
               <Volume2 size={14} /> Ouvir enunciado
             </button>
           ) : null}
+          {reacaoFalhou && reacao?.audio && (
+            <button type="button" onClick={() => { desbloquearComandante(); setReacaoFalhou(false); setAviso(""); tocarAudioGravado(reacao.audio!, { aoFalhar: () => setReacaoFalhou(true), aoBloqueado: () => setReacaoFalhou(true) }); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+              <Volume2 size={14} /> Ouvir reação
+            </button>
+          )}
           <BotaoComandanteZero />
         </div>
       </div>
