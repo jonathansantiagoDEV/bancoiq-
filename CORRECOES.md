@@ -641,3 +641,42 @@ do navegador/aparelho (qualidade e vozes pt-BR variam; alguns navegadores
 não têm speechSynthesis). Deploy pelo caminho de sempre: backup do
 Supabase → subir o zip ao GitHub → Render/Vercel redeployam; nenhuma
 variável nova, nenhuma migração.
+
+### Correção da voz do comandante (saiu feminina e feia)
+
+O John testou e a voz saiu feminina: o código pegava a **primeira voz
+pt** do navegador, que em muitos aparelhos é a feminina padrão
+(Maria/Francisca no Windows, Luciana no iPhone), ainda com pitch 1.1
+na reação — o contrário de comandante. Correção só no frontend:
+
+- **Seleção por pontuação** (`frontend/app/lib/comandanteVoz.ts`):
+  pt-BR primeiro, vozes masculinas conhecidas por nome no topo
+  (Daniel, Ricardo, Felipe, Antônio, Joaquim, Duarte...), femininas
+  conhecidas por último (Maria, Francisca, Luciana, Camila, Vitória,
+  Thalita...). Voz genérica ("Google português do Brasil") fica no
+  meio: vence feminina conhecida, perde para masculina conhecida.
+- **Parâmetros de comandante**: pitch grave (masculina 0.7 na reação /
+  0.8 na leitura; desconhecida 0.6/0.7) e rate 1.1 na reação, 0.97 na
+  leitura da questão. Se o aparelho **só tiver voz feminina**, pitch
+  cai para 0.5/0.55 para compensar e soar grave. Sem nenhuma voz pt,
+  fala com a padrão do navegador com pitch grave e avisa na tela.
+- **Seletor de voz** no interruptor do Modo Comandante (ligado) e no
+  painel da questão: lista as vozes pt do aparelho ordenadas da
+  melhor para a pior, marcando masculina/feminina, com botão
+  **Testar voz** ("É ASSIM, SOLDADO!..."). Padrão "Automática" =
+  melhor masculina encontrada; escolha manual salva neste aparelho
+  (`vozURI` dentro de `bancoiq_comandante`). A lista ouve
+  `voiceschanged`, porque as vozes costumam chegar depois da tela.
+- Mantido: voz das reações desligada por padrão, leitura só ao tocar
+  (ou automática se ele ligou), simulado sem voz durante a prova,
+  frases e animações iguais. Backend intocado.
+
+Testes: lógica de seleção **19/19** com listas simuladas (Daniel vence
+Maria, Felipe vence Luciana, só feminina, masculina pt-PT vence
+feminina pt-BR, Google genérica no meio, sem pt = null, preferida
+respeitada/sumida, pitch de compensação, ordenação do seletor);
+`npm run build` sem erro (rota `/` 53,8 kB). Limite honesto: as vozes
+disponíveis dependem do aparelho/navegador — se o aparelho do John só
+tiver voz feminina em pt, ela soa grave pelo pitch, mas não vira voz
+masculina de verdade; o seletor mostra o que existe para ele escolher.
+Deploy pelo caminho de sempre; nenhuma variável nova.

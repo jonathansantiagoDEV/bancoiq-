@@ -2,21 +2,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Megaphone, Square, Volume2, VolumeX } from "lucide-react";
 import { fraseSimulado } from "../lib/comandanteFrases";
+import {
+  escolherVoz, generoDaVoz, parametrosVoz, vozesPortuguesOrdenadas,
+} from "../lib/comandanteVoz";
 
 // Modo Comandante: o John em forma de anime gritando com ele mesmo.
 // Preferência salva neste aparelho (localStorage), sincronizada entre
 // telas por evento. Desligado = site exatamente como antes.
-export type ComandantePrefs = { ligado: boolean; voz: boolean; auto: boolean };
+export type ComandantePrefs = {
+  ligado: boolean; voz: boolean; auto: boolean;
+  vozURI: string; // "" = automática (melhor voz masculina do aparelho)
+};
 const CHAVE = "bancoiq_comandante";
 const EVENTO = "bancoiq-comandante";
-const PADRAO: ComandantePrefs = { ligado: false, voz: false, auto: false };
+const PADRAO: ComandantePrefs = { ligado: false, voz: false, auto: false, vozURI: "" };
 
 function lerPrefs(): ComandantePrefs {
   try {
     const raw = localStorage.getItem(CHAVE);
     if (!raw) return PADRAO;
     const p = JSON.parse(raw);
-    return { ligado: !!p.ligado, voz: !!p.voz, auto: !!p.auto };
+    return {
+      ligado: !!p.ligado, voz: !!p.voz, auto: !!p.auto,
+      vozURI: typeof p.vozURI === "string" ? p.vozURI : "",
+    };
   } catch { return PADRAO; }
 }
 function salvarPrefs(p: ComandantePrefs) {
@@ -42,23 +51,94 @@ export function useComandantePrefs(): [ComandantePrefs, (p: Partial<ComandantePr
 export function vozSuportada() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
-export function falar(texto: string, energetico = false) {
+export function falar(texto: string, energetico = false, vozURI?: string) {
   if (!vozSuportada()) return false;
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto);
     u.lang = "pt-BR";
-    const vozes = window.speechSynthesis.getVoices();
-    const pt = vozes.find((v) => v.lang?.toLowerCase().startsWith("pt"));
-    if (pt) u.voice = pt;
-    u.rate = energetico ? 1.08 : 1.0;
-    u.pitch = energetico ? 1.1 : 1.0;
+    // Não é "a primeira voz pt" (era a feminina padrão do aparelho):
+    // é a preferida do John ou a melhor masculina encontrada. Sem voz
+    // pt, fala com a padrão do navegador, mas com pitch de comandante.
+    const escolhida = escolherVoz(
+      window.speechSynthesis.getVoices(),
+      vozURI !== undefined ? vozURI : lerPrefs().vozURI,
+    );
+    if (escolhida) u.voice = escolhida;
+    const { pitch, rate } = parametrosVoz(
+      escolhida ? generoDaVoz(escolhida) : "desconhecida",
+      energetico,
+    );
+    u.pitch = pitch;
+    u.rate = rate;
     window.speechSynthesis.speak(u);
     return true;
   } catch { return false; }
 }
 export function pararVoz() {
   try { window.speechSynthesis?.cancel(); } catch {}
+}
+
+// A lista de vozes costuma chegar vazia e preencher depois
+// (voiceschanged); sem ouvir o evento, o seletor nasce vazio.
+function useVozesPt(): SpeechSynthesisVoice[] {
+  const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    if (!vozSuportada()) return;
+    const atualizar = () =>
+      setVozes(vozesPortuguesOrdenadas(window.speechSynthesis.getVoices()));
+    atualizar();
+    window.speechSynthesis.addEventListener?.("voiceschanged", atualizar);
+    return () =>
+      window.speechSynthesis.removeEventListener?.("voiceschanged", atualizar);
+  }, []);
+  return vozes;
+}
+
+// Seletor de voz + teste: o John ouve e escolhe, sem ficar refém da
+// voz que o navegador entrega por padrão neste aparelho.
+export function SeletorVozComandante() {
+  const [prefs, mudar] = useComandantePrefs();
+  const vozes = useVozesPt();
+  if (!vozSuportada()) return null;
+  const automatica = vozes[0];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1.5 text-xs font-medium text-red-900">
+        Voz do comandante
+        <select
+          value={prefs.vozURI}
+          onChange={(e) => mudar({ vozURI: e.target.value })}
+          className="max-w-[220px] rounded-lg border border-red-300 bg-white px-2 py-2 text-xs font-semibold text-red-900"
+          aria-label="Voz do comandante"
+        >
+          <option value="">
+            Automática{automatica ? ` (${automatica.name})` : ""}
+          </option>
+          {vozes.map((v) => (
+            <option key={v.voiceURI} value={v.voiceURI}>
+              {v.name} ({v.lang})
+              {generoDaVoz(v) === "masculina" ? " — masculina"
+                : generoDaVoz(v) === "feminina" ? " — feminina" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        onClick={() => falar("É ASSIM, SOLDADO! A Defensoria já tá separando tua cadeira!", true)}
+        className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-900 hover:bg-red-100"
+      >
+        <Volume2 size={14} /> Testar voz
+      </button>
+      {vozes.length === 0 && (
+        <span className="text-xs font-medium text-red-800">
+          Nenhuma voz em português encontrada neste aparelho ainda — o
+          comandante fala com a voz padrão, bem grave.
+        </span>
+      )}
+    </div>
+  );
 }
 
 // ------------------------------------------------------------ interruptor
@@ -80,6 +160,11 @@ export function ComandanteToggle() {
         <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${prefs.ligado ? "left-[22px]" : "left-0.5"}`} />
       </button>
       <span className="text-xs font-semibold text-red-900">{prefs.ligado ? "Ligado" : "Desligado"}</span>
+      {prefs.ligado && (
+        <div className="w-full border-t border-red-200 pt-2.5">
+          <SeletorVozComandante />
+        </div>
+      )}
     </div>
   );
 }
@@ -162,6 +247,9 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
             <input type="checkbox" checked={prefs.auto} onChange={(e) => mudar({ auto: e.target.checked })} />
             Ler automaticamente
           </label>
+        </div>
+        <div className="mt-2.5">
+          <SeletorVozComandante />
         </div>
       </div>
     </div>
