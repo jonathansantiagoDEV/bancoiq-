@@ -9,6 +9,8 @@ import MapasMentais from "./components/MapasMentais";
 import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
+import { ComandanteToggle, ComandantePanel, useComandantePrefs, type Reacao } from "./components/Comandante";
+import { escolherFrase } from "./lib/comandanteFrases";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -138,6 +140,8 @@ export default function Home() {
  const [claimMsg,setClaimMsg] = useState("");
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [revisaoMsg,setRevisaoMsg] = useState("");
+ const [reacao,setReacao] = useState<Reacao>(null);
+ const [comandantePrefs] = useComandantePrefs(); // Modo Comandante: elogio/esculacho da última resposta
 
  const isDemo = loaded && apiQuestions.length === 0;
  const base = apiQuestions.length ? apiQuestions : demo;
@@ -200,7 +204,7 @@ export default function Home() {
 
  const enter = (i:number, list:Question[]) => {
    const t = list[i]; if(!t) return;
-   setIndex(i); setReviewMode(false); setPaused(false);
+   setIndex(i); setReviewMode(false); setPaused(false); setReacao(null);
    if(t.id in answersMap){ setSelected(answersMap[t.id]); setPhase("comment"); }
    else { setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
  };
@@ -208,7 +212,7 @@ export default function Home() {
  const next = () => { if(reviewMode){ endSession(); setView("erros"); return; } if(index < activePool.length-1) goTo(index+1); else { setPartial(false); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); } };
  const prev = () => { if(index>0) goTo(index-1); };
  // Refazer: reabre a questão atual para responder de novo (a resposta anterior continua no histórico)
- const redo = () => { if(!q) return; setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
+ const redo = () => { if(!q) return; setReacao(null); setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
@@ -226,7 +230,7 @@ export default function Home() {
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
- const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
+ const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); setReacao(null); };
  const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
@@ -261,6 +265,10 @@ export default function Home() {
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
+   // Modo Comandante: sequência de acertos/erros incluindo esta resposta
+   let sequencia = 1;
+   for(let i=attempts.length-1;i>=0;i--){ if(attempts[i].id!==q.id && attempts[i].correct===ok) sequencia++; else if(attempts[i].id!==q.id) break; }
+   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:escolherFrase(ok?"elogio":"esculacho",{disciplina:q.subject,assunto:q.topic,sequencia},reacao?.frase)});
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used)}]);
    setRevisaoMsg("");
    if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(async r=>{ const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); }).catch(()=>{});
@@ -529,6 +537,7 @@ export default function Home() {
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
+     <div className="mt-5 max-w-md"><ComandanteToggle/></div>
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":"Nenhuma questão neste filtro."}</p>}
      <button onClick={startSession} disabled={!availableCount} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
     </div>}
@@ -541,6 +550,7 @@ export default function Home() {
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={endSession} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700">Voltar ao início</button></div>
     </div>}
     {loaded && started && !finished && q && <>
+    {!comandantePrefs.ligado && <div className="max-w-md"><ComandanteToggle/></div>}
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      <div className={card}><div className="flex items-center justify-between text-sm text-slate-500">Questões no treino <BookOpen size={18}/></div><div className="mt-2 text-xl font-bold sm:text-2xl">{activePool.length}</div></div>
      <div className={card}><div className="flex items-center justify-between text-sm text-slate-500">Respondidas <ListChecks size={18}/></div><div className="mt-2 text-xl font-bold sm:text-2xl">{session.total}</div></div>
@@ -549,6 +559,8 @@ export default function Home() {
     <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4"><div className="min-w-0 flex-1"><div className="text-xs font-semibold uppercase tracking-wider text-blue-600 break-words">{q.subject}</div><div className="mt-1 text-sm text-slate-500 break-words">{q.topic}</div></div><div className="flex shrink-0 items-center gap-2">{phase==="answering"&&!reviewMode&&<button onClick={()=>setPaused(p=>!p)} title={paused?"Continuar":"Pausar"} aria-label={paused?"Continuar o tempo":"Pausar o tempo"} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">{paused?<Play size={18}/>:<Pause size={18}/>}</button>}<div title={overtime?"Tempo de 3 min ultrapassado":undefined} className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 font-mono text-base font-bold sm:gap-2 sm:px-3 sm:text-lg ${overtime?"timer-blink bg-red-600 text-white":paused?"bg-amber-50 text-amber-700":seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18} className="hidden sm:block"/>{paused&&<span className="hidden font-sans text-xs sm:inline">Pausado</span>}{mmss}</div></div></div>
+      <ComandantePanel questaoId={q.id} respondendo={phase==="answering"} reacao={reacao}
+        textoQuestao={`Questão ${index+1}. ${q.statement} ${displayLetters.filter(l=>optionsByLetter[l]).map(l=>`Alternativa ${l}: ${optionsByLetter[l]}`).join(". ")}`}/>
       <div className="mt-6 flex items-center justify-between text-sm text-slate-500"><span>Questão {index+1} de {activePool.length}</span>{seloOficial(q) ? <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900" title="Questão de prova oficial">{seloOficial(q)}</span> : seloFonte(q) ? <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{seloFonte(q)}</span> : <span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Perfil FCC</span>}</div>
       <h1 className="mt-5 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>
       {phase==="comment" && showOptions ? <div className="mt-6 space-y-3">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsByLetter[letter]}</span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-6 space-y-3">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6">{optionsByLetter[letter]}</span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :

@@ -118,3 +118,21 @@ button, input { font: inherit; }
 .dark .text-violet-800 { color: #ddd6fe; }
 .dark .text-violet-900 { color: #ede9fe; }
 .dark .text-violet-950 { color: #f5f3ff; }
+
+/* Modo Comandante: entrada, tremida no esculacho, pulso no elogio */
+@keyframes comandanteEntra { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes comandanteTremida { 0%,100% { transform: translateX(0) rotate(0); } 20% { transform: translateX(-3px) rotate(-1.5deg); } 40% { transform: translateX(3px) rotate(1.5deg); } 60% { transform: translateX(-2px) rotate(-1deg); } 80% { transform: translateX(2px) rotate(1deg); } }
+@keyframes comandantePulso { 0%,100% { transform: scale(1); } 40% { transform: scale(1.08); } }
+.comandante-entra { animation: comandanteEntra .35s ease-out both; }
+.comandante-tremida { animation: comandanteTremida .45s ease-in-out 2; }
+.comandante-pulso { animation: comandantePulso .5s ease-in-out 2; }
+@media (prefers-reduced-motion: reduce) {
+  .comandante-entra, .comandante-tremida, .comandante-pulso,
+  .correct-pulse, .wrong-pulse, .flip-in, .timer-blink { animation: none; }
+}
+/* comandante (vermelho) no escuro */
+.dark .bg-red-100 { background-color: #471c24; }
+.dark .hover\:bg-red-100:hover { background-color: #471c24; }
+.dark .text-red-900 { color: #fecaca; }
+.dark .text-red-900\/80 { color: #fca5a5; }
+.dark .border-red-300 { border-color: #991b2f; }

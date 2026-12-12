@@ -598,3 +598,46 @@ build` sem erro (rota `/` 49 kB). Não testado: deploy real/Postgres de
 produção — backup do Supabase antes, como sempre. Nenhuma variável
 nova; as tabelas `simulados`/`simulado_questoes` são criadas na
 primeira subida.
+
+## Modo Comandante (John anime gritando com ele mesmo)
+
+Pedido do John: ele mesmo em forma de anime durante as questões — lê a
+questão, elogia forte quando acerta e dá esculacho engraçado quando
+erra. Só frontend; backend intocado, fases 1–4 sem regressão.
+
+- **Interruptor "Modo Comandante"** na tela Resolver questões (montagem
+  da sessão e, quando desligado, também durante a sessão). Preferência
+  salva neste aparelho (`bancoiq_comandante` no localStorage: ligado,
+  voz, leitura automática). Desligado = site exatamente como antes.
+- **Painel na questão**: avatar (`frontend/public/comandante.webp`,
+  480×636, 31 KB, otimizado do original de 312 KB) + balão de fala,
+  dentro do cartão da questão, sem cobrir enunciado/alternativas,
+  responsivo e com cores remapeadas no tema escuro. Animações leves
+  (entrada, tremida no esculacho, pulso no elogio) desligadas com
+  `prefers-reduced-motion`.
+- **Ler questão**: botão usa `speechSynthesis` pt-BR (enunciado +
+  alternativas na ordem exibida), com parar; trocar de questão ou
+  responder interrompe. Navegador sem suporte recebe aviso amigável.
+  Opção "Ler automaticamente" existe, **desligada por padrão**.
+- **Reações no treino**: 14 elogios e 14 esculachos
+  (`frontend/app/lib/comandanteFrases.ts`), sem repetir a frase anterior,
+  alguns usando disciplina/assunto e sequência de acertos/erros.
+  Esculacho nunca humilhante: sempre manda ler o gabarito comentado e
+  aponta a revisão espaçada ("volta amanhã na revisão").
+- **Voz das reações**: botão separado "Voz ligada/desligada" (desligada
+  por padrão), pt-BR com rate/pitch levemente enérgicos; nenhum som sem
+  interação prévia do usuário.
+- **Simulado**: o comandante NÃO aparece durante a prova; só no
+  resultado final, com elogio/esculacho conforme a nota (faixas
+  85+/70+/55+/40+/abaixo) e botão "Ouvir" se a voz estiver ligada.
+
+Testes: lógica de frases **15/15** (≥12 de cada tipo, 1.000 sorteios
+sem repetição imediata, contexto disciplina/assunto/sequência, faixas
+do simulado); `npm run build` sem erro (rota `/` 52,8 kB); servidor
+local respondendo página 200 e `/comandante.webp` 200. Sem navegador
+headless neste ambiente: regressão visual foi por build + classes
+remapeadas no escuro, não por screenshot. Limite honesto: a voz depende
+do navegador/aparelho (qualidade e vozes pt-BR variam; alguns navegadores
+não têm speechSynthesis). Deploy pelo caminho de sempre: backup do
+Supabase → subir o zip ao GitHub → Render/Vercel redeployam; nenhuma
+variável nova, nenhuma migração.

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ComandanteSimulado } from "./Comandante";
 import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
 // Simulado estilo prova DPE-PB (Fase 4): 60 questões em 3 horas,
@@ -203,6 +204,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <span className="text-5xl font-extrabold text-slate-900">{r.nota}</span>
           <span className="pb-1.5 text-lg font-semibold text-slate-500">de {r.nota_maxima} pontos</span>
         </div>
+        <div className="mt-4"><ComandanteSimulado nota={r.nota} /></div>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Gerais (peso 1)</div>
             <div className="mt-1 text-lg font-bold">{r.acertos_gerais}/{r.total_gerais} <span className="text-sm font-semibold text-slate-500">= {r.acertos_gerais} pts</span></div></div>
