@@ -56,32 +56,78 @@ export function useComandantePrefs(): [ComandantePrefs, (p: Partial<ComandantePr
 export function vozSuportada() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
-export function falar(texto: string, energetico = false, vozURI?: string) {
-  if (!vozSuportada()) return false;
+
+// Geração de áudio: pararVoz() invalida qualquer leitura ainda
+// aguardando as vozes carregarem, para a questão antiga não falar
+// por cima da nova.
+let geracaoAudio = 0;
+
+// Desbloqueio a partir do clique (ligar o modo / iniciar a sessão):
+// pede a lista de vozes já e destrava o TTS, para a leitura
+// automática não nascer bloqueada pela política de autoplay.
+export function desbloquearComandante() {
+  if (!vozSuportada()) return;
   try {
-    pararAudioGravado();
+    window.speechSynthesis.getVoices();
+    const u = new SpeechSynthesisUtterance("");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(texto);
-    u.lang = "pt-BR";
-    // Não é "a primeira voz pt" (era a feminina padrão do aparelho):
-    // é a preferida do John ou a melhor masculina encontrada. Sem voz
-    // pt, fala com a padrão do navegador, mas com pitch de comandante.
-    const vozes = window.speechSynthesis.getVoices();
+  } catch {}
+}
+
+// getVoices() costuma vir VAZIO no primeiro uso (Android/Chrome) e
+// preencher depois via voiceschanged. Esperar a lista chegar antes
+// de desistir — desistir na hora era a leitura que nunca começava.
+function aguardarVozes(timeoutMs = 3000): Promise<SpeechSynthesisVoice[]> {
+  return new Promise((resolve) => {
+    if (!vozSuportada()) return resolve([]);
+    const atuais = window.speechSynthesis.getVoices();
+    if (atuais.length) return resolve(atuais);
+    let feito = false;
+    const terminar = () => {
+      if (feito) return;
+      feito = true;
+      window.clearInterval(vigia);
+      window.clearTimeout(limite);
+      try { window.speechSynthesis.removeEventListener?.("voiceschanged", checar); } catch {}
+      resolve(window.speechSynthesis.getVoices());
+    };
+    const checar = () => { if (window.speechSynthesis.getVoices().length) terminar(); };
+    const vigia = window.setInterval(checar, 150);
+    const limite = window.setTimeout(terminar, timeoutMs);
+    try { window.speechSynthesis.addEventListener?.("voiceschanged", checar); } catch {}
+  });
+}
+
+// Leitura da questão na voz do comandante (masculina pt-BR, muito
+// grave). Retorna false só se, mesmo esperando, não houver voz
+// masculina/desconhecida em português — nunca a feminina do narrador.
+export async function falar(
+  texto: string,
+  energetico = false,
+  vozURI?: string,
+  aoTerminar?: () => void,
+): Promise<boolean> {
+  if (!vozSuportada()) return false;
+  const geracao = geracaoAudio;
+  try {
+    const vozes = await aguardarVozes();
+    if (geracao !== geracaoAudio) return false; // questão trocou/respondeu
     let escolhida = escolherVoz(vozes, vozURI !== undefined ? vozURI : lerPrefs().vozURI);
-    // Nunca a voz feminina do narrador: se a escolhida/preferida for
-    // feminina conhecida, troca pela melhor masculina/desconhecida pt;
-    // se só houver feminina, não fala (melhor silêncio que narradora).
     if (escolhida && generoDaVoz(escolhida) === "feminina") {
       escolhida = vozesPortuguesOrdenadas(vozes).find((v) => generoDaVoz(v) !== "feminina") ?? null;
     }
     if (!escolhida) return false;
+    pararAudioGravado();
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = "pt-BR";
     u.voice = escolhida;
-    const { pitch, rate } = parametrosVoz(
-      escolhida ? generoDaVoz(escolhida) : "desconhecida",
-      energetico,
-    );
+    const { pitch, rate } = parametrosVoz(generoDaVoz(escolhida), energetico);
     u.pitch = pitch;
     u.rate = rate;
+    if (aoTerminar) { u.onend = aoTerminar; u.onerror = aoTerminar; }
     window.speechSynthesis.speak(u);
     return true;
   } catch { return false; }
@@ -101,45 +147,52 @@ export function pararAudioGravado() {
   audioAtual = null;
   avisarAudioParou();
 }
+// Reação é SOMENTE o MP3 gravado do Comandante Zero. Se o arquivo
+// falhar (rede/play rejeitado), tenta o MP3 de novo uma vez; em
+// último caso, silêncio + aoFalhar. NUNCA cai para a voz do aparelho
+// — era essa a "outra voz" que o John ouviu ao responder.
 export function tocarAudioGravado(
   src: string,
-  textoReserva?: string,
   opcoes?: { aoTerminar?: () => void; aoFalhar?: () => void },
 ) {
   if (typeof window === "undefined") return false;
-  try {
-    try { window.speechSynthesis?.cancel(); } catch {}
-    pararAudioGravado();
-    const audio = new Audio(src);
+  try { window.speechSynthesis?.cancel(); } catch {}
+  pararAudioGravado();
+  let tentativas = 0;
+  const tentar = () => {
+    tentativas++;
+    const audio = new Audio(tentativas > 1 ? `${src}?retry=1` : src);
     audio.preload = "auto";
     audioAtual = audio;
-    let reservaUsada = false;
-    const reserva = () => {
-      if (reservaUsada) return;
-      reservaUsada = true;
-      if (audioAtual === audio) audioAtual = null;
+    let resolvido = false;
+    const falhou = () => {
+      if (resolvido) return;
+      resolvido = true;
+      if (audioAtual !== audio) return; // outro áudio assumiu: não interfere
+      audioAtual = null;
+      if (tentativas < 2) { tentar(); return; }
       avisarAudioParou();
       opcoes?.aoFalhar?.();
-      // Áudio falhou (rede/arquivo): cai para a voz do navegador.
-      if (textoReserva) falar(textoReserva, true);
     };
-    audio.addEventListener("error", reserva);
+    audio.addEventListener("error", falhou);
     audio.addEventListener("ended", () => {
+      if (resolvido) return;
+      resolvido = true;
       if (audioAtual === audio) audioAtual = null;
       avisarAudioParou();
       opcoes?.aoTerminar?.();
     });
-    const promessa = audio.play();
-    if (promessa && typeof promessa.catch === "function") promessa.catch(reserva);
-    return true;
-  } catch {
-    opcoes?.aoFalhar?.();
-    if (textoReserva) return falar(textoReserva, true);
-    return false;
-  }
+    try {
+      const promessa = audio.play();
+      if (promessa && typeof promessa.catch === "function") promessa.catch(falhou);
+    } catch { falhou(); }
+  };
+  tentar();
+  return true;
 }
 // Para tudo: leitura do navegador e áudio gravado (sem sobrepor).
 export function pararVoz() {
+  geracaoAudio++;
   pararAudioGravado();
   try { window.speechSynthesis?.cancel(); } catch {}
 }
@@ -168,7 +221,7 @@ export function SeletorVozComandante() {
   const vozes = useVozesPt();
   const automatica = vozes[0];
   const testar = () => {
-    if (prefs.fonteVoz === "gravada") tocarAudioGravado(AUDIO_TESTE_COMANDANTE, FRASE_TESTE);
+    if (prefs.fonteVoz === "gravada") tocarAudioGravado(AUDIO_TESTE_COMANDANTE);
     else falar(FRASE_TESTE, true);
   };
   return (
@@ -239,7 +292,7 @@ export function BotaoComandanteZero() {
   const alternar = () => {
     if (tocando) { pararVoz(); setTocando(false); return; }
     setAviso("");
-    const ok = tocarAudioGravado(AUDIO_COMANDANTE_ZERO, undefined, {
+    const ok = tocarAudioGravado(AUDIO_COMANDANTE_ZERO, {
       aoTerminar: () => setTocando(false),
       aoFalhar: () => {
         setTocando(false);
@@ -276,7 +329,7 @@ export function ComandanteToggle() {
       <button
         type="button" role="switch" aria-checked={prefs.ligado}
         aria-label="Modo Comandante"
-        onClick={() => { if (prefs.ligado) pararVoz(); mudar({ ligado: !prefs.ligado, voz: true, auto: true, fonteVoz: "gravada" }); }}
+        onClick={() => { if (prefs.ligado) pararVoz(); else desbloquearComandante(); mudar({ ligado: !prefs.ligado, voz: true, auto: true, fonteVoz: "gravada" }); }}
         className={`relative h-7 w-12 shrink-0 rounded-full transition ${prefs.ligado ? "bg-red-600" : "bg-slate-300"}`}
       >
         <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${prefs.ligado ? "left-[22px]" : "left-0.5"}`} />
@@ -313,49 +366,45 @@ export function ComandantePanel({ questaoId, textoQuestao, reacao, respondendo }
   // Leitura automática: abriu a questão com o comandante ligado, ele lê.
   // Se há fala de abertura (neutro), ela toca primeiro e a leitura
   // encadeia ao terminar — um áudio por vez, sem narrador.
+  const textoRef = useRef(textoQuestao);
+  textoRef.current = textoQuestao;
   const lerQuestao = useCallback(() => {
-    if (falar(textoQuestao)) {
-      setLendo(true);
-      const vigia = window.setInterval(() => {
-        if (!window.speechSynthesis.speaking) { setLendo(false); window.clearInterval(vigia); }
-      }, 400);
-    } else {
-      setLendo(false);
-      setAviso("Soldado, este aparelho não tem voz masculina em português para eu ler a questão. Minhas reações gravadas continuam firmes!");
-    }
-  }, [textoQuestao]);
+    void falar(textoRef.current, false, undefined, () => setLendo(false)).then((ok) => {
+      if (ok) { setLendo(true); setAviso(""); }
+      else {
+        setLendo(false);
+        setAviso("Soldado, este aparelho não tem voz masculina em português para eu ler a questão. Minhas reações gravadas continuam firmes!");
+      }
+    });
+  }, []);
   useEffect(() => {
     if (!prefs.ligado || !respondendo) return;
-    if (reacao?.tipo === "neutro") return; // abertura encadeia abaixo
+    // Abertura pendente (ainda não tocada): quem encadeia a leitura é
+    // o efeito da reação, ao terminar/falhar o MP3 de abertura.
+    if (reacao?.tipo === "neutro" && reacao.id !== ultimaReacao.current) return;
     const t = window.setTimeout(lerQuestao, 60);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questaoId, prefs.ligado, respondendo]);
 
-  // Voz da reação, só com o som ligado e após a interação de responder.
+  // Reação/abertura: SOMENTE MP3 gravado do Zero, nunca voz do aparelho.
+  // prefs nasce desligado e carrega no efeito seguinte; por isso NÃO
+  // marcar a reação como tocada antes de prefs.ligado ser verdade —
+  // era isso que matava a abertura (e, com ela, a leitura) ao iniciar.
   useEffect(() => {
     if (!reacao || reacao.id === ultimaReacao.current) return;
+    if (!prefs.ligado) return; // aguarda prefs carregarem; não consome
     ultimaReacao.current = reacao.id;
     setLendo(false);
-    // Responder interrompe o Comandante Zero (e qualquer leitura); se a
-    // voz da reação estiver ligada, ela toca em seguida, sem sobrepor.
-    pararVoz();
-    if (prefs.ligado) {
-      // Reação imediata ao responder (MP3 do Zero); abertura encadeia a
-      // leitura automática da questão ao terminar.
-      const depois = reacao.tipo === "neutro" && respondendo ? lerQuestao : undefined;
-      if (reacao.audio) {
-        tocarAudioGravado(reacao.audio, reacao.tipo === "neutro" ? undefined : reacao.frase, { aoTerminar: depois, aoFalhar: depois });
-      } else if (!falar(reacao.frase, true)) {
-        depois?.();
-      } else if (depois) {
-        const vigia = window.setInterval(() => {
-          if (!window.speechSynthesis.speaking) { window.clearInterval(vigia); depois(); }
-        }, 400);
-      }
+    pararVoz(); // responder interrompe leitura e o Comandante Zero
+    const depois = reacao.tipo === "neutro" && respondendo ? lerQuestao : undefined;
+    if (reacao.audio) {
+      tocarAudioGravado(reacao.audio, { aoTerminar: depois, aoFalhar: depois });
+    } else {
+      depois?.(); // sem MP3: silêncio visual, jamais TTS do aparelho
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reacao]);
+  }, [reacao, prefs.ligado]);
 
   if (!prefs.ligado) return null;
 
@@ -395,7 +444,7 @@ export function ComandanteEncerramento({ percentual, total }: { percentual: numb
   const [fala] = useState(() => falaEncerramentoZero(percentual, ESTADO_ZERO_INICIAL));
   const jaTocou = useRef(false);
   const ouvir = useCallback(() => {
-    tocarAudioGravado(fala.audio, fala.frase);
+    tocarAudioGravado(fala.audio);
   }, [fala, prefs.fonteVoz]);
   useEffect(() => {
     if (!prefs.ligado || jaTocou.current || total === 0) return;
@@ -428,7 +477,7 @@ export function ComandanteSimulado({ nota }: { nota: number }) {
   const frase = fraseSimulado(nota);
   const jaTocou = useRef(false);
   const ouvir = useCallback(() => {
-    tocarAudioGravado(audioSimulado(nota), frase);
+    tocarAudioGravado(audioSimulado(nota));
   }, [nota, frase, prefs.fonteVoz]);
   // Resultado só aparece depois de entregar o simulado (interação do
   // John): toca a frase da faixa uma vez, se a voz estiver ligada.
