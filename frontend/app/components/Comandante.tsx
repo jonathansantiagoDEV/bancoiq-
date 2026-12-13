@@ -54,7 +54,7 @@ let geracaoAudio = 0;
 const cacheLeitura = new Map<string, Promise<string>>();
 // Versão visível no interruptor: o John confirma no celular se a
 // versão nova já chegou (cache antigo era uma das causas do silêncio).
-export const VERSAO_VOZ_COMANDANTE = "voz-3";
+export const VERSAO_VOZ_COMANDANTE = "voz-5";
 
 // ------------------------------------------------- elemento de áudio único
 // CAUSA RAIZ no celular: cada áudio criava um `new Audio()` novo DEPOIS
@@ -161,6 +161,65 @@ function buscarAudioLeitura(texto: string): Promise<string> {
     throw ultimoErro instanceof Error ? ultimoErro : new Error("leitura falhou");
   })();
   cacheLeitura.set(texto, promessa);
+  return promessa;
+}
+
+// ------------------------------------------------- esculacho que ensina
+// Depois do esculacho/elogio gravado, o comandante fala a regra certa
+// em tom de bronca (erro) ou confirma a regra (acerto), gerado no
+// servidor na mesma voz grave e cacheado no Supabase por
+// questão+alternativa+versão. Só é pedido DEPOIS de assinalar: nunca
+// revela gabarito antes da resposta. Voz do aparelho continua proibida.
+export type CorrecaoComandante = {
+  questaoId: number;
+  alternativa: string; // alternativa assinalada pelo John
+  alternativaCorreta: string;
+  textoCorreta: string;
+  textoEscolhida: string;
+  explicacao: string;
+  fundamento: string;
+  disciplina: string;
+  topico: string;
+};
+export type CorrecaoPronta = { texto: string; acertou: boolean; url: string };
+const cacheCorrecao = new Map<string, Promise<CorrecaoPronta>>();
+
+function buscarCorrecao(c: CorrecaoComandante): Promise<CorrecaoPronta> {
+  const chave = `${c.questaoId}:${c.alternativa}`;
+  const existente = cacheCorrecao.get(chave);
+  if (existente) return existente;
+  const promessa = (async () => {
+    let ultimoErro: unknown = null;
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      try {
+        const controle = new AbortController();
+        const limite = window.setTimeout(() => controle.abort(), 60000);
+        const r = await fetch(`${API_COMANDANTE}/comandante/corrigir`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            questao_id: c.questaoId, alternativa: c.alternativa,
+            alternativa_correta: c.alternativaCorreta, texto_correta: c.textoCorreta,
+            texto_escolhida: c.textoEscolhida, explicacao: c.explicacao,
+            fundamento: c.fundamento, disciplina: c.disciplina, topico: c.topico,
+          }),
+          signal: controle.signal,
+        });
+        window.clearTimeout(limite);
+        if (!r.ok) throw new Error(`correção ${r.status}`);
+        const d = await r.json();
+        const binario = atob(d.audio_base64 || "");
+        if (!binario.length) throw new Error("correção vazia");
+        const bytes = new Uint8Array(binario.length);
+        for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: d.media_type || "audio/mpeg" }));
+        return { texto: String(d.texto || ""), acertou: !!d.acertou, url };
+      } catch (e) { ultimoErro = e; }
+    }
+    cacheCorrecao.delete(chave); // falha não fica em cache: pode tentar de novo
+    throw ultimoErro instanceof Error ? ultimoErro : new Error("correção falhou");
+  })();
+  cacheCorrecao.set(chave, promessa);
   return promessa;
 }
 
@@ -322,7 +381,7 @@ export function ComandanteToggle() {
       {prefs.ligado && (
         <div className="w-full border-t border-red-200 pt-2.5">
           <BotaoComandanteZero />
-          <p className="mt-2 text-xs font-medium text-red-900/80">Ligado, o comandante lê o enunciado ao abrir cada questão e reage na hora que você responde. Sem narrador, sem ler alternativas.</p>
+          <p className="mt-2 text-xs font-medium text-red-900/80">Ligado, o comandante lê o enunciado ao abrir cada questão, reage na hora que você responde e corrige o erro falando a regra certa. Sem narrador, sem ler alternativas.</p>
         </div>
       )}
     </div>
@@ -330,7 +389,7 @@ export function ComandanteToggle() {
 }
 
 // ------------------------------------------------------------ painel na questão
-export type Reacao = { tipo: "elogio" | "esculacho" | "neutro"; frase: string; audio?: string; id: number } | null;
+export type Reacao = { tipo: "elogio" | "esculacho" | "neutro"; frase: string; audio?: string; id: number; correcao?: CorrecaoComandante } | null;
 
 export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, reacao, respondendo }: {
   questaoId: number;
@@ -345,14 +404,26 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
   const [estadoLeitura, setEstadoLeitura] = useState<"ociosa" | "preparando" | "lendo" | "bloqueada" | "falhou">("ociosa");
   const [aviso, setAviso] = useState("");
   const [reacaoFalhou, setReacaoFalhou] = useState(false);
+  // Banner = fala atual do comandante (texto igual ao áudio): abertura,
+  // esculacho/elogio e, em seguida, a correção falada. Nada de frase
+  // fixa repetida a cada questão nem texto divergente do áudio.
+  const [falaAtual, setFalaAtual] = useState("ATENÇÃO, SOLDADO! APRESENTE-SE! HOJE NÃO É DIA DE DESCULPAS. É DIA DE EVOLUÇÃO!");
+  const [estadoCorrecao, setEstadoCorrecao] = useState<"ociosa" | "preparando" | "falando" | "falhou" | "bloqueada">("ociosa");
+  const correcaoRef = useRef<{ reacaoId: number; pronta: CorrecaoPronta | null; promessa: Promise<CorrecaoPronta> | null }>({ reacaoId: 0, pronta: null, promessa: null });
   const ultimaReacao = useRef(0);
   const textoRef = useRef(textoQuestao);
   textoRef.current = textoQuestao;
 
   useEffect(() => { if (prefs.ligado) aquecerComandante(); }, [prefs.ligado]);
 
-  // Trocar de questão interrompe qualquer leitura em andamento.
-  useEffect(() => { pararVoz(); setEstadoLeitura("ociosa"); setAviso(""); }, [questaoId]);
+  // Trocar de questão interrompe leitura/correção e limpa o banner:
+  // a fala anterior não vira papel de parede da questão nova.
+  useEffect(() => {
+    pararVoz(); setEstadoLeitura("ociosa"); setEstadoCorrecao("ociosa");
+    setReacaoFalhou(false); setAviso("");
+    correcaoRef.current = { reacaoId: 0, pronta: null, promessa: null };
+    setFalaAtual("Presta atenção no enunciado, soldado!");
+  }, [questaoId]);
   useEffect(() => () => pararVoz(), []);
 
   const lerQuestao = useCallback(() => {
@@ -405,7 +476,44 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
     if (prefs.ligado && respondendo && textoProximaQuestao) preCarregarLeitura(textoProximaQuestao);
   }, [prefs.ligado, respondendo, textoProximaQuestao]);
 
-  // Reação/abertura: SOMENTE MP3 gravado do Zero, nunca voz do aparelho.
+  // Toca a correção falada (regra certa) depois do esculacho/elogio.
+  // Busca no servidor em paralelo com o MP3 gravado; indicador visível
+  // enquanto prepara; falha vira aviso + botão, nunca silêncio.
+  const tocarCorrecao = useCallback((reacaoAtual: NonNullable<Reacao>) => {
+    if (!reacaoAtual.correcao) return;
+    const geracao = geracaoAudio;
+    const vigente = () => geracao === geracaoAudio && correcaoRef.current.reacaoId === reacaoAtual.id;
+    setEstadoCorrecao("preparando");
+    const promessa = correcaoRef.current.promessa ?? buscarCorrecao(reacaoAtual.correcao);
+    correcaoRef.current.promessa = promessa;
+    void promessa.then((pronta) => {
+      if (!vigente()) return; // avançou/respondeu de novo: não fala por cima
+      correcaoRef.current.pronta = pronta;
+      setFalaAtual(pronta.texto); // banner igual ao áudio da correção
+      setEstadoCorrecao("falando");
+      tocarAudioGravado(pronta.url, {
+        aoTerminar: () => { if (vigente()) setEstadoCorrecao("ociosa"); },
+        aoBloqueado: () => {
+          if (!vigente()) return;
+          setEstadoCorrecao("bloqueada");
+          setAviso("Soldado, o navegador bloqueou minha correção. Toque em Ouvir correção!");
+        },
+        aoFalhar: () => {
+          if (!vigente()) return;
+          setEstadoCorrecao("falhou");
+          setAviso("Soldado, minha correção não tocou. Toque em Ouvir correção!");
+        },
+      });
+    }).catch(() => {
+      if (!vigente()) return;
+      correcaoRef.current.promessa = null;
+      setEstadoCorrecao("falhou");
+      setAviso("Soldado, o servidor não conseguiu gerar minha correção agora. Toque em Ouvir correção para tentar de novo!");
+    });
+  }, []);
+
+  // Reação/abertura: MP3 gravado do Zero primeiro; na resposta, em
+  // seguida a correção falada que ensina a regra. Nunca voz do aparelho.
   // prefs nasce desligado e carrega no efeito seguinte; por isso NÃO
   // marcar a reação como tocada antes de prefs.ligado ser verdade.
   // Abertura bloqueada/falhada NÃO bloqueia a leitura: ela entra mesmo assim.
@@ -415,13 +523,31 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
     ultimaReacao.current = reacao.id;
     setEstadoLeitura("ociosa");
     setReacaoFalhou(false);
+    setFalaAtual(reacao.frase); // banner igual ao áudio que vai tocar
     pararVoz(); // responder interrompe leitura e o Comandante Zero
-    const depois = reacao.tipo === "neutro" && respondendo ? lerQuestao : undefined;
+    const ehResposta = reacao.tipo !== "neutro" && !!reacao.correcao;
+    if (ehResposta) {
+      // Busca a correção JÁ, em paralelo com o esculacho/elogio gravado.
+      const promessaCorrecao = buscarCorrecao(reacao.correcao!);
+      promessaCorrecao.catch(() => {}); // erro tratado ao encadear
+      correcaoRef.current = { reacaoId: reacao.id, pronta: null, promessa: promessaCorrecao };
+      setEstadoCorrecao("preparando");
+    } else {
+      correcaoRef.current = { reacaoId: reacao.id, pronta: null, promessa: null };
+      setEstadoCorrecao("ociosa");
+    }
+    const depois = reacao.tipo === "neutro" && respondendo
+      ? lerQuestao
+      : ehResposta ? () => tocarCorrecao(reacao) : undefined;
     if (reacao.audio) {
       tocarAudioGravado(reacao.audio, {
         aoTerminar: depois,
         aoFalhar: depois ?? (() => { setReacaoFalhou(true); setAviso("Soldado, minha reação não tocou. Toque em Ouvir reação!"); }),
-        aoBloqueado: depois ?? (() => { setReacaoFalhou(true); setAviso("Soldado, o navegador bloqueou minha reação. Toque em Ouvir reação!"); }),
+        aoBloqueado: () => {
+          if (reacao.tipo === "neutro") { depois?.(); return; }
+          setReacaoFalhou(true);
+          setAviso("Soldado, o navegador bloqueou minha reação. Toque em Ouvir reação!");
+        },
       });
     } else {
       depois?.(); // sem MP3: silêncio visual, jamais TTS do aparelho
@@ -431,7 +557,7 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
 
   if (!prefs.ligado) return null;
 
-  const frase = reacao?.frase || "ATENÇÃO, SOLDADO! APRESENTE-SE! HOJE NÃO É DIA DE DESCULPAS. É DIA DE EVOLUÇÃO!";
+  const frase = falaAtual;
   const anim = reacao ? (reacao.tipo === "esculacho" ? "comandante-tremida" : "comandante-pulso") : "comandante-entra";
 
   return (
@@ -452,6 +578,13 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
           </p>
         )}
         {estadoLeitura === "lendo" && <p className="mt-1 text-xs font-semibold text-red-800">Comandante lendo o enunciado…</p>}
+        {estadoCorrecao === "preparando" && (
+          <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-red-800">
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-red-300 border-t-red-700" aria-hidden="true" />
+            Comandante corrigindo…
+          </p>
+        )}
+        {estadoCorrecao === "falando" && <p className="mt-1 text-xs font-semibold text-red-800">Comandante corrigindo a questão…</p>}
         {aviso && <p className="mt-1 text-xs font-medium text-red-800">{aviso}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {respondendo && estadoLeitura === "lendo" ? (
@@ -464,8 +597,18 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
             </button>
           ) : null}
           {reacaoFalhou && reacao?.audio && (
-            <button type="button" onClick={() => { desbloquearComandante(); setReacaoFalhou(false); setAviso(""); tocarAudioGravado(reacao.audio!, { aoFalhar: () => setReacaoFalhou(true), aoBloqueado: () => setReacaoFalhou(true) }); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+            <button type="button" onClick={() => { desbloquearComandante(); setReacaoFalhou(false); setAviso(""); setFalaAtual(reacao.frase); tocarAudioGravado(reacao.audio!, { aoTerminar: () => tocarCorrecao(reacao), aoFalhar: () => setReacaoFalhou(true), aoBloqueado: () => setReacaoFalhou(true) }); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
               <Volume2 size={14} /> Ouvir reação
+            </button>
+          )}
+          {(estadoCorrecao === "falhou" || estadoCorrecao === "bloqueada") && reacao?.correcao && (
+            <button type="button" onClick={() => { desbloquearComandante(); setAviso(""); correcaoRef.current.promessa = null; tocarCorrecao(reacao); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+              <Volume2 size={14} /> Ouvir correção
+            </button>
+          )}
+          {estadoCorrecao === "falando" && (
+            <button type="button" onClick={() => { pararVoz(); setEstadoCorrecao("ociosa"); }} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700">
+              <Square size={14} /> Parar o comandante
             </button>
           )}
           <BotaoComandanteZero />

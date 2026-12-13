@@ -79,6 +79,7 @@ export default function Home() {
  const [sources,setSources] = useState<Source[]>([]);
  const [apiStats,setApiStats] = useState<Stats|null>(null);
  const [subjectFilter,setSubjectFilter] = useState("all");
+ const [nivelFilter,setNivelFilter] = useState<"all"|"medio"|"superior">("all"); // filtro de nível antes de iniciar a sessão
  const [fileFilter,setFileFilter] = useState<string>("all"); // "all" ou id do arquivo importado
  const [started,setStarted] = useState(false);
  const [finished,setFinished] = useState(false);
@@ -147,7 +148,9 @@ export default function Home() {
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
  const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile]);
- const pool = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
+ const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
  const activePool: SessionQ[] = started ? sessionQuestions : pool.map(x=>({...x,displayLetters:[...letters]}));
  const q = activePool[index];
@@ -215,7 +218,7 @@ export default function Home() {
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
-   setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setFileFilter(String(id)); setSubjectFilter("all");
+   setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setFileFilter(String(id)); setSubjectFilter("all"); setNivelFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
@@ -263,7 +266,7 @@ export default function Home() {
  // Provas anteriores -> Resolver: a sessão só traz os ids do filtro, e os
  // controles existentes (tamanho/embaralhar/modo) valem sobre essa seleção.
  const montarSessaoProvas = (ids:number[], title:string) => {
-   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true);
+   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true); setNivelFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
    loadHistory(); setView("resolver"); window.scrollTo({top:0});
@@ -277,7 +280,14 @@ export default function Home() {
    // Comandante Zero: intensidade pela sequência de acertos/erros
    const fala=falaRespostaZero(ok, comandanteEstado.current);
    comandanteEstado.current = fala.estado;
-   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:fala.frase, audio:fala.audio});
+   // Esculacho que ensina: após o MP3 gravado, o comandante fala a
+   // regra certa (erro) ou confirma a regra (acerto). Só existe depois
+   // de assinalar; sem gabarito, sem correção inventada.
+   const opcoesQ: Record<string,string> = {A:q.option_a,B:q.option_b,C:q.option_c,D:q.option_d,E:q.option_e};
+   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:fala.frase, audio:fala.audio,
+     correcao: q.correct_option ? { questaoId:q.id, alternativa:letter, alternativaCorreta:q.correct_option,
+       textoCorreta:opcoesQ[q.correct_option]||"", textoEscolhida:opcoesQ[letter]||"",
+       explicacao:q.explanation||"", fundamento:q.legal_basis||"", disciplina:q.subject||"", topico:q.topic||"" } : undefined});
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used),fonte:q.fonte,exam_board:q.exam_board,year:q.year,orgao:q.orgao,nivel:q.nivel}]);
    setRevisaoMsg("");
    if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(async r=>{ const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); }).catch(()=>{});
@@ -543,11 +553,14 @@ export default function Home() {
       <label className="block text-sm font-medium text-slate-700">Modo
        <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({history?pool.filter(x=>history.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({history?pool.filter(x=>!history.answered_ids.includes(x.id)).length:"…"})</option></select>
       </label>
+      <label className="block text-sm font-medium text-slate-700">Nível
+       <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos ({nivelCounts.all})</option><option value="medio">Médio ({nivelCounts.medio})</option><option value="superior">Superior ({nivelCounts.superior})</option></select>
+      </label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
      <div className="mt-5 max-w-md"><ComandanteToggle/></div>
-     {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":"Nenhuma questão neste filtro."}</p>}
+     {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
      <button onClick={startSession} disabled={!availableCount} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
     </div>}
     {loaded && started && finished && <div className={`${card} sm:p-8`}>

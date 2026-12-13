@@ -17,7 +17,7 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User
 from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -40,6 +40,16 @@ try:
             logging.info("Metadados de prova (backfill): %s", _bf)
 except Exception:
     logging.exception("Falha no backfill de metadados de prova")
+try:
+    # Comentários reais das oficiais FCC: atualiza só o explanation das
+    # já importadas (progresso intacto). Idempotente a cada subida.
+    from .database import SessionLocal as _SessionLocal
+    with _SessionLocal() as _db:
+        _co = comentarios_oficiais.aplicar(_db, "local-dev")
+        if _co["atualizadas"]:
+            logging.info("Comentários oficiais aplicados: %s", _co)
+except Exception:
+    logging.exception("Falha ao aplicar comentários oficiais")
 app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
 
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
@@ -92,6 +102,63 @@ async def comandante_ler(data: _LerIn):
         raise HTTPException(503, "O comandante não conseguiu ler agora. Tenta de novo, SOLDADO!")
     return Response(content=audio, media_type=media,
                     headers={"Cache-Control": "public, max-age=86400"})
+
+class _CorrigirIn(_BaseModel):
+    questao_id: int
+    alternativa: str  # alternativa que o John assinalou (A-E)
+    # Reserva para questão fora do banco (demonstração): usados só se a
+    # questão não existir no Supabase. A correção só é pedida DEPOIS de
+    # assinalar; nunca revela gabarito antes da resposta.
+    alternativa_correta: str = ""
+    texto_correta: str = ""
+    texto_escolhida: str = ""
+    explicacao: str = ""
+    fundamento: str = ""
+    disciplina: str = ""
+    topico: str = ""
+
+@app.post("/comandante/corrigir")
+async def comandante_corrigir(data: _CorrigirIn):
+    """Esculacho que ensina: bronca + regra certa falada (erro) ou
+    elogio curto confirmando a regra (acerto), na voz grave do
+    comandante, com cache no Supabase por questão+alternativa+versão."""
+    import base64 as _base64
+    from .database import SessionLocal as _SessionLocal
+    dados = {
+        "alternativa_correta": data.alternativa_correta,
+        "texto_correta": data.texto_correta,
+        "texto_escolhida": data.texto_escolhida,
+        "explicacao": data.explicacao,
+        "fundamento": data.fundamento,
+        "disciplina": data.disciplina,
+        "topico": data.topico,
+    }
+    try:
+        with _SessionLocal() as db:
+            q = db.get(Question, data.questao_id)
+            if q is not None and q.correct_option:
+                opcoes = {"A": q.option_a, "B": q.option_b, "C": q.option_c,
+                          "D": q.option_d, "E": q.option_e}
+                dados = {
+                    "alternativa_correta": q.correct_option,
+                    "texto_correta": opcoes.get(q.correct_option, ""),
+                    "texto_escolhida": opcoes.get((data.alternativa or "").upper(), ""),
+                    "explicacao": q.explanation or "",
+                    "fundamento": q.legal_basis or "",
+                    "disciplina": q.subject or "",
+                    "topico": q.topic or "",
+                }
+    except Exception:
+        logging.exception("Não consegui ler a questão para a correção do comandante")
+    try:
+        texto, acertou, audio, media = await comandante_voz.corrigir_questao(
+            questao_id=data.questao_id, alternativa_escolhida=data.alternativa, dados=dados)
+    except ValueError:
+        raise HTTPException(422, "Questão sem gabarito para o comandante corrigir.")
+    except RuntimeError:
+        raise HTTPException(503, "O comandante não conseguiu corrigir agora. Tenta de novo, SOLDADO!")
+    return {"texto": texto, "acertou": acertou, "media_type": media,
+            "audio_base64": _base64.b64encode(audio).decode("ascii")}
 
 OWNER = "local-dev"
 
@@ -706,6 +773,10 @@ async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
                                         "application/pdf", meta, db, mover=False)
     if resultado.duplicado:
         raise HTTPException(409, resultado.message)
+    try:
+        comentarios_oficiais.aplicar(db, OWNER)
+    except Exception:
+        logging.exception("Falha ao aplicar comentários oficiais após importar prova")
     resultado.message = (
         f"Prova oficial buscada na FCC ({baixado['prova_bytes'] // 1024} KB) e incorporada ao acervo. "
         + resultado.message)
