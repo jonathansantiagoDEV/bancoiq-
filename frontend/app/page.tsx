@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -10,7 +10,7 @@ import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
 import SeloOrigem from "./components/SeloOrigem";
-import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
+import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, pararVoz, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
 import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, type EstadoZero } from "./lib/comandanteZeroFalas";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -98,6 +98,7 @@ export default function Home() {
  const [sessionStartedAt,setSessionStartedAt] = useState<number|null>(null);
  const [sessionElapsed,setSessionElapsed] = useState(0);
  const [confirmEnd,setConfirmEnd] = useState(false);
+ const [confirmVoltar,setConfirmVoltar] = useState(false); // sair da sessão e voltar à escolha de matérias
  const [partial,setPartial] = useState(false);
  const [revealedGab,setRevealedGab] = useState<Set<number>>(new Set());
  const [confirmClear,setConfirmClear] = useState(false);
@@ -243,8 +244,17 @@ export default function Home() {
      setReacao({tipo:"neutro", id:Date.now(), frase:fala.frase, audio:fala.audio});
    } else setReacao(null);
  };
- const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
+ const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setConfirmVoltar(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
+ // Voltar às matérias: sai da sessão e retorna à tela de escolha de
+ // disciplina. As respostas já dadas foram registradas ao assinalar, então
+ // progresso, estatísticas e revisão espaçada ficam salvos. Os filtros
+ // (disciplina, nível, tamanho, modo) não são tocados: a tela de
+ // configuração reabre do jeito que estava.
+ const naoRespondidas = sessionQuestions.filter(x=>!(x.id in answersMap)).length;
+ const voltarMaterias = () => { pararVoz(); setConfirmVoltar(false); setConfirmEnd(false); setReacao(null); endSession(); setView("resolver"); window.scrollTo({top:0}); };
+ const requestVoltarMaterias = () => { if(reviewMode || naoRespondidas===0){ voltarMaterias(); return; } if(phase==="answering") setPaused(true); setConfirmVoltar(true); };
+ const cancelarVoltarMaterias = () => { setConfirmVoltar(false); if(phase==="answering") setPaused(false); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
  const openQuestion = (id:number) => {
    const i = base.findIndex(x=>x.id===id); if(i<0) return;
@@ -570,9 +580,13 @@ export default function Home() {
      <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questão(ões) não respondida(s)`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</span><SeloOrigem questao={a}/></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
-     <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={endSession} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700">Voltar ao início</button></div>
+     <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
+    <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0b1220]/95">
+     <button onClick={requestVoltarMaterias} className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={18}/> Voltar às matérias</button>
+     <span className="hidden text-xs font-medium text-slate-500 sm:block">{reviewMode?"Revisão":`${session.total} de ${activePool.length} respondida(s)`}</span>
+    </div>
     {!comandantePrefs.ligado && <div className="max-w-md"><ComandanteToggle/></div>}
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      <div className={card}><div className="flex items-center justify-between text-sm text-slate-500">Questões no treino <BookOpen size={18}/></div><div className="mt-2 text-xl font-bold sm:text-2xl">{activePool.length}</div></div>
@@ -595,7 +609,7 @@ export default function Home() {
      </div>
      <div className="space-y-4">
       <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-4 text-3xl font-bold">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><div className="mt-4 border-t border-white/10 pt-4 text-sm text-slate-200">Ao passar de 3 min, toca um alerta e o tempo pisca em vermelho, mas você ainda pode responder. Use o botão de pausa se precisar parar. Após responder, o sistema aguarda 2 segundos e apresenta o gabarito comentado. Você avança manualmente.</div></div>
-      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Encerrar sessão</button></div>
+      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Encerrar sessão</button><button onClick={requestVoltarMaterias} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15}/> Voltar às matérias</button></div>
      </div>
     </div></>}
    </>}
@@ -718,6 +732,18 @@ export default function Home() {
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmEnd(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
      <button onClick={finishPartial} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Encerrar e ver resultado</button>
+    </div>
+   </div>
+  </div>)}
+ {confirmVoltar&&(
+  <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={cancelarVoltarMaterias}>
+   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
+    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h3>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{naoRespondidas} questão(ões)</b> ainda sem responder nesta sessão</>}.</p>
+    <div className="mt-6 grid grid-cols-2 gap-3">
+     <button autoFocus onClick={cancelarVoltarMaterias} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
+     <button onClick={voltarMaterias} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Voltar às matérias</button>
     </div>
    </div>
   </div>)}
