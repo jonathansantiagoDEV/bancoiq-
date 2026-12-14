@@ -1,0 +1,83 @@
+Prova oficial FCC - MP-PB (2023) - Técnico Ministerial Sem Especialidade - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/mpepb123/provas/Prova-E05-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/mpepb123/gabaritos/todos.html
+
+Questão 1 | Constitucional - Princípios das relações internacionais
+Em fevereiro de 2023, a Assembleia-Geral da ONU adotou uma resolução que pede o fim da guerra na Ucrânia, ressaltando as consequências humanitárias do conflito, bem como propugnando a retirada das tropas russas do território ucraniano e que a comunidade internacional busque formas de mediar a paz. O voto brasileiro foi favorável à resolução da ONU, o que está de acordo com a Constituição Federal, segundo a qual a República Federativa do Brasil rege-se nas suas relações internacionais, dentre outros, pelos princípios de
+  A) promoção do bem de todos, sem preconceitos de origem, raça, sexo, cor, idade e quaisquer outras formas de discriminação.
+  B) cidadania e pluralismo político.
+  C) construção de uma sociedade livre, justa e solidária.
+  D) defesa da paz e solução pacífica dos conflitos.
+  E) dignidade da pessoa humana, erradicação da pobreza e da marginalização e redução das desigualdades sociais e universais.
+Gabarito: D
+Comentário: Correta a D: defesa da paz e solução pacífica dos conflitos são princípios das relações internacionais do art. 4º da CF. A e C são objetivos fundamentais do art. 3º; B mistura fundamentos do art. 1º; E mistura fundamento e objetivo e troca regionais por universais. Pegadinha clássica da FCC: art. 1º fundamento, art. 3º objetivo, art. 4º relações internacionais.
+
+Questão 2 | Constitucional - Liberdade de expressão e censura
+Tomando conhecimento de que seria encenada uma peça teatral na cidade que retrataria uma tradicional figura cristã masculina como uma mulher negra, determinado grupo religioso requereu a proibição da estreia da referida peça, no que foram prontamente atendidos. Diante da situação hipotética apresentada, e levando-se em conta o que estabelece a Constituição Federal,
+  A) somente o Estado poderia, mediante regra geral, restringir ou impedir a estreia da peça, mediante censura prévia, com fundamento em sua competência para exercer a classificação, para efeito indicativo, de diversões públicas e de programas de rádio e televisão.
+  B) é admissível a proibição da estreia da peça, desde que se pretenda encená-la em local aberto ao público, hipótese em que a reunião de pessoas, ainda que pacífica, depende de aviso prévio e autorização da autoridade competente.
+  C) é inconstitucional a proibição da estreia da peça teatral, uma vez que é assegurada a livre expressão da atividade intelectual, artística, científica e de comunicação, independentemente de censura ou licença.
+  D) somente a União poderia, mediante regra geral, restringir ou impedir a estreia da peça, mediante censura prévia, com fundamento na inviolabilidade da liberdade de consciência e de crença.
+  E) somente por meio de lei é possível a censura prévia à liberdade de expressão e de criação artística, de sorte que o prefeito do município em questão não poderia ter proibido a estreia da peça de teatro.
+Gabarito: C
+Comentário: Correta a C: o art. 5º, IX, da CF assegura a livre expressão intelectual, artística, científica e de comunicação, independentemente de censura ou licença. A, D e E admitem censura prévia, que a Constituição veda; B confunde com liberdade de reunião do art. 5º, XVI, que exige aviso prévio, não autorização. Classificação indicativa não é proibição.
+
+Questão 3 | Constitucional - Nacionalidade e naturalização
+Alejandro, 30 anos, espanhol, em viagem ao Brasil, encanta-se com as belezas naturais do país e decide que quer se naturalizar e tornar-se cidadão brasileiro. Diante do que estabelecem as regras atuais da Constituição Federal acerca da naturalização, Alejandro
+  A) poderá requerer a nacionalidade brasileira, após residir no Brasil por mais de quinze anos ininterruptos e sem condenação penal.
+  B) terá, de imediato, os mesmos direitos assegurados ao cidadão brasileiro, desde que haja reciprocidade em seu país de origem em favor dos brasileiros lá residentes.
+  C) deverá, para adquirir a nacionalidade brasileira, apenas manter no Brasil residência por um ano ininterrupto e ser moralmente idôneo.
+  D) em nenhuma hipótese poderá adquirir a nacionalidade brasileira, haja vista que tal direito somente é concedido àqueles nascidos no estrangeiro, de pai brasileiro ou mãe brasileira, desde que qualquer deles esteja a serviço da República Federativa do Brasil.
+  E) somente poderia se naturalizar brasileiro na hipótese de ter nascido no Brasil, ainda que de pais estrangeiros, desde que estes não estivessem a serviço de seu país de origem.
+Gabarito: A
+Comentário: Correta a A: espanhol sem vínculo especial só se naturaliza pela regra geral do art. 12, II, b, da CF: mais de quinze anos ininterruptos de residência no Brasil e sem condenação penal. C traz a regra de um ano, que é só para originários de países de língua portuguesa. B é a reciprocidade dos portugueses. D e E descrevem brasileiro nato, não naturalização.
+
+Questão 4 | Constitucional - Lei orgânica municipal
+De acordo com o que estabelece a Constituição Federal, o Município rege-se por lei orgânica, que deverá ser votada em
+  A) dois turnos, com o interstício mínimo de 5 dias, e aprovada por maioria absoluta dos membros da Câmara Municipal.
+  B) dois turnos, com o interstício mínimo de 10 dias, e aprovada por dois terços dos membros da Câmara Municipal.
+  C) um único turno, com o interstício mínimo de 15 dias, e aprovada por dois terços dos membros da Câmara Municipal.
+  D) um único turno, com o interstício mínimo de 10 dias, e aprovada por maioria simples dos membros da Câmara Municipal.
+  E) dois turnos, com o interstício mínimo de 15 dias, e aprovada por maioria absoluta dos membros da Câmara Municipal.
+Gabarito: B
+Comentário: Correta a B: pelo art. 29, caput, da CF, a lei orgânica municipal é votada em dois turnos, com interstício mínimo de dez dias, e aprovada por dois terços dos membros da Câmara Municipal. As demais trocam o prazo ou o quórum: maioria absoluta e cinco dias são os distratores. Número seco que a FCC cobra: 2 turnos, 10 dias, 2/3.
+
+Questão 5 | Constitucional - Competência legislativa concorrente
+À luz do que estabelece a Constituição Federal, compete à União, aos Estados e ao Distrito Federal legislar concorrentemente sobre: I. desapropriação. II. orçamento. III. assistência jurídica e Defensoria Pública. IV. organização do sistema nacional de emprego e condições para o exercício de profissões. V. proteção e tratamento de dados pessoais. Está correto o que se afirma APENAS em
+  A) I e IV.
+  B) I e II.
+  C) IV e V.
+  D) III e V.
+  E) II e III.
+Gabarito: E
+Comentário: Correta a E: orçamento (art. 24, II) e assistência jurídica e Defensoria Pública (art. 24, XIII) são de legislação concorrente. Desapropriação, organização do sistema nacional de emprego e proteção de dados pessoais são competências privativas da União do art. 22. Pegadinha: Defensoria aparece na concorrente, não na privativa.
+
+Questão 6 | Constitucional - Organização da Justiça estadual
+Segundo dispõe a Constituição Federal, os Estados organizarão sua Justiça, observados os princípios estabelecidos na Constituição, e a competência dos tribunais será definida na
+  A) Constituição Federal, sendo a lei de organização judiciária estadual de iniciativa do Tribunal de Justiça local.
+  B) Constituição do Estado, sendo a lei de organização judiciária de iniciativa do Governador.
+  C) Constituição do Estado, sendo a lei de organização judiciária de iniciativa do Tribunal de Justiça.
+  D) Constituição Federal, sendo a lei de organização judiciária estadual de iniciativa do Poder Legislativo respectivo.
+  E) lei complementar federal, sendo a lei de organização judiciária estadual de iniciativa do Poder Legislativo respectivo.
+Gabarito: C
+Comentário: Correta a C: pelo art. 125 da CF, os Estados organizam sua Justiça, a competência dos tribunais é definida na Constituição estadual e a lei de organização judiciária é de iniciativa do Tribunal de Justiça. A e D erram ao pôr a competência na CF; B troca a iniciativa para o Governador; E inventa lei complementar federal para isso.
+
+Questão 7 | Constitucional - Competência originária do STJ
+De acordo com o que estabelece a Constituição Federal, compete ao Superior Tribunal de Justiça processar e julgar, originariamente,
+  A) a homologação de sentenças estrangeiras e a concessão de exequatur às cartas rogatórias.
+  B) o litígio entre Estado estrangeiro ou organismo internacional e a União, o Estado, o Distrito Federal ou o Território.
+  C) as causas e os conflitos entre a União e os Estados, a União e o Distrito Federal, ou entre uns e outros, inclusive as respectivas entidades da Administração indireta.
+  D) a extradição solicitada por Estado estrangeiro.
+  E) as ações contra o Conselho Nacional de Justiça e contra o Conselho Nacional do Ministério Público.
+Gabarito: A
+Comentário: Correta a A: homologar sentença estrangeira e conceder exequatur a carta rogatória é competência originária do STJ, art. 105, I, i, da CF. Litígio com Estado estrangeiro, causas entre União e Estados, extradição e ações contra CNJ/CNMP são do STF, art. 102. Troca de papéis entre STF e STJ é a pegadinha central.
+
+Questão 8 | Constitucional - Ministério Público
+Segundo dispõe a Constituição Federal, o Ministério Público é instituição permanente, essencial à função jurisdicional do Estado, incumbindo-lhe
+  A) representar o Estado, judicial e extrajudicialmente, cabendo-lhe as atividades de consultoria e assessoramento jurídico do Poder Executivo estadual.
+  B) representar a União, judicial e extrajudicialmente, cabendo-lhe, nos termos da lei complementar que dispuser sobre sua organização e funcionamento, as atividades de consultoria e assessoramento jurídico do Poder Executivo.
+  C) a orientação jurídica, a promoção dos direitos humanos e a defesa, em todos os graus, judicial e extrajudicial, dos direitos individuais e coletivos, de forma integral e gratuita, aos necessitados.
+  D) a representação da União na execução da dívida ativa de natureza tributária.
+  E) a defesa da ordem jurídica, do regime democrático e dos interesses sociais e individuais indisponíveis.
+Gabarito: E
+Comentário: Correta a E: o art. 127 da CF define o Ministério Público como instituição permanente, essencial à função jurisdicional, incumbido da defesa da ordem jurídica, do regime democrático e dos interesses sociais e individuais indisponíveis. A e B são a Advocacia Pública; C é a Defensoria Pública do art. 134; D é a PGFN. Não trocar os órgãos.

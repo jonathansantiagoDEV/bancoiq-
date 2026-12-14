@@ -229,7 +229,7 @@
    "cargo": "Analista Jurídico de Defensoria - Ciências Jurídicas",
    "nivel": "superior",
    "disciplina": "Conhecimentos Jurídicos e Institucionais",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 15,
    "gab": "A",
    "enunciado": "Constitui ato de improbidade administrativa que atenta contra os princípios da Administração pública, conforme previsão da Lei o n 8.429/2012:",
@@ -249,7 +249,7 @@
    "cargo": "Analista Jurídico de Defensoria - Ciências Jurídicas",
    "nivel": "superior",
    "disciplina": "Conhecimentos Jurídicos e Institucionais",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 16,
    "gab": "C",
    "enunciado": "Segundo a Lei de Improbidade Administrativa, o ato de receber vantagem econômica de qualquer natureza, direta ou indiretamente, para omitir ato de ofício, providência ou declaração a que esteja obrigado, sujeita o agente, dentre outras, às cominações de",
@@ -1029,7 +1029,7 @@
    "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
    "nivel": "medio",
    "disciplina": "Conhecimentos Jurídicos e Institucionais",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 20,
    "gab": "B",
    "enunciado": "Independentemente das sanções penais, civis e administrativas previstas na legislação específica e de outras previstas na próo pria Lei nº 8.429/1992, o responsável pelo ato de improbidade que atenta contra os princípios da administração pública está sujeito",
@@ -3289,7 +3289,7 @@
    "cargo": "Técnico Judiciário - Apoio Técnico Administrativo",
    "nivel": "medio",
    "disciplina": "Administrativo",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 59,
    "gab": "E",
    "enunciado": "A configuração da prática de ato de improbidade na modalidade que gera enriquecimento ilícito",
@@ -3729,7 +3729,7 @@
    "cargo": "Técnico Judiciário - Área Administrativa",
    "nivel": "medio",
    "disciplina": "Administrativo",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 27,
    "gab": "B",
    "enunciado": "A Lei nº 8.429/1992 estabelece um regime de responsabilidade em razão de condutas qualificadas como “improbidade”. Tal regime de responsabilidade",
@@ -10209,7 +10209,7 @@
    "cargo": "Técnico Judiciário - Área Administrativa",
    "nivel": "medio",
    "disciplina": "Administrativo",
-   "assunto": "Improbidade administrativa",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
    "num_original": 41,
    "gab": "E",
    "enunciado": "Suponha que determinado servidor público esteja sendo acusado da prática de ato de improbidade por conduta que causou preo o juízo à Administração, perpetrada já sob o regime da Lei nº 14.230/2021, que alterou a Lei nº 8.429/1992. A conduta em questão",
@@ -10461,6 +10461,686 @@
     "E": "de curto, médio e longo prazo, considerando as ameaças e oportunidades vigentes."
    },
    "comentario": "O Balanced Scorecard equilibra quatro perspectivas clássicas: financeira, dos clientes, dos processos internos e do aprendizado e crescimento. Missão, visão e valores são elementos do planejamento, mas não as perspectivas do BSC; sustentabilidade e prazos também não compõem o modelo original."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q21",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Princípios das relações internacionais",
+   "num_original": 21,
+   "gab": "D",
+   "enunciado": "Em fevereiro de 2023, a Assembleia-Geral da ONU adotou uma resolução que pede o fim da guerra na Ucrânia, ressaltando as consequências humanitárias do conflito, bem como propugnando a retirada das tropas russas do território ucraniano e que a comunidade internacional busque formas de mediar a paz. O voto brasileiro foi favorável à resolução da ONU, o que está de acordo com a Constituição Federal, segundo a qual a República Federativa do Brasil rege-se nas suas relações internacionais, dentre outros, pelos princípios de",
+   "alts": {
+    "A": "promoção do bem de todos, sem preconceitos de origem, raça, sexo, cor, idade e quaisquer outras formas de discriminação.",
+    "B": "cidadania e pluralismo político.",
+    "C": "construção de uma sociedade livre, justa e solidária.",
+    "D": "defesa da paz e solução pacífica dos conflitos.",
+    "E": "dignidade da pessoa humana, erradicação da pobreza e da marginalização e redução das desigualdades sociais e universais."
+   },
+   "comentario": "Correta a D: defesa da paz e solução pacífica dos conflitos são princípios das relações internacionais do art. 4º da CF. A e C são objetivos fundamentais do art. 3º; B mistura fundamentos do art. 1º; E mistura fundamento e objetivo e troca regionais por universais. Pegadinha clássica da FCC: art. 1º fundamento, art. 3º objetivo, art. 4º relações internacionais."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q22",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Liberdade de expressão e censura",
+   "num_original": 22,
+   "gab": "C",
+   "enunciado": "Tomando conhecimento de que seria encenada uma peça teatral na cidade que retrataria uma tradicional figura cristã masculina como uma mulher negra, determinado grupo religioso requereu a proibição da estreia da referida peça, no que foram prontamente atendidos. Diante da situação hipotética apresentada, e levando-se em conta o que estabelece a Constituição Federal,",
+   "alts": {
+    "A": "somente o Estado poderia, mediante regra geral, restringir ou impedir a estreia da peça, mediante censura prévia, com fundamento em sua competência para exercer a classificação, para efeito indicativo, de diversões públicas e de programas de rádio e televisão.",
+    "B": "é admissível a proibição da estreia da peça, desde que se pretenda encená-la em local aberto ao público, hipótese em que a reunião de pessoas, ainda que pacífica, depende de aviso prévio e autorização da autoridade competente.",
+    "C": "é inconstitucional a proibição da estreia da peça teatral, uma vez que é assegurada a livre expressão da atividade intelectual, artística, científica e de comunicação, independentemente de censura ou licença.",
+    "D": "somente a União poderia, mediante regra geral, restringir ou impedir a estreia da peça, mediante censura prévia, com fundamento na inviolabilidade da liberdade de consciência e de crença.",
+    "E": "somente por meio de lei é possível a censura prévia à liberdade de expressão e de criação artística, de sorte que o prefeito do município em questão não poderia ter proibido a estreia da peça de teatro."
+   },
+   "comentario": "Correta a C: o art. 5º, IX, da CF assegura a livre expressão intelectual, artística, científica e de comunicação, independentemente de censura ou licença. A, D e E admitem censura prévia, que a Constituição veda; B confunde com liberdade de reunião do art. 5º, XVI, que exige aviso prévio, não autorização. Classificação indicativa não é proibição."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q23",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Nacionalidade e naturalização",
+   "num_original": 23,
+   "gab": "A",
+   "enunciado": "Alejandro, 30 anos, espanhol, em viagem ao Brasil, encanta-se com as belezas naturais do país e decide que quer se naturalizar e tornar-se cidadão brasileiro. Diante do que estabelecem as regras atuais da Constituição Federal acerca da naturalização, Alejandro",
+   "alts": {
+    "A": "poderá requerer a nacionalidade brasileira, após residir no Brasil por mais de quinze anos ininterruptos e sem condenação penal.",
+    "B": "terá, de imediato, os mesmos direitos assegurados ao cidadão brasileiro, desde que haja reciprocidade em seu país de origem em favor dos brasileiros lá residentes.",
+    "C": "deverá, para adquirir a nacionalidade brasileira, apenas manter no Brasil residência por um ano ininterrupto e ser moralmente idôneo.",
+    "D": "em nenhuma hipótese poderá adquirir a nacionalidade brasileira, haja vista que tal direito somente é concedido àqueles nascidos no estrangeiro, de pai brasileiro ou mãe brasileira, desde que qualquer deles esteja a serviço da República Federativa do Brasil.",
+    "E": "somente poderia se naturalizar brasileiro na hipótese de ter nascido no Brasil, ainda que de pais estrangeiros, desde que estes não estivessem a serviço de seu país de origem."
+   },
+   "comentario": "Correta a A: espanhol sem vínculo especial só se naturaliza pela regra geral do art. 12, II, b, da CF: mais de quinze anos ininterruptos de residência no Brasil e sem condenação penal. C traz a regra de um ano, que é só para originários de países de língua portuguesa. B é a reciprocidade dos portugueses. D e E descrevem brasileiro nato, não naturalização."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q24",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Lei orgânica municipal",
+   "num_original": 24,
+   "gab": "B",
+   "enunciado": "De acordo com o que estabelece a Constituição Federal, o Município rege-se por lei orgânica, que deverá ser votada em",
+   "alts": {
+    "A": "dois turnos, com o interstício mínimo de 5 dias, e aprovada por maioria absoluta dos membros da Câmara Municipal.",
+    "B": "dois turnos, com o interstício mínimo de 10 dias, e aprovada por dois terços dos membros da Câmara Municipal.",
+    "C": "um único turno, com o interstício mínimo de 15 dias, e aprovada por dois terços dos membros da Câmara Municipal.",
+    "D": "um único turno, com o interstício mínimo de 10 dias, e aprovada por maioria simples dos membros da Câmara Municipal.",
+    "E": "dois turnos, com o interstício mínimo de 15 dias, e aprovada por maioria absoluta dos membros da Câmara Municipal."
+   },
+   "comentario": "Correta a B: pelo art. 29, caput, da CF, a lei orgânica municipal é votada em dois turnos, com interstício mínimo de dez dias, e aprovada por dois terços dos membros da Câmara Municipal. As demais trocam o prazo ou o quórum: maioria absoluta e cinco dias são os distratores. Número seco que a FCC cobra: 2 turnos, 10 dias, 2/3."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q25",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Competência legislativa concorrente",
+   "num_original": 25,
+   "gab": "E",
+   "enunciado": "À luz do que estabelece a Constituição Federal, compete à União, aos Estados e ao Distrito Federal legislar concorrentemente sobre: I. desapropriação. II. orçamento. III. assistência jurídica e Defensoria Pública. IV. organização do sistema nacional de emprego e condições para o exercício de profissões. V. proteção e tratamento de dados pessoais. Está correto o que se afirma APENAS em",
+   "alts": {
+    "A": "I e IV.",
+    "B": "I e II.",
+    "C": "IV e V.",
+    "D": "III e V.",
+    "E": "II e III."
+   },
+   "comentario": "Correta a E: orçamento (art. 24, II) e assistência jurídica e Defensoria Pública (art. 24, XIII) são de legislação concorrente. Desapropriação, organização do sistema nacional de emprego e proteção de dados pessoais são competências privativas da União do art. 22. Pegadinha: Defensoria aparece na concorrente, não na privativa."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q26",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Organização da Justiça estadual",
+   "num_original": 26,
+   "gab": "C",
+   "enunciado": "Segundo dispõe a Constituição Federal, os Estados organizarão sua Justiça, observados os princípios estabelecidos na Constituição, e a competência dos tribunais será definida na",
+   "alts": {
+    "A": "Constituição Federal, sendo a lei de organização judiciária estadual de iniciativa do Tribunal de Justiça local.",
+    "B": "Constituição do Estado, sendo a lei de organização judiciária de iniciativa do Governador.",
+    "C": "Constituição do Estado, sendo a lei de organização judiciária de iniciativa do Tribunal de Justiça.",
+    "D": "Constituição Federal, sendo a lei de organização judiciária estadual de iniciativa do Poder Legislativo respectivo.",
+    "E": "lei complementar federal, sendo a lei de organização judiciária estadual de iniciativa do Poder Legislativo respectivo."
+   },
+   "comentario": "Correta a C: pelo art. 125 da CF, os Estados organizam sua Justiça, a competência dos tribunais é definida na Constituição estadual e a lei de organização judiciária é de iniciativa do Tribunal de Justiça. A e D erram ao pôr a competência na CF; B troca a iniciativa para o Governador; E inventa lei complementar federal para isso."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q27",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Competência originária do STJ",
+   "num_original": 27,
+   "gab": "A",
+   "enunciado": "De acordo com o que estabelece a Constituição Federal, compete ao Superior Tribunal de Justiça processar e julgar, originariamente,",
+   "alts": {
+    "A": "a homologação de sentenças estrangeiras e a concessão de exequatur às cartas rogatórias.",
+    "B": "o litígio entre Estado estrangeiro ou organismo internacional e a União, o Estado, o Distrito Federal ou o Território.",
+    "C": "as causas e os conflitos entre a União e os Estados, a União e o Distrito Federal, ou entre uns e outros, inclusive as respectivas entidades da Administração indireta.",
+    "D": "a extradição solicitada por Estado estrangeiro.",
+    "E": "as ações contra o Conselho Nacional de Justiça e contra o Conselho Nacional do Ministério Público."
+   },
+   "comentario": "Correta a A: homologar sentença estrangeira e conceder exequatur a carta rogatória é competência originária do STJ, art. 105, I, i, da CF. Litígio com Estado estrangeiro, causas entre União e Estados, extradição e ações contra CNJ/CNMP são do STF, art. 102. Troca de papéis entre STF e STJ é a pegadinha central."
+  },
+  {
+   "id": "FCC_2023_MPPB_TECNICO_MEDIO-Q28",
+   "orgao": "MP-PB",
+   "ano": 2023,
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Ministério Público",
+   "num_original": 28,
+   "gab": "E",
+   "enunciado": "Segundo dispõe a Constituição Federal, o Ministério Público é instituição permanente, essencial à função jurisdicional do Estado, incumbindo-lhe",
+   "alts": {
+    "A": "representar o Estado, judicial e extrajudicialmente, cabendo-lhe as atividades de consultoria e assessoramento jurídico do Poder Executivo estadual.",
+    "B": "representar a União, judicial e extrajudicialmente, cabendo-lhe, nos termos da lei complementar que dispuser sobre sua organização e funcionamento, as atividades de consultoria e assessoramento jurídico do Poder Executivo.",
+    "C": "a orientação jurídica, a promoção dos direitos humanos e a defesa, em todos os graus, judicial e extrajudicial, dos direitos individuais e coletivos, de forma integral e gratuita, aos necessitados.",
+    "D": "a representação da União na execução da dívida ativa de natureza tributária.",
+    "E": "a defesa da ordem jurídica, do regime democrático e dos interesses sociais e individuais indisponíveis."
+   },
+   "comentario": "Correta a E: o art. 127 da CF define o Ministério Público como instituição permanente, essencial à função jurisdicional, incumbido da defesa da ordem jurídica, do regime democrático e dos interesses sociais e individuais indisponíveis. A e B são a Advocacia Pública; C é a Defensoria Pública do art. 134; D é a PGFN. Não trocar os órgãos."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q34",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Fundamentos da República",
+   "num_original": 34,
+   "gab": "E",
+   "enunciado": "Considere os seguintes itens:\nI. a soberania.\nII. a plenitude de defesa.\nIII. o pluralismo político.\nIV. a inviolabilidade do domicílio.\nSão fundamentos da República Federativa do Brasil previstos no art. 1º da Constituição Federal o que consta de",
+   "alts": {
+    "A": "I e II, apenas.",
+    "B": "I, II, III e IV.",
+    "C": "II e IV, apenas.",
+    "D": "III e IV, apenas.",
+    "E": "I e III, apenas."
+   },
+   "comentario": "Correta a E: soberania e pluralismo político são fundamentos do art. 1º da CF. Plenitude de defesa é garantia do júri, art. 5º, XXXVIII, e inviolabilidade do domicílio é direito fundamental, art. 5º, XI. Fundamentos são só cinco: soberania, cidadania, dignidade da pessoa humana, valores sociais do trabalho e da livre iniciativa e pluralismo político."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q35",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direitos e garantias fundamentais",
+   "num_original": 35,
+   "gab": "A",
+   "enunciado": "Sobre os direitos e garantias fundamentais previstos no texto constitucional,",
+   "alts": {
+    "A": "a propriedade atenderá a sua função social.",
+    "B": "o Estado prestará assistência jurídica integral e gratuita de forma universal e independentemente da aferição de hipossuficiência.",
+    "C": "para o julgamento de crimes hediondos é permitida a criação de juízo ou tribunal de exceção.",
+    "D": "a lei penal retroagirá para todos os fins.",
+    "E": "ninguém será considerado culpado até o julgamento em segunda instância."
+   },
+   "comentario": "Correta a A: a propriedade atenderá a sua função social, art. 5º, XXIII, da CF. B erra: assistência jurídica gratuita é aos que comprovarem insuficiência de recursos, art. 5º, LXXIV. C viola a vedação de tribunal de exceção; D, a retroatividade só da lei penal mais benéfica; E, a presunção de inocência vai até o trânsito em julgado."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q36",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direito de propriedade",
+   "num_original": 36,
+   "gab": "D",
+   "enunciado": "Em relação à propriedade no ordenamento constitucional brasileiro:",
+   "alts": {
+    "A": "A pequena propriedade rural, trabalhada pela família, poderá ser penhorada para pagamento de débitos decorrentes de sua atividade produtiva.",
+    "B": "A função social da propriedade está circunscrita aos imóveis urbanos.",
+    "C": "O direito de propriedade em território nacional se restringe aos brasileiros natos.",
+    "D": "No caso de iminente perigo público, a autoridade competente poderá usar de propriedade particular, assegurada ao proprietário indenização ulterior, se houver dano.",
+    "E": "Ao poder público é vedado praticar atos de intervenção na propriedade privada."
+   },
+   "comentario": "Correta a D: no iminente perigo público, a autoridade pode usar propriedade particular, com indenização ulterior se houver dano, art. 5º, XXV, da CF. A inverte a impenhorabilidade da pequena propriedade rural familiar; B restringe a função social, que vale para urbana e rural; C e E inventam restrições e vedações que não existem."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q37",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direitos políticos",
+   "num_original": 37,
+   "gab": "B",
+   "enunciado": "São hipóteses de perda ou de suspensão dos direitos políticos previstas na Constituição Federal:",
+   "alts": {
+    "A": "Existência de processo criminal em andamento e condenação por improbidade administrativa.",
+    "B": "Cancelamento da naturalização por sentença transitada em julgado e incapacidade civil absoluta.",
+    "C": "Ausência de alistamento militar obrigatório e decretação de prisão civil por débitos alimentares.",
+    "D": "Perda da nacionalidade e condenação em processo por apuração de ato infracional.",
+    "E": "Inclusão de débito na Dívida Ativa da União e incapacidade civil relativa."
+   },
+   "comentario": "Correta a B: cancelamento da naturalização por sentença transitada em julgado é perda, e incapacidade civil absoluta é suspensão dos direitos políticos, art. 15 da CF. Processo em andamento não suspende; prisão civil por alimentos e dívida ativa não entram; incapacidade relativa também não. Só os casos do art. 15, sem invenção."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q38",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direitos sociais - décimo terceiro salário",
+   "num_original": 38,
+   "gab": "E",
+   "enunciado": "João mantém vínculo empregatício com a empresa “Projetos & Cia” e, atualmente, recebe salário no valor de R$ 2.000,00. Segundo a Constituição Federal, o pagamento de seu décimo terceiro salário deve ser baseado",
+   "alts": {
+    "A": "em valor estipulado pelo estatuto da empresa ou fixado em convenção coletiva.",
+    "B": "no salário-mínimo federal.",
+    "C": "na alíquota dos encargos previdenciários devidos.",
+    "D": "no salário-mínimo da sua categoria profissional.",
+    "E": "em sua remuneração integral."
+   },
+   "comentario": "Correta a E: o décimo terceiro salário é direito social calculado com base na remuneração integral, art. 7º, VIII, da CF. Não é salário-mínimo federal nem da categoria, nem alíquota previdenciária, nem valor que a empresa ou a convenção inventem abaixo da regra constitucional. Remuneração integral é a expressão que a FCC cobra."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q39",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Princípios tributários - seletividade",
+   "num_original": 39,
+   "gab": "C",
+   "enunciado": "A fixação de alíquotas diferenciadas para pagamento do Imposto sobre Produtos Industrializados (IPI) em razão da essencialidade do bem se refere ao princípio, do direito constitucional tributário,",
+   "alts": {
+    "A": "da anterioridade.",
+    "B": "da irretroatividade.",
+    "C": "da seletividade.",
+    "D": "do não confisco.",
+    "E": "da progressividade."
+   },
+   "comentario": "Correta a C: alíquotas do IPI diferenciadas conforme a essencialidade do produto é seletividade, art. 153, § 3º, I, da CF: produto essencial paga menos, supérfluo paga mais. Anterioridade e irretroatividade tratam de tempo; não confisco, de excesso; progressividade, de alíquota que sobe com a base, como no IR."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q40",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Poder Judiciário - órgãos",
+   "num_original": 40,
+   "gab": "A",
+   "enunciado": "Considere os seguintes itens:\nI. Conselho Nacional de Justiça.\nII. Ministério do Trabalho e Previdência.\nIII. Receita Federal do Brasil.\nIV. Supremo Tribunal Federal.\nSão órgãos do Poder Judiciário os que constam APENAS de",
+   "alts": {
+    "A": "I e IV.",
+    "B": "II e IV.",
+    "C": "II e III.",
+    "D": "I e III.",
+    "E": "III e IV."
+   },
+   "comentario": "Correta a A: CNJ e STF são órgãos do Poder Judiciário listados no art. 92 da CF. Ministério do Trabalho e Previdência é do Executivo, e Receita Federal também é órgão do Executivo federal. Pegadinha: o CNJ é órgão do Judiciário, mas tem função administrativa e correcional, não julga causas."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q41",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Ordem econômica",
+   "num_original": 41,
+   "gab": "C",
+   "enunciado": "Ao disciplinar os princípios gerais da atividade econômica, a Constituição Federal estabelece",
+   "alts": {
+    "A": "a concessão de privilégios fiscais às empresas públicas e sociedades de economia mista não extensivos às do setor privado.",
+    "B": "o tratamento favorecido para as sociedades anônimas com investimentos de capital estrangeiro, visando a incentivá-las pela simplificação de suas obrigações administrativas, tributárias, previdenciárias e creditícias.",
+    "C": "a observância na defesa do meio ambiente, mediante tratamento diferenciado de acordo com o impacto ambiental dos produtos e serviços, bem como de seus processos de elaboração e prestação.",
+    "D": "a vedação de atuação do Poder Público como agente normativo e regulador da atividade econômica.",
+    "E": "a ausência de reciprocidade quanto à ordenação do transporte internacional, observados os acordos firmados pela União."
+   },
+   "comentario": "Correta a C: a defesa do meio ambiente é princípio da ordem econômica, inclusive com tratamento diferenciado conforme o impacto ambiental, art. 170, VI, da CF. A viola a igualdade das estatais com o setor privado; B troca pequena empresa por sociedade anônima estrangeira; D nega o papel regulador do Estado; E nega a reciprocidade no transporte internacional."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q42",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Estabilidade - art. 41",
+   "num_original": 42,
+   "gab": "E",
+   "enunciado": "Assinale com V (verdadeiro) ou com F (falso) as seguintes afirmações sobre o regime jurídico constitucional dos servidores públicos:\n( ) A incorporação de vantagens de caráter temporário ou vinculadas ao exercício de função de confiança ou de cargo em comissão à remuneração do cargo efetivo é permitida pela Constituição Federal desde 2019 e deve ser disciplinada por lei complementar.\n( ) São estáveis após três anos de efetivo exercício os servidores nomeados para cargo de provimento efetivo em virtude de concurso público.\n( ) A aquisição da estabilidade do servidor público independe de avaliação especial de desempenho por comissão instituída para essa finalidade.\nA sequência correta de preenchimento dos parênteses, de cima para baixo, é:",
+   "alts": {
+    "A": "F – F – V.",
+    "B": "V – F – V.",
+    "C": "F – V – V.",
+    "D": "V – V – F.",
+    "E": "F – V – F."
+   },
+   "comentario": "Correta a E, F-V-F: desde a EC 103/2019 é vedada a incorporação de vantagens temporárias ou de função de confiança/comissão à remuneração do cargo efetivo, art. 39, § 9º. Estabilidade vem após três anos de efetivo exercício, art. 41, mas depende de avaliação especial de desempenho, art. 41, § 4º. Sem avaliação, sem estabilidade."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q43",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Congresso Nacional - competência exclusiva",
+   "num_original": 43,
+   "gab": "A",
+   "enunciado": "Constitui competência exclusiva do Congresso Nacional:",
+   "alts": {
+    "A": "Resolver definitivamente sobre tratados, acordos ou atos internacionais que acarretem encargos ou compromissos gravosos ao patrimônio nacional.",
+    "B": "Nomear e exonerar os Ministros de Estado.",
+    "C": "Sancionar, promulgar e fazer publicar as leis, bem como expedir decretos e regulamentos para sua fiel execução.",
+    "D": "Decretar o estado de defesa e o estado de sítio.",
+    "E": "Editar medidas provisórias com força de lei."
+   },
+   "comentario": "Correta a A: resolver definitivamente sobre tratados que acarretem encargos gravosos ao patrimônio nacional é competência exclusiva do Congresso Nacional, art. 49, I, da CF. Nomear ministro, sancionar lei, decretar estado de defesa/sítio e editar medida provisória são atos do Presidente da República. Exclusiva do Congresso não admite sanção presidencial."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q44",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Relações internacionais",
+   "num_original": 44,
+   "gab": "C",
+   "enunciado": "Em consonância com as normas constitucionais, trata-se de princípio pertencente às relações internacionais da República Federativa do Brasil:",
+   "alts": {
+    "A": "Liberdade de expressão.",
+    "B": "Pluralismo político.",
+    "C": "Prevalência dos direitos humanos.",
+    "D": "Liberdade de associação.",
+    "E": "Livre iniciativa."
+   },
+   "comentario": "Correta a C: prevalência dos direitos humanos é princípio das relações internacionais, art. 4º, II, da CF. Pluralismo político é fundamento do art. 1º; liberdade de expressão e de associação são direitos fundamentais do art. 5º; livre iniciativa é fundamento e princípio da ordem econômica. Cada princípio mora no seu artigo."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q45",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Cláusulas pétreas",
+   "num_original": 45,
+   "gab": "B",
+   "enunciado": "De acordo com o artigo 60, § 4º, da Constituição Federal, constitui cláusula pétrea:",
+   "alts": {
+    "A": "O presidencialismo.",
+    "B": "A separação dos Poderes.",
+    "C": "O voto censitário e secreto.",
+    "D": "O voto obrigatório.",
+    "E": "A forma republicana de governo."
+   },
+   "comentario": "Correta a B: a separação dos Poderes é cláusula pétrea do art. 60, § 4º, III, da CF. As pétreas são forma federativa, voto direto, secreto, universal e periódico, separação dos Poderes e direitos e garantias individuais. Presidencialismo, voto obrigatório, voto censitário e forma republicana podem ser mudados por emenda."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q46",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Princípio da legalidade",
+   "num_original": 46,
+   "gab": "B",
+   "enunciado": "Quando o texto constitucional de 1988 assegura que ninguém será obrigado a fazer ou deixar de fazer algo senão em virtude de lei, está se referindo ao princípio",
+   "alts": {
+    "A": "do contraditório e da ampla defesa.",
+    "B": "da legalidade.",
+    "C": "da isonomia.",
+    "D": "do devido processo legal.",
+    "E": "da inafastabilidade da jurisdição."
+   },
+   "comentario": "Correta a B: ninguém será obrigado a fazer ou deixar de fazer alguma coisa senão em virtude de lei é o princípio da legalidade, art. 5º, II, da CF. Isonomia é igualdade perante a lei; devido processo legal e contraditório são garantias processuais; inafastabilidade é o acesso ao Judiciário. A frase é a definição literal da legalidade."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q47",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Proteção ao trabalho - art. 7º, XXXIII",
+   "num_original": 47,
+   "gab": "D",
+   "enunciado": "Assinale com V (verdadeiro) ou com F (falso) as seguintes afirmações sobre as normas constitucionais de proteção ao trabalho de adolescentes:\n( ) É vedado o trabalho perigoso ou insalubre a pessoas menores de dezoito anos.\n( ) É permitido o trabalho noturno a adolescentes que possuam entre dezesseis e dezoito anos.\n( ) É permitido o trabalho insalubre a adolescentes menores de dezesseis anos na condição de aprendiz.\nA sequência correta de preenchimento dos parênteses, de cima para baixo, é:",
+   "alts": {
+    "A": "F – F – V.",
+    "B": "F – V – F.",
+    "C": "V – F – V.",
+    "D": "V – F – F.",
+    "E": "V – V – F."
+   },
+   "comentario": "Correta a D, V-F-F: o art. 7º, XXXIII, da CF veda trabalho noturno, perigoso ou insalubre a menores de dezoito anos e qualquer trabalho a menores de dezesseis, salvo aprendiz a partir dos quatorze. Nem o noturno dos 16 aos 18 nem o insalubre do aprendiz menor de 16 são permitidos. Aprendiz não libera trabalho insalubre."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q48",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Tratados internacionais - art. 5º, § 3º",
+   "num_original": 48,
+   "gab": "E",
+   "enunciado": "A exemplo do que ocorreu com a “Convenção Internacional sobre os direitos das Pessoas com Deficiência e seu Protocolo Facultativo”, segundo disposto na Constituição Federal, um tratado internacional de direitos humanos aprovado em dois turnos, em cada casa do Congresso Nacional, por três quintos dos votos dos respectivos membros, será equivalente",
+   "alts": {
+    "A": "à Lei Delegada.",
+    "B": "à Lei Complementar.",
+    "C": "à Lei Ordinária.",
+    "D": "ao Decreto Legislativo.",
+    "E": "à Emenda Constitucional."
+   },
+   "comentario": "Correta a E: tratado de direitos humanos aprovado em dois turnos, em cada Casa, por três quintos dos votos equivale à emenda constitucional, art. 5º, § 3º, da CF, como ocorreu com a Convenção da Pessoa com Deficiência. Sem esse rito qualificado, o tratado de direitos humanos fica como norma supralegal, acima da lei e abaixo da Constituição."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q49",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Competência tributária",
+   "num_original": 49,
+   "gab": "D",
+   "enunciado": "Considere os seguintes impostos:\nI. Imposto sobre produtos industrializados (IPI).\nII. Imposto de renda e proventos de qualquer natureza (IR).\nIII. Imposto sobre a propriedade predial e territorial urbana (IPTU).\nIV. Imposto sobre propriedade de veículos automotores (IPVA).\nOs entes federativos competentes por instituí-los, respectivamente, são:",
+   "alts": {
+    "A": "I: Municípios; II: União; III: Estados e Distrito Federal; IV: Estados e Distrito Federal",
+    "B": "I: Estados e Distrito Federal; II: União; III: Municípios; IV: Estados e Distrito Federal",
+    "C": "I: União; II: Municípios; III: Municípios; IV: União",
+    "D": "I: União; II: União; III: Municípios; IV: Estados e Distrito Federal",
+    "E": "I: União; II: Estados e Distrito Federal; III: Municípios; IV: União"
+   },
+   "comentario": "Correta a D: IPI e IR são da União, art. 153; IPTU é do Município, art. 156; IPVA é dos Estados e do Distrito Federal, art. 155. As demais embaralham os donos dos impostos. Mapa rápido: União fica com IPI/IR, Estado com IPVA/ICMS, Município com IPTU/ISS."
+  },
+  {
+   "id": "FCC_2022_DPEAM_ASSISTENTE_TECNICO_MEDIO-Q50",
+   "orgao": "DPE-AM",
+   "ano": 2022,
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direitos políticos - analfabeto",
+   "num_original": 50,
+   "gab": "A",
+   "enunciado": "Juliana é analfabeta e possui dúvidas sobre seus direitos políticos. Segundo a Constituição Federal de 1988, Juliana é",
+   "alts": {
+    "A": "inelegível e seu voto é facultativo.",
+    "B": "inelegível e seu voto é obrigatório.",
+    "C": "elegível e seu voto é facultativo.",
+    "D": "elegível e seu voto é obrigatório.",
+    "E": "inalistável e seu voto é obrigatório."
+   },
+   "comentario": "Correta a A: pelo art. 14 da CF, o analfabeto tem alistamento e voto facultativos, mas é inelegível. Não é inalistável: quem não pode se alistar é o estrangeiro e, durante o serviço militar obrigatório, o conscritos. Pegadinha dupla: voto facultativo não significa poder ser votado."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q43",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Ação popular",
+   "num_original": 43,
+   "gab": "B",
+   "enunciado": "João, cidadão brasileiro, encontra-se em pleno gozo de seus direitos políticos. Porém, sua irmã Maria, brasileira, não é eleitora e, não estando em pleno gozo dos direitos políticos, não é considerada cidadã. Nessas condições, baseando-se apenas nas informações fornecidas, com relação à propositura de ação popular que vise anular ato lesivo ao meio ambiente,",
+   "alts": {
+    "A": "ambos possuem legitimidade para propô-la, ficando, salvo comprovada a má-fé, isentos de custas judiciais e do ônus da sucumbência.",
+    "B": "apenas João possui legitimidade para propô-la, ficando, salvo comprovada a má-fé, isento de custas judiciais e do ônus da sucumbência.",
+    "C": "apenas João possui legitimidade para propô-la, devendo arcar com as custas judiciais e com o ônus da sucumbência, salvo se comprovada a insuficiência de recursos.",
+    "D": "ambos possuem legitimidade para propô-la, devendo arcar com as custas judiciais e com o ônus da sucumbência, salvo se comprovada a insuficiência de recursos.",
+    "E": "nenhum deles possui legitimidade para propô-la, uma vez que esta é reservada apenas aos partidos políticos com representação no Congresso Nacional e à organização sindical, entidade de classe ou associação legalmente constituída há um ano."
+   },
+   "comentario": "Correta a B: ação popular é do cidadão, art. 5º, LXXIII, da CF, ou seja, quem está no gozo dos direitos políticos; Maria, não eleitora, não tem legitimidade. João fica isento de custas e sucumbência, salvo má-fé comprovada. E descreve mandado de segurança coletivo, não ação popular. Cidadão aqui é conceito eleitoral, não só nacionalidade."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q44",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Nacionalidade - perda",
+   "num_original": 44,
+   "gab": "E",
+   "enunciado": "Tito é brasileiro nato e mora no Brasil. Porém, em virtude de seu trabalho, mudará para o país “X”, onde residirá. Ocorre que, referido país “X” impõe, por meio de suas normas, como condição para permanência em seu território, a naturalização de Tito – o que será feito por ele. Nesse caso, Tito",
+   "alts": {
+    "A": "não perderá a sua nacionalidade brasileira, apenas se voltar a residir no Brasil e optar, dentro do prazo de um ano, pela nacionalidade brasileira.",
+    "B": "terá declarada a perda da sua nacionalidade brasileira, assim que adquirir a outra nacionalidade.",
+    "C": "ficará com a nacionalidade brasileira suspensa até que deixe de trabalhar no local.",
+    "D": "terá declarada a perda da sua nacionalidade brasileira, se permanecer no país estrangeiro por mais de um ano contínuo.",
+    "E": "não perderá a sua nacionalidade brasileira."
+   },
+   "comentario": "Correta a E: pelo art. 12, § 4º, II, da CF, não perde a nacionalidade quem adquire outra por imposição do país de residência, como condição para permanência ou exercício de direitos civis. A perda só ocorre nos casos constitucionais, como naturalização voluntária fora das exceções. Imposição estrangeira não apaga a nacionalidade brasileira."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q45",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Direitos políticos - alistamento e voto",
+   "num_original": 45,
+   "gab": "E",
+   "enunciado": "O avô de Alba, Francisco, é brasileiro nato, tem 61 anos e é contador, enquanto o avô de Cláudia, Alex, também brasileiro nato, tem 75 anos de idade e é professor aposentado. Alba e Cláudia são vizinhas, brasileiras natas e possuem a mesma idade de 21 anos, sendo que Alba é analfabeta e Cláudia está concluindo a sua segunda universidade. Nesse caso hipotético, considerando apenas os dados fornecidos, o alistamento eleitoral e o voto são obrigatórios para",
+   "alts": {
+    "A": "Cláudia e facultativos para Francisco, Alex e Alba.",
+    "B": "Cláudia; facultativos para Francisco e para Alex; e Alba é inalistável.",
+    "C": "Francisco, Alba e Cláudia e facultativos para Alex.",
+    "D": "Alba e Cláudia, e facultativos para Francisco e Alex.",
+    "E": "Francisco e Cláudia, e facultativos para Alex e Alba."
+   },
+   "comentario": "Correta a E: alistamento e voto obrigatórios dos 18 aos 70 anos, art. 14, § 1º, da CF. Francisco, 61, e Cláudia, 21, são obrigados; Alex, 75, e Alba, analfabeta, têm voto facultativo. Alba não é inalistável, só facultativa. A idade de corte é 70, não 60 nem 65."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q46",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Competência legislativa",
+   "num_original": 46,
+   "gab": "D",
+   "enunciado": "Considere:\n\nI. Direito Urbanístico.\n\nII. Direito Civil.\n\nIII. Direito do Trabalho.\n\nIV. Direito Tributário.\n\nA competência para legislar sobre os ramos do Direito acima enumerados é privativa da União",
+   "alts": {
+    "A": "no item III; e da União, dos Estados e do Distrito Federal concorrentemente nos itens I, II e IV.",
+    "B": "no item IV; e comum da União, dos Estados, do Distrito Federal e dos Municípios nos itens I, II e III.",
+    "C": "nos itens II, III e IV; e da União, dos Estados e do Distrito Federal concorrentemente no item I.",
+    "D": "nos itens II e III; e da União, dos Estados e do Distrito Federal concorrentemente nos itens I e IV.",
+    "E": "no item II; e comum da União, dos Estados e do Distrito Federal nos itens I, III e IV."
+   },
+   "comentario": "Correta a D: Direito Civil e do Trabalho são privativos da União, art. 22, I, da CF. Direito Urbanístico e Tributário são de legislação concorrente da União, Estados e DF, art. 24, I. Município não entra na concorrente do art. 24. A lista do art. 22 é privativa; a do art. 24, concorrente."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q47",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Emenda constitucional - cláusula pétrea",
+   "num_original": 47,
+   "gab": "A",
+   "enunciado": "Suponha-se que seja feita uma proposta de Emenda à Constituição Federal, pelo Presidente da República, a fim de excluir a possibilidade de impetração de mandado de segurança individual, mantendo-o, apenas, na sua modalidade coletiva, na forma legalmente descrita. Com base apenas nas informações fornecidas, essa proposta de emenda constitucional",
+   "alts": {
+    "A": "não será objeto de deliberação, pois não é possível a proposta de emenda tendente a abolir os direitos e garantias individuais.",
+    "B": "poderá ser objeto de deliberação, pois não visa abolir nenhum direito ou garantia individual, uma vez que mantida a forma coletiva do mandado de segurança.",
+    "C": "não será objeto de deliberação, pois a Constituição somente poderá ser emendada mediante proposta de um terço, no mínimo, dos membros da Câmara dos Deputados ou do Senado Federal.",
+    "D": "poderá ser objeto de deliberação e será considerada aprovada se obtiver em cada Casa do Congresso Nacional três quintos dos votos dos respectivos membros.",
+    "E": "poderá ser objeto de deliberação e será considerada aprovada se obtiver, no mínimo, um terço dos votos dos membros da Câmara dos Deputados ou do Senado Federal."
+   },
+   "comentario": "Correta a A: mandado de segurança individual é direito e garantia individual; proposta de emenda tendente a aboli-lo não será objeto de deliberação, art. 60, § 4º, IV, da CF, mesmo mantendo o coletivo. C erra porque o Presidente também pode propor emenda, art. 60, I. Cláusula pétrea barra até a deliberação."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q48",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Sanções constitucionais - art. 37, § 4º",
+   "num_original": 48,
+   "gab": "C",
+   "enunciado": "Frederico, servidor público, foi condenado por sentença transitada em julgado pela prática de atos de improbidade administrativa que causaram prejuízo ao erário. Nesse caso, Frederico",
+   "alts": {
+    "A": "perderá seus direitos políticos, mas não será suspenso da função pública por ele exercida, nem a perderá, desde que haja o ressarcimento ao erário do dano causado pelos atos de improbidade que praticou.",
+    "B": "perderá seus direitos políticos e será suspenso da função pública que exerce, além de seus atos implicarem a indisponibilidade de bens e o ressarcimento ao erário, na forma e gradação previstas em lei, sem prejuízo da ação penal cabível.",
+    "C": "terá suspensos seus direitos políticos e perderá a função pública, além de seus atos implicarem a indisponibilidade de bens e o ressarcimento ao erário, na forma e gradação previstas em lei, sem prejuízo da ação penal cabível.",
+    "D": "será suspenso da função pública por ele exercida, haja ou não o ressarcimento ao erário do dano que causou com seus atos de improbidade, mas não terá suspensos os seus direitos políticos, nem os perderá.",
+    "E": "deverá ressarcir ao erário o prejuízo causado, não podendo perder ou ter suspensa a função pública que exerce por força de aprovação em concurso público, e terá suspensos seus direitos políticos."
+   },
+   "comentario": "Correta a C: improbidade gera suspensão dos direitos políticos, perda da função pública, indisponibilidade dos bens e ressarcimento ao erário, art. 37, § 4º, da CF, sem prejuízo da ação penal. Não é perda dos direitos políticos, é suspensão; e ressarcir não salva a função. A e B trocam suspensão por perda."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q49",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Poder Judiciário - promoção de juiz do trabalho",
+   "num_original": 49,
+   "gab": "B",
+   "enunciado": "Jerônimo, juiz do trabalho de primeiro grau, foi promovido para o Tribunal Regional do Trabalho da 9ª Região, por merecimento.\n\nA próxima promoção de juiz do trabalho de primeiro grau para o mesmo Tribunal Regional acontecerá por",
+   "alts": {
+    "A": "merecimento, devendo ser ele brasileiro e possuir mais de 30 e menos de 70 anos de idade.",
+    "B": "antiguidade, devendo ser ele brasileiro e possuir mais de 30 e menos de 70 anos de idade.",
+    "C": "antiguidade, sendo nomeado pelo Presidente do Tribunal Superior do Trabalho.",
+    "D": "merecimento, sendo nomeado pelo Presidente da República.",
+    "E": "antiguidade ou merecimento, critério que será determinado pelo Presidente da República."
+   },
+   "comentario": "Correta a B: promoção de juiz alterna merecimento e antiguidade, art. 93, II, da CF; se a última foi por merecimento, a próxima é por antiguidade. Idade de mais de 30 e menos de 70 é requisito do quinto constitucional para tribunal, não dessa promoção. Nomeação pelo Presidente da República também é do quinto, não da carreira."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q50",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Controle de constitucionalidade - ADI",
+   "num_original": 50,
+   "gab": "C",
+   "enunciado": "A propositura da ação direta de inconstitucionalidade de lei estadual pela Mesa do Congresso Nacional",
+   "alts": {
+    "A": "é possível e a ação será apreciada pelo Supremo Tribunal Federal, sendo que o Procurador-Geral da República deverá ser previamente ouvido.",
+    "B": "é possível e a ação será apreciada pelo Supremo Tribunal Federal, sendo que o Advogado-Geral da União será citado para defender a lei impugnada.",
+    "C": "não é possível, por faltar-lhe legitimidade.",
+    "D": "é possível e será apreciada pelo Superior Tribunal de Justiça, sem a necessidade de oitiva do Procurador-Geral da República.",
+    "E": "não é possível, por se tratar de lei estadual."
+   },
+   "comentario": "Correta a C: a Mesa do Congresso Nacional não está entre os legitimados para ADI do art. 103 da CF; legitimadas são as Mesas do Senado, da Câmara e de Assembleia Legislativa ou Câmara Legislativa do DF. ADI de lei estadual vai ao STF, e o AGU defende a lei, mas sem legitimidade a ação nem nasce."
+  },
+  {
+   "id": "FCC_2022_TRT9_TECNICO_MEDIO-Q51",
+   "orgao": "TRT9 (PR)",
+   "ano": 2022,
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "disciplina": "Constitucional",
+   "assunto": "Presidente da República - competências privativas",
+   "num_original": 51,
+   "gab": "A",
+   "enunciado": "Considere:\n\nI. Exercer, exclusivamente, sem auxílio dos Ministros de Estado, a direção superior da Administração federal.\n\nII. Vetar projetos de lei, total ou parcialmente.\n\nIII. Celebrar tratados, convenções e atos internacionais, sujeitos a referendo do Senado Federal.\n\nIV. Decretar e executar a intervenção federal.\n\nCompete privativamente ao Presidente da República o que se afirma APENAS em",
+   "alts": {
+    "A": "II e IV.",
+    "B": "I e IV.",
+    "C": "II, III e IV.",
+    "D": "I e III.",
+    "E": "II e III."
+   },
+   "comentario": "Correta a A: vetar projeto de lei e decretar e executar intervenção federal são competências privativas do Presidente, art. 84 da CF. O item I erra no exclusivamente, sem auxílio dos ministros: a direção superior é exercida com auxílio deles. O item III erra no referendo do Senado: tratados são sujeitos a referendo do Congresso Nacional."
   }
  ]
 }

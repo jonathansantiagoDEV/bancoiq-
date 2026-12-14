@@ -1,0 +1,115 @@
+Prova oficial FCC - TRT9 (PR) (2022) - Técnico Judiciário - Área Administrativa - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/trt9r122/provas/Prova-D04-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/trt9r122/gabaritos/todos.html
+
+Questão 1 | Constitucional - Ação popular
+João, cidadão brasileiro, encontra-se em pleno gozo de seus direitos políticos. Porém, sua irmã Maria, brasileira, não é eleitora e, não estando em pleno gozo dos direitos políticos, não é considerada cidadã. Nessas condições, baseando-se apenas nas informações fornecidas, com relação à propositura de ação popular que vise anular ato lesivo ao meio ambiente,
+  A) ambos possuem legitimidade para propô-la, ficando, salvo comprovada a má-fé, isentos de custas judiciais e do ônus da sucumbência.
+  B) apenas João possui legitimidade para propô-la, ficando, salvo comprovada a má-fé, isento de custas judiciais e do ônus da sucumbência.
+  C) apenas João possui legitimidade para propô-la, devendo arcar com as custas judiciais e com o ônus da sucumbência, salvo se comprovada a insuficiência de recursos.
+  D) ambos possuem legitimidade para propô-la, devendo arcar com as custas judiciais e com o ônus da sucumbência, salvo se comprovada a insuficiência de recursos.
+  E) nenhum deles possui legitimidade para propô-la, uma vez que esta é reservada apenas aos partidos políticos com representação no Congresso Nacional e à organização sindical, entidade de classe ou associação legalmente constituída há um ano.
+Gabarito: B
+Comentário: Correta a B: ação popular é do cidadão, art. 5º, LXXIII, da CF, ou seja, quem está no gozo dos direitos políticos; Maria, não eleitora, não tem legitimidade. João fica isento de custas e sucumbência, salvo má-fé comprovada. E descreve mandado de segurança coletivo, não ação popular. Cidadão aqui é conceito eleitoral, não só nacionalidade.
+
+Questão 2 | Constitucional - Nacionalidade - perda
+Tito é brasileiro nato e mora no Brasil. Porém, em virtude de seu trabalho, mudará para o país “X”, onde residirá. Ocorre que, referido país “X” impõe, por meio de suas normas, como condição para permanência em seu território, a naturalização de Tito – o que será feito por ele. Nesse caso, Tito
+  A) não perderá a sua nacionalidade brasileira, apenas se voltar a residir no Brasil e optar, dentro do prazo de um ano, pela nacionalidade brasileira.
+  B) terá declarada a perda da sua nacionalidade brasileira, assim que adquirir a outra nacionalidade.
+  C) ficará com a nacionalidade brasileira suspensa até que deixe de trabalhar no local.
+  D) terá declarada a perda da sua nacionalidade brasileira, se permanecer no país estrangeiro por mais de um ano contínuo.
+  E) não perderá a sua nacionalidade brasileira.
+Gabarito: E
+Comentário: Correta a E: pelo art. 12, § 4º, II, da CF, não perde a nacionalidade quem adquire outra por imposição do país de residência, como condição para permanência ou exercício de direitos civis. A perda só ocorre nos casos constitucionais, como naturalização voluntária fora das exceções. Imposição estrangeira não apaga a nacionalidade brasileira.
+
+Questão 3 | Constitucional - Direitos políticos - alistamento e voto
+O avô de Alba, Francisco, é brasileiro nato, tem 61 anos e é contador, enquanto o avô de Cláudia, Alex, também brasileiro nato, tem 75 anos de idade e é professor aposentado. Alba e Cláudia são vizinhas, brasileiras natas e possuem a mesma idade de 21 anos, sendo que Alba é analfabeta e Cláudia está concluindo a sua segunda universidade. Nesse caso hipotético, considerando apenas os dados fornecidos, o alistamento eleitoral e o voto são obrigatórios para
+  A) Cláudia e facultativos para Francisco, Alex e Alba.
+  B) Cláudia; facultativos para Francisco e para Alex; e Alba é inalistável.
+  C) Francisco, Alba e Cláudia e facultativos para Alex.
+  D) Alba e Cláudia, e facultativos para Francisco e Alex.
+  E) Francisco e Cláudia, e facultativos para Alex e Alba.
+Gabarito: E
+Comentário: Correta a E: alistamento e voto obrigatórios dos 18 aos 70 anos, art. 14, § 1º, da CF. Francisco, 61, e Cláudia, 21, são obrigados; Alex, 75, e Alba, analfabeta, têm voto facultativo. Alba não é inalistável, só facultativa. A idade de corte é 70, não 60 nem 65.
+
+Questão 4 | Constitucional - Competência legislativa
+Considere:
+
+I. Direito Urbanístico.
+
+II. Direito Civil.
+
+III. Direito do Trabalho.
+
+IV. Direito Tributário.
+
+A competência para legislar sobre os ramos do Direito acima enumerados é privativa da União
+  A) no item III; e da União, dos Estados e do Distrito Federal concorrentemente nos itens I, II e IV.
+  B) no item IV; e comum da União, dos Estados, do Distrito Federal e dos Municípios nos itens I, II e III.
+  C) nos itens II, III e IV; e da União, dos Estados e do Distrito Federal concorrentemente no item I.
+  D) nos itens II e III; e da União, dos Estados e do Distrito Federal concorrentemente nos itens I e IV.
+  E) no item II; e comum da União, dos Estados e do Distrito Federal nos itens I, III e IV.
+Gabarito: D
+Comentário: Correta a D: Direito Civil e do Trabalho são privativos da União, art. 22, I, da CF. Direito Urbanístico e Tributário são de legislação concorrente da União, Estados e DF, art. 24, I. Município não entra na concorrente do art. 24. A lista do art. 22 é privativa; a do art. 24, concorrente.
+
+Questão 5 | Constitucional - Emenda constitucional - cláusula pétrea
+Suponha-se que seja feita uma proposta de Emenda à Constituição Federal, pelo Presidente da República, a fim de excluir a possibilidade de impetração de mandado de segurança individual, mantendo-o, apenas, na sua modalidade coletiva, na forma legalmente descrita. Com base apenas nas informações fornecidas, essa proposta de emenda constitucional
+  A) não será objeto de deliberação, pois não é possível a proposta de emenda tendente a abolir os direitos e garantias individuais.
+  B) poderá ser objeto de deliberação, pois não visa abolir nenhum direito ou garantia individual, uma vez que mantida a forma coletiva do mandado de segurança.
+  C) não será objeto de deliberação, pois a Constituição somente poderá ser emendada mediante proposta de um terço, no mínimo, dos membros da Câmara dos Deputados ou do Senado Federal.
+  D) poderá ser objeto de deliberação e será considerada aprovada se obtiver em cada Casa do Congresso Nacional três quintos dos votos dos respectivos membros.
+  E) poderá ser objeto de deliberação e será considerada aprovada se obtiver, no mínimo, um terço dos votos dos membros da Câmara dos Deputados ou do Senado Federal.
+Gabarito: A
+Comentário: Correta a A: mandado de segurança individual é direito e garantia individual; proposta de emenda tendente a aboli-lo não será objeto de deliberação, art. 60, § 4º, IV, da CF, mesmo mantendo o coletivo. C erra porque o Presidente também pode propor emenda, art. 60, I. Cláusula pétrea barra até a deliberação.
+
+Questão 6 | Constitucional - Sanções constitucionais - art. 37, § 4º
+Frederico, servidor público, foi condenado por sentença transitada em julgado pela prática de atos de improbidade administrativa que causaram prejuízo ao erário. Nesse caso, Frederico
+  A) perderá seus direitos políticos, mas não será suspenso da função pública por ele exercida, nem a perderá, desde que haja o ressarcimento ao erário do dano causado pelos atos de improbidade que praticou.
+  B) perderá seus direitos políticos e será suspenso da função pública que exerce, além de seus atos implicarem a indisponibilidade de bens e o ressarcimento ao erário, na forma e gradação previstas em lei, sem prejuízo da ação penal cabível.
+  C) terá suspensos seus direitos políticos e perderá a função pública, além de seus atos implicarem a indisponibilidade de bens e o ressarcimento ao erário, na forma e gradação previstas em lei, sem prejuízo da ação penal cabível.
+  D) será suspenso da função pública por ele exercida, haja ou não o ressarcimento ao erário do dano que causou com seus atos de improbidade, mas não terá suspensos os seus direitos políticos, nem os perderá.
+  E) deverá ressarcir ao erário o prejuízo causado, não podendo perder ou ter suspensa a função pública que exerce por força de aprovação em concurso público, e terá suspensos seus direitos políticos.
+Gabarito: C
+Comentário: Correta a C: improbidade gera suspensão dos direitos políticos, perda da função pública, indisponibilidade dos bens e ressarcimento ao erário, art. 37, § 4º, da CF, sem prejuízo da ação penal. Não é perda dos direitos políticos, é suspensão; e ressarcir não salva a função. A e B trocam suspensão por perda.
+
+Questão 7 | Constitucional - Poder Judiciário - promoção de juiz do trabalho
+Jerônimo, juiz do trabalho de primeiro grau, foi promovido para o Tribunal Regional do Trabalho da 9ª Região, por merecimento.
+
+A próxima promoção de juiz do trabalho de primeiro grau para o mesmo Tribunal Regional acontecerá por
+  A) merecimento, devendo ser ele brasileiro e possuir mais de 30 e menos de 70 anos de idade.
+  B) antiguidade, devendo ser ele brasileiro e possuir mais de 30 e menos de 70 anos de idade.
+  C) antiguidade, sendo nomeado pelo Presidente do Tribunal Superior do Trabalho.
+  D) merecimento, sendo nomeado pelo Presidente da República.
+  E) antiguidade ou merecimento, critério que será determinado pelo Presidente da República.
+Gabarito: B
+Comentário: Correta a B: promoção de juiz alterna merecimento e antiguidade, art. 93, II, da CF; se a última foi por merecimento, a próxima é por antiguidade. Idade de mais de 30 e menos de 70 é requisito do quinto constitucional para tribunal, não dessa promoção. Nomeação pelo Presidente da República também é do quinto, não da carreira.
+
+Questão 8 | Constitucional - Controle de constitucionalidade - ADI
+A propositura da ação direta de inconstitucionalidade de lei estadual pela Mesa do Congresso Nacional
+  A) é possível e a ação será apreciada pelo Supremo Tribunal Federal, sendo que o Procurador-Geral da República deverá ser previamente ouvido.
+  B) é possível e a ação será apreciada pelo Supremo Tribunal Federal, sendo que o Advogado-Geral da União será citado para defender a lei impugnada.
+  C) não é possível, por faltar-lhe legitimidade.
+  D) é possível e será apreciada pelo Superior Tribunal de Justiça, sem a necessidade de oitiva do Procurador-Geral da República.
+  E) não é possível, por se tratar de lei estadual.
+Gabarito: C
+Comentário: Correta a C: a Mesa do Congresso Nacional não está entre os legitimados para ADI do art. 103 da CF; legitimadas são as Mesas do Senado, da Câmara e de Assembleia Legislativa ou Câmara Legislativa do DF. ADI de lei estadual vai ao STF, e o AGU defende a lei, mas sem legitimidade a ação nem nasce.
+
+Questão 9 | Constitucional - Presidente da República - competências privativas
+Considere:
+
+I. Exercer, exclusivamente, sem auxílio dos Ministros de Estado, a direção superior da Administração federal.
+
+II. Vetar projetos de lei, total ou parcialmente.
+
+III. Celebrar tratados, convenções e atos internacionais, sujeitos a referendo do Senado Federal.
+
+IV. Decretar e executar a intervenção federal.
+
+Compete privativamente ao Presidente da República o que se afirma APENAS em
+  A) II e IV.
+  B) I e IV.
+  C) II, III e IV.
+  D) I e III.
+  E) II e III.
+Gabarito: A
+Comentário: Correta a A: vetar projeto de lei e decretar e executar intervenção federal são competências privativas do Presidente, art. 84 da CF. O item I erra no exclusivamente, sem auxílio dos ministros: a direção superior é exercida com auxílio deles. O item III erra no referendo do Senado: tratados são sujeitos a referendo do Congresso Nacional.

@@ -578,6 +578,63 @@
    "url_prova": "https://www.concursosfcc.com.br/concursos/trf4r119/provas/Prova-01-Tipo-001.pdf",
    "url_gabarito": "https://www.concursosfcc.com.br/concursos/trf4r119/gabaritos/todos.html",
    "arquivo_preparado": "fcc-2019-trf4-analista-judiciaria-superior.pdf"
+  },
+  {
+   "id": "fcc-2023-mppb-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2023,
+   "orgao": "MP-PB",
+   "cargo": "Técnico Ministerial Sem Especialidade",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 8,
+   "disciplinas": [
+    {
+     "nome": "Constitucional",
+     "questoes": 8
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/mpepb123/provas/Prova-E05-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/mpepb123/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2023-mppb-tecnico-medio.txt"
+  },
+  {
+   "id": "fcc-2022-dpeam-assistente-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "DPE-AM",
+   "cargo": "Assistente Técnico de Defensoria - Assistente Técnico Administrativo",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 17,
+   "disciplinas": [
+    {
+     "nome": "Constitucional",
+     "questoes": 17
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/dpeam221/provas/Prova-B01-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/dpeam221/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-dpeam-assistente-tecnico-medio.txt"
+  },
+  {
+   "id": "fcc-2022-trt9-tecnico-medio",
+   "banca": "FCC",
+   "ano": 2022,
+   "orgao": "TRT9 (PR)",
+   "cargo": "Técnico Judiciário - Área Administrativa",
+   "nivel": "medio",
+   "fonte": "oficial_fcc",
+   "questoes_aproveitaveis": 9,
+   "disciplinas": [
+    {
+     "nome": "Constitucional",
+     "questoes": 9
+    }
+   ],
+   "url_prova": "https://www.concursosfcc.com.br/concursos/trt9r122/provas/Prova-D04-Tipo-001-1.pdf",
+   "url_gabarito": "https://www.concursosfcc.com.br/concursos/trt9r122/gabaritos/todos.html",
+   "arquivo_preparado": "fcc-2022-trt9-tecnico-medio.txt"
   }
  ]
 }

@@ -771,7 +771,8 @@ async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
         cargo=prova.get("cargo", ""), nivel=prova.get("nivel", ""),
         fonte="oficial_fcc", prova_oficial=True)
     resultado = await _importar_arquivo(caminho, _hash_arquivo(caminho), caminho.name,
-                                        "application/pdf", meta, db, mover=False)
+                                        "text/plain" if caminho.suffix.lower() == ".txt" else "application/pdf",
+                                        meta, db, mover=False)
     if resultado.duplicado:
         raise HTTPException(409, resultado.message)
     try:

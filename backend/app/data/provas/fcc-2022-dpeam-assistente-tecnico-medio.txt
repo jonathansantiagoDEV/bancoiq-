@@ -1,0 +1,196 @@
+Prova oficial FCC - DPE-AM (2022) - Assistente Técnico de Defensoria - Assistente Técnico Administrativo - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/dpeam221/provas/Prova-B01-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/dpeam221/gabaritos/todos.html
+
+Questão 1 | Constitucional - Fundamentos da República
+Considere os seguintes itens:
+I. a soberania.
+II. a plenitude de defesa.
+III. o pluralismo político.
+IV. a inviolabilidade do domicílio.
+São fundamentos da República Federativa do Brasil previstos no art. 1º da Constituição Federal o que consta de
+  A) I e II, apenas.
+  B) I, II, III e IV.
+  C) II e IV, apenas.
+  D) III e IV, apenas.
+  E) I e III, apenas.
+Gabarito: E
+Comentário: Correta a E: soberania e pluralismo político são fundamentos do art. 1º da CF. Plenitude de defesa é garantia do júri, art. 5º, XXXVIII, e inviolabilidade do domicílio é direito fundamental, art. 5º, XI. Fundamentos são só cinco: soberania, cidadania, dignidade da pessoa humana, valores sociais do trabalho e da livre iniciativa e pluralismo político.
+
+Questão 2 | Constitucional - Direitos e garantias fundamentais
+Sobre os direitos e garantias fundamentais previstos no texto constitucional,
+  A) a propriedade atenderá a sua função social.
+  B) o Estado prestará assistência jurídica integral e gratuita de forma universal e independentemente da aferição de hipossuficiência.
+  C) para o julgamento de crimes hediondos é permitida a criação de juízo ou tribunal de exceção.
+  D) a lei penal retroagirá para todos os fins.
+  E) ninguém será considerado culpado até o julgamento em segunda instância.
+Gabarito: A
+Comentário: Correta a A: a propriedade atenderá a sua função social, art. 5º, XXIII, da CF. B erra: assistência jurídica gratuita é aos que comprovarem insuficiência de recursos, art. 5º, LXXIV. C viola a vedação de tribunal de exceção; D, a retroatividade só da lei penal mais benéfica; E, a presunção de inocência vai até o trânsito em julgado.
+
+Questão 3 | Constitucional - Direito de propriedade
+Em relação à propriedade no ordenamento constitucional brasileiro:
+  A) A pequena propriedade rural, trabalhada pela família, poderá ser penhorada para pagamento de débitos decorrentes de sua atividade produtiva.
+  B) A função social da propriedade está circunscrita aos imóveis urbanos.
+  C) O direito de propriedade em território nacional se restringe aos brasileiros natos.
+  D) No caso de iminente perigo público, a autoridade competente poderá usar de propriedade particular, assegurada ao proprietário indenização ulterior, se houver dano.
+  E) Ao poder público é vedado praticar atos de intervenção na propriedade privada.
+Gabarito: D
+Comentário: Correta a D: no iminente perigo público, a autoridade pode usar propriedade particular, com indenização ulterior se houver dano, art. 5º, XXV, da CF. A inverte a impenhorabilidade da pequena propriedade rural familiar; B restringe a função social, que vale para urbana e rural; C e E inventam restrições e vedações que não existem.
+
+Questão 4 | Constitucional - Direitos políticos
+São hipóteses de perda ou de suspensão dos direitos políticos previstas na Constituição Federal:
+  A) Existência de processo criminal em andamento e condenação por improbidade administrativa.
+  B) Cancelamento da naturalização por sentença transitada em julgado e incapacidade civil absoluta.
+  C) Ausência de alistamento militar obrigatório e decretação de prisão civil por débitos alimentares.
+  D) Perda da nacionalidade e condenação em processo por apuração de ato infracional.
+  E) Inclusão de débito na Dívida Ativa da União e incapacidade civil relativa.
+Gabarito: B
+Comentário: Correta a B: cancelamento da naturalização por sentença transitada em julgado é perda, e incapacidade civil absoluta é suspensão dos direitos políticos, art. 15 da CF. Processo em andamento não suspende; prisão civil por alimentos e dívida ativa não entram; incapacidade relativa também não. Só os casos do art. 15, sem invenção.
+
+Questão 5 | Constitucional - Direitos sociais - décimo terceiro salário
+João mantém vínculo empregatício com a empresa “Projetos & Cia” e, atualmente, recebe salário no valor de R$ 2.000,00. Segundo a Constituição Federal, o pagamento de seu décimo terceiro salário deve ser baseado
+  A) em valor estipulado pelo estatuto da empresa ou fixado em convenção coletiva.
+  B) no salário-mínimo federal.
+  C) na alíquota dos encargos previdenciários devidos.
+  D) no salário-mínimo da sua categoria profissional.
+  E) em sua remuneração integral.
+Gabarito: E
+Comentário: Correta a E: o décimo terceiro salário é direito social calculado com base na remuneração integral, art. 7º, VIII, da CF. Não é salário-mínimo federal nem da categoria, nem alíquota previdenciária, nem valor que a empresa ou a convenção inventem abaixo da regra constitucional. Remuneração integral é a expressão que a FCC cobra.
+
+Questão 6 | Constitucional - Princípios tributários - seletividade
+A fixação de alíquotas diferenciadas para pagamento do Imposto sobre Produtos Industrializados (IPI) em razão da essencialidade do bem se refere ao princípio, do direito constitucional tributário,
+  A) da anterioridade.
+  B) da irretroatividade.
+  C) da seletividade.
+  D) do não confisco.
+  E) da progressividade.
+Gabarito: C
+Comentário: Correta a C: alíquotas do IPI diferenciadas conforme a essencialidade do produto é seletividade, art. 153, § 3º, I, da CF: produto essencial paga menos, supérfluo paga mais. Anterioridade e irretroatividade tratam de tempo; não confisco, de excesso; progressividade, de alíquota que sobe com a base, como no IR.
+
+Questão 7 | Constitucional - Poder Judiciário - órgãos
+Considere os seguintes itens:
+I. Conselho Nacional de Justiça.
+II. Ministério do Trabalho e Previdência.
+III. Receita Federal do Brasil.
+IV. Supremo Tribunal Federal.
+São órgãos do Poder Judiciário os que constam APENAS de
+  A) I e IV.
+  B) II e IV.
+  C) II e III.
+  D) I e III.
+  E) III e IV.
+Gabarito: A
+Comentário: Correta a A: CNJ e STF são órgãos do Poder Judiciário listados no art. 92 da CF. Ministério do Trabalho e Previdência é do Executivo, e Receita Federal também é órgão do Executivo federal. Pegadinha: o CNJ é órgão do Judiciário, mas tem função administrativa e correcional, não julga causas.
+
+Questão 8 | Constitucional - Ordem econômica
+Ao disciplinar os princípios gerais da atividade econômica, a Constituição Federal estabelece
+  A) a concessão de privilégios fiscais às empresas públicas e sociedades de economia mista não extensivos às do setor privado.
+  B) o tratamento favorecido para as sociedades anônimas com investimentos de capital estrangeiro, visando a incentivá-las pela simplificação de suas obrigações administrativas, tributárias, previdenciárias e creditícias.
+  C) a observância na defesa do meio ambiente, mediante tratamento diferenciado de acordo com o impacto ambiental dos produtos e serviços, bem como de seus processos de elaboração e prestação.
+  D) a vedação de atuação do Poder Público como agente normativo e regulador da atividade econômica.
+  E) a ausência de reciprocidade quanto à ordenação do transporte internacional, observados os acordos firmados pela União.
+Gabarito: C
+Comentário: Correta a C: a defesa do meio ambiente é princípio da ordem econômica, inclusive com tratamento diferenciado conforme o impacto ambiental, art. 170, VI, da CF. A viola a igualdade das estatais com o setor privado; B troca pequena empresa por sociedade anônima estrangeira; D nega o papel regulador do Estado; E nega a reciprocidade no transporte internacional.
+
+Questão 9 | Constitucional - Estabilidade - art. 41
+Assinale com V (verdadeiro) ou com F (falso) as seguintes afirmações sobre o regime jurídico constitucional dos servidores públicos:
+( ) A incorporação de vantagens de caráter temporário ou vinculadas ao exercício de função de confiança ou de cargo em comissão à remuneração do cargo efetivo é permitida pela Constituição Federal desde 2019 e deve ser disciplinada por lei complementar.
+( ) São estáveis após três anos de efetivo exercício os servidores nomeados para cargo de provimento efetivo em virtude de concurso público.
+( ) A aquisição da estabilidade do servidor público independe de avaliação especial de desempenho por comissão instituída para essa finalidade.
+A sequência correta de preenchimento dos parênteses, de cima para baixo, é:
+  A) F – F – V.
+  B) V – F – V.
+  C) F – V – V.
+  D) V – V – F.
+  E) F – V – F.
+Gabarito: E
+Comentário: Correta a E, F-V-F: desde a EC 103/2019 é vedada a incorporação de vantagens temporárias ou de função de confiança/comissão à remuneração do cargo efetivo, art. 39, § 9º. Estabilidade vem após três anos de efetivo exercício, art. 41, mas depende de avaliação especial de desempenho, art. 41, § 4º. Sem avaliação, sem estabilidade.
+
+Questão 10 | Constitucional - Congresso Nacional - competência exclusiva
+Constitui competência exclusiva do Congresso Nacional:
+  A) Resolver definitivamente sobre tratados, acordos ou atos internacionais que acarretem encargos ou compromissos gravosos ao patrimônio nacional.
+  B) Nomear e exonerar os Ministros de Estado.
+  C) Sancionar, promulgar e fazer publicar as leis, bem como expedir decretos e regulamentos para sua fiel execução.
+  D) Decretar o estado de defesa e o estado de sítio.
+  E) Editar medidas provisórias com força de lei.
+Gabarito: A
+Comentário: Correta a A: resolver definitivamente sobre tratados que acarretem encargos gravosos ao patrimônio nacional é competência exclusiva do Congresso Nacional, art. 49, I, da CF. Nomear ministro, sancionar lei, decretar estado de defesa/sítio e editar medida provisória são atos do Presidente da República. Exclusiva do Congresso não admite sanção presidencial.
+
+Questão 11 | Constitucional - Relações internacionais
+Em consonância com as normas constitucionais, trata-se de princípio pertencente às relações internacionais da República Federativa do Brasil:
+  A) Liberdade de expressão.
+  B) Pluralismo político.
+  C) Prevalência dos direitos humanos.
+  D) Liberdade de associação.
+  E) Livre iniciativa.
+Gabarito: C
+Comentário: Correta a C: prevalência dos direitos humanos é princípio das relações internacionais, art. 4º, II, da CF. Pluralismo político é fundamento do art. 1º; liberdade de expressão e de associação são direitos fundamentais do art. 5º; livre iniciativa é fundamento e princípio da ordem econômica. Cada princípio mora no seu artigo.
+
+Questão 12 | Constitucional - Cláusulas pétreas
+De acordo com o artigo 60, § 4º, da Constituição Federal, constitui cláusula pétrea:
+  A) O presidencialismo.
+  B) A separação dos Poderes.
+  C) O voto censitário e secreto.
+  D) O voto obrigatório.
+  E) A forma republicana de governo.
+Gabarito: B
+Comentário: Correta a B: a separação dos Poderes é cláusula pétrea do art. 60, § 4º, III, da CF. As pétreas são forma federativa, voto direto, secreto, universal e periódico, separação dos Poderes e direitos e garantias individuais. Presidencialismo, voto obrigatório, voto censitário e forma republicana podem ser mudados por emenda.
+
+Questão 13 | Constitucional - Princípio da legalidade
+Quando o texto constitucional de 1988 assegura que ninguém será obrigado a fazer ou deixar de fazer algo senão em virtude de lei, está se referindo ao princípio
+  A) do contraditório e da ampla defesa.
+  B) da legalidade.
+  C) da isonomia.
+  D) do devido processo legal.
+  E) da inafastabilidade da jurisdição.
+Gabarito: B
+Comentário: Correta a B: ninguém será obrigado a fazer ou deixar de fazer alguma coisa senão em virtude de lei é o princípio da legalidade, art. 5º, II, da CF. Isonomia é igualdade perante a lei; devido processo legal e contraditório são garantias processuais; inafastabilidade é o acesso ao Judiciário. A frase é a definição literal da legalidade.
+
+Questão 14 | Constitucional - Proteção ao trabalho - art. 7º, XXXIII
+Assinale com V (verdadeiro) ou com F (falso) as seguintes afirmações sobre as normas constitucionais de proteção ao trabalho de adolescentes:
+( ) É vedado o trabalho perigoso ou insalubre a pessoas menores de dezoito anos.
+( ) É permitido o trabalho noturno a adolescentes que possuam entre dezesseis e dezoito anos.
+( ) É permitido o trabalho insalubre a adolescentes menores de dezesseis anos na condição de aprendiz.
+A sequência correta de preenchimento dos parênteses, de cima para baixo, é:
+  A) F – F – V.
+  B) F – V – F.
+  C) V – F – V.
+  D) V – F – F.
+  E) V – V – F.
+Gabarito: D
+Comentário: Correta a D, V-F-F: o art. 7º, XXXIII, da CF veda trabalho noturno, perigoso ou insalubre a menores de dezoito anos e qualquer trabalho a menores de dezesseis, salvo aprendiz a partir dos quatorze. Nem o noturno dos 16 aos 18 nem o insalubre do aprendiz menor de 16 são permitidos. Aprendiz não libera trabalho insalubre.
+
+Questão 15 | Constitucional - Tratados internacionais - art. 5º, § 3º
+A exemplo do que ocorreu com a “Convenção Internacional sobre os direitos das Pessoas com Deficiência e seu Protocolo Facultativo”, segundo disposto na Constituição Federal, um tratado internacional de direitos humanos aprovado em dois turnos, em cada casa do Congresso Nacional, por três quintos dos votos dos respectivos membros, será equivalente
+  A) à Lei Delegada.
+  B) à Lei Complementar.
+  C) à Lei Ordinária.
+  D) ao Decreto Legislativo.
+  E) à Emenda Constitucional.
+Gabarito: E
+Comentário: Correta a E: tratado de direitos humanos aprovado em dois turnos, em cada Casa, por três quintos dos votos equivale à emenda constitucional, art. 5º, § 3º, da CF, como ocorreu com a Convenção da Pessoa com Deficiência. Sem esse rito qualificado, o tratado de direitos humanos fica como norma supralegal, acima da lei e abaixo da Constituição.
+
+Questão 16 | Constitucional - Competência tributária
+Considere os seguintes impostos:
+I. Imposto sobre produtos industrializados (IPI).
+II. Imposto de renda e proventos de qualquer natureza (IR).
+III. Imposto sobre a propriedade predial e territorial urbana (IPTU).
+IV. Imposto sobre propriedade de veículos automotores (IPVA).
+Os entes federativos competentes por instituí-los, respectivamente, são:
+  A) I: Municípios; II: União; III: Estados e Distrito Federal; IV: Estados e Distrito Federal
+  B) I: Estados e Distrito Federal; II: União; III: Municípios; IV: Estados e Distrito Federal
+  C) I: União; II: Municípios; III: Municípios; IV: União
+  D) I: União; II: União; III: Municípios; IV: Estados e Distrito Federal
+  E) I: União; II: Estados e Distrito Federal; III: Municípios; IV: União
+Gabarito: D
+Comentário: Correta a D: IPI e IR são da União, art. 153; IPTU é do Município, art. 156; IPVA é dos Estados e do Distrito Federal, art. 155. As demais embaralham os donos dos impostos. Mapa rápido: União fica com IPI/IR, Estado com IPVA/ICMS, Município com IPTU/ISS.
+
+Questão 17 | Constitucional - Direitos políticos - analfabeto
+Juliana é analfabeta e possui dúvidas sobre seus direitos políticos. Segundo a Constituição Federal de 1988, Juliana é
+  A) inelegível e seu voto é facultativo.
+  B) inelegível e seu voto é obrigatório.
+  C) elegível e seu voto é facultativo.
+  D) elegível e seu voto é obrigatório.
+  E) inalistável e seu voto é obrigatório.
+Gabarito: A
+Comentário: Correta a A: pelo art. 14 da CF, o analfabeto tem alistamento e voto facultativos, mas é inelegível. Não é inalistável: quem não pode se alistar é o estrangeiro e, durante o serviço militar obrigatório, o conscritos. Pegadinha dupla: voto facultativo não significa poder ser votado.
