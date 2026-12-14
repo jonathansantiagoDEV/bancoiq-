@@ -65,8 +65,13 @@ class Question(Base):
 
 class Attempt(Base):
     __tablename__ = "attempts"
+    # Modo offline: client_id é o id gerado no aparelho para cada resposta.
+    # (owner_id, client_id) único torna a sincronização idempotente:
+    # reenviar a fila não duplica tentativa nem revisão espaçada.
+    __table_args__ = (UniqueConstraint("owner_id", "client_id", name="uq_attempt_owner_client"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(120), index=True, default="local-dev")
+    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"))
     selected_option: Mapped[str | None] = mapped_column(String(1), nullable=True)
     is_correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

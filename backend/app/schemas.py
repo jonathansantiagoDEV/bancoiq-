@@ -31,6 +31,13 @@ class AttemptIn(BaseModel):
     selected_option: Optional[str] = None
     elapsed_seconds: int = 0
     timed_out: bool = False
+    # Modo offline: id gerado no aparelho (idempotência) e o instante em
+    # que a resposta foi dada sem internet.
+    client_id: Optional[str] = None
+    respondido_em: Optional[str] = None
+
+class SincronizarIn(BaseModel):
+    respostas: list[AttemptIn] = []
 
 class ImportOut(BaseModel):
     id: int

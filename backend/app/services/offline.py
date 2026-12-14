@@ -1,0 +1,175 @@
+"""Modo offline: pacote de questões para o aparelho + sincronização
+idempotente das respostas dadas sem internet.
+
+- O pacote traz só questões resolvidas (com gabarito, fora da Curadoria),
+  filtradas por disciplina e nível, com teto de quantidade/tamanho para
+  não estourar o armazenamento do celular.
+- Cada resposta offline nasce no aparelho com um ``client_id`` único.
+  A sincronização grava tentativa + revisão espaçada uma única vez por
+  (dono, client_id): reenviar a fila devolve "duplicada", nunca duplica.
+- Questão que sumiu do acervo ou resposta inválida volta como
+  "recusada" com o motivo — o aparelho mantém o registro local e avisa,
+  sem perder a resposta do aluno.
+"""
+import json
+import re
+from datetime import datetime, timedelta
+
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
+
+from ..models import Attempt, Question
+from . import revisao as revisao_svc
+
+MAX_QUESTOES_PACOTE = 2500
+MAX_BYTES_PACOTE = 12 * 1024 * 1024  # ~12 MB de texto no aparelho
+MAX_RESPOSTAS_LOTE = 500
+CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+def garantir_colunas(engine) -> None:
+    """Adiciona attempts.client_id + índice único se faltarem (o projeto
+    não usa migrations; idempotente, Postgres e SQLite)."""
+    insp = inspect(engine)
+    if "attempts" not in insp.get_table_names():
+        return
+    existentes = {c["name"] for c in insp.get_columns("attempts")}
+    with engine.begin() as con:
+        if "client_id" not in existentes:
+            con.execute(text("ALTER TABLE attempts ADD COLUMN client_id VARCHAR(64)"))
+        con.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_attempt_owner_client_idx "
+            "ON attempts (owner_id, client_id)"))
+
+
+def _questao_dict(q: Question) -> dict:
+    return {
+        "id": q.id, "subject": q.subject, "topic": q.topic,
+        "statement": q.statement,
+        "option_a": q.option_a, "option_b": q.option_b,
+        "option_c": q.option_c, "option_d": q.option_d,
+        "option_e": q.option_e,
+        "correct_option": q.correct_option,
+        "explanation": q.explanation or "",
+        "legal_basis": q.legal_basis or "",
+        "source_question_number": q.source_question_number,
+        "source_file_id": q.source_file_id,
+        "review_reasons": q.review_reasons or "",
+        "exam_board": q.exam_board or "", "year": q.year,
+        "orgao": q.orgao or "", "cargo": q.cargo or "",
+        "nivel": q.nivel or "", "fonte": q.fonte or "",
+    }
+
+
+def montar_pacote(db: Session, owner: str, disciplina: str = "",
+                  nivel: str = "medio") -> dict:
+    """Pacote offline. Levanta ValueError com mensagem para a tela quando
+    o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
+    q = (db.query(Question)
+         .filter(Question.owner_id == owner,
+                 Question.needs_review.isnot(True),
+                 Question.correct_option.isnot(None)))
+    if disciplina:
+        q = q.filter(Question.subject == disciplina)
+    if nivel:
+        q = q.filter(Question.nivel == nivel)
+    questoes = [_questao_dict(x) for x in q.order_by(Question.id.asc()).all()]
+    tamanho = len(json.dumps(questoes, ensure_ascii=False).encode("utf-8"))
+    if len(questoes) > MAX_QUESTOES_PACOTE or tamanho > MAX_BYTES_PACOTE:
+        raise ValueError(
+            f"Esse pacote teria {len(questoes)} questões "
+            f"(~{tamanho / 1024 / 1024:.1f} MB), acima do limite seguro do "
+            "aparelho. Escolha uma disciplina para baixar por partes.")
+    return {
+        "disciplina": disciplina, "nivel": nivel,
+        "total": len(questoes), "tamanho_bytes": tamanho,
+        "baixado_em": datetime.utcnow().isoformat() + "Z",
+        "questoes": questoes,
+    }
+
+
+def _quando(valor: str | None, agora: datetime) -> datetime:
+    """Instante em que o aluno respondeu offline (para a revisão
+    espaçada contar do dia certo). Fora de uma janela sã, usa agora."""
+    if not valor:
+        return agora
+    try:
+        dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta())
+    except (ValueError, TypeError):
+        return agora
+    if dt > agora + timedelta(days=1) or dt < agora - timedelta(days=365):
+        return agora
+    return dt
+
+
+def registrar_resposta(db: Session, dono: str, item: dict,
+                       agora: datetime | None = None) -> dict:
+    """Grava UMA resposta (online ou da fila offline) de forma
+    idempotente. Não commita. Retorna o destino dela:
+    sincronizada | duplicada | recusada (+ motivo)."""
+    agora = agora or datetime.utcnow()
+    client_id = str(item.get("client_id") or "").strip()
+    if client_id and not CLIENT_ID_RE.fullmatch(client_id):
+        return {"client_id": client_id, "status": "recusada",
+                "motivo": "Identificador da resposta inválido."}
+    if client_id:
+        existente = (db.query(Attempt)
+                     .filter_by(owner_id=dono, client_id=client_id).first())
+        if existente is not None:
+            return {"client_id": client_id, "status": "duplicada",
+                    "attempt_id": existente.id,
+                    "is_correct": existente.is_correct}
+    letra = item.get("selected_option")
+    letra = str(letra).strip().upper() if letra else None
+    if letra is not None and letra not in tuple("ABCDE"):
+        return {"client_id": client_id, "status": "recusada",
+                "motivo": "Alternativa inválida."}
+    q = (db.query(Question)
+         .filter_by(id=item.get("question_id"), owner_id="local-dev").first())
+    if q is None:
+        return {"client_id": client_id, "status": "recusada",
+                "motivo": "Esta questão não está mais no acervo."}
+    timed_out = bool(item.get("timed_out"))
+    correct = None if not q.correct_option else (
+        letra == q.correct_option and not timed_out)
+    quando = _quando(item.get("respondido_em"), agora)
+    try:
+        elapsed = max(0, min(int(item.get("elapsed_seconds") or 0), 86400))
+    except (TypeError, ValueError):
+        elapsed = 0
+    attempt = Attempt(owner_id=dono, client_id=client_id or None,
+                      question_id=q.id, selected_option=letra,
+                      is_correct=correct, elapsed_seconds=elapsed,
+                      timed_out=timed_out, created_at=quando)
+    db.add(attempt)
+    db.flush()
+    revisao = revisao_svc.registrar_resultado(db, dono, q.id, correct,
+                                              agora=quando)
+    return {"client_id": client_id, "status": "sincronizada",
+            "attempt_id": attempt.id, "is_correct": correct,
+            "answer_verified": q.answer_verified,
+            "correct_option": q.correct_option if q.answer_verified else None,
+            "revisao": revisao}
+
+
+def sincronizar(db: Session, dono: str, respostas: list[dict]) -> dict:
+    """Lote da fila offline, na ordem em que o aluno respondeu (a
+    sequência importa para a revisão espaçada). Commita uma vez."""
+    if len(respostas) > MAX_RESPOSTAS_LOTE:
+        raise ValueError(
+            f"Lote grande demais ({len(respostas)} respostas). "
+            f"Envie no máximo {MAX_RESPOSTAS_LOTE} por vez.")
+    ordenadas = sorted(respostas,
+                       key=lambda r: str(r.get("respondido_em") or ""))
+    resultados = [registrar_resposta(db, dono, item) for item in ordenadas]
+    db.commit()
+    return {
+        "resultados": resultados,
+        "sincronizadas": sum(1 for r in resultados
+                             if r["status"] == "sincronizada"),
+        "duplicadas": sum(1 for r in resultados
+                          if r["status"] == "duplicada"),
+        "recusadas": [r for r in resultados if r["status"] == "recusada"],
+    }

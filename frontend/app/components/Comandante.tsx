@@ -448,7 +448,9 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
     }).catch(() => {
       if (geracao !== geracaoAudio) return;
       setEstadoLeitura("falhou");
-      setAviso("Soldado, o servidor não conseguiu gerar minha leitura agora. Toque em Ouvir enunciado para tentar de novo!");
+      setAviso(typeof navigator !== "undefined" && !navigator.onLine
+        ? "Soldado, sem internet eu não leio o enunciado: minha leitura é gerada no servidor. Leia você e responda — a bronca gravada continua!"
+        : "Soldado, o servidor não conseguiu gerar minha leitura agora. Toque em Ouvir enunciado para tentar de novo!");
     });
   }, []);
 
@@ -508,7 +510,9 @@ export function ComandantePanel({ questaoId, textoQuestao, textoProximaQuestao, 
       if (!vigente()) return;
       correcaoRef.current.promessa = null;
       setEstadoCorrecao("falhou");
-      setAviso("Soldado, o servidor não conseguiu gerar minha correção agora. Toque em Ouvir correção para tentar de novo!");
+      setAviso(typeof navigator !== "undefined" && !navigator.onLine
+        ? "Soldado, sem internet minha correção falada não sai: ela é gerada no servidor. A regra está no gabarito comentado aí embaixo!"
+        : "Soldado, o servidor não conseguiu gerar minha correção agora. Toque em Ouvir correção para tentar de novo!");
     });
   }, []);
 

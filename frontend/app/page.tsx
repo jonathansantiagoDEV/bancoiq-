@@ -11,7 +11,9 @@ import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
 import SeloOrigem from "./components/SeloOrigem";
 import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, pararVoz, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
-import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, type EstadoZero } from "./lib/comandanteZeroFalas";
+import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, FALAS_ZERO, audioFalaZero, type EstadoZero, type CategoriaZero } from "./lib/comandanteZeroFalas";
+import OfflineCard from "./components/Offline";
+import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, cachearVozComandante, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -143,9 +145,23 @@ export default function Home() {
  const [reacao,setReacao] = useState<Reacao>(null);
  const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
  const comandanteEstado = useRef<EstadoZero>(ESTADO_ZERO_INICIAL); // sequências + anti-repetição
+ // Modo offline: pacote baixado + fila de respostas deste dono neste aparelho
+ const [online,setOnline] = useState(true);
+ const [pacote,setPacote] = useState<PacoteOffline|null>(null);
+ const [usandoOffline,setUsandoOffline] = useState(false);
+ const [filaOffline,setFilaOffline] = useState<RespostaFila[]>([]);
+ const [baixandoPacote,setBaixandoPacote] = useState(false);
+ const [sincronizando,setSincronizando] = useState(false);
+ const [offlineMsg,setOfflineMsg] = useState("");
+ const sincronizandoRef = useRef(false);
+ const donoOffline = usuario ? `user:${usuario.id}` : `aluno:${alunoId()}`;
+ const pendentesOffline = filaOffline.filter(f=>f.estado==="pendente").length;
+ const recusadasOffline = filaOffline.filter(f=>f.estado==="recusada").length;
 
- const isDemo = loaded && apiQuestions.length === 0;
- const base = apiQuestions.length ? apiQuestions : demo;
+ const isDemo = loaded && apiQuestions.length === 0 && !pacote;
+ const base: Question[] = usandoOffline && pacote ? pacote.questoes
+   : apiQuestions.length ? apiQuestions
+   : pacote?.questoes.length ? pacote.questoes : demo;
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
  const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile]);
@@ -158,6 +174,21 @@ export default function Home() {
  const correct = !!q?.correct_option && selected === q.correct_option;
  const answered = phase !== "answering";
 
+ // Histórico que a sessão enxerga: servidor + respostas ainda na fila
+ // offline (senão "só não respondidas" repetiria o que ele já fez sem sinal)
+ const historyEfetivo = useMemo(()=>{
+   if(!filaOffline.length) return history;
+   const answered = new Set(history?.answered_ids ?? []);
+   const errors = new Set(history?.error_ids ?? []);
+   const porId = new Map(base.map(x=>[x.id,x]));
+   for(const f of filaOffline){
+     answered.add(f.question_id);
+     const gab = porId.get(f.question_id)?.correct_option;
+     if(gab && f.selected_option !== gab) errors.add(f.question_id);
+     else if(gab) errors.delete(f.question_id);
+   }
+   return { answered_ids:[...answered], error_ids:[...errors] };
+ },[history,filaOffline,base]);
  const loadQuestions = useCallback(async()=>{ try{ const r=await fetch(`${API}/questions`); if(r.ok) setApiQuestions(await r.json()); }catch{} setLoaded(true); },[]);
  const loadSources = useCallback(async()=>{ try{ const r=await fetch(`${API}/imports`); if(r.ok) setSources(await r.json()); }catch{} },[]);
  const authHeaders = useCallback((token=authToken):Record<string,string> => token ? {Authorization:`Bearer ${token}`} : {},[authToken]);
@@ -173,15 +204,69 @@ export default function Home() {
    if(!token){ setAuthChecked(true); }
    else {
      fetch(`${API}/auth/eu`,{headers:{Authorization:`Bearer ${token}`}})
-       .then(async r=>{ if(!r.ok) throw new Error(); const u=await r.json(); setAuthToken(token); setUsuario(u);
+       .then(async r=>{
+         if(r.status===401 || r.status===403){ try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); }catch{} return; }
+         if(!r.ok) throw new TypeError("servidor indisponível");
+         const u=await r.json(); setAuthToken(token); setUsuario(u);
+         try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
          if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); } })
-       .catch(()=>{ try{ localStorage.removeItem("bancoiq_token"); }catch{} })
+       .catch(()=>{ // sem internet: mantém a conta guardada neste aparelho
+         try{ const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+           if(u && u.id){ setAuthToken(token); setUsuario(u); } }catch{} })
        .finally(()=>setAuthChecked(true));
    }
    return ()=>mq.removeEventListener?.("change", onChange);
  },[]);
  // trocou de conta (entrou/saiu): recarrega progresso da fonte certa
  useEffect(()=>{ if(authChecked){ loadStats(); loadHistory(); } },[authToken,authChecked,loadStats,loadHistory]);
+ const recarregarOffline = useCallback(async()=>{
+   const [p,f] = await Promise.all([lerPacote(donoOffline), listarFila(donoOffline)]);
+   setPacote(p); setFilaOffline(f);
+   if(p && typeof navigator!=="undefined" && !navigator.onLine) setUsandoOffline(true);
+   return { pacote:p, fila:f };
+ },[donoOffline]);
+ useEffect(()=>{ if(authChecked) recarregarOffline(); },[authChecked,recarregarOffline]);
+ const sincronizarOffline = useCallback(async()=>{
+   if(sincronizandoRef.current || (typeof navigator!=="undefined" && !navigator.onLine)) return;
+   const fila = await listarFila(donoOffline);
+   setFilaOffline(fila);
+   if(!fila.length) return;
+   sincronizandoRef.current = true; setSincronizando(true);
+   try{
+     let enviadas = 0, recusadas = 0;
+     for(let i=0;i<fila.length;i+=200){
+       const lote = fila.slice(i,i+200);
+       const r = await fetch(comAluno(`${API}/attempts/sincronizar`),{method:"POST",
+         headers:{"Content-Type":"application/json",...authHeaders()},
+         body:JSON.stringify({respostas:lote.map(f=>({question_id:f.question_id,selected_option:f.selected_option,elapsed_seconds:f.elapsed_seconds,timed_out:f.timed_out,client_id:f.client_id,respondido_em:f.respondido_em}))})});
+       if(!r.ok) throw new Error(`HTTP ${r.status}`);
+       const dados = await r.json();
+       const okIds = (dados.resultados||[]).filter((x:any)=>x.status==="sincronizada"||x.status==="duplicada").map((x:any)=>x.client_id);
+       const rec = (dados.resultados||[]).filter((x:any)=>x.status==="recusada");
+       await removerDaFila(okIds);
+       if(rec.length) await marcarRecusadas(rec);
+       enviadas += okIds.length; recusadas += rec.length;
+     }
+     setOfflineMsg(recusadas
+       ? `${enviadas} resposta(s) sincronizada(s). ${recusadas} não foi(ram) aceita(s) pelo servidor e continua(m) guardada(s) neste aparelho.`
+       : `${enviadas} resposta(s) offline sincronizada(s). Progresso, estatísticas e revisão espaçada atualizados.`);
+     loadStats(); loadHistory();
+   }catch{
+     setOfflineMsg("Não consegui sincronizar agora. Suas respostas continuam guardadas neste aparelho e sobem na próxima conexão.");
+   }finally{
+     sincronizandoRef.current = false; setSincronizando(false);
+     setFilaOffline(await listarFila(donoOffline));
+   }
+ },[donoOffline,authHeaders,loadStats,loadHistory]);
+ useEffect(()=>{ // rede caiu/voltou: indicador + sincronização automática
+   const atualizar = () => setOnline(navigator.onLine);
+   atualizar();
+   const voltou = () => { atualizar(); sincronizarOffline(); loadQuestions(); };
+   window.addEventListener("online", voltou);
+   window.addEventListener("offline", atualizar);
+   return ()=>{ window.removeEventListener("online", voltou); window.removeEventListener("offline", atualizar); };
+ },[sincronizarOffline,loadQuestions]);
+ useEffect(()=>{ if(authChecked && online) sincronizarOffline(); },[authChecked,online,sincronizarOffline]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ if(view==="resolver"||view==="provas") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
@@ -226,13 +311,13 @@ export default function Home() {
  const buildSession = (list:Question[]):SessionQ[] => {
    let items = [...list];
    const aplicarModo = !poolIds || poolAplicaModo;
-   if(aplicarModo && sessionMode==="erros") items = items.filter(x=>(history?.error_ids??[]).includes(x.id));
-   if(aplicarModo && sessionMode==="nao") items = items.filter(x=>!(history?.answered_ids??[]).includes(x.id));
+   if(aplicarModo && sessionMode==="erros") items = items.filter(x=>(historyEfetivo?.error_ids??[]).includes(x.id));
+   if(aplicarModo && sessionMode==="nao") items = items.filter(x=>!(historyEfetivo?.answered_ids??[]).includes(x.id));
    if(shuffleQuestions) items = shuffled(items);
    if(sessionSize!=="all") items = items.slice(0,Number(sessionSize));
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
- const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(history?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(history?.answered_ids??[]).includes(x.id)).length : pool.length;
+ const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(historyEfetivo?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(historyEfetivo?.answered_ids??[]).includes(x.id)).length : pool.length;
  const startSession = () => { if(comandantePrefs.ligado) { desbloquearComandante(); aquecerComandante(); } const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); if(comandantePrefs.ligado && list.length) preCarregarLeitura(list[0].statement); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true);
    // Comandante Zero: abertura do treinamento (ou retorno, se ficou 2+ dias sem treinar)
    comandanteEstado.current = ESTADO_ZERO_INICIAL;
@@ -300,7 +385,22 @@ export default function Home() {
        explicacao:q.explanation||"", fundamento:q.legal_basis||"", disciplina:q.subject||"", topico:q.topic||"" } : undefined});
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used),fonte:q.fonte,exam_board:q.exam_board,year:q.year,orgao:q.orgao,nivel:q.nivel}]);
    setRevisaoMsg("");
-   if(!isDemo) fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used})}).then(async r=>{ const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); }).catch(()=>{});
+   if(!isDemo){
+     const itemFila: RespostaFila = { client_id:novoClientId(), dono:donoOffline, question_id:q.id,
+       selected_option:letter, elapsed_seconds:Math.max(0,used), timed_out:false,
+       respondido_em:new Date().toISOString(), estado:"pendente" };
+     const guardarNaFila = async () => {
+       await enfileirarResposta(itemFila);
+       setFilaOffline(await listarFila(donoOffline));
+       setRevisaoMsg("Offline — resposta guardada neste aparelho e será sincronizada quando a internet voltar.");
+     };
+     if(usandoOffline || !navigator.onLine){ guardarNaFila().catch(()=>{}); }
+     else fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},
+       body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used,client_id:itemFila.client_id,respondido_em:itemFila.respondido_em})})
+       .then(async r=>{ if(!r.ok) throw new Error(`HTTP ${r.status}`);
+         const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); })
+       .catch(()=>{ guardarNaFila().catch(()=>{}); }); // caiu a rede: fila, sem perder a resposta
+   }
    window.setTimeout(()=>setPhase("comment"),2000);
  };
 
@@ -311,7 +411,7 @@ export default function Home() {
    if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({tema:pref})}).catch(()=>{});
  };
  const depoisDeEntrar = async (token:string, u:Usuario) => {
-   try{ localStorage.setItem("bancoiq_token", token); }catch{}
+   try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro("");
    if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
    // Este aparelho tem progresso/mapas de visitante? Oferece trazer para a conta.
@@ -342,7 +442,7 @@ export default function Home() {
  };
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
-   try{ localStorage.removeItem("bancoiq_token"); }catch{}
+   try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); }catch{}
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
  };
  const trazerProgresso = async () => {
@@ -363,9 +463,40 @@ export default function Home() {
      <button key={id} onClick={()=>mudarTema(id)} aria-pressed={tema===id} className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold ${tema===id?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}><Icon size={15}/>{label}</button>)}
  </div>;
 
+ const baixarPacoteOffline = async (disciplina:string, nivel:string) => {
+   if(baixandoPacote) return;
+   setBaixandoPacote(true); setOfflineMsg("");
+   try{
+     const params = new URLSearchParams();
+     if(disciplina) params.set("disciplina", disciplina);
+     if(nivel) params.set("nivel", nivel);
+     const r = await fetch(`${API}/offline/pacote?${params.toString()}`);
+     const dados = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(dados.detail || "Não consegui baixar o pacote agora.");
+     if(!dados.questoes?.length) throw new Error("Nenhuma questão com gabarito neste filtro para baixar.");
+     await salvarPacote({ dono:donoOffline, disciplina:dados.disciplina||"", nivel:dados.nivel||"",
+       total:dados.total, tamanhoBytes:dados.tamanho_bytes, baixadoEm:dados.baixado_em, questoes:dados.questoes });
+     // Frases gravadas do Comandante junto, para a bronca tocar offline
+     const urls = ["/comandante-voz/comandante-zero.mp3",
+       ...(Object.keys(FALAS_ZERO) as CategoriaZero[]).flatMap(cat=>FALAS_ZERO[cat].map((_,i)=>audioFalaZero(cat,i)))];
+     const audios = await cachearVozComandante(urls);
+     await recarregarOffline();
+     setOfflineMsg(`Pacote baixado: ${dados.total} questões neste aparelho${audios?` e ${audios} frases do Comandante`:""}. Pode desligar a internet e estudar. A leitura do enunciado e a correção falada continuam precisando de internet.`);
+   }catch(e){
+     setOfflineMsg(e instanceof TypeError
+       ? "Sem conexão com o servidor para baixar o pacote. Conecte e tente de novo."
+       : (e instanceof Error ? e.message : "Falha ao baixar o pacote."));
+   }finally{ setBaixandoPacote(false); }
+ };
+ const apagarPacoteOffline = async () => {
+   await apagarPacote(donoOffline);
+   setPacote(null); setUsandoOffline(false);
+   setOfflineMsg("Pacote apagado deste aparelho. Respostas pendentes continuam guardadas e sincronizam quando houver internet.");
+ };
  const limparProgresso = async () => {
    setConfirmClear(false);
    try{ const r=await fetch(comAluno(`${API}/attempts`),{method:"DELETE",headers:authHeaders()}); if(!r.ok) throw new Error(); }catch{ window.alert("Não foi possível limpar agora. Tente de novo em 1 minuto."); return; }
+   await removerDaFila(filaOffline.map(f=>f.client_id)); setFilaOffline([]);
    endSession(); setHistory({answered_ids:[],error_ids:[]}); await loadStats();
  };
  const errMsg = (e:unknown) => e instanceof TypeError ? `O servidor (${API}) não respondeu. Ele pode estar acordando ou ter reiniciado: espere 1 minuto e tente de novo. Se continuar, veja os Logs no Render.` : (e instanceof Error ? e.message : "Falha na operação.");
@@ -443,6 +574,12 @@ export default function Home() {
  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
  const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
+ const offlineCard = <OfflineCard online={online} usandoOffline={usandoOffline} pacote={pacote}
+   pendentes={pendentesOffline} recusadas={recusadasOffline} sincronizando={sincronizando}
+   baixando={baixandoPacote} mensagem={offlineMsg} disciplinas={EDITAL.filter(d=>d!=="A classificar")}
+   questoesOnline={apiQuestions} onBaixar={baixarPacoteOffline} onApagar={apagarPacoteOffline}
+   onSincronizar={sincronizarOffline}
+   onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
  const demoBanner = isDemo && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Você ainda não tem questões importadas. As 2 questões abaixo são apenas demonstração. Vá em <button className="font-semibold underline" onClick={()=>setView("importar")}>Importar materiais</button> para criar o seu acervo.</div>;
 
  const uploadCard = <div className={card}>
@@ -521,6 +658,7 @@ export default function Home() {
       <div className="flex shrink-0 gap-2"><button onClick={()=>abrirConta("criar")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Criar conta</button><button onClick={()=>abrirConta("entrar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Entrar</button></div>
     </div>}
     <RevisaoHoje key={authToken||"visitante"} api={API} authToken={authToken} compacto onRevisar={redoQuestions}/>
+    {offlineCard}
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
      <div className={card}><div className="text-sm text-slate-500">Questões no acervo</div><div className="mt-2 text-xl font-bold sm:text-2xl">{loaded?apiQuestions.length:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
      <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
@@ -561,7 +699,7 @@ export default function Home() {
        <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({availableCount})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Modo
-       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({history?pool.filter(x=>history.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({history?pool.filter(x=>!history.answered_ids.includes(x.id)).length:"…"})</option></select>
+       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({historyEfetivo?pool.filter(x=>historyEfetivo.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({historyEfetivo?pool.filter(x=>!historyEfetivo.answered_ids.includes(x.id)).length:"…"})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Nível
        <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos ({nivelCounts.all})</option><option value="medio">Médio ({nivelCounts.medio})</option><option value="superior">Superior ({nivelCounts.superior})</option></select>
@@ -569,6 +707,7 @@ export default function Home() {
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
+     <div className="mt-5">{offlineCard}</div>
      <div className="mt-5 max-w-md"><ComandanteToggle/></div>
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
      <button onClick={startSession} disabled={!availableCount} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
@@ -577,6 +716,7 @@ export default function Home() {
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
      <h1 className="mt-2 text-2xl font-bold">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
      <ComandanteEncerramento percentual={pct(session.correct,session.total)} total={session.total}/>
+     {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {pendentesOffline} resposta(s) guardada(s) neste aparelho, sincronizam quando a internet voltar.</p>}
      <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questão(ões) não respondida(s)`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</span><SeloOrigem questao={a}/></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
@@ -586,6 +726,7 @@ export default function Home() {
     <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0b1220]/95">
      <button onClick={requestVoltarMaterias} className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={18}/> Voltar às matérias</button>
      <span className="hidden text-xs font-medium text-slate-500 sm:block">{reviewMode?"Revisão":`${session.total} de ${activePool.length} respondida(s)`}</span>
+     {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${pendentesOffline} pendente(s))`:""}</span>}
     </div>
     {!comandantePrefs.ligado && <div className="max-w-md"><ComandanteToggle/></div>}
     <div className="grid grid-cols-3 gap-2 sm:gap-3">

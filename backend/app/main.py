@@ -14,14 +14,15 @@ from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao
-from .schemas import ImportOut, QuestionOut, AttemptIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais
+from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
 metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
+offline_svc.garantir_colunas(engine)  # attempts.client_id p/ sincronização offline idempotente
 if settings.seed_acervo:
     try:
         from .database import SessionLocal as _SessionLocal
@@ -1298,15 +1299,50 @@ def disciplinas(db: Session = Depends(get_db)):
 
 @app.post("/attempts")
 def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    q = db.query(Question).filter_by(id=data.question_id, owner_id="local-dev").first()
-    if not q:
-        raise HTTPException(404, "Questão não encontrada.")
-    correct = None if not q.correct_option else (data.selected_option == q.correct_option and not data.timed_out)
-    attempt = Attempt(owner_id=aluno, question_id=q.id, selected_option=data.selected_option, is_correct=correct, elapsed_seconds=max(0, data.elapsed_seconds), timed_out=data.timed_out)
-    db.add(attempt)
-    revisao = revisao_svc.registrar_resultado(db, aluno, q.id, correct)
-    db.commit(); db.refresh(attempt)
-    return {"id": attempt.id, "is_correct": correct, "answer_verified": q.answer_verified, "correct_option": q.correct_option if q.answer_verified else None, "revisao": revisao}
+    # Idempotente quando vem client_id (resposta que nasceu offline ou
+    # reenvio após falha de rede): nunca duplica tentativa/revisão.
+    resultado = offline_svc.registrar_resposta(db, aluno, data.model_dump())
+    if resultado["status"] == "recusada":
+        db.rollback()
+        raise HTTPException(404 if "acervo" in resultado.get("motivo", "") else 400,
+                            resultado.get("motivo") or "Resposta recusada.")
+    db.commit()
+    return {"id": resultado.get("attempt_id"), "is_correct": resultado.get("is_correct"),
+            "answer_verified": resultado.get("answer_verified", False),
+            "correct_option": resultado.get("correct_option"),
+            "revisao": resultado.get("revisao"),
+            "duplicada": resultado["status"] == "duplicada"}
+
+
+# ------------------------------------------------------------ modo offline
+@app.get("/offline/pacote")
+def offline_pacote(disciplina: str = Query("", max_length=120),
+                   nivel: str = Query("medio", max_length=20),
+                   db: Session = Depends(get_db)):
+    """Pacote de questões para baixar no aparelho e resolver sem
+    internet: enunciado, alternativas, gabarito, comentário e selo de
+    origem. Padrão nível médio; teto de tamanho protege o celular."""
+    nivel_norm = (nivel or "").strip().lower()
+    if nivel_norm not in ("", "medio", "superior"):
+        raise HTTPException(400, "Nível inválido: use medio, superior ou vazio.")
+    try:
+        return offline_svc.montar_pacote(db, OWNER, disciplina.strip(), nivel_norm)
+    except ValueError as exc:
+        raise HTTPException(413, str(exc))
+
+
+@app.post("/attempts/sincronizar")
+def sincronizar_respostas(data: SincronizarIn, aluno: str = Depends(aluno_id),
+                          db: Session = Depends(get_db)):
+    """Fila de respostas offline do aparelho, em lote e idempotente:
+    sincronizar duas vezes não duplica progresso nem revisão espaçada.
+    Recusadas voltam com o motivo e ficam guardadas no aparelho."""
+    try:
+        return offline_svc.sincronizar(
+            db, aluno, [r.model_dump() for r in data.respostas])
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(413, str(exc))
 
 
 # ---------------- Lei seca ----------------
