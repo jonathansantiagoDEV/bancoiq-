@@ -1,0 +1,113 @@
+Prova oficial FCC - TRT5 (BA) (2022) - Técnico Judiciário - Área Administrativa - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/trt5r122/provas/Prova-Q17-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/trt5r122/gabaritos/todos.html
+
+Questão 1 | Constitucional - Direitos sociais
+Aos brasileiros são garantidos, constitucionalmente, direitos individuais, coletivos e sociais, entre outros. No âmbito dos direitos sociais, a Constituição Federal estabelece que:
+I. Todo brasileiro em situação de vulnerabilidade social terá direito a uma renda básica familiar, garantida pelo poder público em programa permanente de transferência de renda, cujas normas e requisitos de acesso serão determinados em lei, observada a legislação fiscal e orçamentária.
+II. É livre a associação sindical ou profissional, desde que autorizada pelo Estado, facultada a intervenção do Poder Público nos termos da lei.
+III. É direito do trabalhador urbano ou rural, entre outros constitucionalmente previstos, a proteção do salário na forma da lei, constituindo crime sua retenção dolosa.
+IV. É direito do trabalhador jornada de oito horas para o trabalho realizado em turnos ininterruptos de revezamento.
+Está correto o que consta APENAS de
+  A) I, II e IV.
+  B) I e III.
+  C) I, III e IV.
+  D) II e III.
+  E) II e IV.
+Gabarito: B
+Comentário: Correta a B: I é a renda básica familiar do art. 6º, parágrafo único, da CF; III é a proteção do salário, crime sua retenção dolosa (art. 7º, X). II erra: associação sindical é livre, vedadas autorização estatal e interferência do Poder Público (art. 8º, I). IV troca o número: turnos ininterruptos de revezamento têm jornada de seis horas (art. 7º, XIV), não oito.
+
+Questão 2 | Constitucional - Repartição de competências - competência comum
+Ao disciplinar a repartição de competências entre os entes da Federação, a Constituição Federal estabelece como comuns à União, aos Estados, ao Distrito Federal e aos Municípios, entre outras,
+  A) zelar pela guarda da Constituição, das leis e das instituições democráticas, conservar o patrimônio público e legislar sobre direito civil, comercial e do trabalho.
+  B) legislar sobre previdência social, proteção e defesa da saúde e exercer a classificação, para efeito indicativo, de diversões públicas e de programas de rádio e televisão.
+  C) proporcionar os meios de acesso à cultura, à educação, à tecnologia, à pesquisa e à inovação e legislar sobre direito civil, comercial e do trabalho.
+  D) combater as causas da pobreza e os fatores de marginalização, promovendo a integração social dos setores desfavorecidos, e preservar as florestas, a fauna e a flora.
+  E) legislar sobre populações indígenas e sobre responsabilidade por dano ao meio ambiente, ao consumidor, a bens e direitos de valor artístico, estético, histórico, turístico e paisagístico.
+Gabarito: D
+Comentário: Correta a D: combater a pobreza e a marginalização (art. 23, X) e preservar florestas, fauna e flora (art. 23, VII) são competências comuns de todos os entes. Legislar sobre direito civil, comercial e do trabalho e sobre populações indígenas é privativo da União (art. 22); previdência e responsabilidade por dano ao meio ambiente/consumidor são concorrentes (art. 24); classificar diversões é competência material da União (art. 21, XVI). Comum é executar junto, não legislar.
+
+Questão 3 | Constitucional - Servidor público - exercício de mandato eletivo
+A Constituição Federal dispõe, em relação ao servidor público da administração direta, autárquica e fundacional, no exercício do mandato eletivo, que:
+  A) tratando-se de mandato eletivo estadual, distrital ou municipal, ficará afastado do seu cargo, emprego ou função.
+  B) investido no mandato de Governador, será afastado do cargo, emprego ou função, sendo-lhe facultado optar pela sua remuneração.
+  C) na hipótese de ser segurado de regime próprio de previdência social, permanecerá filiado a esse regime, no ente federativo de origem.
+  D) investido no mandato legislativo estadual ou municipal, havendo compatibilidade de horários, perceberá as vantagens de seu cargo.
+  E) o tempo de serviço será contado para todos os efeitos legais, em qualquer caso que exija o afastamento para o exercício do mandato.
+Gabarito: C
+Comentário: Correta a C: pelo art. 38, V, da CF, o servidor segurado de regime próprio permanece filiado a esse regime no ente de origem durante o mandato. A erra: afastamento automático é para mandato federal; estadual/distrital/municipal só afasta se não houver compatibilidade, com opção de remuneração. B troca: opção de remuneração é do prefeito, não do governador. D omite o subsídio do mandato. E erra: o tempo não conta para promoção por merecimento.
+
+Questão 4 | Constitucional - Servidor público - padrões de vencimentos
+Nos termos da Constituição Federal, a fixação dos padrões de vencimentos e dos demais componentes do sistema remuneratório dos servidores públicos observará
+  A) as peculiaridades dos cargos, o tempo de investidura no cargo e a lei vigente quando da contratação.
+  B) a lei vigente ao tempo da investidura, o plano de carreira e a isonomia de vencimentos.
+  C) a isonomia de vencimentos para cargos iguais ou assemelhados, ainda que de Poderes distintos, e os requisitos para a investidura.
+  D) a natureza, o grau de responsabilidade e a complexidade dos cargos componentes de cada carreira, os requisitos para a investidura e as peculiaridades dos cargos.
+  E) a natureza e o grau de responsabilidade dos cargos componentes de cada carreira, o plano de carreira e a isonomia de vencimentos.
+Gabarito: D
+Comentário: Correta a D: o art. 39, § 1º, da CF manda observar natureza, grau de responsabilidade e complexidade dos cargos, requisitos para a investidura e peculiaridades dos cargos. As demais inventam critérios (tempo de investidura, lei da contratação, plano de carreira, isonomia entre Poderes) que não estão no dispositivo.
+
+Questão 5 | Constitucional - Poder Judiciário - órgãos
+O Poder Judiciário tem composição definida no texto da Constituição Federal, em que são elencados os órgãos que o integram, dentre os quais estão:
+  A) o Supremo Tribunal Federal, o Superior Tribunal de Justiça e o Conselho Nacional do Ministério Público.
+  B) o Tribunal Superior do Trabalho, o Conselho Nacional de Justiça e os Tribunais e Juízes Eleitorais.
+  C) os Tribunais Regionais Federais e Juízes Federais, os Tribunais e Juízes Eleitorais e a Advocacia-Geral da União.
+  D) os Tribunais e Juízes dos Estados e do Distrito Federal, os Tribunais e Juízes do Trabalho e a Defensoria Pública.
+  E) o Conselho Nacional de Justiça, o Conselho Nacional do Ministério Público e a Procuradoria-Geral da República.
+Gabarito: B
+Comentário: Correta a B: TST, CNJ e Tribunais e Juízes Eleitorais são órgãos do Poder Judiciário no art. 92 da CF. CNMP, AGU, Defensoria Pública e PGR são funções essenciais à Justiça, não órgãos do Judiciário — a troca de papéis entre órgãos é a pegadinha central da questão.
+
+Questão 6 | Constitucional - Tribunais Regionais do Trabalho
+Considere as seguintes afirmações em relação aos Tribunais Regionais do Trabalho, tendo por base as disposições constitucionais respectivas:
+I. são compostos de, no mínimo, sete juízes, recrutados, quando possível, na respectiva região e nomeados pelo Presidente da República dentre brasileiros com mais de trinta e menos de setenta anos de idade.
+II. deverão funcionar descentralizadamente, servindo-se para esse fim de equipamentos públicos e comunitários situados nos limites territoriais da respectiva jurisdição.
+III. instalarão a justiça itinerante, constituindo para tanto Câmaras Regionais, a fim de assegurar o pleno acesso à justiça dos jurisdicionados da respectiva região.
+IV. entre os juízes que os compõem, um quinto será de advogados com mais de dez anos de atividade profissional e membros do Ministério Público do Trabalho com mais de dez anos de efetivo exercício, e os demais serão juízes do trabalho, promovidos por antiguidade e merecimento, alternadamente.
+Está correto o que consta APENAS de
+  A) I e IV.
+  B) II e IV.
+  C) I, II e III.
+  D) I, III e IV.
+  E) II e III.
+Gabarito: A
+Comentário: Correta a A: I reproduz o art. 115 da CF (mínimo de sete juízes, mais de 30 e menos de 70 anos) e IV, o quinto constitucional do art. 115, I. II e III trocam as fórmulas: o TRT instala justiça itinerante e pode funcionar descentralizadamente constituindo Câmaras regionais (art. 115, §§ 1º e 2º); equipamentos públicos e comunitários é a redação dos TRF e tribunais estaduais.
+
+Questão 7 | Constitucional - Eficácia das normas constitucionais - direito de greve do servidor
+Ao disciplinar o direito de greve dos servidores públicos, a Constituição Federal estabeleceu, expressamente, que “será exercido nos termos e nos limites definidos em lei específica”. Quanto à sua capacidade de produção de efeitos, cuida-se de norma constitucional de eficácia
+  A) limitada.
+  B) contida.
+  C) plena.
+  D) programática.
+  E) restringível.
+Gabarito: A
+Comentário: Correta a A: o direito de greve do servidor (art. 37, VII, da CF) depende de lei específica para produzir efeitos plenos: norma de eficácia limitada. Contida/restringível é a que já produz efeitos e pode ser restringida depois; plena produz efeitos imediatos e integrais; programática traça programa de governo. Precisou de lei para funcionar, é limitada.
+
+Questão 8 | Constitucional - Processo legislativo - emenda constitucional
+Em conformidade com a Constituição Federal, a proposta de Emenda Constitucional de iniciativa do Presidente da República será discutida e votada em
+  A) cada Casa do Congresso Nacional, em dois turnos, considerando-se aprovada se obtiver, em ambos, maioria absoluta dos respectivos membros.
+  B) sessão unicameral, em dois turnos, considerando-se aprovada se obtiver três quintos dos votos dos respectivos membros do Congresso Nacional.
+  C) cada Casa do Congresso Nacional, em dois turnos, considerando-se aprovada se obtiver, em ambos, três quintos dos votos dos respectivos membros.
+  D) sessão unicameral, em turno único, considerando-se aprovada se obtiver dois terços dos votos dos membros do Congresso Nacional.
+  E) cada Casa do Congresso Nacional, em turno único, considerando-se aprovada se obtiver a maioria absoluta dos votos dos respectivos membros.
+Gabarito: C
+Comentário: Correta a C: emenda constitucional é discutida e votada em cada Casa, em dois turnos, aprovada com três quintos dos votos dos respectivos membros em ambos (art. 60, § 2º, da CF). Não há sessão unicameral nem turno único; maioria absoluta é quórum de lei complementar. Número seco: 2 turnos, 3/5, cada Casa.
+
+Questão 9 | Constitucional - Direitos políticos - perda e suspensão
+A Constituição Federal veda a cassação de direitos políticos, porém admite sua perda ou suspensão em determinados casos, dentre os quais,
+  A) improbidade administrativa e cancelamento da naturalização, por decisão administrativa definitiva.
+  B) condenação criminal transitada em julgado, enquanto durarem seus efeitos, e cancelamento da naturalização, por sentença judicial transitada em julgado.
+  C) incapacidade civil absoluta e recusa de cumprir obrigação legal a todos imposta, por motivo de convicção científica ou política.
+  D) cancelamento da naturalização, por sentença judicial transitada em julgado, e incapacidade civil relativa, enquanto durarem os seus efeitos.
+  E) cancelamento da naturalização, por decisão administrativa definitiva, e recusa de cumprir obrigação legal a todos imposta, por motivo de convicção religiosa ou filosófica.
+Gabarito: B
+Comentário: Correta a B: condenação criminal transitada em julgado suspende os direitos políticos enquanto durarem os efeitos, e o cancelamento da naturalização exige sentença judicial transitada em julgado (art. 15, I e III, da CF). A e E trocam sentença por decisão administrativa. C mistura: recusa por convicção religiosa, filosófica ou política só gera perda se houver recusa também da prestação alternativa. D fala em incapacidade relativa; a CF exige absoluta.
+
+Questão 10 | Constitucional - Ministério Público - funções institucionais
+O Ministério Público, como instituição permanente e essencial à Justiça, tem suas funções institucionais definidas na Constituição Federal, podendo-se destacar, entre outras, a função de
+  A) promover, privativamente, a ação civil pública para proteção de interesses difusos e coletivos.
+  B) promover o inquérito civil para a proteção das vítimas de crimes.
+  C) propor ao Poder Judiciário a criação e extinção de seus cargos.
+  D) zelar pelo efetivo respeito dos Poderes Públicos e dos serviços de relevância pública aos direitos assegurados na Constituição Federal, promovendo as medidas necessárias à sua garantia.
+  E) exercer a representação judicial e a consultoria jurídica de entidades públicas.
+Gabarito: D
+Comentário: Correta a D: zelar pelo respeito dos Poderes Públicos e serviços de relevância pública aos direitos constitucionais é função do MP no art. 129, II, da CF. A erra: ação civil pública não é privativa do MP. B reduz o inquérito civil a vítimas de crimes. C troca o destinatário: cargos são propostos ao Poder Legislativo. E é vedada: o art. 129, IX, proíbe representação judicial de entidades públicas.

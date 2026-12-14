@@ -1,0 +1,103 @@
+Prova oficial FCC - Câmara de Fortaleza (2019) - Agente Administrativo - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/cmfor119/provas/Prova-J10-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/cmfor119/gabaritos/todos.html
+
+Questão 1 | Constitucional - Direitos e garantias fundamentais
+Em conformidade com a disciplina dos direitos e garantias fundamentais na Constituição Federal de 1988, é necessária prévia decisão judicial para
+  A) entrada na casa do indivíduo, sem consentimento do morador, durante o dia, em caso de flagrante delito.
+  B) uso de propriedade particular, pela autoridade competente, em caso de iminente perigo público.
+  C) estabelecimento de qualificações profissionais como condição para o exercício de trabalho, ofício ou profissão.
+  D) realização de reunião pacífica, em local aberto ao público, quando anteriormente convocada outra para o mesmo local.
+  E) suspensão das atividades de associação ou sua dissolução compulsória, exigido o trânsito em julgado no último caso.
+Gabarito: E
+Comentário: Correta a E: pelo art. 5º, XIX, da CF, associação só tem atividades suspensas por decisão judicial e só é dissolvida compulsoriamente com trânsito em julgado. A dispensa ordem no flagrante; B é a requisição por iminente perigo público, sem ordem prévia; C depende de lei de qualificações profissionais; D exige só aviso prévio à autoridade, sem autorização nem juiz.
+
+Questão 2 | Constitucional - Direitos sociais dos trabalhadores domésticos
+A Constituição Federal assegura à categoria dos trabalhadores domésticos, atendidas as condições estabelecidas em lei, entre outros o direito a
+  A) seguro contra acidentes de trabalho, a cargo do empregador, sem excluir a indenização a que este está obrigado, quando incorrer em dolo ou culpa.
+  B) décimo terceiro salário com base na remuneração integral ou no valor da aposentadoria.
+  C) proibição de trabalho noturno, perigoso ou insalubre a menores de dezoito anos e de qualquer trabalho a menores de dezesseis anos.
+  D) licença à gestante, sem prejuízo do emprego e do salário, com a duração de cento e vinte dias.
+  E) jornada de seis horas para o trabalho realizado em turnos ininterruptos de revezamento, salvo negociação coletiva.
+Gabarito: A
+Comentário: Gabarito oficial A: o seguro contra acidentes de trabalho (art. 7º, XXVIII) está no rol de direitos dos trabalhadores domésticos do art. 7º, parágrafo único, da CF. Atenção honesta: B, C e D também descrevem direitos desse mesmo rol (décimo terceiro, proibição de trabalho de menores e licença-gestante de 120 dias); a FCC marcou a A, ligada às condições estabelecidas em lei. E é a única claramente fora: jornada em turnos de revezamento de seis horas não consta do rol.
+
+Questão 3 | Constitucional - Nacionalidade e elegibilidade
+Filho de brasileiros nascido em país estrangeiro, no qual sua mãe estava a serviço da República Federativa do Brasil, atualmente com 25 anos de idade completos e residente desde os 9 anos em território brasileiro, sem condenação penal, pretende candidatar-se a Deputado Federal. De acordo com a Constituição Federal de 1988,
+  A) não poderá candidatar-se, por se tratar de cargo privativo de brasileiro nato, condição que não preenche.
+  B) poderá candidatar-se, desde que requeira a nacionalidade brasileira, preenchendo os requisitos para se tornar brasileiro naturalizado.
+  C) poderá candidatar-se, embora não possa vir a ser Presidente da Câmara dos Deputados, por não ser brasileiro nato.
+  D) poderá candidatar-se, bem como vir a ser Presidente da Câmara dos Deputados, por se tratar de brasileiro nato.
+  E) não poderá candidatar-se, por não ser brasileiro nato, nem reunir condições para se tornar brasileiro naturalizado.
+Gabarito: D
+Comentário: Correta a D: filho de brasileiro nascido no estrangeiro com a mãe a serviço da República é brasileiro nato (art. 12, I, b, da CF). Aos 25 anos, cumpre a idade mínima de 21 para Deputado Federal e, sendo nato, pode até presidir a Câmara, cargo privativo de nato (art. 12, § 3º, II). A, B e E tratam ele como naturalizado ou estrangeiro, que é o erro central.
+
+Questão 4 | Constitucional - Administração Pública e autarquias
+Prefeito de determinado município pretende dar cumprimento a item constante do programa de governo pelo qual se elegeu, relativo à descentralização na execução de determinados serviços de competência municipal, por meio da criação de uma autarquia. À luz da Constituição Federal de 1988,
+  A) o Prefeito poderá criar a autarquia, por ato próprio, independentemente de autorização legislativa.
+  B) a instituição da autarquia por ato do Prefeito deverá ser autorizada por lei, cabendo previamente à lei complementar definir a área de sua atuação.
+  C) o Prefeito poderá criar a autarquia por ato próprio, independentemente de autorização legislativa, desde que lei complementar defina a área de sua atuação.
+  D) o Prefeito não poderá criar a autarquia, nem ser autorizado por lei a tanto, pois Municípios não podem criar autarquias.
+  E) a autarquia somente poderá ser criada por lei específica.
+Gabarito: E
+Comentário: Correta a E: autarquia só é criada por lei específica (art. 37, XIX, da CF) — não por decreto do Prefeito. Lei complementar definindo área de atuação é regra das fundações. Autorização legislativa é o regime de empresa pública, sociedade de economia mista e fundação. Município pode sim criar autarquia, desde que por lei.
+
+Questão 5 | Constitucional - Poder Legislativo federal
+Ao dispor sobre os órgãos do Poder Legislativo na esfera federal, a Constituição Federal de 1988 atribui competência
+  A) ao Congresso Nacional para aprovar previamente, por voto secreto, após arguição pública, a escolha do Procurador-Geral da República.
+  B) à Câmara dos Deputados para julgar anualmente as contas prestadas pelo Presidente da República.
+  C) à Câmara dos Deputados e ao Senado Federal para eleger membros do Conselho da República.
+  D) ao Congresso Nacional para autorizar, por dois terços de seus membros, a instauração de processo contra o Presidente da República.
+  E) ao Senado Federal para escolher dois terços dos membros do Tribunal de Contas da União.
+Gabarito: C
+Comentário: Correta a C: Câmara e Senado elegem, cada um, dois membros do Conselho da República (art. 89, VII, da CF). A troca o órgão: quem aprova previamente o PGR é o Senado. B: julgar anualmente as contas do Presidente é do Congresso Nacional. D: autorizar processo contra o Presidente é só da Câmara, por dois terços. E: dois terços do TCU são escolhidos pelo Congresso, não pelo Senado sozinho.
+
+Questão 6 | Constitucional - Processo legislativo e veto
+Projeto de lei ordinária, de iniciativa popular, dispondo sobre a criação de cargos na Administração direta federal, é aprovado na Câmara dos Deputados e no Senado Federal, em ambos por maioria de votos, presente a maioria absoluta dos membros respectivos. Encaminhado à apreciação do Presidente da República, este decide vetá-lo, por motivo de inconstitucionalidade, no prazo de 15 dias úteis contados de seu recebimento. Considerados esses elementos à luz das regras do processo legislativo na Constituição Federal, o veto do Presidente da República está
+  A) correto, pois o projeto deveria ter sido aprovado pela maioria absoluta dos membros da Câmara dos Deputados e do Senado Federal.
+  B) correto, pois o projeto versa sobre matéria de lei de iniciativa privativa do Presidente da República.
+  C) incorreto, pois já teria decorrido o prazo estabelecido na Constituição para a sua oposição, importando sanção.
+  D) incorreto, por não haver inconstitucionalidades no trâmite do projeto de lei.
+  E) incorreto, porque projeto de lei de iniciativa popular não se submete à sanção ou ao veto presidencial.
+Gabarito: B
+Comentário: Correta a B: criação de cargos na Administração federal é matéria de iniciativa privativa do Presidente (art. 61, § 1º, II, a, da CF); iniciativa popular não supre essa reserva, logo o veto por inconstitucionalidade está correto. A erra o quórum: lei ordinária é maioria simples, presente a maioria absoluta. C erra o prazo: 15 dias úteis é exatamente o do art. 66, § 1º. E inventa imunidade da iniciativa popular ao veto.
+
+Questão 7 | Constitucional - Fiscalização contábil, financeira e orçamentária
+De acordo com as normas estabelecidas na Constituição Federal de 1988 acerca da fiscalização contábil, financeira e orçamentária da União,
+  A) ao tomar conhecimento de ilegalidade, qualquer cidadão é parte legítima para denunciá-la ao Tribunal de Contas da União, sob pena de responsabilidade solidária.
+  B) compete ao Tribunal de Contas da União sustar a execução de contrato, se verificada irregularidade, solicitando, de imediato, ao Poder Executivo as medidas cabíveis.
+  C) sujeita-se à prestação de contas qualquer pessoa física ou jurídica, pública ou privada, que, em nome da União, assuma obrigações de natureza pecuniária.
+  D) os Poderes Legislativo, Executivo e Judiciário manterão, de forma integrada, sistema de controle externo, visando apoiar o controle interno exercido pelo Tribunal de Contas da União.
+  E) compete ao Tribunal de Contas da União apreciar, para fins de registro, a legalidade das nomeações para cargo de provimento em comissão, na administração direta e indireta.
+Gabarito: C
+Comentário: Correta a C: presta contas qualquer pessoa física ou jurídica, pública ou privada, que em nome da União assuma obrigações pecuniárias (art. 70, parágrafo único, da CF). A mistura: denúncia ao TCU é de cidadão, partido, associação ou sindicato; responsabilidade solidária é do controle interno que não avisa o TCU. B: sustar contrato é do Congresso. D inverte controle interno e externo. E inclui cargo em comissão, que a CF excetua da apreciação de admissão.
+
+Questão 8 | Constitucional - Responsabilidade do Presidente da República
+Em matéria de responsabilidade do chefe do Poder Executivo federal, a Constituição Federal de 1988 estabelece que
+  A) o Presidente da República, na vigência de seu mandato, não pode ser responsabilizado por atos estranhos ao exercício de suas funções.
+  B) o Presidente da República ficará suspenso do exercício de suas funções, nos crimes de responsabilidade, se recebida a denúncia pelo Supremo Tribunal Federal.
+  C) enquanto não sobrevier sentença condenatória, nos crimes de responsabilidade, o Presidente da República não estará sujeito a prisão.
+  D) os atos do Presidente da República que atentem contra a lei orçamentária são infrações penais comuns, sujeitas a normas de processo e julgamento definidas em lei especial.
+  E) o julgamento do Presidente da República por infrações penais comuns deve estar concluído no prazo de 180 dias, sob pena de encerramento do processo sem resolução de mérito.
+Gabarito: A
+Comentário: Correta a A: na vigência do mandato, o Presidente não pode ser responsabilizado por atos estranhos ao exercício das funções (art. 86, § 4º, da CF). B troca: suspensão em crime de responsabilidade é após instauração pelo Senado; STF recebe denúncia de infração comum. C limita a prisão a infrações comuns. D: atentar contra a lei orçamentária é crime de responsabilidade. E: em 180 dias cessa o afastamento, sem encerrar o processo.
+
+Questão 9 | Constitucional - Poder Judiciário e tribunais
+Ao dispor sobre os órgãos do Poder Judiciário e as competências dos tribunais, a Constituição Federal de 1988 estabelece que
+  A) o Supremo Tribunal Federal, o Conselho Nacional de Justiça e os Tribunais Superiores têm jurisdição em todo o território nacional.
+  B) compete privativamente ao Supremo Tribunal Federal a criação ou extinção dos tribunais inferiores.
+  C) os Tribunais Regionais Federais e juízes federais são órgãos do Poder Judiciário e têm sede na Capital Federal.
+  D) compete privativamente aos tribunais prover, obedecida a forma que prescreve, os cargos de juiz de carreira da respectiva jurisdição.
+  E) compete ao Superior Tribunal de Justiça julgar os juízes estaduais e do Distrito Federal e Territórios nos crimes comuns e de responsabilidade.
+Gabarito: D
+Comentário: Correta a D: compete privativamente aos tribunais prover os cargos de juiz de carreira da respectiva jurisdição (art. 96, I, c, da CF). A inclui o CNJ, que não tem jurisdição. B exagera: tribunal propõe criação/extinção, não decide sozinho. C: sede na Capital Federal é dos TRF, não dos juízes federais. E: STJ julga desembargadores e membros de tribunais, não juízes estaduais de primeira instância.
+
+Questão 10 | Constitucional - Habeas data
+Ao indivíduo que pretenda obter acesso a informações relativas a si próprio, constantes de bancos de dados de entidades de caráter público, caberá valer-se, em juízo, de
+  A) mandado de segurança, gratuitamente, ainda que não seja reconhecidamente pobre, na forma da lei.
+  B) habeas data, gratuitamente, ainda que não seja reconhecidamente pobre, na forma da lei.
+  C) mandado de injunção, não lhe sendo assegurada, contudo, gratuidade.
+  D) mandado de segurança, assegurada gratuidade desde que seja reconhecidamente pobre, na forma da lei.
+  E) habeas data, assegurada gratuidade desde que seja reconhecidamente pobre, na forma da lei.
+Gabarito: B
+Comentário: Correta a B: acesso a informações pessoais em bancos de dados de caráter público é habeas data (art. 5º, LXXII, da CF), e o habeas data é gratuito para todos (art. 5º, LXXVII), pobre ou não. Mandado de segurança protege direito líquido e certo em geral e não tem essa gratuidade constitucional; mandado de injunção é para falta de norma regulamentadora.

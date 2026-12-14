@@ -1,0 +1,92 @@
+Prova oficial FCC - TRT23 (MT/MS) (2022) - Técnico Judiciário - Área Administrativa - nível médio
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/trt23122/provas/Prova-T17-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/trt23122/gabaritos/todos.html
+
+Questão 1 | Constitucional - Direitos sociais - representação dos empregados
+Joel trabalha em uma empresa que possui duzentos e um empregados e ele gostaria de se candidatar à eleição para representante destes com a finalidade exclusiva de promover-lhes o entendimento direto com os empregadores. Em conformidade com a Constituição Federal de 1988, Joel
+  A) não poderá ser eleito representante dos empregados da empresa onde trabalha, pois essa eleição é assegurada nas empresas de mais de quinhentos empregados.
+  B) poderá ser eleito representante dos empregados da empresa onde trabalha, pois essa eleição é assegurada nas empresas de mais de duzentos empregados.
+  C) poderá ser eleito representante dos empregados da empresa onde trabalha, pois essa eleição é assegurada nas empresas de mais de cem empregados.
+  D) poderá ser eleito representante dos empregados da empresa onde trabalha, pois essa eleição é assegurada em todas as empresas, independentemente do número de empregados.
+  E) não poderá ser eleito representante dos empregados da empresa onde trabalha, pois essa eleição é assegurada nas empresas de mais de trezentos empregados.
+Gabarito: B
+Comentário: Correta a B: pelo art. 11 da CF, nas empresas de mais de duzentos empregados é assegurada a eleição de um representante, com a finalidade exclusiva de promover o entendimento direto com os empregadores. Com 201 empregados, Joel pode ser eleito. A, C e E trocam o número (500, 100 e 300) e D apaga o requisito. Número seco: mais de 200.
+
+Questão 2 | Constitucional - Direitos fundamentais - crime de racismo
+Suponha que Adriano, hoje com 45 anos de idade, esteja sendo processado por crime de racismo cometido há vinte e dois anos. Considerando apenas as informações fornecidas, se condenado, em conformidade com a Constituição Federal de 1988, Adriano
+  A) se sujeitará à pena de reclusão, nos termos da lei, tendo em vista que a prática do racismo constitui crime inafiançável e imprescritível.
+  B) se sujeitará à pena de detenção, nos termos da lei, tendo em vista que a prática do racismo constitui crime inafiançável e imprescritível.
+  C) poderá efetuar o pagamento de fiança para aguardar o julgamento em liberdade.
+  D) não será condenado, pois o crime de racismo prescreve em cinco anos.
+  E) não será condenado, pois o crime de racismo prescreve em vinte anos.
+Gabarito: A
+Comentário: Correta a A: o art. 5º, XLII, da CF diz que a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei. Por ser imprescritível, os 22 anos não extinguem a punição. B troca reclusão por detenção; C admite fiança; D e E inventam prescrição de 5 ou 20 anos.
+
+Questão 3 | Constitucional - Ministério Público - garantias
+Caetano é membro do Ministério Público Federal. Em conformidade com a Constituição Federal de 1988, é garantido a Caetano
+  A) exercer qualquer outra função pública, inclusive uma de magistério.
+  B) vitaliciedade, somente após três anos de exercício, não podendo perder o cargo senão por sentença judicial transitada em julgado.
+  C) inamovibilidade, salvo por motivo de interesse público, mediante decisão fundamentada do Procurador-Geral da República.
+  D) vitaliciedade, após dois anos de exercício, não podendo perder o cargo senão por sentença judicial transitada em julgado.
+  E) inamovibilidade, salvo por motivo de interesse público, mediante decisão do órgão colegiado competente do Ministério Público, por votação unânime de seus membros, assegurada ampla defesa.
+Gabarito: D
+Comentário: Correta a D: membros do Ministério Público têm vitaliciedade após dois anos de exercício, só perdendo o cargo por sentença judicial transitada em julgado (art. 128, § 5º, I, a, da CF). B troca dois por três anos. A erra: é vedada outra função pública, salvo uma de magistério. C e E erram a inamovibilidade: a remoção por interesse público exige decisão do órgão colegiado competente, por maioria absoluta, com ampla defesa — não do PGR sozinho nem por unanimidade.
+
+Questão 4 | Constitucional - Poder Executivo - crime de responsabilidade do Presidente da República
+Considerando apenas as informações fornecidas, em situação hipotética, admitida acusação contra o Presidente da República, por dois terços da Câmara dos Deputados, pela prática de crime de responsabilidade, será ele submetido a julgamento perante o
+  A) Senado Federal, ficando suspenso de suas funções se recebida a denúncia ou queixa-crime, sendo que, decorrido o prazo de noventa dias, se o julgamento não estiver concluído, cessará o seu afastamento, sem prejuízo do regular prosseguimento do processo.
+  B) Supremo Tribunal Federal, ficando suspenso de suas funções após a instauração do processo, sendo que, decorrido o prazo de cento e oitenta dias, se o julgamento não estiver concluído, cessará o seu afastamento, sem prejuízo do regular prosseguimento do processo.
+  C) Senado Federal, ficando suspenso de suas funções após a instauração do processo, sendo que, decorrido o prazo de cento e oitenta dias, se o julgamento não estiver concluído, cessará o seu afastamento, sem prejuízo do regular prosseguimento do processo.
+  D) Supremo Tribunal Federal, ficando suspenso de suas funções se recebida a denúncia ou queixa-crime por essa Corte, sendo que, decorrido o prazo de noventa dias, se o julgamento não estiver concluído, cessará o seu afastamento, sem prejuízo do regular prosseguimento do processo.
+  E) Supremo Tribunal Federal, ficando suspenso de suas funções se recebida a denúncia ou queixa-crime por essa Corte, sendo que, decorrido o prazo de cento e oitenta dias, se o julgamento não estiver concluído, cessará o seu afastamento e o processo será arquivado.
+Gabarito: C
+Comentário: Correta a C: admitida a acusação por dois terços da Câmara, o Presidente é julgado pelo Senado nos crimes de responsabilidade, ficando suspenso após a instauração do processo; se em 180 dias o julgamento não terminar, cessa o afastamento sem prejuízo do processo (art. 86, §§ 1º e 2º, da CF). STF é para infrações penais comuns. A e D trocam 180 por 90 dias; E arquiva o processo, o que a CF não prevê.
+
+Questão 5 | Constitucional - Poder Judiciário - órgão especial
+De acordo com a Constituição Federal de 1988, considerando-se os princípios que regem o Estatuto da Magistratura nela inseridos, para o exercício das atribuições administrativas e jurisdicionais delegadas da competência do tribunal pleno, nos tribunais com número superior a
+  A) onze julgadores, poderá ser constituído órgão especial, com o mínimo de onze e o máximo de vinte e cinco membros, provendo-se todas as vagas por antiguidade.
+  B) onze julgadores, poderá ser constituído órgão especial, com o mínimo de oito e o máximo de dez membros, provendo-se metade das vagas por antiguidade e a outra metade por eleição pelo tribunal pleno.
+  C) vinte e cinco julgadores, poderá ser constituído órgão especial, com o mínimo de onze e o máximo de vinte membros, provendo-se todas as vagas por antiguidade.
+  D) onze julgadores, poderá ser constituído órgão especial, com o mínimo de sete e o máximo de vinte membros, provendo-se todas as vagas por eleição pelo tribunal pleno.
+  E) vinte e cinco julgadores, poderá ser constituído órgão especial, com o mínimo de onze e o máximo de vinte e cinco membros, provendo-se metade das vagas por antiguidade e a outra metade por eleição pelo tribunal pleno.
+Gabarito: E
+Comentário: Correta a E: nos tribunais com mais de vinte e cinco julgadores, pode ser constituído órgão especial com mínimo de onze e máximo de vinte e cinco membros, metade das vagas por antiguidade e metade por eleição pelo tribunal pleno (art. 93, XI, da CF). As demais trocam os números ou o critério de provimento. Decore o trio: mais de 25, de 11 a 25, metade/metade.
+
+Questão 6 | Constitucional - Direitos fundamentais - inviolabilidade do domicílio
+Maria Amélia estava regando as flores no jardim de sua casa, às dez horas da noite, quando se sentiu mal e desmaiou. Eduardo, corretor de imóveis que havia saído para fazer uma caminhada, estava passando na frente da casa de Maria Amélia quando a viu cair. Imediatamente, Eduardo penetrou na casa de Maria Amélia para prestar-lhe socorro, sem o seu consentimento. Em conformidade com a Constituição Federal de 1988, Eduardo
+  A) não agiu corretamente, pois a casa é asilo inviolável do indivíduo, ninguém nela podendo penetrar sem consentimento do morador em nenhuma circunstância.
+  B) agiu corretamente, pois a casa é asilo inviolável do indivíduo, ninguém nela podendo penetrar sem consentimento do morador, salvo em caso de flagrante delito ou desastre, ou para prestar socorro, ou, durante o dia, por determinação judicial.
+  C) não agiu corretamente, pois a casa é asilo inviolável do indivíduo, ninguém nela podendo penetrar sem consentimento do morador, salvo em caso de desastre, tratando-se de policial ou bombeiro.
+  D) não agiu corretamente, pois a casa é asilo inviolável do indivíduo, ninguém nela podendo penetrar sem consentimento do morador, salvo durante o dia, por determinação judicial.
+  E) agiu corretamente, pois a casa é asilo inviolável do indivíduo, ninguém nela podendo penetrar sem consentimento do morador, salvo para prestar socorro, ou, em qualquer horário, por determinação judicial.
+Gabarito: B
+Comentário: Correta a B: a casa é asilo inviolável, mas o art. 5º, XI, da CF permite entrar sem consentimento em caso de flagrante delito ou desastre, ou para prestar socorro, a qualquer hora; por determinação judicial, só durante o dia. Eduardo entrou à noite para socorrer, hipótese expressa. A nega qualquer exceção; C e D omitem o socorro; E libera determinação judicial em qualquer horário.
+
+Questão 7 | Constitucional - Controle de constitucionalidade - legitimados da ADC
+Considere:
+I. Rodrigo é Governador de Estado.
+II. Adolfo é Procurador-Geral da República.
+III. Marcos é Prefeito.
+Em conformidade com a Constituição Federal de 1988, a ação declaratória de constitucionalidade pode ser proposta, perante o Supremo Tribunal Federal, por
+  A) Rodrigo, Adolfo e Marcos.
+  B) Rodrigo e Adolfo, apenas.
+  C) Rodrigo e Marcos, apenas.
+  D) Adolfo e Marcos, apenas.
+  E) Adolfo, apenas.
+Gabarito: B
+Comentário: Correta a B: governador de Estado e Procurador-Geral da República estão entre os legitimados para ADI e ADC no art. 103 da CF. Prefeito não está na lista. Pegadinha clássica: a lista do art. 103 é fechada — quem não está nela não propõe, por maior que seja o cargo municipal.
+
+Questão 8 | Constitucional - Administração Pública - disposições constitucionais
+Com relação à Administração Pública, considere:
+I. Os cargos, empregos e funções públicas são acessíveis aos brasileiros que preencham os requisitos estabelecidos em lei, assim como aos estrangeiros, na forma da lei.
+II. A associação sindical é vedada ao servidor público civil.
+III. Os vencimentos dos cargos do Poder Legislativo e do Poder Judiciário não poderão ser superiores aos pagos pelo Poder Executivo.
+IV. As funções de confiança, exercidas exclusivamente por servidores ocupantes de cargo efetivo, e os cargos em comissão, a serem preenchidos por servidores de carreira nos casos, condições e percentuais mínimos previstos em lei, destinam-se apenas às atribuições de direção, chefia e assessoramento.
+Está correto o que se afirma APENAS em
+  A) I, II e III.
+  B) II e IV.
+  C) II e III.
+  D) I, III e IV.
+  E) I e IV.
+Gabarito: D
+Comentário: Correta a D: I reproduz o art. 37, I; III, o art. 37, XII (Legislativo e Judiciário não ganham mais que o Executivo); IV, o art. 37, V (função de confiança só para efetivo; cargo em comissão com percentual mínimo de carreira; ambos só para direção, chefia e assessoramento). II é falsa: o art. 37, VI, garante a associação sindical ao servidor público civil.

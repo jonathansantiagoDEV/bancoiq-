@@ -1,0 +1,79 @@
+Prova oficial FCC - Câmara de Fortaleza (2019) - Consultor Técnico Legislativo - nível superior
+Questões oficiais de Direito Constitucional aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/cmfor119/provas/Prova-D04-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/cmfor119/gabaritos/todos.html
+
+Questão 1 | Constitucional - Direitos e garantias fundamentais e remédios constitucionais
+Segundo a disciplina da Constituição Federal, bem como o entendimento do Supremo Tribunal Federal acerca dos direitos e garantias fundamentais,
+  A) o princípio da ampla defesa não se aplica aos processos administrativos disciplinares.
+  B) é cabível a impetração de habeas corpus para proteger direito de visita de uma esposa ao seu marido preso, quando teve esse direito negado.
+  C) o mandado de segurança coletivo pode ser impetrado por organização sindical, entidade de classe ou associação legalmente constituída e em funcionamento há pelo menos um ano, em defesa dos interesses de seus membros ou associados.
+  D) conceder-se-á habeas data sempre que a falta de norma regulamentadora torne inviável o exercício dos direitos e liberdades constitucionais e das prerrogativas inerentes à nacionalidade, à soberania e à cidadania.
+  E) é o Ministério Público legitimado a propor ação popular que vise a anular ato lesivo ao patrimônio público ou de entidade de que o Estado participe, à moralidade administrativa, ao meio ambiente e ao patrimônio histórico-cultural.
+Gabarito: C
+Comentário: Correta a C: mandado de segurança coletivo pode ser impetrado por organização sindical, entidade de classe ou associação legalmente constituída e em funcionamento há pelo menos um ano (art. 5º, LXX, da CF). A nega a ampla defesa no processo administrativo, garantida pelo inciso LV. B: habeas corpus protege locomoção, não visita a preso. D descreve mandado de injunção. E: ação popular é do cidadão, não do MP.
+
+Questão 2 | Constitucional - Competência legislativa municipal
+Segundo a Constituição Federal, bem como o entendimento do Supremo Tribunal Federal, o município é competente para
+  A) impedir a instalação de estabelecimentos comerciais do mesmo ramo em determinada área.
+  B) fixar o horário de funcionamento de estabelecimento comercial.
+  C) legislar sobre propaganda comercial.
+  D) legislar privativamente sobre proteção à infância e à juventude.
+  E) definir os crimes de responsabilidade dos Prefeitos.
+Gabarito: B
+Comentário: Correta a B: fixar horário de funcionamento de estabelecimento comercial é competência municipal, por interesse local (art. 30, I, da CF; Súmula Vinculante 38). A é inconstitucional: município não pode impedir estabelecimentos do mesmo ramo na mesma área. C: propaganda comercial é privativa da União. D: proteção à infância e juventude é concorrente. E: crimes de responsabilidade de prefeito são definidos por lei federal.
+
+Questão 3 | Constitucional - Competência privativa do Presidente da República
+Considere as seguintes atribuições, à luz da Constituição Federal:
+I. Iniciar o processo legislativo, na forma e nos casos previstos na Constituição Federal.
+II. Permitir, nos casos previstos em lei complementar, que forças estrangeiras transitem pelo território nacional ou nele permaneçam temporariamente.
+III. Enviar ao Congresso Nacional o plano plurianual, o projeto de lei de diretrizes orçamentárias e as propostas de orçamento previstos na Constituição.
+IV. Dispor sobre limites e condições para a concessão de garantia da União em operações de crédito externo e interno.
+V. Determinar a exoneração, de ofício, do Procurador-Geral da República antes do término de seu mandato.
+São de competência privativa do Presidente da República SOMENTE as referidas em
+  A) II, III e V.
+  B) I, III e V.
+  C) II, IV e V.
+  D) I, II e III.
+  E) I, III e IV.
+Gabarito: D
+Comentário: Correta a D: iniciar o processo legislativo nos casos previstos, permitir trânsito/permanência de forças estrangeiras e enviar PPA, LDO e orçamento são competências privativas do Presidente (art. 84, III, XXI e XXIII, da CF). IV é do Congresso Nacional. V erra: exonerar o PGR antes do mandato exige autorização prévia da maioria absoluta do Senado, não é ato de ofício.
+
+Questão 4 | Constitucional - Orçamentos e vinculação de receita
+À luz do que estabelece a Constituição Federal acerca dos orçamentos, é vedada a vinculação de receita de impostos a órgão, fundo ou despesa, ainda que para a
+  A) destinação de recursos para as ações e serviços públicos de saúde.
+  B) manutenção e desenvolvimento do ensino.
+  C) prestação de garantias às operações de crédito por antecipação de receita.
+  D) destinação de recursos para a atividade da administração tributária.
+  E) destinação a programas de desenvolvimento da agricultura, pecuária e abastecimento.
+Gabarito: E
+Comentário: Correta a E: o art. 167, IV, da CF veda vincular receita de impostos a órgão, fundo ou despesa, com exceções expressas: repartição constitucional, saúde, manutenção e desenvolvimento do ensino, atividade da administração tributária e garantia de operações de crédito por antecipação de receita. Agricultura, pecuária e abastecimento não estão nas exceções, por isso a vinculação é vedada. A a D são justamente as exceções.
+
+Questão 5 | Constitucional - Comissões do Congresso Nacional e CPI
+Segundo a Constituição Federal, bem como o entendimento do Supremo Tribunal Federal (STF), relativamente à organização e ao funcionamento de Comissões no âmbito do Congresso Nacional,
+  A) as Comissões Parlamentares de Inquérito, dotadas de poderes semelhantes à de Autoridade Policial, dispõem de autonomia para promover interceptação das comunicações telefônicas.
+  B) o STF não tem competência originária para processar e julgar mandado de segurança e habeas corpus impetrados contra Comissão Parlamentar de Inquérito constituída no âmbito do Congresso Nacional ou quaisquer de suas casas.
+  C) as Comissões Parlamentares de Inquérito podem efetuar prisão em flagrante independentemente de ordem judicial.
+  D) não é função das Comissões receber petições, reclamações, representações ou queixas contra atos ou omissões de autoridades ou entidades públicas, cabendo tais atribuições à Corregedoria do Congresso Nacional.
+  E) em virtude do princípio da publicidade, é vedado o funcionamento de qualquer Comissão durante o recesso parlamentar do Congresso Nacional.
+Gabarito: C
+Comentário: Correta a C: CPI tem poderes de investigação próprios das autoridades judiciais (art. 58, § 3º, da CF) e pode efetuar prisão em flagrante sem ordem judicial; o que ela não pode é decretar prisão preventiva/temporária nem interceptação telefônica, reservas de jurisdição — por isso A erra. B nega competência do STF para MS/HC contra CPI, que existe. D nega função expressa das comissões de receber petições e queixas. E veda funcionamento no recesso, sem base constitucional.
+
+Questão 6 | Constitucional - Municípios, Vereadores e Prefeito na Constituição Federal
+De acordo com a Constituição Federal,
+  A) constitui crime de responsabilidade do Presidente da Câmara Municipal o desrespeito ao teto de gastos da receita da Câmara com folha de pagamento, incluído o gasto com o subsídio de seus Vereadores.
+  B) o subsídio dos Vereadores será fixado no início de cada legislatura, para vigorar durante todo o período, observado o limite máximo estabelecido na Lei Orgânica do Município respectivo.
+  C) a eleição do Prefeito realizar-se-á, simultaneamente, no primeiro domingo de outubro, em primeiro turno, e no último domingo de outubro, em segundo turno, se houver, do ano anterior ao do término do mandato vigente, no caso de Municípios com mais de cem mil eleitores.
+  D) o total da despesa com a remuneração dos Vereadores não poderá ultrapassar o montante de três por cento da receita do Município.
+  E) a Câmara Municipal não gastará mais de cinquenta por cento de sua receita com folha de pagamento, incluído o gasto com o subsídio de seus Vereadores.
+Gabarito: A
+Comentário: Correta a A: desrespeitar o teto de gastos da Câmara com folha de pagamento é crime de responsabilidade do Presidente da Câmara (art. 29-A, § 3º, da CF). E troca o percentual: o limite é 70% da receita, não 50%. D troca: remuneração dos vereadores é no máximo 5% da receita do Município. B: subsídio é fixado na legislatura anterior. C: segundo turno municipal só em Municípios com mais de 200 mil eleitores.
+
+Questão 7 | Constitucional - Segurança pública
+Segundo o que dispõe a Constituição Federal acerca da segurança pública,
+  A) os Municípios poderão constituir guardas municipais destinadas à polícia ostensiva e à preservação da ordem pública.
+  B) às polícias civis, dirigidas por delegados de polícia de carreira, incumbem, ressalvada a competência da União, as funções de polícia judiciária e a apuração de infrações penais, inclusive as militares.
+  C) a polícia rodoviária federal, órgão permanente, organizado e mantido pela União e estruturado em carreira, destina-se, na forma da lei, ao patrulhamento ostensivo das ferrovias federais.
+  D) as polícias militares e corpos de bombeiros militares, forças auxiliares e reserva do Exército, subordinam-se, juntamente com as polícias civis, aos Prefeitos Municipais e aos Governadores dos Estados, do Distrito Federal e dos Territórios.
+  E) à polícia federal, instituída por lei como órgão permanente, organizado e mantido pela União e estruturado em carreira, incumbe exercer as funções de polícia marítima, aeroportuária e de fronteiras.
+Gabarito: E
+Comentário: Correta a E: à polícia federal incumbe exercer as funções de polícia marítima, aeroportuária e de fronteiras (art. 144, § 1º, III, da CF). A amplia a guarda municipal, que protege bens, serviços e instalações do Município. B inclui infrações militares, excetuadas da polícia civil. C troca rodovias por ferrovias federais. D subordina as polícias também aos Prefeitos; a subordinação é aos Governadores.
