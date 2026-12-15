@@ -14,10 +14,10 @@ from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
+from .services import lei_seca, ai_extract, questoes_geradas, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -1525,6 +1525,30 @@ def legal_refresh(key: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     row = _refresh_legal(db, entry)
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
+
+@app.post("/lei-seca/{key}/questoes")
+async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
+    """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
+    entry = lei_seca.find_entry(key)
+    if not entry:
+        raise HTTPException(404, "Norma não encontrada no catálogo.")
+    row = _legal_row(db, key)
+    truncated = bool(row and row.content and entry.get("url") and (
+        (entry.get("marker") and entry["marker"] not in row.content)
+        or "�" in row.content[:5000] or "Art." not in row.content))
+    if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
+        row = _refresh_legal(db, entry)
+    if not row or not row.content:
+        raise HTTPException(404, "Ainda não há texto desta norma. Abra a lei primeiro.")
+    if not data.articles.strip():
+        raise HTTPException(400, "Selecione ao menos um artigo para gerar questões.")
+    try:
+        return await run_in_threadpool(
+            questoes_geradas.generate, entry["title"], row.content, data.articles, data.quantidade)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Não consegui gerar as questões agora: {exc}")
 
 @app.put("/lei-seca/{key}")
 def legal_set_source(key: str, data: LegalSource, db: Session = Depends(get_db)):

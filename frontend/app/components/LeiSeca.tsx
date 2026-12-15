@@ -2,11 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading } from "../lib/leiPdf";
-import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
 type Group = { group: string; subject: string; topics: Item[] };
 type Law = { key: string; title: string; url: string | null; fetched_at: string; text: string; warning: string };
+type QuestaoGerada = { statement: string; options: Record<string, string>; answer: string; explanation: string; artigo: string };
+type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[] };
 
 const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
@@ -25,6 +27,12 @@ export default function LeiSeca({ api }: { api: string }) {
   const [arts, setArts] = useState("");
   const [zoom, setZoom] = useState(120);
   const [filtroAtivo, setFiltroAtivo] = useState("");
+  const [qtdGeradas, setQtdGeradas] = useState(10);
+  const [gerando, setGerando] = useState(false);
+  const [gerarMsg, setGerarMsg] = useState("");
+  const [sessao, setSessao] = useState<SessaoGerada | null>(null);
+  const [qAtual, setQAtual] = useState(0);
+  const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
   const textRef = useRef<HTMLDivElement>(null);
   const pendenteRef = useRef<number | null>(null);
   const irAoDestaque = (h: Hl) => {
@@ -55,7 +63,7 @@ export default function LeiSeca({ api }: { api: string }) {
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
-      setLaw(j); setBusca(""); setArts(""); setFiltroAtivo(""); setPdfMsg(""); loadCatalog();
+      setLaw(j); setBusca(""); setArts(""); setFiltroAtivo(""); setPdfMsg(""); setSessao(null); setGerarMsg(""); loadCatalog();
     } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
     finally { setLoading(null); }
   };
@@ -92,6 +100,25 @@ export default function LeiSeca({ api }: { api: string }) {
       setPdfMsg(warnings.join(" · "));
     } catch (e: any) { setPdfMsg("Não consegui gerar o PDF: " + (e?.message || e)); }
     setPdfBusy(false);
+  };
+  // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
+  const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
+  const gerarQuestoes = async () => {
+    if (!law || !selecaoGeracao) return;
+    setGerando(true); setGerarMsg("");
+    try {
+      const r = await fetch(`${api}/lei-seca/${law.key}/questoes`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdGeradas }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || "Falha ao gerar questões");
+      setSessao({ id: `${law.key}-${Date.now()}`, labels: j.labels || [], questions: j.questions || [] });
+      setQAtual(0); setRespostasGeradas({});
+      if (j.missing?.length) setGerarMsg(`Não encontrei: ${j.missing.join(", ")}`);
+    } catch (e: any) {
+      setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
+    }
+    setGerando(false);
   };
   // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
   const artLabel = useMemo(() => {
@@ -181,13 +208,103 @@ export default function LeiSeca({ api }: { api: string }) {
           <FileDown size={15} /> PDF dos marcados ({selected.size})</button>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
+        {selecaoGeracao && <>
+          <span className="ml-1 flex items-center gap-1" aria-label="Quantidade de questões">
+            {[5, 10, 20].map(n => <button key={n} type="button" aria-pressed={qtdGeradas === n}
+              onClick={() => setQtdGeradas(n)}
+              className={`min-h-[44px] min-w-[44px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
+          </span>
+          <button type="button" disabled={gerando} onClick={gerarQuestoes}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
+            <Sparkles size={16} /> {gerando ? "Gerando questões…" : "Gerar questões"}</button>
+        </>}
       </div>}
+      {gerando && <p className="mt-2 text-xs font-semibold text-violet-700">Criando questões padrão FCC só dos artigos selecionados. Pode levar alguns segundos…</p>}
+      {gerarMsg && !sessao && <p className="mt-2 text-xs font-semibold text-amber-700">{gerarMsg}</p>}
       {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
         <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
         <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
           className="ml-auto min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-blue-700 shadow-sm">Ver lei toda</button>
       </p>}
       {pdfMsg && <p className="mt-2 text-xs font-semibold text-amber-700">{pdfMsg}</p>}
+      {sessao ? (() => {
+        const total = sessao.questions.length;
+        const respondidas = Object.keys(respostasGeradas).length;
+        const acertos = sessao.questions.filter((q, i) => respostasGeradas[i] === q.answer).length;
+        const q = sessao.questions[qAtual];
+        const resp = respostasGeradas[qAtual];
+        const fim = qAtual >= total;
+        return <div className="mt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setSessao(null)}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">
+              <ArrowLeft size={16} /> Voltar à lei</button>
+            <span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-800">
+              INÉDITAS geradas dos artigos — não são oficiais FCC</span>
+            <span className="text-xs font-semibold text-slate-500">{sessao.labels.join(" · ")}</span>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.</p>
+          {gerarMsg && <p className="mt-1 text-xs font-semibold text-amber-700">{gerarMsg}</p>}
+          {!fim && q && <>
+            <div className="mt-3 flex items-center gap-3 text-sm font-bold text-slate-700">
+              <span>Questão {qAtual + 1} de {total}</span>
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+                <span className="block h-full rounded-full bg-violet-600 transition-all" style={{ width: `${(respondidas / total) * 100}%` }} /></span>
+              <span>{acertos} acerto(s)</span>
+            </div>
+            <BarraComentarios superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title} prefixoBusca={`gerada:${sessao.id}:${qAtual}:`}/>
+            <div className="relative mt-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:enunciado`} className="text-base font-semibold leading-7 text-slate-900">
+                <TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:enunciado`} text={q.statement} rotulo={law.title} /></p>
+              <div className="mt-4 space-y-2.5">
+                {"ABCDE".split("").map(L => {
+                  const isRight = resp && q.answer === L;
+                  const isMine = resp === L;
+                  const style = resp
+                    ? isRight ? "border-green-600 bg-green-50 text-green-950"
+                      : isMine ? "border-red-600 bg-red-50 text-red-950" : "border-slate-200 bg-white text-slate-600"
+                    : "border-slate-200 bg-white text-slate-800 hover:border-violet-400";
+                  return <button key={L} type="button" disabled={!!resp}
+                    onClick={() => setRespostasGeradas(prev => ({ ...prev, [qAtual]: L }))}
+                    className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${style}`}>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{L}</span>
+                    <span data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:alt:${L}`} className="pt-1 text-sm leading-6">
+                      <TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:alt:${L}`} text={q.options[L]} rotulo={law.title} /></span>
+                    {resp && isRight && <CheckCircle2 size={18} className="ml-auto mt-1 shrink-0 text-green-700" />}
+                    {resp && isMine && !isRight && <XCircle size={18} className="ml-auto mt-1 shrink-0 text-red-700" />}
+                  </button>;
+                })}
+              </div>
+              {resp && <div className={`mt-4 rounded-xl border p-4 text-sm leading-6 ${resp === q.answer ? "border-green-200 bg-green-50 text-green-950" : "border-red-200 bg-red-50 text-red-950"}`}>
+                <p className="font-bold">{resp === q.answer ? "Correto." : `Errado. Gabarito: ${q.answer}.`}{q.artigo ? ` (${q.artigo})` : ""}</p>
+                <p className="mt-1"><TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:comentario`} text={q.explanation} rotulo={law.title} /></p>
+              </div>}
+              <CamadaAnotacoes superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title}/>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {qAtual > 0 && <button type="button" onClick={() => setQAtual(qAtual - 1)}
+                className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">Anterior</button>}
+              <button type="button" disabled={!resp} onClick={() => setQAtual(qAtual + 1)}
+                className="min-h-[44px] rounded-full bg-violet-600 px-5 text-sm font-bold text-white shadow-sm disabled:opacity-40">
+                {qAtual + 1 >= total ? "Ver resultado" : "Próxima"}</button>
+            </div>
+          </>}
+          {fim && <div className="mt-4 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-center">
+            <p className="text-lg font-bold text-violet-950">Você acertou {acertos} de {total}</p>
+            <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.join(", ")}. Revise os erros no texto da lei e gere outra rodada para massificar.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
+                className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>
+              <button type="button" disabled={gerando} onClick={gerarQuestoes}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">
+                <Sparkles size={16} /> {gerando ? "Gerando…" : "Gerar novas"}</button>
+              <button type="button" onClick={() => setSessao(null)}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-900 px-4 text-sm font-bold text-white">
+                <ArrowLeft size={16} /> Voltar à lei</button>
+            </div>
+          </div>}
+        </div>;
+      })() : <>
       <BarraComentarios superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/>
       <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800">
@@ -199,6 +316,7 @@ export default function LeiSeca({ api }: { api: string }) {
         <CamadaAnotacoes superficie={`lei:${law.key}:superficie`} rotulo={law.title}/>
         </div>
       </div>
+      </>}
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
       <div className="text-sm font-semibold text-slate-800">Informar a fonte desta norma</div>

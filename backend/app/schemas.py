@@ -134,6 +134,10 @@ class LegalSource(BaseModel):
     url: Optional[str] = None
     content: Optional[str] = None
 
+class GerarQuestoesIn(BaseModel):
+    articles: str = ""
+    quantidade: int = 10
+
 class RegistrarIn(BaseModel):
     email: str = ""
     senha: str = ""

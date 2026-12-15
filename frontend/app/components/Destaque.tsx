@@ -641,7 +641,8 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
   ];
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
-  return <div data-marcador-ui className="mt-3">
+  // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
+  return <div data-marcador-ui className="sticky top-2 z-40 mt-3">
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto}
         onClick={() => aberto ? fechar() : abrir()}
@@ -651,7 +652,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      className="mt-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur">
       <div className="flex items-stretch gap-1 overflow-x-auto pb-1">
         {grupos.map((g, gi) => <div key={g.titulo}
           className={`flex shrink-0 items-stretch gap-1 ${gi ? "border-l border-slate-200 pl-1" : ""}`}>

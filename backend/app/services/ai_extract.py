@@ -67,13 +67,18 @@ def _workers() -> int:
     return 2 if provider() == "gemini" else 4  # a camada grátis do Gemini aceita poucas chamadas por minuto
 
 
-def _call(content: list[dict]) -> dict:
+def _call(content: list[dict], system: str = SYSTEM) -> dict:
     if provider() == "gemini":
-        return _call_gemini(content)
-    return _call_anthropic(content)
+        return _call_gemini(content, system)
+    return _call_anthropic(content, system)
 
 
-def _call_gemini(content: list[dict]) -> dict:
+def call_with_system(system: str, content: list[dict]) -> dict:
+    """Chamada genérica à IA configurada (usada na geração de questões da lei seca)."""
+    return _call(content, system)
+
+
+def _call_gemini(content: list[dict], system: str = SYSTEM) -> dict:
     parts = []
     for c in content:
         if c["type"] == "text":
@@ -81,7 +86,7 @@ def _call_gemini(content: list[dict]) -> dict:
         elif c["type"] == "image":
             parts.append({"inline_data": {"mime_type": c["source"]["media_type"], "data": c["source"]["data"]}})
     body = {
-        "system_instruction": {"parts": [{"text": SYSTEM}]},
+        "system_instruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"temperature": 0, "maxOutputTokens": 16000, "responseMimeType": "application/json",
                              # copiar questões não precisa de "raciocínio"; desligar deixa cada chamada muito mais rápida
@@ -116,7 +121,7 @@ def _call_gemini(content: list[dict]) -> dict:
     raise RuntimeError(f"Gemini indisponível: {last_err}")
 
 
-def _call_anthropic(content: list[dict]) -> dict:
+def _call_anthropic(content: list[dict], system: str = SYSTEM) -> dict:
     headers = {
         "x-api-key": settings.anthropic_api_key,
         "anthropic-version": "2023-06-01",
@@ -125,7 +130,7 @@ def _call_anthropic(content: list[dict]) -> dict:
     body = {
         "model": settings.anthropic_model,
         "max_tokens": 16000,
-        "system": SYSTEM,
+        "system": system,
         "messages": [{"role": "user", "content": content}],
     }
     last_err = None
