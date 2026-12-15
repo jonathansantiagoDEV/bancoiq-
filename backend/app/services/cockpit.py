@@ -222,6 +222,11 @@ def listar_topicos(db: Session, dono: str, agora=None) -> dict:
             "topicos": len(itens),
             "questoes": sum(x["questoes"] for x in itens),
             "tentativas": sum(x["tentativas"] for x in itens),
+            "respondidas": sum(x["respondidas"] for x in itens),
+            # tópico "concluído" = score bom (>=65); sem prática não conta
+            "topicos_concluidos": sum(1 for x in itens
+                                      if x["score"] is not None and x["score"] >= 65),
+            "topicos_com_pratica": sum(1 for x in itens if x["score"] is not None),
             "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
             "revisao_vencidas": sum(x["revisao_vencidas"] for x in itens),
         })
@@ -526,7 +531,30 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
         total += item["minutos"]
         if total >= 180:
             break
+    # indicadores do topo (dados reais; sem dado = None, nunca inventado)
+    semana = agora - timedelta(days=7)
+    tentativas = (db.query(Attempt.elapsed_seconds, Attempt.is_correct,
+                           Attempt.created_at)
+                  .filter(Attempt.owner_id == dono,
+                          Attempt.is_correct.isnot(None)).all())
+    segundos_semana = sum(min(max(t[0] or 0, 0), 600) for t in tentativas
+                          if t[2] and t[2] >= semana)
+    hoje_data = agora.date()
+    questoes_hoje = sum(1 for t in tentativas if t[2] and t[2].date() == hoje_data)
+    acertos = sum(1 for t in tentativas if t[1])
+    grifos_vencidos = (db.query(ItemRevisao)
+                       .filter(ItemRevisao.owner_id == dono,
+                               ItemRevisao.tipo == "grifo",
+                               ItemRevisao.concluido.isnot(True),
+                               ItemRevisao.vencimento <= agora).count())
     return {
+        "indicadores": {
+            "revisoes_hoje": fila_revisao["vencidas"] + grifos_vencidos,
+            "minutos_semana": round(segundos_semana / 60),
+            "questoes_hoje": questoes_hoje,
+            "acerto_pct": round(acertos / len(tentativas) * 100) if tentativas else None,
+            "tentativas": len(tentativas),
+        },
         "data": agora.date().isoformat(),
         "disciplina_do_dia": disciplina_dia,
         "meta_minutos": 180, "total_estimado": total,

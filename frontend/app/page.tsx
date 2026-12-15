@@ -150,6 +150,8 @@ export default function Home() {
  const [revisaoMsg,setRevisaoMsg] = useState("");
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
+ const [abrirDisciplina,setAbrirDisciplina] = useState<{nome:string;nonce:number}|null>(null);
+ const [revisoesVencidas,setRevisoesVencidas] = useState<number|null>(null);
  const [abrirLei,setAbrirLei] = useState<{key:string;nonce:number}|null>(null);
  const [reacao,setReacao] = useState<Reacao>(null);
  const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
@@ -305,6 +307,7 @@ export default function Home() {
  useEffect(()=>{ const k=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); setBuscaAberta(true); } };
    window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
+ useEffect(()=>{ fetch(comAluno(`${API}/revisao/hoje`),{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }).catch(()=>{}); },[view,authToken,authHeaders]);
  useEffect(()=>{ if(view==="resolver"||view==="provas") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
@@ -396,6 +399,7 @@ export default function Home() {
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const acoesCockpit: AcoesCockpit = {
+   onDisciplina: (disciplina)=>{ setAbrirDisciplina({nome:disciplina,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
    onQuestoes: (ids,titulo)=>redoQuestions(ids,titulo),
    onLei: (key)=>{ setAcervoTab("lei"); setAbrirLei({key,nonce:Date.now()}); setView("acervo"); window.scrollTo({top:0}); },
    onQuestao: (id)=>reviewQuestion(id),
@@ -524,6 +528,7 @@ export default function Home() {
    setClaimCount(null); loadStats(); loadHistory();
  };
  const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setAuthModal(true); aquecerBackend(); };
+ const disciplinaDoDia = ["Direito Administrativo","Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria"][(new Date().getDay()+6)%7];
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={17}/> : tema==="escuro" ? <Moon size={17}/> : <Monitor size={17}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -705,18 +710,56 @@ export default function Home() {
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
-  <header className="bg-[#101d35] text-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-500 p-2"><GraduationCap size={23}/></div><div><div className="font-bold tracking-wide">DPE-PB <span className="text-blue-300">QUESTÕES</span></div><div className="hidden text-xs text-slate-300 sm:block">Seu ambiente pessoal de preparação</div></div></div><div className="flex shrink-0 items-center gap-2">
-     <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Busca global" className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"><Search size={16}/><span className="hidden sm:inline">Buscar</span><span className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] lg:inline">Ctrl+K</span></button>
-     <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20">{temaIcon}<span className="hidden sm:inline">{temaLabel}</span></button>
-     <button onClick={()=>abrirConta(usuario?"entrar":"entrar")} className="flex max-w-[150px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
-    </div></div></header>
-  <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-3 pb-28 pt-4 sm:px-5 sm:pt-7 lg:grid-cols-[230px_minmax(0,1fr)] lg:pb-7">
-   <aside className="hidden space-y-2 lg:block">
-    <div className="mb-4 rounded-2xl bg-white p-4 shadow-sm"><div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Área de estudos</div><div className="mt-1 text-lg font-bold">DPE-PB</div><div className="text-sm text-slate-500">Preparação direcionada</div></div>
-    {navItems.map(([id,label,Icon])=><button key={id} onClick={()=>setView(id)} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition ${view===id?"bg-blue-600 font-semibold text-white":"bg-white text-slate-600 shadow-sm hover:bg-blue-50"}`}><Icon size={17}/>{label}</button>)}
-    <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-900"><b>Regra de estudo</b><br/>3 minutos por questão. Correção após 2 segundos. Avanço manual.</div>
-   </aside>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("erros")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+  {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
+  <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
+   <div className="flex items-center gap-3 px-5 pb-4 pt-5">
+    <div className="rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></div>
+    <div className="min-w-0">
+     <div className="truncate font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div>
+     <div className="truncate text-xs text-slate-500">DPE-PB · Técnico da Defensoria</div>
+    </div>
+   </div>
+   <nav aria-label="Menu principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+    {([["Estudos",["painel","topicos","resolver","provas"]],
+       ["Ferramentas",["simulado","erros","acervo","importar"]],
+       ["Acompanhamento",["desempenho"]]] as [string,View[]][]).map(([grupo,ids])=>(
+     <div key={grupo} className="mt-4 first:mt-1">
+      <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">{grupo}</div>
+      <div className="space-y-0.5">
+       {ids.map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
+        <button key={id} onClick={()=>setView(id)} aria-current={view===id?"page":undefined}
+         className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left text-sm transition ${view===id?"bg-blue-600 font-semibold text-white shadow-sm":"text-slate-600 hover:bg-blue-50 hover:text-slate-900"}`}>
+         <Icon size={17} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{item[1]}</span>
+         {id==="erros" && revisoesVencidas!==null && revisoesVencidas>0 &&
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-blue-700":"bg-blue-600 text-white"}`}>{revisoesVencidas}</span>}
+        </button>); })}
+      </div>
+     </div>))}
+    <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-900"><b>Regra de estudo</b><br/>3 minutos por questão. Correção após 2 segundos. Avanço manual.</div>
+   </nav>
+   <div className="space-y-2 border-t border-slate-100 p-3">
+    <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" className="flex w-full items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50"><Search size={16}/> Buscar <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Ctrl+K</span></button>
+    <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} className="flex w-full items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50">{temaIcon} Tema: {temaLabel}</button>
+    <button onClick={()=>abrirConta("entrar")} className="flex w-full items-center gap-2 rounded-full bg-blue-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="min-w-0 flex-1 truncate text-left">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+   </div>
+  </aside>
+  {/* topo enxuto no celular (a lateral vira menu inferior) */}
+  <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+   <div className="flex items-center justify-between gap-2 px-4 py-3">
+    <div className="flex min-w-0 items-center gap-2.5">
+     <div className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></div>
+     <div className="truncate font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div>
+    </div>
+    <div className="flex shrink-0 items-center gap-2">
+     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={17}/></button>
+     <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
+     <button onClick={()=>abrirConta("entrar")} className="flex max-w-[130px] items-center gap-1.5 rounded-full bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+    </div>
+   </div>
+  </header>
+  <div className="lg:pl-60">
+   <div className="w-full px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-28">
    <section className="min-w-0 space-y-5">
 
    {view==="painel" && <>
@@ -747,7 +790,7 @@ export default function Home() {
     </div>
    </>}
 
-   {view==="topicos" && <TelaTopicos key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} abrir={abrirTopico}/>}
+   {view==="topicos" && <TelaTopicos key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina}/>}
 
    {view==="resolver" && <>
     {demoBanner}
@@ -861,7 +904,7 @@ export default function Home() {
     </>}
    </>}
 
-   {view==="importar" && <div className="max-w-xl space-y-5">{uploadCard}
+   {view==="importar" && <div className="grid items-start gap-5 xl:grid-cols-2">{uploadCard}
     <div className={card}>
      <div className="font-bold">Arquivos já importados</div>
      {sources.length===0
@@ -890,6 +933,7 @@ export default function Home() {
    </>}
 
    </section>
+   </div>
   </div>
 
  {authModal&&(

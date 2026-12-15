@@ -4,7 +4,7 @@
 // clique curto abre o painel, segurar ~1s arrasta para qualquer lugar
 // (posição salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil } from "lucide-react";
+import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
   FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, duracaoFase, editarEstudado,
   editarRestanteBloco, estadoValido, estudadoMs, faltandoMs, fmtHoras, fmtRelogio,
@@ -67,7 +67,10 @@ function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
   try { navigator.vibrate?.(tipo === "fim" ? [250, 100, 250, 100, 400] : [200, 90, 200, 90, 200]); } catch {}
 }
 
-export default function CronometroEstudos({ silencioso = false }: { silencioso?: boolean }) {
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao }: {
+  silencioso?: boolean; disciplinaAtual?: string;
+  onQuestao?: () => void; onRevisao?: () => void;
+}) {
   const [estado, setEstado] = useState<EstadoCronometro | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
   const [painel, setPainel] = useState(false);
@@ -190,7 +193,7 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
 
   const posPadrao = () => ({
     x: Math.max(8, window.innerWidth - TAM - 16),
-    y: Math.max(8, window.innerHeight - TAM - 96), // acima do menu inferior
+    y: Math.max(8, window.innerHeight - TAM - 150), // acima da barra de sessão/menu inferior
   });
   const pos = posSalva ?? estado?.pos ?? (typeof window !== "undefined" ? posPadrao() : { x: 16, y: 16 });
   const posClamp = {
@@ -368,6 +371,41 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
   ) : null;
 
   return <>
+    {/* barra inferior persistente da sessão: disciplina do planejamento,
+        relógio da sessão, total estudado e ações rápidas. O círculo
+        redondo continua arrastável por cima, sem duplicar o controle:
+        clicar no relógio da barra abre o mesmo painel do círculo. */}
+    <div className="fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur lg:left-60 lg:block"
+         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="flex items-center gap-4 px-5 py-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Pelo planejamento
+          </div>
+          <div className="truncate text-sm font-bold text-slate-900">
+            {disciplinaAtual || "Sessão de estudos"}
+          </div>
+        </div>
+        <button onClick={() => setPainel(p => !p)}
+          aria-label="Abrir painel do cronômetro de estudos"
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-base font-bold text-slate-900 hover:bg-slate-200">
+          {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "00:00"}
+          <span className={`grid h-7 w-7 place-items-center rounded-lg text-white ${cor.fundo}`}>
+            {estado?.rodando ? <Pause size={14}/> : <Play size={14}/>}
+          </span>
+        </button>
+        <div className="shrink-0 text-sm text-slate-500">
+          Hoje: <b className="text-slate-900">{fmtHoras(estudado)}</b>
+          <span className="text-slate-400"> / 3h</span>
+        </div>
+        {onQuestao && <button onClick={onQuestao}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50">
+          <ListChecks size={16}/> Questão</button>}
+        {onRevisao && <button onClick={onRevisao}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50">
+          <RotateCcw size={16}/> Revisão</button>}
+      </div>
+    </div>
     {/* círculo flutuante */}
     <button type="button" aria-label={fase
         ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, segure para arrastar.`

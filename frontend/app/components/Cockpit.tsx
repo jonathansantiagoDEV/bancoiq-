@@ -43,12 +43,27 @@ type Detalhe = TopicoScore & {
 };
 
 export type AcoesCockpit = {
+  onDisciplina?: (disciplina: string) => void;
   onQuestoes: (ids: number[], titulo: string) => void;
   onLei: (key: string) => void;
   onQuestao: (id: number) => void;
   onMapas: () => void;
   onTopico: (disciplina: string, topico: string) => void;
 };
+
+const SIGLAS: Record<string, string> = {
+  "Língua Portuguesa": "PORT", "Legislação da Defensoria": "LEG",
+  "Conhecimentos Jurídicos e Institucionais": "CJI",
+  "Administração Pública Aplicada às Defensorias": "ADM",
+  "Direito do Consumidor": "CDC", "Direito Constitucional": "DCON",
+  "Direito Administrativo": "DADM", "Direitos Humanos": "DH",
+  "Direito da Criança e do Adolescente": "ECA", "Direito do Idoso": "IDOSO",
+  "Direito da Pessoa com Deficiência": "PCD", "Direito da Mulher": "MULHER",
+  "Direito da Pessoa em Situação de Rua": "RUA",
+};
+const sigla = (d: string) => SIGLAS[d] || d.split(" ").map((w) => w[0]).join("").slice(0, 4).toUpperCase();
+const fmtDuracao = (min: number) => min >= 60
+  ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min}min`;
 
 function alunoLocal() {
   try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; }
@@ -118,6 +133,7 @@ export function TelaHoje({ api, authToken, acoes }: {
 }) {
   const chamar = useApi(api, authToken);
   const [dados, setDados] = useState<any>(null);
+  const [disciplinas, setDisciplinas] = useState<any[]>([]);
   const [erro, setErro] = useState("");
   const [feitos, setFeitos] = useState<Set<number>>(new Set());
   const carregar = useCallback(() => {
@@ -126,6 +142,10 @@ export function TelaHoje({ api, authToken, acoes }: {
                              : e.message));
   }, [chamar]);
   useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => {
+    chamar("/cockpit/topicos").then((j) => setDisciplinas(j.disciplinas || []))
+      .catch(() => {});
+  }, [chamar]);
 
   const concluirGrifo = async (item: ItemRevisao) => {
     try {
@@ -144,8 +164,77 @@ export function TelaHoje({ api, authToken, acoes }: {
     </div></div>;
 
   const itens: ItemHoje[] = dados.itens || [];
+  const ind = dados.indicadores || {};
+  const hora = new Date().getHours();
+  const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+  const cards = [
+    { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? "—", destaque: true },
+    { rotulo: "Tempo em questões (7 dias)",
+      valor: ind.minutos_semana ? fmtDuracao(ind.minutos_semana) : "—" },
+    { rotulo: "Questões hoje", valor: ind.questoes_hoje ?? "—" },
+    { rotulo: "Acerto em questões",
+      valor: ind.acerto_pct === null || ind.acerto_pct === undefined ? "—" : `${ind.acerto_pct}%` },
+  ];
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+    <div className="space-y-5">
+    <div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
+      <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+        {saudacao}, <span className="text-blue-600">rumo à aprovação.</span>
+      </h1>
+    </div>
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {cards.map((c) => (
+        <div key={c.rotulo} className={`rounded-3xl p-5 shadow-sm ${c.destaque ? "bg-blue-600 text-white" : "bg-white"}`}>
+          <div className={`text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-blue-100" : "text-slate-400"}`}>{c.rotulo}</div>
+          <div className={`mt-2 font-mono text-3xl font-extrabold ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</div>
+          {c.valor === "—" && <div className="mt-1 text-xs text-slate-400">sem dados ainda</div>}
+        </div>
+      ))}
+    </div>
+    {disciplinas.length > 0 && (
+      <div>
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-lg font-bold text-slate-900">Disciplinas</h2>
+          <span className="text-sm text-slate-400">{disciplinas.length}</span>
+        </div>
+        <div className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          {disciplinas.map((d) => (
+            <button key={d.disciplina}
+              onClick={() => acoes.onDisciplina?.(d.disciplina)}
+              className="rounded-3xl bg-white p-5 text-left shadow-sm transition hover:shadow-md">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-bold text-slate-900">{d.disciplina}</span>
+                    <span className="block text-xs text-slate-500">{d.topicos} tópicos · {d.questoes} questões</span>
+                  </span>
+                </div>
+                <span className="shrink-0 text-right">
+                  <span className="block font-mono text-2xl font-extrabold leading-none text-slate-900">
+                    {d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}
+                  </span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    {d.score_medio === null || d.score_medio === undefined ? "sem dados" : "score"}
+                  </span>
+                </span>
+              </div>
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-emerald-500"
+                     style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
+              </div>
+              <div className="mt-2 flex justify-between text-xs text-slate-500">
+                <span>{d.topicos_concluidos || 0} de {d.topicos} tópicos com score bom</span>
+                {d.revisao_vencidas > 0 &&
+                  <span className="font-bold text-red-600">{d.revisao_vencidas} revisão(ões) vencida(s)</span>}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+    <div className="rounded-3xl bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
@@ -228,13 +317,15 @@ export function TelaHoje({ api, authToken, acoes }: {
         acompanha em todas as telas.
       </p>
     </div>
+    </div>
   );
 }
 
 // --------------------------------------------------------------- Tópicos
-export function TelaTopicos({ api, authToken, acoes, abrir }: {
+export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }: {
   api: string; authToken: string; acoes: AcoesCockpit;
   abrir: { disciplina: string; topico: string; nonce: number } | null;
+  disciplinaInicial?: { nome: string; nonce: number } | null;
 }) {
   const chamar = useApi(api, authToken);
   const [lista, setLista] = useState<TopicoScore[]>([]);
@@ -265,6 +356,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir }: {
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
   }, [chamar]);
 
+  useEffect(() => {
+    if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaInicial.nome); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disciplinaInicial?.nonce]);
   useEffect(() => {
     if (abrir) abrirTopico(abrir.disciplina, abrir.topico);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,7 +397,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir }: {
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
           <ArrowLeft size={17} /> Todos os tópicos
         </button>
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-5">
             <div className="rounded-2xl bg-white p-5 shadow-sm">
               <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
@@ -557,7 +652,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir }: {
         : visiveis.length === 0
           ? <div className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
               Nenhum tópico neste filtro.</div>
-          : <div className="grid gap-3 md:grid-cols-2">
+          : <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {visiveis.map((t) => {
                 const st = STATUS[t.status] || STATUS.sem_dados;
                 return (
