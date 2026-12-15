@@ -19,7 +19,7 @@ ART_RE = re.compile(r"^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?(?!\s*,\
 HEAD_RE = re.compile(r"^((T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS DISPOSI[ÇC][ÕO]ES)", re.I)
 ROMAN = re.compile(r"^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 
-SYSTEM = """Crie 1 questão inédita de concurso padrão FCC (nível médio/técnico) SOMENTE sobre o trecho de lei fornecido.
+SYSTEM = """Crie as questões inéditas pedidas, padrão FCC (nível médio/técnico), SOMENTE sobre o trecho de lei fornecido, cada uma sobre um ponto diferente.
 Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
 Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
 Distratores plausíveis FCC: palavra trocada, exceção omitida, número/prazo alterado, troca de papéis, meio-verdade. Nada absurdo.
@@ -242,6 +242,44 @@ _CACHE: dict[str, tuple[float, dict]] = {}
 _CACHE_TTL = 6 * 3600
 
 
+def _cache_db_get(chave: str):
+    try:
+        import json as _json
+        from datetime import datetime
+        from ..database import SessionLocal
+        from ..models import QuestoesGeradasCache
+        db = SessionLocal()
+        try:
+            row = db.get(QuestoesGeradasCache, chave)
+            if row and row.dados:
+                row.ultimo_uso = datetime.utcnow(); db.commit()
+                return _json.loads(row.dados)
+        finally:
+            db.close()
+    except Exception:
+        return None
+    return None
+
+
+def _cache_db_put(chave: str, resultado: dict):
+    try:
+        import json as _json
+        from datetime import datetime
+        from ..database import SessionLocal
+        from ..models import QuestoesGeradasCache
+        db = SessionLocal()
+        try:
+            row = db.get(QuestoesGeradasCache, chave)
+            if row is None:
+                row = QuestoesGeradasCache(hash=chave); db.add(row)
+            row.dados = _json.dumps(resultado, ensure_ascii=False)
+            row.ultimo_uso = datetime.utcnow(); db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+
 def _fatias(texto: str, labels: list[str]) -> list[str]:
     """Fatias pequenas do texto selecionado (~3,5k caracteres), uma por
     chamada: prompt curto = resposta em segundos. Antes ia o art. 5º
@@ -250,7 +288,7 @@ def _fatias(texto: str, labels: list[str]) -> list[str]:
     fatias, cur, tam = [], [], 0
     for l in linhas:
         cur.append(l); tam += len(l) + 1
-        if tam >= 3500:
+        if tam >= 6000:
             fatias.append("\n".join(cur)); cur, tam = [], 0
     if cur:
         if fatias and tam < 900:
@@ -274,14 +312,14 @@ def _balancear(q: dict, i: int, rng: random.Random) -> dict:
 
 def generate_stream(law_title: str, law_text: str, selection: str, quantidade: int,
                     ja_tem: list | None = None, novo: bool = False):
-    """Gera 1 questão por chamada, todas em paralelo, entregando cada uma
-    assim que fica pronta (streaming): a primeira aparece em segundos em
-    vez de esperar o lote inteiro. Eventos: questao / fim / erro."""
+    """Estratégia para a camada grátis do Gemini (RPM baixo): POUCAS
+    chamadas — 1 chamada gera até 5 questões (10 = 2 chamadas, 20 = 4),
+    sequenciais, nunca 5 em paralelo (era isso que estourava 429 e cada
+    chamada repetia 6x dormindo: 282s para entregar 1 de 5 ao vivo).
+    Prompt enxuto com fatia sorteada do texto, saída JSON curta, cache
+    persistente por seleção. Entrega cada lote assim que fica pronto."""
     if not (1 <= quantidade <= 20):
         raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
-    if not ai_extract.available():
-        raise ValueError("A geração por IA está desligada neste servidor (sem chave Gemini/Claude). "
-                         "Cadastre GEMINI_API_KEY no Render para ligar.")
     texto, labels, missing = extract_selected(law_text, selection)
     if not texto.strip():
         raise ValueError(f"Não encontrei os artigos selecionados neste texto ({', '.join(missing) or selection}).")
@@ -292,14 +330,17 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
         f"{hashlib.sha256(texto.encode()).hexdigest()}".encode()).hexdigest()
     if not novo and not ja_tem:
         hit = _CACHE.get(chave)
-        if hit and time.time() - hit[0] < _CACHE_TTL:
-            resultado = hit[1]
+        resultado = hit[1] if hit and time.time() - hit[0] < _CACHE_TTL else _cache_db_get(chave)
+        if resultado and resultado.get("questions"):
             for q in resultado["questions"]:
                 yield {"tipo": "questao", "question": q}
-            yield {"tipo": "fim", **{k: resultado[k] for k in
+            yield {"tipo": "fim", **{k: resultado.get(k) for k in
                    ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},
                    "cache": True}
             return
+    if not ai_extract.available():
+        raise ValueError("A geração por IA está desligada neste servidor (sem chave Gemini/Claude). "
+                         "Cadastre GEMINI_API_KEY no Render para ligar.")
     fatias = _fatias(texto, labels)
     rng = random.Random()
     ordem = list(range(len(fatias))); rng.shuffle(ordem)
@@ -307,52 +348,57 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
             for q in ja_tem or []}
     questions: list[dict] = []
     erros: list[str] = []
-
-    def uma(idx: int):
-        fatia = fatias[ordem[idx % len(ordem)]]
-        prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente 1 questão "
-                  f"inédita padrão FCC somente sobre o trecho abaixo, cobrindo um ponto "
-                  f"específico dele (variação {idx + 1}: escolha um ponto diferente do óbvio).\n\n"
-                  f"--- TRECHO ---\n{fatia}")
-        data = ai_extract.call_with_system(
-            SYSTEM, [{"type": "text", "text": prompt}],
-            max_tokens=1400, timeout=60, rapido=True)
-        return data.get("questions") or []
-
-    tentativas = 0
-    while len(questions) < quantidade and tentativas < quantidade + 4:
-        lote = min(quantidade - len(questions),
-                   quantidade + 4 - tentativas)
-        with ThreadPoolExecutor(max_workers=min(5, lote)) as ex:
-            futuros = [ex.submit(uma, tentativas + i) for i in range(lote)]
-            tentativas += lote
-            for f in as_completed(futuros):
-                try:
-                    antes = len(questions)
-                    _validar(f.result(timeout=90), questions, seen, quantidade)
-                    for q in questions[antes:]:
-                        yield {"tipo": "questao",
-                               "question": _balancear(q, len(questions) - 1, rng)}
-                except Exception as exc:
-                    erros.append(str(exc)[:200])
-        if erros and not questions and tentativas >= quantidade:
-            break
+    lote_idx = 0
+    # lotes sequenciais de até 5; no máximo 2 rodadas extras p/ completar
+    while len(questions) < quantidade and lote_idx < (quantidade + 4) // 5 + 2:
+        faltam = quantidade - len(questions)
+        pedir = min(5, faltam)
+        # fatia enxuta: junta fatias sorteadas até ~6k caracteres
+        trecho, usado = "", 0
+        while usado < len(ordem) and len(trecho) < 6000:
+            trecho += ("\n" if trecho else "") + fatias[ordem[(lote_idx + usado) % len(ordem)]]
+            usado += 1
+        prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente {pedir} questões "
+                  f"inéditas padrão FCC somente sobre o trecho abaixo, cada uma sobre um ponto "
+                  f"específico diferente dele.\n\n--- TRECHO ---\n{trecho[:6500]}")
+        try:
+            data = ai_extract.call_with_system(
+                SYSTEM, [{"type": "text", "text": prompt}],
+                max_tokens=700 * pedir, timeout=75, rapido=True)
+            antes = len(questions)
+            _validar(data.get("questions") or [], questions, seen, quantidade)
+            for i, q in enumerate(questions[antes:], start=antes):
+                yield {"tipo": "questao", "question": _balancear(q, i, rng)}
+            if len(questions) == antes:
+                erros.append("IA devolveu questões inválidas/duplicadas")
+        except Exception as exc:
+            erros.append(str(exc)[:200])
+            if "429" in str(exc) or "limite" in str(exc).lower():
+                break  # limite grátis: não martelar; entrega o parcial
+        lote_idx += 1
+        if len(questions) < quantidade:
+            time.sleep(2)  # respiro entre chamadas na camada grátis
     if not questions:
+        detalhe = erros[0] if erros else ""
+        if "429" in detalhe or "limite" in detalhe.lower():
+            raise ValueError("Limite da camada grátis da IA atingido agora (429). "
+                             "Espere 1 minuto e toque de novo — seleções já geradas vêm do cache na hora.")
         raise ValueError("A IA não devolveu questões válidas desta vez. Tente de novo."
-                         + (f" ({erros[0]})" if erros else ""))
+                         + (f" ({detalhe})" if detalhe else ""))
     aviso = ""
     if len(questions) < quantidade:
-        aviso = (f"Pedi {quantidade} e a IA entregou {len(questions)} válidas. "
-                 f"Toque em Completar para gerar as {quantidade - len(questions)} que faltam.")
+        aviso = (f"Pedi {quantidade} e a IA entregou {len(questions)} válidas"
+                 + (" (limite da camada grátis)" if any("429" in e for e in erros) else "")
+                 + f". Toque em Completar daqui a 1 minuto para gerar as {quantidade - len(questions)} que faltam.")
     resultado = {"questions": questions, "labels": labels, "missing": missing,
                  "provider": ai_extract.provider(), "pedidas": quantidade,
                  "entregues": len(questions), "aviso": aviso}
-    if not ja_tem:
+    if not ja_tem and len(questions) >= quantidade:
         _CACHE[chave] = (time.time(), resultado)
+        _cache_db_put(chave, resultado)
     yield {"tipo": "fim", **{k: resultado[k] for k in
            ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},
            "cache": False}
-
 
 def generate(law_title: str, law_text: str, selection: str, quantidade: int,
              ja_tem: list | None = None, novo: bool = False) -> dict:

@@ -193,13 +193,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
   const posPadrao = () => ({
     x: Math.max(8, window.innerWidth - TAM - 16),
-    y: Math.max(8, window.innerHeight - TAM - 150), // acima da barra de sessão/menu inferior
+    y: Math.max(8, window.innerHeight - TAM - 190), // acima da barra de sessão/menu inferior
   });
   const pos = posSalva ?? estado?.pos ?? (typeof window !== "undefined" ? posPadrao() : { x: 16, y: 16 });
   // reserva a faixa da barra inferior de sessão (desktop) / menu
   // inferior (celular): o círculo nunca fica sobre o botão Revisão,
   // mesmo com posição salva antiga encostada embaixo
-  const reservaInferior = typeof window !== "undefined" && window.innerWidth >= 1024 ? 64 : 76;
+  const reservaInferior = typeof window !== "undefined" && window.innerWidth >= 1024 ? 104 : 116;
   const posClamp = {
     x: Math.min(Math.max(4, pos.x), Math.max(4, (typeof window !== "undefined" ? window.innerWidth : 400) - TAM - 4)),
     y: Math.min(Math.max(4, pos.y), Math.max(4, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - reservaInferior)),
@@ -225,7 +225,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const novaPos = {
       x: Math.min(Math.max(4, ev.clientX - g.dx), window.innerWidth - TAM - 4),
       y: Math.min(Math.max(4, ev.clientY - g.dy),
-                  window.innerHeight - TAM - (window.innerWidth >= 1024 ? 64 : 76)),
+                  window.innerHeight - TAM - (window.innerWidth >= 1024 ? 104 : 116)),
     };
     setPosSalva(novaPos);
   };

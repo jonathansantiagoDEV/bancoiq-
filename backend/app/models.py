@@ -281,3 +281,13 @@ class ComandanteAudioCache(Base):
     dados: Mapped[bytes] = deferred(mapped_column(LargeBinary))
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     ultimo_uso: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+class QuestoesGeradasCache(Base):
+    """Cache persistente das questões geradas dos artigos (Supabase):
+    repetir a mesma seleção não gasta chamada da camada grátis nem
+    depois de redeploy. Chave = hash lei+seleção+quantidade+texto."""
+    __tablename__ = "questoes_geradas_cache"
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    dados: Mapped[str] = mapped_column(Text, default="")  # JSON do resultado
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    ultimo_uso: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

@@ -102,7 +102,9 @@ def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16
     url = GEMINI_URL.format(model=modelo)
     headers = {"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"}
     last_err = None
-    for attempt in range(6):
+    # rapido (gerar questões): no máximo 2 tentativas — repetir 6x em 429
+    # dormindo até 20s era o que levava a geração a 282s ao vivo
+    for attempt in range(2 if rapido else 6):
         try:
             r = httpx.post(url, headers=headers, json=body, timeout=timeout)
             if r.status_code in (400, 404) and modelo != settings.gemini_model:
@@ -118,7 +120,9 @@ def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16
                     wait = float(r.headers.get("retry-after", ""))
                 except ValueError:
                     wait = 5 * (attempt + 1)
-                time.sleep(min(20 if rapido else 60, max(1, wait)))
+                if rapido and attempt >= 1:
+                    raise RuntimeError(last_err)
+                time.sleep(min(8 if rapido else 60, max(1, wait)))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")
