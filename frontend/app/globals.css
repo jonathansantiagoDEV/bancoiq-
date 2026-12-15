@@ -247,3 +247,25 @@ pre, table { max-width: 100%; }
   .explosao-clarao, .explosao-onda, .explosao-particula, .explosao-boom {
     animation-duration: .01s; }
 }
+
+/* Esfera esquentando: halo de chamas tremulando nos minutos finais,
+   atrás da bolinha (não bloqueia toque nem arrasto). */
+.esfera-chamas { position: absolute; inset: -22%; border-radius: 50%;
+  pointer-events: none; z-index: -1;
+  background:
+    radial-gradient(circle at 50% 88%, rgba(251,191,36,.95) 0%, rgba(249,115,22,.75) 34%, transparent 62%),
+    radial-gradient(circle at 22% 70%, rgba(249,115,22,.8) 0%, transparent 52%),
+    radial-gradient(circle at 78% 70%, rgba(239,68,68,.8) 0%, transparent 52%),
+    radial-gradient(circle at 50% 50%, rgba(239,68,68,.55) 0%, transparent 70%);
+  filter: blur(3px);
+  animation: esferaChamas .55s ease-in-out infinite alternate; }
+@keyframes esferaChamas {
+  from { transform: scale(1) rotate(-2deg); opacity: .82; }
+  to { transform: scale(1.13) rotate(2deg); opacity: 1; }
+}
+/* Bola gigante quente: conteúdo claro sobre o gradiente de calor. */
+.bola-calor .bola-conteudo, .bola-calor .bola-conteudo * { color: #fff !important; }
+.bola-calor .bola-conteudo input, .bola-calor .bola-conteudo select {
+  color: #1e293b !important; background: rgba(255,255,255,.94); }
+.bola-calor .bola-conteudo button { text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: reduce) { .esfera-chamas { animation: none; } }

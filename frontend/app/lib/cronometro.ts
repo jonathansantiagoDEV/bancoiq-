@@ -210,6 +210,99 @@ export function pulsoAlertaSeg(restante: number): number {
   return 2 - 1.5 * t;
 }
 
+// ---- Esfera esquentando: o CORPO da bolinha muda de cor de forma
+// contínua ao longo de TODO o bloco de estudo (não só anel/texto nos
+// últimos 10min — era por isso que o John não via mudança: a esfera
+// continuava branca). Azul no início → roxo → magenta → laranja →
+// âmbar → vermelho → bola de fogo (núcleo amarelo-branco) no fim.
+// Vale rodando ou pausado (editar para faltar 0:10 já mostra fogo) e
+// na reta final. Na pausa a esfera esfria para verde-azulado calmo.
+export interface CalorEsfera {
+  nivel: number;      // 0 frio .. 1 bola de fogo
+  fundo: string;      // gradiente radial 3D do corpo da esfera
+  fundoBola: string;  // gradiente da bola gigante (mais escuro, legível)
+  anel: string;
+  brilho: string;     // box-shadow externo (glow)
+  chamas: boolean;    // halo de chamas tremulando (minutos finais)
+  textoClaro: boolean;
+}
+
+type RGB = [number, number, number];
+const misturar = (a: RGB, b: RGB, f: number): RGB =>
+  a.map((v, j) => Math.round(v + (b[j] - v) * f)) as RGB;
+const css = (c: RGB, alfa = 1) =>
+  alfa >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${alfa})`;
+
+// Paradas por fração do bloco já decorrida: [fração, luz, meio, sombra]
+const PARADAS_CALOR: Array<[number, RGB, RGB, RGB]> = [
+  [0,    [147, 197, 253], [37, 99, 235],   [23, 37, 84]],    // azul
+  [0.25, [196, 181, 253], [124, 58, 237],  [46, 16, 101]],   // roxo
+  [0.45, [249, 168, 212], [219, 39, 119],  [80, 7, 36]],     // magenta
+  [0.65, [253, 186, 116], [234, 88, 12],   [67, 20, 7]],     // laranja escuro
+  [0.8,  [252, 211, 77],  [245, 158, 11],  [69, 26, 3]],     // âmbar (10min de 50)
+  [0.9,  [254, 215, 170], [249, 115, 22],  [124, 45, 18]],   // laranja vivo (5min)
+  [0.97, [254, 202, 202], [239, 68, 68],   [127, 29, 29]],   // vermelho (1,5min)
+  [1,    [255, 251, 235], [251, 146, 60],  [153, 27, 27]],   // bola de fogo
+];
+
+export function calorEsfera(
+  tipo: FaseTipo | null, restante: number, duracao: number,
+): CalorEsfera {
+  if (tipo === "pausa") {
+    // Esfria na pausa: verde-azulado calmo, sem chamas.
+    const luz: RGB = [167, 243, 208], meio: RGB = [16, 185, 129], sombra: RGB = [6, 60, 46];
+    return {
+      nivel: 0, chamas: false, textoClaro: true, anel: css(meio),
+      fundo: `radial-gradient(circle at 32% 28%, ${css(luz)} 0%, ${css(meio)} 48%, ${css(sombra)} 100%)`,
+      fundoBola: `radial-gradient(circle at 50% 38%, ${css(misturar(meio, [0, 0, 0], 0.25))} 0%, ${css(sombra)} 78%)`,
+      brilho: `0 10px 30px rgba(15,23,42,0.35), 0 0 18px ${css(meio, 0.45)}`,
+    };
+  }
+  if (!tipo || duracao <= 0) {
+    // Sem sessão: esfera azul neutra (ainda não começou a esquentar).
+    const [luz, meio, sombra] = [PARADAS_CALOR[0][1], PARADAS_CALOR[0][2], PARADAS_CALOR[0][3]];
+    return {
+      nivel: 0, chamas: false, textoClaro: true, anel: css(meio),
+      fundo: `radial-gradient(circle at 32% 28%, ${css(luz)} 0%, ${css(meio)} 48%, ${css(sombra)} 100%)`,
+      fundoBola: "",
+      brilho: "0 10px 30px rgba(15,23,42,0.35)",
+    };
+  }
+  // Antes do último minuto: esquenta leve ao longo do bloco (até
+  // ~55% do calor). O show é nos últimos 60s: a esfera muda de cor
+  // em degraus a cada 5s (12 degraus), gradiente até cor de explosão
+  // / bola de fogo, e no zero explode (componente dispara).
+  const fracao = Math.min(1, Math.max(0, 1 - restante / duracao));
+  let nivel: number;
+  if (restante > 60 * 1000) {
+    nivel = 0.55 * Math.pow(fracao, 0.9);
+  } else {
+    const decorridoUltimoMin = 60 - Math.max(0, restante) / 1000; // 0..60s
+    const degrau = Math.min(12, Math.floor(decorridoUltimoMin / 5)); // 0..12
+    nivel = 0.55 + 0.45 * (degrau / 12);
+  }
+  let i = 1;
+  while (i < PARADAS_CALOR.length - 1 && nivel > PARADAS_CALOR[i][0]) i++;
+  const [t0, luz0, meio0, sombra0] = PARADAS_CALOR[i - 1];
+  const [t1, luz1, meio1, sombra1] = PARADAS_CALOR[i];
+  const f = t1 > t0 ? Math.min(1, Math.max(0, (nivel - t0) / (t1 - t0))) : 0;
+  const luz = misturar(luz0, luz1, f);
+  const meio = misturar(meio0, meio1, f);
+  const sombra = misturar(sombra0, sombra1, f);
+  const glow = Math.round(6 + nivel * 30);
+  return {
+    nivel,
+    chamas: restante <= 60 * 1000,
+    textoClaro: true,
+    anel: css(meio),
+    fundo: `radial-gradient(circle at 32% 28%, ${css(luz)} 0%, ${css(meio)} 48%, ${css(sombra)} 100%)`,
+    // Bola gigante: mesmo calor, tons aprofundados para o conteúdo
+    // branco continuar legível dentro dela.
+    fundoBola: `radial-gradient(circle at 50% 36%, ${css(misturar(meio, [0, 0, 0], 0.18))} 0%, ${css(misturar(sombra, [0, 0, 0], 0.25))} 80%)`,
+    brilho: `0 10px 30px rgba(15,23,42,0.35), 0 0 ${glow}px ${css(meio, 0.35 + nivel * 0.5)}`,
+  };
+}
+
 export function estadoValido(x: any): x is EstadoCronometro {
   return !!x && x.v === 1 && Number.isInteger(x.faseIdx) && x.faseIdx >= 0 &&
     typeof x.rodando === "boolean" && typeof x.estudadoBaseMs === "number";

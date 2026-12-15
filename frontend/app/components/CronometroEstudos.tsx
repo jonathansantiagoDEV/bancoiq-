@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
   FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
-  editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
+  calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
   faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
@@ -393,7 +393,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (ms == null) { setErroEdicao("Tempo inválido. Use mm:ss (ex. 0:10) ou minutos (ex. 5)."); return; }
     desbloquearSom();
     // sem sessão: inicia já contando do tempo editado (testar o alerta)
-    salvar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms));
+    salvar(retomar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditFalta("");
     setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, duracaoFase(estado?.faseIdx ?? 0)))} neste bloco. Contando daí.`);
   };
@@ -403,7 +403,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const ms = m ? (Number(m[1]) * 60 + Number(m[2])) * 60 * 1000 : parseTempo(editEstudado);
     if (ms == null) { setErroEdicao("Tempo inválido. Use minutos (ex. 95) ou h:mm (ex. 1:35)."); return; }
     desbloquearSom();
-    salvar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms));
+    salvar(retomar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditEstudado("");
     setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, META_MS))}. Contando daí.`);
   };
@@ -420,6 +420,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const alerta10 = emAlerta10Min(fase?.tipo ?? null, !!estado?.rodando, restante);
   const corAlerta = alerta10 ? corAlerta10Min(restante) : null;
   const cor = corAlerta ? { ...corBase, anel: corAlerta } : corBase;
+  // Esfera esquentando: corpo inteiro muda de cor ao longo do bloco
+  // (rodando ou pausado; editar p/ 0:10 já mostra bola de fogo).
+  const calor = calorEsfera(fim ? null : fase?.tipo ?? null, restante,
+    fase && estado ? duracaoFase(estado.faseIdx) : 0);
+  const esferaQuente = !!fase && fase.tipo !== "pausa";
   const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx) : fim ? 1 : 0;
   const fracaoMeta = estudado / META_MS;
 
@@ -541,24 +546,24 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
-      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
+      className={`cronometro-circulo fixed z-40 select-none rounded-full ring-1 ring-white/40 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
       style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam, touchAction: "none",
-        ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s`,
-          boxShadow: `0 0 0 4px ${corAlerta}55, 0 10px 30px rgba(15,23,42,0.35)` } : {}) }}>
+        background: calor.fundo, boxShadow: calor.brilho,
+        ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s` } : {}) }}>
+      {calor.chamas && fase && <span aria-hidden className="esfera-chamas"/>}
       <svg viewBox="0 0 84 84" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" className="stroke-slate-200"/>
-        <circle cx="42" cy="42" r={R} fill="none" stroke={cor.anel} strokeWidth="6"
+        <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" stroke="rgba(255,255,255,0.35)"/>
+        <circle cx="42" cy="42" r={R} fill="none" stroke="rgba(255,255,255,0.95)" strokeWidth="6"
           strokeLinecap="round" strokeDasharray={CIRC}
           strokeDashoffset={CIRC * (1 - Math.min(1, Math.max(0, fracaoFase)))}
           style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
-        <span className={cor.texto} style={corAlerta ? { color: corAlerta } : undefined}>{icone}</span>
-        <span className="font-mono text-[15px] font-bold leading-none text-slate-900"
-          style={corAlerta ? { color: corAlerta } : undefined}>
+        <span className="text-white drop-shadow">{icone}</span>
+        <span className="font-mono text-[15px] font-bold leading-none text-white drop-shadow">
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
-        <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+        <span className="text-[9px] font-semibold uppercase tracking-wide text-white/85">
           {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
         </span>
       </span>
@@ -578,8 +583,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <div aria-hidden onClick={fecharPainel}
         className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px]"/>
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-slate-300/40`}
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} ${esferaQuente || fase?.tipo === "pausa" ? "bola-calor" : ""} fixed z-40 overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40`}
         style={{ left: bolaLeft, top: bolaTop, width: diametro, height: diametro,
+          ...(calor.fundoBola ? { background: calor.fundoBola, boxShadow: calor.brilho } : {}),
           transformOrigin: `${posClamp.x + tam / 2 - bolaLeft}px ${posClamp.y + tam / 2 - bolaTop}px` }}>
         <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" aria-hidden>
           <circle cx="50" cy="50" r="48.2" fill="none" strokeWidth="1.6" className="stroke-slate-200"/>
