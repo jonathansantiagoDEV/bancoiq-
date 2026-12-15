@@ -167,22 +167,22 @@ pre, table { max-width: 100%; }
   input, select, textarea { font-size: 16px !important; }
   button { -webkit-tap-highlight-color: transparent; }
   table { display: block; overflow-x: auto; }
-  /* cronômetro flutuante menor no celular: não cobre o conteúdo */
-  .cronometro-circulo { transform: scale(.76); transform-origin: bottom right; }
+  /* cronômetro flutuante: tamanho real menor via JS (sem scale,
+     para o arrasto acompanhar o dedo 1:1) */
 }
 
-/* Painel do cronômetro: a bolinha cresce num card arredondado
-   (morph a partir dela) e recolhe de volta ao fechar. */
+/* Cronômetro: a bolinha CRESCE virando uma bola gigante (círculo
+   de verdade, itens dentro) e recolhe de volta ao fechar. */
 @keyframes cronometroCresce {
-  from { transform: scale(.18); opacity: 0; border-radius: 999px; }
+  from { transform: scale(.16); opacity: .4; border-radius: 50%; }
   60% { opacity: 1; }
-  to { transform: scale(1); opacity: 1; border-radius: 24px; }
+  to { transform: scale(1); opacity: 1; border-radius: 50%; }
 }
 @keyframes cronometroRecolhe {
-  from { transform: scale(1); opacity: 1; border-radius: 24px; }
-  to { transform: scale(.18); opacity: 0; border-radius: 999px; }
+  from { transform: scale(1); opacity: 1; border-radius: 50%; }
+  to { transform: scale(.16); opacity: .4; border-radius: 50%; }
 }
-.cronometro-painel { animation: cronometroCresce .3s cubic-bezier(.22,1.2,.36,1) both; }
+.cronometro-painel { animation: cronometroCresce .38s cubic-bezier(.22,1.15,.36,1) both; }
 .cronometro-painel-fechando { animation: cronometroRecolhe .2s ease-in both; }
 @media (prefers-reduced-motion: reduce) {
   .cronometro-painel, .cronometro-painel-fechando { animation-duration: .01s; }

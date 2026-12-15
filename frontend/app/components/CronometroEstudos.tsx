@@ -24,7 +24,9 @@ const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 
 interface PrefsAlerta { som: boolean; voz: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
 const PREFS_PADRAO: PrefsAlerta = { som: true, voz: true, avisoMin: 5 };
-const TAM = 84;          // diâmetro do círculo (compacto, não cobre a tela)
+const TAM = 84;          // diâmetro no desktop
+const TAM_MOBILE = 64;   // diâmetro real no celular (sem scale: arrasto 1:1)
+const tamAtual = () => (typeof window !== "undefined" && window.innerWidth < 640 ? TAM_MOBILE : TAM);
 
 const CORES: Record<FaseTipo | "fim" | "parado", { anel: string; texto: string; fundo: string }> = {
   estudo:      { anel: "#3b82f6", texto: "text-blue-700",    fundo: "bg-blue-600" },
@@ -213,12 +215,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     // reserva a faixa da barra inferior de sessão (desktop) / menu
     // inferior (celular): a bolinha quica acima dela, nunca sobre o Revisão
     const reservaInferior = w >= 1024 ? 104 : 116;
-    return { minX: 4, minY: 4, maxX: Math.max(4, w - TAM - 4),
-             maxY: Math.max(4, h - TAM - reservaInferior) };
+    const tam = tamAtual();
+    return { minX: 4, minY: 4, maxX: Math.max(4, w - tam - 4),
+             maxY: Math.max(4, h - tam - reservaInferior) };
   }, []);
   const posPadrao = (): Ponto => ({
-    x: Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - TAM - 16),
-    y: Math.max(8, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - 190),
+    x: Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - tamAtual() - 16),
+    y: Math.max(8, (typeof window !== "undefined" ? window.innerHeight : 700) - tamAtual() - 190),
   });
   const pos = posViva ?? estado?.pos ?? posPadrao();
   const posClamp = limitarPosicao(pos, limites());
@@ -353,12 +356,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const icone = fim ? <CheckCircle2 size={18}/> : fase?.tipo === "pausa" ? <Coffee size={18}/>
     : fase?.tipo === "reta-final" ? <Flag size={18}/> : fase ? <BookOpen size={18}/> : <Timer size={18}/>;
 
+  const tam = tamAtual();
+  const vw = typeof window !== "undefined" ? window.innerWidth : 400;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 700;
+  const reservaInferior = vw >= 1024 ? 104 : 116;
+  // Bola gigante: quase a largura da tela no celular, proporcional no
+  // desktop, sempre acima do menu inferior. Cresce a partir da bolinha.
+  const diametro = Math.max(280, Math.min(vw - 16, vh - reservaInferior - 16, 560));
+  const bolaLeft = Math.max(8, (vw - diametro) / 2);
+  const bolaTop = Math.max(8, (vh - reservaInferior - diametro) / 2);
   const painelPos = {
-    left: Math.min(Math.max(8, posClamp.x + TAM / 2 - 160), Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - 328)),
-    top: posClamp.y > (typeof window !== "undefined" ? window.innerHeight : 700) / 2
-      ? undefined : posClamp.y + TAM + 10,
-    bottom: posClamp.y > (typeof window !== "undefined" ? window.innerHeight : 700) / 2
-      ? (typeof window !== "undefined" ? window.innerHeight : 700) - posClamp.y + 10 : undefined,
+    left: Math.min(Math.max(8, posClamp.x + tam / 2 - 128), Math.max(8, vw - 264)),
+    top: posClamp.y > vh / 2 ? undefined : posClamp.y + tam + 10,
+    bottom: posClamp.y > vh / 2 ? vh - posClamp.y + 10 : undefined,
   } as React.CSSProperties;
 
   const interruptor = (rotulo: string, ligado: boolean, aoMudar: () => void) => (
@@ -477,8 +487,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
-      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"}`}
-      style={{ left: posClamp.x, top: posClamp.y, width: TAM, height: TAM, touchAction: "none" }}>
+      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"}`}
+      style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam, touchAction: "none" }}>
       <svg viewBox="0 0 84 84" className="absolute inset-0 h-full w-full -rotate-90">
         <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" className="stroke-slate-200"/>
         <circle cx="42" cy="42" r={R} fill="none" stroke={cor.anel} strokeWidth="6"
@@ -509,18 +519,27 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     {/* painel ao clicar */}
     {painel && (
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 max-h-[min(560px,calc(100dvh-132px))] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-3xl bg-white p-4 shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200`}
-        style={{ ...painelPos,
-          transformOrigin: `${Math.min(304, Math.max(16, posClamp.x + TAM / 2 - (painelPos.left as number)))}px ${painelPos.top != null ? "0px" : "100%"}` }}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cronômetro de estudos</div>
-            <div className="mt-0.5 font-bold text-slate-900">
-              {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h de estudo líquido"}
-            </div>
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 overflow-hidden rounded-full bg-white shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200`}
+        style={{ left: bolaLeft, top: bolaTop, width: diametro, height: diametro,
+          transformOrigin: `${posClamp.x + tam / 2 - bolaLeft}px ${posClamp.y + tam / 2 - bolaTop}px` }}>
+        {/* anel de progresso acompanhando a bola gigante */}
+        <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" aria-hidden>
+          <circle cx="50" cy="50" r="47.5" fill="none" strokeWidth="2.4" className="stroke-slate-200"/>
+          <circle cx="50" cy="50" r="47.5" fill="none" stroke={cor.anel} strokeWidth="2.4"
+            strokeLinecap="round" strokeDasharray={2 * Math.PI * 47.5}
+            strokeDashoffset={2 * Math.PI * 47.5 * (1 - Math.min(1, Math.max(0, fracaoFase)))}
+            style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
+        </svg>
+        <button aria-label="Fechar painel" onClick={fecharPainel}
+          className="absolute left-1/2 top-[4.5%] z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"><X size={17}/></button>
+        {/* itens dentro da bola: coluna central inscrita no círculo */}
+        <div className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <div className="mx-auto flex min-h-full w-[74%] flex-col py-[15%]">
+        <div className="text-center">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cronômetro de estudos</div>
+          <div className="mt-0.5 font-bold text-slate-900">
+            {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h de estudo líquido"}
           </div>
-          <button aria-label="Fechar painel" onClick={fecharPainel}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><X size={17}/></button>
         </div>
 
         {semSessao && !fim ? <>
@@ -595,6 +614,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             Arraste o círculo para mover e jogue com força pra ele quicar. Recarregar a página não perde o tempo.
           </p>
         </>}
+        </div>
+        </div>
       </div>
     )}
   </>;
