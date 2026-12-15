@@ -13,7 +13,7 @@ type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[] }
 const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
 
-export default function LeiSeca({ api }: { api: string }) {
+export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { key: string; nonce: number } | null }) {
   const [catalog, setCatalog] = useState<Group[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [law, setLaw] = useState<Law | null>(null);
@@ -68,6 +68,9 @@ export default function LeiSeca({ api }: { api: string }) {
     finally { setLoading(null); }
   };
   const openLaw = (key: string) => { setLaw(null); setErr({ key, msg: "" }); call(key); };
+  // Busca global / cockpit: abrir direto na lei pedida.
+  useEffect(() => { if (abrirLei) openLaw(abrirLei.key); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirLei?.nonce]);
   const lines = useMemo(() => law ? law.text.split("\n") : [], [law]);
   const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
   // UM campo tudo-em-um: "5, 37" / "5-10" = artigos; "5 XXIII" / "5 caput" / "37 §6" = trechos; resto = texto

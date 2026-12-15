@@ -1,0 +1,696 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, BookOpen, CalendarClock, CheckCircle2, ChevronRight, Clock3,
+  Highlighter, Layers, ListChecks, Map as MapIcon, NotebookPen, Play,
+  RotateCcw, Scale, Search, Target, X,
+} from "lucide-react";
+
+// Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
+// Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
+// é nova — tópico do edital reunindo lei, questões, notas, mapa e score.
+
+type Componente = { nome: string; pontos: number; maximo: number; explicacao: string };
+export type TopicoScore = {
+  disciplina: string; topico: string; questoes: number; tentativas: number;
+  acertos: number; erros: number; taxa_acerto: number | null;
+  respondidas: number; ultima_pratica: string | null;
+  revisao_ativas: number; revisao_vencidas: number; revisao_concluidas: number;
+  proxima_revisao: string | null; score: number | null; status: string;
+  componentes: Componente[]; motivo: string;
+};
+type ItemHoje = {
+  tipo: string; titulo: string; disciplina: string; topico: string;
+  motivo: string; minutos: number; score?: number | null;
+  acao: { tipo: string; ids?: number[]; rotulo?: string; disciplina?: string;
+          topico?: string; itens?: ItemRevisao[] };
+};
+type ItemRevisao = {
+  id: number; tipo: string; ref: string; titulo: string; disciplina: string;
+  topico: string; etapa: number; intervalo_dias: number;
+  vencimento: string | null; concluido: boolean;
+};
+type Detalhe = TopicoScore & {
+  sessao_ids: number[]; erros_ids: number[];
+  leis: { key: string; titulo: string }[];
+  anotacoes: { client_id: string; grupo: string; scope: string; cor: string;
+               tipo: string; texto: string; nota: string; rotulo: string }[];
+  mapas: { id: number; titulo: string; disciplina: string }[];
+  erros_recentes: { question_id: number; statement: string;
+                    quando: string | null; legal_basis: string }[];
+  nota: string; nota_atualizada_em: string | null;
+  itens_revisao: ItemRevisao[];
+};
+
+export type AcoesCockpit = {
+  onQuestoes: (ids: number[], titulo: string) => void;
+  onLei: (key: string) => void;
+  onQuestao: (id: number) => void;
+  onMapas: () => void;
+  onTopico: (disciplina: string, topico: string) => void;
+};
+
+function alunoLocal() {
+  try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; }
+}
+const comAluno = (url: string) => `${url}${url.includes("?") ? "&" : "?"}aluno=${alunoLocal()}`;
+const fmtData = (iso: string | null) => iso
+  ? new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleDateString("pt-BR")
+  : "—";
+
+const STATUS: Record<string, { rotulo: string; classe: string; barra: string }> = {
+  sem_dados: { rotulo: "Sem dados", classe: "bg-slate-100 text-slate-600", barra: "bg-slate-300" },
+  critico: { rotulo: "Crítico", classe: "bg-red-50 text-red-700", barra: "bg-red-500" },
+  atencao: { rotulo: "Atenção", classe: "bg-amber-50 text-amber-800", barra: "bg-amber-500" },
+  bom: { rotulo: "Bom", classe: "bg-blue-50 text-blue-700", barra: "bg-blue-500" },
+  forte: { rotulo: "Forte", classe: "bg-emerald-50 text-emerald-700", barra: "bg-emerald-500" },
+};
+
+export function ScoreAnel({ score, status, tamanho = 84 }: {
+  score: number | null; status: string; tamanho?: number;
+}) {
+  const r = (tamanho - 10) / 2;
+  const circ = 2 * Math.PI * r;
+  const frac = score === null ? 0 : score / 100;
+  const cor = status === "critico" ? "#ef4444" : status === "atencao" ? "#f59e0b"
+    : status === "bom" ? "#3b82f6" : status === "forte" ? "#10b981" : "#cbd5e1";
+  return (
+    <div className="relative shrink-0" style={{ width: tamanho, height: tamanho }}
+         role="img" aria-label={score === null ? "Score sem dados" : `Score ${score} de 100`}>
+      <svg width={tamanho} height={tamanho} className="-rotate-90">
+        <circle cx={tamanho / 2} cy={tamanho / 2} r={r} fill="none"
+                stroke="#e2e8f0" strokeWidth={8} />
+        <circle cx={tamanho / 2} cy={tamanho / 2} r={r} fill="none"
+                stroke={cor} strokeWidth={8} strokeLinecap="round"
+                strokeDasharray={circ} strokeDashoffset={circ * (1 - frac)} />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div>
+          <div className="text-xl font-extrabold leading-none text-slate-900">
+            {score === null ? "—" : score}
+          </div>
+          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            {score === null ? "sem dados" : "score"}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function useApi(api: string, authToken: string) {
+  return useCallback(async (path: string, init?: RequestInit) => {
+    const r = await fetch(comAluno(`${api}${path}`), {
+      ...init,
+      headers: { "Content-Type": "application/json",
+                 ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+                 ...(init?.headers || {}) },
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+    return j;
+  }, [api, authToken]);
+}
+
+// ------------------------------------------------------------------ Hoje
+export function TelaHoje({ api, authToken, acoes }: {
+  api: string; authToken: string; acoes: AcoesCockpit;
+}) {
+  const chamar = useApi(api, authToken);
+  const [dados, setDados] = useState<any>(null);
+  const [erro, setErro] = useState("");
+  const [feitos, setFeitos] = useState<Set<number>>(new Set());
+  const carregar = useCallback(() => {
+    chamar("/hoje").then(setDados).catch((e) => setErro(
+      e instanceof TypeError ? "Servidor acordando… recarregue em instantes."
+                             : e.message));
+  }, [chamar]);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  const concluirGrifo = async (item: ItemRevisao) => {
+    try {
+      await chamar(`/revisao/itens/${item.id}/concluir`, { method: "POST" });
+      setFeitos((s) => new Set(s).add(item.id));
+    } catch { /* mantém na tela para tentar de novo */ }
+  };
+
+  if (erro) return <div className="rounded-2xl bg-white p-5 shadow-sm">
+    <div className="font-bold">Hoje</div>
+    <p className="mt-2 text-sm text-slate-500">{erro}</p></div>;
+  if (!dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
+    <div className="font-bold">Hoje</div>
+    <div className="mt-4 space-y-3" aria-label="carregando">
+      {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}
+    </div></div>;
+
+  const itens: ItemHoje[] = dados.itens || [];
+  return (
+    <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+            Rumo de hoje
+          </div>
+          <div className="mt-1 text-lg font-bold text-slate-900">
+            {dados.disciplina_do_dia
+              ? `Matéria do dia: ${dados.disciplina_do_dia}` : "Fila do dia"}
+          </div>
+        </div>
+        <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
+          {dados.total_estimado} de {dados.meta_minutos} min
+        </div>
+      </div>
+      <div className="mt-3 h-2 rounded-full bg-slate-100">
+        <div className="h-2 rounded-full bg-blue-500"
+             style={{ width: `${Math.min(100, dados.total_estimado / dados.meta_minutos * 100)}%` }} />
+      </div>
+      {itens.length === 0
+        ? <p className="mt-4 text-sm leading-6 text-slate-600">
+            Nada vencido e nenhum tópico fraco medido ainda. Comece por
+            Resolver questões ou abra um tópico em Tópicos — a fila de hoje
+            nasce das suas respostas e revisões, não de chute.
+          </p>
+        : <ol className="mt-4 space-y-3">
+            {itens.map((item, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1 basis-56">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-900">{item.titulo}</span>
+                    {item.score !== undefined && item.score !== null &&
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        score {item.score}
+                      </span>}
+                    <span className="flex items-center gap-1 text-xs text-slate-500">
+                      <Clock3 size={13} /> ~{item.minutos} min
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm leading-5 text-slate-600">{item.motivo}</p>
+                  {item.acao.tipo === "itens" && (
+                    <ul className="mt-2 space-y-1.5">
+                      {(item.acao.itens || []).map((g) => (
+                        <li key={g.id} className="flex items-center gap-2 text-sm">
+                          <Highlighter size={14} className="shrink-0 text-amber-500" />
+                          <span className={`min-w-0 flex-1 truncate ${feitos.has(g.id) ? "text-slate-400 line-through" : "text-slate-700"}`}>
+                            {g.titulo || "Grifo"}
+                          </span>
+                          {!feitos.has(g.id) &&
+                            <button onClick={() => concluirGrifo(g)}
+                              className="shrink-0 rounded-lg border border-emerald-200 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                              Revisei
+                            </button>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                {item.acao.tipo === "questoes" && (
+                  <button onClick={() => acoes.onQuestoes(item.acao.ids || [],
+                                    item.acao.rotulo || item.titulo)}
+                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+                    <Play size={15} /> Começar
+                  </button>
+                )}
+                {item.acao.tipo === "topico" && (
+                  <button onClick={() => acoes.onTopico(item.disciplina, item.topico)}
+                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+                    <Play size={15} /> Começar
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>}
+      <p className="mt-3 text-xs leading-5 text-slate-400">
+        Fila montada das suas revisões vencidas, scores por tópico e do
+        cronograma semanal, dentro da meta de 3h. O cronômetro flutuante
+        acompanha em todas as telas.
+      </p>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------- Tópicos
+export function TelaTopicos({ api, authToken, acoes, abrir }: {
+  api: string; authToken: string; acoes: AcoesCockpit;
+  abrir: { disciplina: string; topico: string; nonce: number } | null;
+}) {
+  const chamar = useApi(api, authToken);
+  const [lista, setLista] = useState<TopicoScore[]>([]);
+  const [disciplinas, setDisciplinas] = useState<any[]>([]);
+  const [filtroDisciplina, setFiltroDisciplina] = useState("todas");
+  const [busca, setBusca] = useState("");
+  const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+  const [nota, setNota] = useState("");
+  const [notaMsg, setNotaMsg] = useState("");
+  const [grifoMsg, setGrifoMsg] = useState("");
+
+  useEffect(() => {
+    chamar("/cockpit/topicos")
+      .then((j) => { setLista(j.topicos || []); setDisciplinas(j.disciplinas || []); })
+      .catch((e) => setErro(e instanceof TypeError
+        ? "Servidor acordando… recarregue em instantes." : e.message))
+      .finally(() => setCarregando(false));
+  }, [chamar]);
+
+  const abrirTopico = useCallback(async (disciplina: string, topico: string) => {
+    setErro(""); setNotaMsg(""); setGrifoMsg("");
+    try {
+      const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
+      setDetalhe(j); setNota(j.nota || "");
+      window.scrollTo({ top: 0 });
+    } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
+  }, [chamar]);
+
+  useEffect(() => {
+    if (abrir) abrirTopico(abrir.disciplina, abrir.topico);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrir?.nonce]);
+
+  const salvarNota = async () => {
+    if (!detalhe) return;
+    try {
+      await chamar("/cockpit/nota", { method: "PUT", body: JSON.stringify({
+        disciplina: detalhe.disciplina, topico: detalhe.topico, texto: nota }) });
+      setNotaMsg("Nota salva na sua conta.");
+    } catch (e: any) { setNotaMsg(e.message || "Não consegui salvar a nota."); }
+  };
+
+  const grifoParaRevisar = async (a: Detalhe["anotacoes"][number]) => {
+    if (!detalhe) return;
+    try {
+      await chamar("/revisao/itens", { method: "POST", body: JSON.stringify({
+        ref: a.grupo, titulo: a.texto, disciplina: detalhe.disciplina,
+        topico: detalhe.topico }) });
+      setGrifoMsg("Grifo entrou na fila de revisão de hoje.");
+    } catch (e: any) { setGrifoMsg(e.message || "Não consegui mandar para revisão."); }
+  };
+
+  const visiveis = useMemo(() => lista.filter((t) =>
+    (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina) &&
+    (!busca.trim() || `${t.disciplina} ${t.topico}`.toLowerCase()
+      .includes(busca.trim().toLowerCase()))), [lista, filtroDisciplina, busca]);
+
+  if (detalhe) {
+    const st = STATUS[detalhe.status] || STATUS.sem_dados;
+    return (
+      <div className="space-y-5">
+        <button onClick={() => setDetalhe(null)}
+          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
+          <ArrowLeft size={17} /> Todos os tópicos
+        </button>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0 space-y-5">
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+                {detalhe.disciplina}
+              </div>
+              <h1 className="mt-1 break-words text-2xl font-bold text-slate-900">
+                {detalhe.topico}
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{detalhe.motivo}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button disabled={!detalhe.sessao_ids.length}
+                  onClick={() => acoes.onQuestoes(detalhe.sessao_ids,
+                    `${detalhe.disciplina} · ${detalhe.topico}`)}
+                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
+                  <Play size={16} /> Resolver questões do tópico
+                </button>
+                {detalhe.erros_ids.length > 0 &&
+                  <button onClick={() => acoes.onQuestoes(detalhe.erros_ids,
+                      `Erros · ${detalhe.topico}`)}
+                    className="flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">
+                    <RotateCcw size={16} /> Refazer meus erros ({detalhe.erros_ids.length})
+                  </button>}
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Questões", detalhe.questoes],
+                  ["Tentativas", detalhe.tentativas],
+                  ["Acerto", detalhe.taxa_acerto === null ? "—" : `${detalhe.taxa_acerto}%`],
+                  ["Última prática", fmtData(detalhe.ultima_pratica)],
+                ].map(([rotulo, valor]) => (
+                  <div key={rotulo as string} className="rounded-xl bg-slate-50 p-3">
+                    <div className="text-xs text-slate-500">{rotulo}</div>
+                    <div className="mt-1 font-bold text-slate-900">{valor}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <Scale size={18} className="text-blue-600" /> Lei seca relacionada
+              </div>
+              {detalhe.leis.length === 0
+                ? <p className="mt-2 text-sm text-slate-500">
+                    Sem lei mapeada para esta disciplina no catálogo.</p>
+                : <div className="mt-3 space-y-2">
+                    {detalhe.leis.map((lei) => (
+                      <button key={lei.key} onClick={() => acoes.onLei(lei.key)}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm font-medium text-slate-800 hover:bg-blue-50">
+                        <span className="min-w-0">{lei.titulo}</span>
+                        <ChevronRight size={16} className="shrink-0 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>}
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <NotebookPen size={18} className="text-blue-600" /> Minha nota do tópico
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Resumo curto, do seu jeito. Destaques com significado:
+                amarelo = importante, roxo = prazo/número, vermelho = pegadinha.
+              </p>
+              <textarea value={nota} onChange={(e) => setNota(e.target.value)}
+                rows={5} placeholder="Regra, exceção, prazo seco, pegadinha…"
+                className="mt-3 w-full rounded-xl border border-slate-200 p-3 text-sm leading-6 text-slate-800" />
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button onClick={salvarNota}
+                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">
+                  Salvar nota
+                </button>
+                {notaMsg && <span className="text-sm text-emerald-700">{notaMsg}</span>}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <Highlighter size={18} className="text-blue-600" /> Anotações e grifos
+              </div>
+              {grifoMsg && <p className="mt-2 text-sm text-emerald-700">{grifoMsg}</p>}
+              {detalhe.anotacoes.length === 0
+                ? <p className="mt-2 text-sm text-slate-500">
+                    Nenhum grifo ou anotação ainda. Marque na lei seca ou nas
+                    questões com o botão Comentários e eles aparecem aqui.</p>
+                : <ul className="mt-3 space-y-2">
+                    {detalhe.anotacoes.map((a) => (
+                      <li key={a.grupo} className="rounded-xl border border-slate-200 p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="min-w-0 text-sm leading-6 text-slate-800">
+                            <span className="mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                              {a.cor}
+                            </span>{a.texto}
+                          </p>
+                          <button onClick={() => grifoParaRevisar(a)}
+                            className="shrink-0 rounded-lg border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50">
+                            Revisar depois
+                          </button>
+                        </div>
+                        {a.nota && <p className="mt-1 text-sm text-slate-600">Nota: {a.nota}</p>}
+                      </li>
+                    ))}
+                  </ul>}
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <MapIcon size={18} className="text-blue-600" /> Mapas mentais da disciplina
+              </div>
+              {detalhe.mapas.length === 0
+                ? <p className="mt-2 text-sm text-slate-500">
+                    Nenhum mapa desta disciplina ainda.</p>
+                : <ul className="mt-3 space-y-2">
+                    {detalhe.mapas.map((m) => (
+                      <li key={m.id} className="rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-800">
+                        {m.titulo}
+                      </li>
+                    ))}
+                  </ul>}
+              <button onClick={acoes.onMapas}
+                className="mt-3 text-sm font-semibold text-blue-600 underline">
+                Abrir biblioteca de mapas
+              </button>
+            </div>
+
+            {detalhe.erros_recentes.length > 0 && (
+              <div className="rounded-2xl bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2 font-bold text-slate-900">
+                  <Target size={18} className="text-red-600" /> Erros recentes
+                </div>
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {detalhe.erros_recentes.map((e, i) => (
+                    <li key={i} className="py-3">
+                      <button onClick={() => acoes.onQuestao(e.question_id)}
+                        className="block w-full text-left">
+                        <span className="line-clamp-2 text-sm leading-6 text-slate-800">
+                          {e.statement}
+                        </span>
+                        <span className="mt-1 block text-xs text-slate-500">
+                          {fmtData(e.quando)}{e.legal_basis ? ` · ${e.legal_basis}` : ""}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <aside className="space-y-5">
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-4">
+                <ScoreAnel score={detalhe.score} status={detalhe.status} />
+                <div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${st.classe}`}>
+                    {st.rotulo}
+                  </span>
+                  <div className="mt-2 flex items-center gap-1.5 text-sm text-slate-600">
+                    <CalendarClock size={15} />
+                    Próxima revisão: {fmtData(detalhe.proxima_revisao)}
+                  </div>
+                  <div className="mt-1 text-sm text-slate-600">
+                    {detalhe.revisao_vencidas} vencida(s) · {detalhe.revisao_ativas} na fila
+                  </div>
+                </div>
+              </div>
+              {detalhe.componentes.length > 0 && (
+                <div className="mt-5 space-y-4">
+                  <div className="text-sm font-bold text-slate-900">
+                    De onde vem o score
+                  </div>
+                  {detalhe.componentes.map((c) => (
+                    <div key={c.nome}>
+                      <div className="flex justify-between text-sm">
+                        <span className="font-medium text-slate-700">{c.nome}</span>
+                        <b>{c.pontos}/{c.maximo}</b>
+                      </div>
+                      <div className="mt-1 h-2 rounded-full bg-slate-100">
+                        <div className={`h-2 rounded-full ${st.barra}`}
+                             style={{ width: `${c.maximo ? c.pontos / c.maximo * 100 : 0}%` }} />
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{c.explicacao}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {detalhe.itens_revisao.length > 0 && (
+              <div className="rounded-2xl bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2 font-bold text-slate-900">
+                  <RotateCcw size={17} className="text-blue-600" /> Cards de revisão
+                </div>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {detalhe.itens_revisao.slice(0, 10).map((i) => (
+                    <li key={i.id} className="rounded-xl bg-slate-50 p-3">
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        {i.tipo === "erro" ? "erro" : "grifo"}
+                      </span>
+                      <span className="ml-2 text-xs text-slate-500">
+                        vence {fmtData(i.vencimento)}
+                      </span>
+                      <p className="mt-1 line-clamp-2 leading-5 text-slate-700">{i.titulo}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl bg-white p-5 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Layers size={20} className="text-blue-600" />
+          <h1 className="text-xl font-bold text-slate-900">Tópicos do edital</h1>
+        </div>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Cada tópico reúne lei seca, questões, suas notas e grifos, mapas e
+          o score calculado das suas respostas. Fracos primeiro; sem prática,
+          sem score inventado.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700">Disciplina
+            <select value={filtroDisciplina}
+              onChange={(e) => setFiltroDisciplina(e.target.value)}
+              className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              <option value="todas">Todas</option>
+              {disciplinas.map((d) => (
+                <option key={d.disciplina} value={d.disciplina}>
+                  {d.disciplina} ({d.topicos} tópicos
+                  {d.score_medio !== null ? ` · score ${d.score_medio}` : ""})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-slate-700">Buscar tópico
+            <input value={busca} onChange={(e) => setBusca(e.target.value)}
+              placeholder="Ex.: licitação, crase, art. 5º…"
+              className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+          </label>
+        </div>
+        {erro && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erro}</p>}
+      </div>
+      {carregando
+        ? <div className="space-y-3" aria-label="carregando">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />)}
+          </div>
+        : visiveis.length === 0
+          ? <div className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+              Nenhum tópico neste filtro.</div>
+          : <div className="grid gap-3 md:grid-cols-2">
+              {visiveis.map((t) => {
+                const st = STATUS[t.status] || STATUS.sem_dados;
+                return (
+                  <button key={`${t.disciplina}|${t.topico}`}
+                    onClick={() => abrirTopico(t.disciplina, t.topico)}
+                    className="flex items-center gap-4 rounded-2xl bg-white p-4 text-left shadow-sm transition hover:bg-blue-50">
+                    <ScoreAnel score={t.score} status={t.status} tamanho={64} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">
+                        {t.disciplina}
+                      </span>
+                      <span className="mt-0.5 block break-words font-bold text-slate-900">
+                        {t.topico}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className={`rounded-full px-2 py-0.5 font-bold ${st.classe}`}>
+                          {st.rotulo}
+                        </span>
+                        <span>{t.questoes} questões</span>
+                        <span>{t.tentativas} tentativas</span>
+                        {t.revisao_vencidas > 0 &&
+                          <span className="font-bold text-red-600">
+                            {t.revisao_vencidas} revisão(ões) vencida(s)
+                          </span>}
+                      </span>
+                    </span>
+                    <ChevronRight size={18} className="shrink-0 text-slate-400" />
+                  </button>
+                );
+              })}
+            </div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ busca global
+export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
+  api: string; authToken: string; aberta: boolean; fechar: () => void;
+  acoes: AcoesCockpit;
+}) {
+  const chamar = useApi(api, authToken);
+  const [termo, setTermo] = useState("");
+  const [resultados, setResultados] = useState<any>(null);
+  const [buscando, setBuscando] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (aberta) { setTermo(""); setResultados(null);
+      setTimeout(() => inputRef.current?.focus(), 50); }
+  }, [aberta]);
+
+  useEffect(() => {
+    if (!aberta || termo.trim().length < 2) { setResultados(null); return; }
+    setBuscando(true);
+    const t = setTimeout(() => {
+      chamar(`/busca?q=${encodeURIComponent(termo.trim())}`)
+        .then(setResultados).catch(() => setResultados(null))
+        .finally(() => setBuscando(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [termo, aberta, chamar]);
+
+  if (!aberta) return null;
+  const ir = (fn: () => void) => { fechar(); fn(); };
+  const secao = (titulo: string, itens: any[], render: (x: any) => any) =>
+    itens?.length ? (
+      <div key={titulo} className="mt-4">
+        <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{titulo}</div>
+        <ul className="mt-2 divide-y divide-slate-100">{itens.map(render)}</ul>
+      </div>
+    ) : null;
+  const linha = (chave: string, titulo: string, detalhe: string, fn: () => void) => (
+    <li key={chave}>
+      <button onClick={() => ir(fn)}
+        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-blue-50">
+        <span className="block break-words text-sm font-semibold text-slate-900">{titulo}</span>
+        {detalhe && <span className="mt-0.5 line-clamp-2 block text-sm leading-5 text-slate-600">{detalhe}</span>}
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[70] bg-slate-900/50 p-3 sm:p-6" onClick={fechar}>
+      <div role="dialog" aria-modal="true" aria-label="Busca global"
+        className="mx-auto max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-5"
+        onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3">
+          <Search size={18} className="shrink-0 text-slate-400" />
+          <input ref={inputRef} value={termo}
+            onChange={(e) => setTermo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
+            placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
+            className="min-w-0 flex-1 py-3 text-base outline-none" />
+          <button onClick={fechar} aria-label="Fechar busca"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
+            <X size={18} />
+          </button>
+        </div>
+        {buscando && <p className="mt-3 text-sm text-slate-500">Buscando…</p>}
+        {!buscando && termo.trim().length >= 2 && resultados &&
+          !resultados.questoes.length && !resultados.anotacoes.length &&
+          !resultados.mapas.length && !resultados.leis.length &&
+          !resultados.topicos.length &&
+          <p className="mt-4 text-sm text-slate-600">
+            Nada encontrado para “{termo.trim()}”.
+          </p>}
+        {resultados && <>
+          {secao("Tópicos", resultados.topicos, (t: TopicoScore) =>
+            linha(`t-${t.disciplina}-${t.topico}`, t.topico,
+              `${t.disciplina}${t.score !== null ? ` · score ${t.score}` : " · sem dados"}`,
+              () => acoes.onTopico(t.disciplina, t.topico)))}
+          {secao("Lei seca", resultados.leis, (l: any) =>
+            linha(`l-${l.key}`, l.titulo, l.trecho, () => acoes.onLei(l.key)))}
+          {secao("Questões", resultados.questoes, (q: any) =>
+            linha(`q-${q.id}`, `${q.disciplina} · ${q.topico}`, q.trecho,
+              () => acoes.onQuestao(q.id)))}
+          {secao("Minhas anotações e grifos", resultados.anotacoes, (a: any) => {
+            const mq = String(a.scope).match(/^q:(\d+):/);
+            const ml = String(a.scope).match(/^lei:([^:]+):/);
+            return linha(`a-${a.grupo}`, a.texto || a.nota,
+              [a.rotulo, a.nota].filter(Boolean).join(" · "),
+              () => mq ? acoes.onQuestao(Number(mq[1]))
+                       : ml ? acoes.onLei(ml[1]) : undefined);
+          })}
+          {secao("Mapas mentais", resultados.mapas, (m: any) =>
+            linha(`m-${m.id}`, m.titulo, m.disciplina, () => acoes.onMapas()))}
+        </>}
+        <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
+          <BookOpen size={13} /> Atalho: Ctrl+K em qualquer tela.
+          <ListChecks size={13} className="ml-2" /> Questão abre no gabarito comentado.
+          <CheckCircle2 size={13} className="ml-2" /> Grifo leva à lei ou à questão.
+        </p>
+      </div>
+    </div>
+  );
+}

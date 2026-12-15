@@ -19,6 +19,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question
+from . import cockpit as cockpit_svc
 from . import revisao as revisao_svc
 
 MAX_QUESTOES_PACOTE = 2500
@@ -147,6 +148,12 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     db.flush()
     revisao = revisao_svc.registrar_resultado(db, dono, q.id, correct,
                                               agora=quando)
+    # Ciclo erro->aprendizado: erro vira card de revisão do tópico;
+    # acerto vencido avança/conclui o card (sem duplicar).
+    if correct is False:
+        cockpit_svc.registrar_erro(db, dono, q, agora=quando)
+    elif correct is True:
+        cockpit_svc.registrar_acerto(db, dono, q.id, agora=quando)
     return {"client_id": client_id, "status": "sincronizada",
             "attempt_id": attempt.id, "is_correct": correct,
             "answer_verified": q.answer_verified,

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -15,6 +15,7 @@ import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearC
 import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, FALAS_ZERO, audioFalaZero, type EstadoZero, type CategoriaZero } from "./lib/comandanteZeroFalas";
 import OfflineCard from "./components/Offline";
 import CronometroEstudos from "./components/CronometroEstudos";
+import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, cachearVozComandante, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -23,7 +24,7 @@ const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho";
+type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho";
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number; fonte?:string; exam_board?:string; year?:number|null; orgao?:string; nivel?:string };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -71,8 +72,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Painel", resolver:"Resolver", provas:"Provas", simulado:"Simulado", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
-const navItems: [View,string,any][] = [["painel","Painel",LayoutDashboard],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulado",Timer],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Tópicos", resolver:"Resolver", provas:"Provas", simulado:"Simulado", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["topicos","Tópicos",Layers],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulado",Timer],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 
@@ -147,6 +148,9 @@ export default function Home() {
  const [claimMsg,setClaimMsg] = useState("");
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [revisaoMsg,setRevisaoMsg] = useState("");
+ const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
+ const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
+ const [abrirLei,setAbrirLei] = useState<{key:string;nonce:number}|null>(null);
  const [reacao,setReacao] = useState<Reacao>(null);
  const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
  const comandanteEstado = useRef<EstadoZero>(ESTADO_ZERO_INICIAL); // sequências + anti-repetição
@@ -298,6 +302,8 @@ export default function Home() {
    return ()=>{ window.removeEventListener("online", voltou); window.removeEventListener("offline", atualizar); };
  },[sincronizarOffline,loadQuestions]);
  useEffect(()=>{ if(authChecked && online) sincronizarOffline(); },[authChecked,online,sincronizarOffline]);
+ useEffect(()=>{ const k=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); setBuscaAberta(true); } };
+   window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ if(view==="resolver"||view==="provas") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
@@ -388,6 +394,13 @@ export default function Home() {
  const redoQuestions = (ids:number[], title:string) => {
    setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(false); setSessionSize("all"); setShuffleQuestions(true); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
+ };
+ const acoesCockpit: AcoesCockpit = {
+   onQuestoes: (ids,titulo)=>redoQuestions(ids,titulo),
+   onLei: (key)=>{ setAcervoTab("lei"); setAbrirLei({key,nonce:Date.now()}); setView("acervo"); window.scrollTo({top:0}); },
+   onQuestao: (id)=>reviewQuestion(id),
+   onMapas: ()=>{ setAcervoTab("mapas"); setView("acervo"); window.scrollTo({top:0}); },
+   onTopico: (disciplina,topico)=>{ setAbrirTopico({disciplina,topico,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
  };
  // Provas anteriores -> Resolver: a sessão só traz os ids do filtro, e os
  // controles existentes (tamanho/embaralhar/modo) valem sobre essa seleção.
@@ -692,8 +705,9 @@ export default function Home() {
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"}/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   <header className="bg-[#101d35] text-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-500 p-2"><GraduationCap size={23}/></div><div><div className="font-bold tracking-wide">DPE-PB <span className="text-blue-300">QUESTÕES</span></div><div className="hidden text-xs text-slate-300 sm:block">Seu ambiente pessoal de preparação</div></div></div><div className="flex shrink-0 items-center gap-2">
+     <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Busca global" className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"><Search size={16}/><span className="hidden sm:inline">Buscar</span><span className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] lg:inline">Ctrl+K</span></button>
      <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20">{temaIcon}<span className="hidden sm:inline">{temaLabel}</span></button>
      <button onClick={()=>abrirConta(usuario?"entrar":"entrar")} className="flex max-w-[150px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
     </div></div></header>
@@ -713,7 +727,7 @@ export default function Home() {
       <p className="mt-1 text-sm leading-6 text-blue-900/80">Crie sua conta neste aparelho para trazer o progresso que já está aqui. Depois é só entrar com o mesmo e-mail e senha no computador ou em outro celular.</p></div>
       <div className="flex shrink-0 gap-2"><button onClick={()=>abrirConta("criar")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Criar conta</button><button onClick={()=>abrirConta("entrar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Entrar</button></div>
     </div>}
-    <RevisaoHoje key={authToken||"visitante"} api={API} authToken={authToken} compacto onRevisar={redoQuestions}/>
+    <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit}/>
     {offlineCard}
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
      <div className={card}><div className="text-sm text-slate-500">Questões no acervo</div><div className="mt-2 text-xl font-bold sm:text-2xl">{loaded?apiQuestions.length:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
@@ -732,6 +746,8 @@ export default function Home() {
      <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Play size={18}/> Pronto para estudar?</div><p className="mt-3 text-sm text-slate-300">O cronômetro só começa quando você clicar em Iniciar.</p><button onClick={()=>setView("resolver")} className="mt-5 w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold hover:bg-blue-700">Ir para as questões</button></div>
     </div>
    </>}
+
+   {view==="topicos" && <TelaTopicos key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} abrir={abrirTopico}/>}
 
    {view==="resolver" && <>
     {demoBanner}
@@ -824,7 +840,7 @@ export default function Home() {
    {view==="acervo" && <>
     <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-slate-900 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
-    {acervoTab==="lei" && <LeiSeca api={API}/>}
+    {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei}/>}
     {acervoTab==="arquivos" && <>
     <Curadoria api={API} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
@@ -974,7 +990,7 @@ export default function Home() {
    </div>
   </div>);})()}
   <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
-   <div className="mx-auto grid max-w-xl grid-cols-8">
+   <div className="mx-auto grid max-w-xl grid-cols-9">
     {navItems.map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[10px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={19}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
    </div>
   </nav>

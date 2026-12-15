@@ -1,0 +1,609 @@
+"""Cockpit do tópico, score explicável, tela Hoje e busca global.
+
+Tudo calculado de dados reais que já existem (tentativas, revisão
+espaçada, destaques, mapas, lei seca): nenhum número inventado.
+Tópico sem prática tem score None ("sem dados"), nunca um valor falso.
+
+Score do tópico (0-100), composição sempre mostrada ao aluno:
+- desempenho (0-60): taxa de acerto x confiança da amostra
+  (tentativas/(tentativas+5)); 1 acerto em 1 questão não vira 60.
+- prática (0-15): volume, satura em 20 tentativas no tópico.
+- revisão (0-10): proporção de revisões concluídas entre as que
+  entraram na fila; sem fila, 0 com explicação.
+- recência (0-15): decaimento pelo tempo desde a última prática
+  (<=1d:15, <=3d:12, <=7d:9, <=15d:5, <=30d:2, depois 0).
+"""
+import re
+import unicodedata
+from datetime import datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
+                      MapaMental, NotaTopico, Question, RevisaoEspacada)
+from . import lei_seca, revisao as revisao_svc
+
+OWNER_ACERVO = "local-dev"
+INTERVALOS = revisao_svc.INTERVALOS
+
+# Disciplina do edital -> leis relacionadas no catálogo da lei seca.
+LEIS_POR_DISCIPLINA = {
+    "Legislação da Defensoria": ["cf88", "lc80-1994", "ec45-2004", "ec80-2014",
+                                  "cepb", "lc205-2024-pb", "lc58-2003-pb"],
+    "Conhecimentos Jurídicos e Institucionais": ["cf88", "lc80-1994"],
+    "Administração Pública Aplicada às Defensorias": ["lai", "lgpd", "l13460"],
+    "Administração Pública aplicada às Defensorias": ["lai", "lgpd", "l13460"],
+    "Direito do Consumidor": ["cdc"],
+    "Direito Constitucional": ["cf88-b"],
+    "Direito Administrativo": ["l14133", "l8429", "cf88-b"],
+    "Direitos Humanos": ["d678", "cf88-b"],
+    "Direito da Criança e do Adolescente": ["eca", "sinase"],
+    "Direito do Idoso": ["idoso", "pni"],
+    "Direito da Pessoa com Deficiência": ["epd", "l7853"],
+    "Direito da Mulher": ["mdp", "l12845"],
+    "Direito da Pessoa em Situação de Rua": ["d7053"],
+}
+
+# Matéria principal do cronograma semanal aceito por John (seg=0).
+CRONOGRAMA_SEMANA = {
+    0: "Direito Administrativo",
+    1: "Direito Constitucional",
+    2: "Direitos Humanos",
+    3: "Direito do Consumidor",
+    4: "Direito da Criança e do Adolescente",
+    5: "Direito da Pessoa com Deficiência",
+    6: "Legislação da Defensoria",
+}
+
+
+def _agora(agora=None):
+    return agora or datetime.utcnow()
+
+
+def _sem_acento(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", texto or "")
+                   if not unicodedata.combining(c)).lower()
+
+
+def _recencia(dias: float | None) -> int:
+    if dias is None:
+        return 0
+    for limite, pontos in ((1, 15), (3, 12), (7, 9), (15, 5), (30, 2)):
+        if dias <= limite:
+            return pontos
+    return 0
+
+
+def _status(score):
+    if score is None:
+        return "sem_dados"
+    if score < 40:
+        return "critico"
+    if score < 65:
+        return "atencao"
+    if score < 85:
+        return "bom"
+    return "forte"
+
+
+def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
+    """Agrega por (disciplina, tópico): questões do acervo, tentativas do
+    aluno, fila de revisão e última prática."""
+    questoes = (db.query(Question.id, Question.subject, Question.topic)
+                .filter(Question.owner_id == OWNER_ACERVO,
+                        Question.needs_review.isnot(True)).all())
+    topicos: dict[tuple[str, str], dict] = {}
+    questao_topico: dict[int, tuple[str, str]] = {}
+    for qid, disciplina, topico in questoes:
+        chave = (disciplina or "Não classificada", topico or "Não classificado")
+        questao_topico[qid] = chave
+        t = topicos.setdefault(chave, {
+            "disciplina": chave[0], "topico": chave[1], "questoes": 0,
+            "question_ids": [], "tentativas": 0, "acertos": 0, "erros": 0,
+            "ultima_pratica": None, "respondidas": set(),
+            "revisao_ativas": 0, "revisao_vencidas": 0,
+            "revisao_concluidas": 0, "proxima_revisao": None,
+        })
+        t["questoes"] += 1
+        t["question_ids"].append(qid)
+    for qid, ok, quando in (db.query(Attempt.question_id, Attempt.is_correct,
+                                     Attempt.created_at)
+                            .filter(Attempt.owner_id == dono,
+                                    Attempt.is_correct.isnot(None)).all()):
+        chave = questao_topico.get(qid)
+        if not chave:
+            continue
+        t = topicos[chave]
+        t["tentativas"] += 1
+        t["acertos"] += 1 if ok else 0
+        t["erros"] += 0 if ok else 1
+        t["respondidas"].add(qid)
+        if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
+            t["ultima_pratica"] = quando
+    for linha in (db.query(RevisaoEspacada)
+                  .filter(RevisaoEspacada.owner_id == dono).all()):
+        chave = questao_topico.get(linha.question_id)
+        if not chave:
+            continue
+        t = topicos[chave]
+        if linha.concluida:
+            t["revisao_concluidas"] += 1
+        else:
+            t["revisao_ativas"] += 1
+            if linha.vencimento and linha.vencimento <= agora:
+                t["revisao_vencidas"] += 1
+            if linha.vencimento and (t["proxima_revisao"] is None
+                                     or linha.vencimento < t["proxima_revisao"]):
+                t["proxima_revisao"] = linha.vencimento
+    return topicos
+
+
+def _score(t: dict, agora: datetime) -> dict:
+    tentativas = t["tentativas"]
+    if tentativas == 0:
+        return {"score": None, "status": "sem_dados", "componentes": [],
+                "motivo": "Sem prática ainda neste tópico: o score nasce "
+                          "das suas respostas, não de chute."}
+    taxa = t["acertos"] / tentativas
+    confianca = tentativas / (tentativas + 5)
+    desempenho = round(60 * taxa * confianca)
+    pratica = round(15 * min(tentativas, 20) / 20)
+    total_fila = t["revisao_ativas"] + t["revisao_concluidas"]
+    revisao = round(10 * t["revisao_concluidas"] / total_fila) if total_fila else 0
+    dias = ((agora - t["ultima_pratica"]).total_seconds() / 86400
+            if t["ultima_pratica"] else None)
+    recencia = _recencia(dias)
+    score = max(0, min(100, desempenho + pratica + revisao + recencia))
+    componentes = [
+        {"nome": "Desempenho", "pontos": desempenho, "maximo": 60,
+         "explicacao": f"{t['acertos']}/{tentativas} acertos "
+                       f"({round(taxa * 100)}%), ajustado pelo tamanho da amostra."},
+        {"nome": "Prática", "pontos": pratica, "maximo": 15,
+         "explicacao": f"{tentativas} tentativa(s) no tópico; satura em 20."},
+        {"nome": "Revisão", "pontos": revisao, "maximo": 10,
+         "explicacao": (f"{t['revisao_concluidas']} de {total_fila} revisões concluídas."
+                        if total_fila else
+                        "Nenhuma questão deste tópico entrou na fila de revisão ainda.")},
+        {"nome": "Recência", "pontos": recencia, "maximo": 15,
+         "explicacao": (f"Última prática há {max(0, int(dias))} dia(s); "
+                        "o score decai com o tempo sem revisar."
+                        if dias is not None else "Sem prática registrada.")},
+    ]
+    if t["revisao_vencidas"]:
+        motivo = (f"{t['revisao_vencidas']} revisão(ões) vencida(s) neste tópico: "
+                  "revisar hoje rende mais que questão nova.")
+    elif taxa < 0.6 and tentativas >= 5:
+        motivo = (f"Acerto de {round(taxa * 100)}% em {tentativas} tentativas: "
+                  "tópico fraco, volta para a lei seca e refaz questões.")
+    elif dias is not None and dias > 7:
+        motivo = f"Sem prática há {int(dias)} dias: o score está decaindo."
+    elif tentativas < 5:
+        motivo = "Poucos dados ainda: mais questões deixam o score confiável."
+    else:
+        motivo = "Tópico em dia: mantenha com revisão espaçada."
+    return {"score": score, "status": _status(score),
+            "componentes": componentes, "motivo": motivo}
+
+
+def _topico_out(t: dict, agora: datetime) -> dict:
+    s = _score(t, agora)
+    return {
+        "disciplina": t["disciplina"], "topico": t["topico"],
+        "questoes": t["questoes"], "tentativas": t["tentativas"],
+        "acertos": t["acertos"], "erros": t["erros"],
+        "taxa_acerto": round(t["acertos"] / t["tentativas"] * 100)
+                       if t["tentativas"] else None,
+        "respondidas": len(t["respondidas"]),
+        "ultima_pratica": t["ultima_pratica"].isoformat() + "Z"
+                          if t["ultima_pratica"] else None,
+        "revisao_ativas": t["revisao_ativas"],
+        "revisao_vencidas": t["revisao_vencidas"],
+        "revisao_concluidas": t["revisao_concluidas"],
+        "proxima_revisao": t["proxima_revisao"].isoformat() + "Z"
+                           if t["proxima_revisao"] else None,
+        **s,
+    }
+
+
+def listar_topicos(db: Session, dono: str, agora=None) -> dict:
+    agora = _agora(agora)
+    topicos = _dados_topicos(db, dono, agora)
+    lista = [_topico_out(t, agora) for t in topicos.values()]
+    # fracos primeiro; sem dados por último; desempate por mais questões
+    lista.sort(key=lambda x: (x["score"] is None,
+                              x["score"] if x["score"] is not None else 0,
+                              -x["questoes"], x["disciplina"], x["topico"]))
+    disciplinas = []
+    for disciplina in sorted({x["disciplina"] for x in lista}):
+        itens = [x for x in lista if x["disciplina"] == disciplina]
+        com_score = [x["score"] for x in itens if x["score"] is not None]
+        disciplinas.append({
+            "disciplina": disciplina,
+            "topicos": len(itens),
+            "questoes": sum(x["questoes"] for x in itens),
+            "tentativas": sum(x["tentativas"] for x in itens),
+            "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
+            "revisao_vencidas": sum(x["revisao_vencidas"] for x in itens),
+        })
+    return {"topicos": lista, "disciplinas": disciplinas}
+
+
+def _leis_da_disciplina(disciplina: str) -> list[dict]:
+    leis = []
+    for key in LEIS_POR_DISCIPLINA.get(disciplina, []):
+        entrada = lei_seca.find_entry(key)
+        if entrada:
+            leis.append({"key": key, "titulo": entrada["title"]})
+    return leis
+
+
+def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
+                   agora=None) -> dict | None:
+    agora = _agora(agora)
+    topicos = _dados_topicos(db, dono, agora)
+    t = topicos.get((disciplina, topico))
+    if t is None:
+        return None
+    ids = t["question_ids"]
+    # sessão sugerida: erros primeiro, depois não respondidas, depois o resto
+    ultima: dict[int, bool] = {}
+    for qid, ok in (db.query(Attempt.question_id, Attempt.is_correct)
+                    .filter(Attempt.owner_id == dono,
+                            Attempt.question_id.in_(ids),
+                            Attempt.is_correct.isnot(None))
+                    .order_by(Attempt.id.asc()).all()):
+        ultima[qid] = bool(ok)
+    erros_ids = [i for i in ids if ultima.get(i) is False]
+    novas_ids = [i for i in ids if i not in ultima]
+    resto = [i for i in ids if ultima.get(i) is True]
+    sessao_ids = (erros_ids + novas_ids + resto)[:20]
+    erros_recentes = []
+    for tentativa, questao in (db.query(Attempt, Question)
+                               .join(Question, Question.id == Attempt.question_id)
+                               .filter(Attempt.owner_id == dono,
+                                       Attempt.is_correct.is_(False),
+                                       Question.subject == disciplina,
+                                       Question.topic == topico)
+                               .order_by(Attempt.id.desc()).limit(10).all()):
+        erros_recentes.append({
+            "question_id": questao.id, "statement": questao.statement[:280],
+            "quando": tentativa.created_at.isoformat() + "Z"
+                      if tentativa.created_at else None,
+            "legal_basis": questao.legal_basis or "",
+        })
+    # anotações: destaques da disciplina ou das questões do tópico
+    anotacoes, grupos_vistos = [], set()
+    linhas = (db.query(DestaqueTexto)
+              .filter(DestaqueTexto.owner_id == dono)
+              .order_by(DestaqueTexto.atualizado_em.desc()).limit(2000).all())
+    ids_set = set(ids)
+    for d in linhas:
+        m = re.match(r"^q:(\d+):", d.scope or "")
+        do_topico = (d.rotulo == disciplina) or (m and int(m.group(1)) in ids_set)
+        if not do_topico:
+            continue
+        grupo = d.grupo or d.client_id
+        if grupo in grupos_vistos:
+            continue
+        grupos_vistos.add(grupo)
+        anotacoes.append({
+            "client_id": d.client_id, "grupo": grupo, "scope": d.scope,
+            "cor": d.cor, "tipo": getattr(d, "tipo", None) or "destaque",
+            "texto": (d.texto or "")[:400], "nota": d.nota or "",
+            "rotulo": d.rotulo or "",
+        })
+        if len(anotacoes) >= 50:
+            break
+    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
+              "disciplina": m.disciplina}
+             for m in db.query(MapaMental)
+             .filter(MapaMental.owner_id == dono,
+                     MapaMental.disciplina == disciplina)
+             .order_by(MapaMental.id.desc()).limit(20).all()]
+    nota = (db.query(NotaTopico)
+            .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
+            .first())
+    itens = [_item_out(i) for i in db.query(ItemRevisao)
+             .filter(ItemRevisao.owner_id == dono,
+                     ItemRevisao.disciplina == disciplina,
+                     ItemRevisao.topico == topico,
+                     ItemRevisao.concluido.isnot(True))
+             .order_by(ItemRevisao.vencimento.asc()).limit(50).all()]
+    return {
+        **_topico_out(t, agora),
+        "sessao_ids": sessao_ids,
+        "erros_ids": erros_ids[:20],
+        "leis": _leis_da_disciplina(disciplina),
+        "anotacoes": anotacoes,
+        "mapas": mapas,
+        "erros_recentes": erros_recentes,
+        "nota": nota.texto if nota else "",
+        "nota_atualizada_em": nota.atualizado_em.isoformat() + "Z"
+                              if nota and nota.atualizado_em else None,
+        "itens_revisao": itens,
+    }
+
+
+def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
+                texto: str, agora=None) -> dict:
+    agora = _agora(agora)
+    nota = (db.query(NotaTopico)
+            .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
+            .first())
+    if nota is None:
+        nota = NotaTopico(owner_id=dono, disciplina=disciplina, topico=topico)
+        db.add(nota)
+    nota.texto = (texto or "")[:20000]
+    nota.atualizado_em = agora
+    db.commit()
+    return {"ok": True, "atualizada_em": agora.isoformat() + "Z"}
+
+
+# ------------------------------------------------ ciclo erro/grifo -> revisão
+def _item_out(i: ItemRevisao) -> dict:
+    return {"id": i.id, "tipo": i.tipo, "ref": i.ref, "titulo": i.titulo,
+            "disciplina": i.disciplina, "topico": i.topico, "etapa": i.etapa,
+            "intervalo_dias": INTERVALOS[min(i.etapa, len(INTERVALOS) - 1)],
+            "vencimento": i.vencimento.isoformat() + "Z" if i.vencimento else None,
+            "concluido": bool(i.concluido)}
+
+
+def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> None:
+    """Erro vira card de revisão do tópico (sem duplicar). Não commita."""
+    agora = _agora(agora)
+    ref = str(questao.id)
+    item = (db.query(ItemRevisao)
+            .filter_by(owner_id=dono, tipo="erro", ref=ref).first())
+    if item is None:
+        item = ItemRevisao(owner_id=dono, tipo="erro", ref=ref,
+                           criado_em=agora)
+        db.add(item)
+    item.titulo = (questao.statement or "")[:400]
+    item.disciplina = questao.subject or ""
+    item.topico = questao.topic or ""
+    item.etapa = 0
+    item.vencimento = agora + timedelta(days=INTERVALOS[0])
+    item.concluido = False
+    item.atualizado_em = agora
+
+
+def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> None:
+    """Acerto vencido avança o card de erro; no último intervalo conclui.
+    Acerto antes de vencer não pula o espaçamento. Não commita."""
+    agora = _agora(agora)
+    item = (db.query(ItemRevisao)
+            .filter_by(owner_id=dono, tipo="erro", ref=str(question_id)).first())
+    if item is None or item.concluido or item.vencimento > agora:
+        return
+    item.atualizado_em = agora
+    if item.etapa >= len(INTERVALOS) - 1:
+        item.concluido = True
+    else:
+        item.etapa += 1
+        item.vencimento = agora + timedelta(days=INTERVALOS[item.etapa])
+
+
+def criar_item_grifo(db: Session, dono: str, ref: str, titulo: str,
+                     disciplina: str = "", topico: str = "", agora=None) -> dict:
+    agora = _agora(agora)
+    ref = (ref or "").strip()[:120]
+    item = (db.query(ItemRevisao)
+            .filter_by(owner_id=dono, tipo="grifo", ref=ref).first())
+    if item is None:
+        item = ItemRevisao(owner_id=dono, tipo="grifo", ref=ref, criado_em=agora)
+        db.add(item)
+    item.titulo = (titulo or "")[:400]
+    item.disciplina = (disciplina or "")[:120]
+    item.topico = (topico or "")[:160]
+    item.etapa = 0
+    item.vencimento = agora  # entra na fila de hoje
+    item.concluido = False
+    item.atualizado_em = agora
+    db.commit()
+    return _item_out(item)
+
+
+def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | None:
+    agora = _agora(agora)
+    item = (db.query(ItemRevisao)
+            .filter_by(id=item_id, owner_id=dono).first())
+    if item is None:
+        return None
+    item.atualizado_em = agora
+    if item.etapa >= len(INTERVALOS) - 1:
+        item.concluido = True
+    else:
+        item.etapa += 1
+        item.vencimento = agora + timedelta(days=INTERVALOS[item.etapa])
+    db.commit()
+    return _item_out(item)
+
+
+# ------------------------------------------------------------------- Hoje
+def hoje(db: Session, dono: str, agora=None) -> dict:
+    """Fila curta do dia dentro da meta de 3h: revisões vencidas, grifos
+    para revisar, tópico fraco, matéria do cronograma e tópico novo."""
+    agora = _agora(agora)
+    fila_revisao = revisao_svc.fila(db, dono, agora)
+    topicos = _dados_topicos(db, dono, agora)
+    outs = {(t["disciplina"], t["topico"]): _topico_out(t, agora)
+            for t in topicos.values()}
+    itens = []
+    # 1) revisões vencidas agrupadas por tópico
+    por_topico: dict[tuple[str, str], list[int]] = {}
+    for q in fila_revisao["questoes"]:
+        por_topico.setdefault((q["subject"], q["topic"]), []).append(q["id"])
+    for (disciplina, topico), ids in sorted(
+            por_topico.items(), key=lambda kv: -len(kv[1]))[:3]:
+        itens.append({
+            "tipo": "revisao", "titulo": f"Revisar {topico}",
+            "disciplina": disciplina, "topico": topico,
+            "motivo": f"{len(ids)} questão(ões) errada(s) com revisão vencida "
+                      "(1/3/7/15 dias).",
+            "minutos": min(40, max(10, len(ids) * 3)),
+            "acao": {"tipo": "questoes", "ids": ids[:20],
+                     "rotulo": f"Revisão · {topico}"},
+        })
+    # 2) grifos mandados para revisar e vencidos
+    grifos = (db.query(ItemRevisao)
+              .filter(ItemRevisao.owner_id == dono,
+                      ItemRevisao.tipo == "grifo",
+                      ItemRevisao.concluido.isnot(True),
+                      ItemRevisao.vencimento <= agora)
+              .order_by(ItemRevisao.vencimento.asc()).limit(10).all())
+    if grifos:
+        itens.append({
+            "tipo": "grifos", "titulo": "Revisar grifos marcados",
+            "disciplina": grifos[0].disciplina, "topico": grifos[0].topico,
+            "motivo": f"{len(grifos)} grifo(s) que você mandou para revisão.",
+            "minutos": min(20, max(5, len(grifos) * 2)),
+            "acao": {"tipo": "itens", "itens": [_item_out(g) for g in grifos]},
+        })
+    # 3) tópico fraco com dados (score baixo, sem revisão vencida já listada)
+    fracos = [o for o in outs.values()
+              if o["score"] is not None and o["tentativas"] >= 5
+              and o["revisao_vencidas"] == 0]
+    fracos.sort(key=lambda o: o["score"])
+    if fracos and fracos[0]["score"] < 65:
+        o = fracos[0]
+        t = topicos[(o["disciplina"], o["topico"])]
+        itens.append({
+            "tipo": "topico_fraco", "titulo": f"Atacar {o['topico']}",
+            "disciplina": o["disciplina"], "topico": o["topico"],
+            "motivo": o["motivo"], "score": o["score"],
+            "minutos": 30,
+            "acao": {"tipo": "topico", "disciplina": o["disciplina"],
+                     "topico": o["topico"]},
+            "ids": t["question_ids"][:20],
+        })
+    # 4) matéria do cronograma do dia da semana
+    disciplina_dia = CRONOGRAMA_SEMANA.get(agora.weekday(), "")
+    candidatos = [o for o in outs.values()
+                  if o["disciplina"] == disciplina_dia]
+    if candidatos:
+        candidatos.sort(key=lambda o: (o["score"] is None,
+                                       o["score"] if o["score"] is not None else 0))
+        o = next((c for c in candidatos
+                  if not any(i["disciplina"] == c["disciplina"]
+                             and i["topico"] == c["topico"] for i in itens)),
+                 candidatos[0])
+        if not any(i["disciplina"] == o["disciplina"]
+                   and i["topico"] == o["topico"] for i in itens):
+            itens.append({
+                "tipo": "cronograma",
+                "titulo": f"{disciplina_dia}: {o['topico']}",
+                "disciplina": o["disciplina"], "topico": o["topico"],
+                "motivo": "Matéria principal do cronograma de hoje."
+                          + (f" Score {o['score']}." if o["score"] is not None
+                             else " Ainda sem prática neste tópico."),
+                "score": o["score"], "minutos": 50,
+                "acao": {"tipo": "topico", "disciplina": o["disciplina"],
+                         "topico": o["topico"]},
+            })
+    # 5) Português de manutenção (30 min do dia normal), se houver questões
+    portugues = [o for o in outs.values()
+                 if o["disciplina"] == "Língua Portuguesa"]
+    if portugues:
+        portugues.sort(key=lambda o: (o["score"] is None,
+                                      o["score"] if o["score"] is not None else 0))
+        o = portugues[0]
+        itens.append({
+            "tipo": "portugues", "titulo": f"Português: {o['topico']}",
+            "disciplina": o["disciplina"], "topico": o["topico"],
+            "motivo": "30 min de Português do dia normal"
+                      + (f" · score {o['score']}." if o["score"] is not None
+                         else " · ainda sem prática neste tópico."),
+            "score": o["score"], "minutos": 30,
+            "acao": {"tipo": "topico", "disciplina": o["disciplina"],
+                     "topico": o["topico"]},
+        })
+    # fecha dentro das 3h: corta o rabo, nunca a revisão vencida
+    total, fila_final = 0, []
+    for item in itens[:6]:
+        if fila_final and total + item["minutos"] > 180:
+            item = {**item, "minutos": max(10, 180 - total)}
+        fila_final.append(item)
+        total += item["minutos"]
+        if total >= 180:
+            break
+    return {
+        "data": agora.date().isoformat(),
+        "disciplina_do_dia": disciplina_dia,
+        "meta_minutos": 180, "total_estimado": total,
+        "revisoes_vencidas": fila_revisao["vencidas"],
+        "proxima_revisao": fila_revisao["proxima"],
+        "itens": fila_final,
+    }
+
+
+# ------------------------------------------------------------- busca global
+def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
+    termo = (termo or "").strip()
+    if len(termo) < 2:
+        return {"termo": termo, "questoes": [], "anotacoes": [],
+                "mapas": [], "leis": [], "topicos": []}
+    alvo = _sem_acento(termo)
+    questoes = []
+    for q in (db.query(Question)
+              .filter(Question.owner_id == OWNER_ACERVO,
+                      Question.needs_review.isnot(True))
+              .order_by(Question.id.asc()).all()):
+        if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
+            questoes.append({"id": q.id, "disciplina": q.subject,
+                             "topico": q.topic,
+                             "trecho": (q.statement or "")[:220]})
+            if len(questoes) >= limite:
+                break
+    anotacoes, grupos = [], set()
+    for d in (db.query(DestaqueTexto)
+              .filter(DestaqueTexto.owner_id == dono)
+              .order_by(DestaqueTexto.atualizado_em.desc()).limit(3000).all()):
+        grupo = d.grupo or d.client_id
+        if grupo in grupos:
+            continue
+        if alvo in _sem_acento(f"{d.texto} {d.nota} {d.rotulo}"):
+            grupos.add(grupo)
+            anotacoes.append({"client_id": d.client_id, "grupo": grupo,
+                              "scope": d.scope, "cor": d.cor,
+                              "tipo": getattr(d, "tipo", None) or "destaque",
+                              "texto": (d.texto or "")[:220],
+                              "nota": (d.nota or "")[:160],
+                              "rotulo": d.rotulo or ""})
+            if len(anotacoes) >= limite:
+                break
+    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
+              "disciplina": m.disciplina}
+             for m in db.query(MapaMental)
+             .filter(MapaMental.owner_id == dono).all()
+             if alvo in _sem_acento(f"{m.titulo} {m.nome_original} {m.disciplina}")][:limite]
+    leis = []
+    textos = {row.key: row for row in db.query(LegalText)
+              .filter(LegalText.owner_id == OWNER_ACERVO).all()}
+    for grupo in lei_seca.CATALOG:
+        for entrada in grupo["topics"]:
+            titulo = entrada["title"]
+            if alvo in _sem_acento(titulo):
+                leis.append({"key": entrada["key"], "titulo": titulo,
+                             "trecho": ""})
+                continue
+            row = textos.get(entrada["key"])
+            if row and row.content:
+                pos = _sem_acento(row.content).find(alvo)
+                if pos >= 0:
+                    inicio = max(0, pos - 80)
+                    leis.append({"key": entrada["key"], "titulo": titulo,
+                                 "trecho": row.content[inicio:pos + len(termo) + 120]
+                                           .replace("\n", " ")})
+            if len(leis) >= limite:
+                break
+        if len(leis) >= limite:
+            break
+    agora = _agora()
+    topicos = []
+    for t in _dados_topicos(db, dono, agora).values():
+        if alvo in _sem_acento(f"{t['disciplina']} {t['topico']}"):
+            topicos.append(_topico_out(t, agora))
+            if len(topicos) >= limite:
+                break
+    return {"termo": termo, "questoes": questoes, "anotacoes": anotacoes,
+            "mapas": mapas, "leis": leis[:limite], "topicos": topicos}

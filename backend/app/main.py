@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, questoes_geradas, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
+from .services import lei_seca, ai_extract, questoes_geradas, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -340,6 +340,32 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
             destaque.owner_id = f"user:{user.id}"
             ids_conta.add(destaque.client_id)
             destaques_movidos += 1
+    # Notas de tópico e cards de revisão (erro/grifo) acompanham a conta;
+    # em conflito fica o mais recente / o que vence primeiro, sem duplicar.
+    notas_conta = {(n.disciplina, n.topico): n for n in db.query(NotaTopico)
+                   .filter(NotaTopico.owner_id == f"user:{user.id}").all()}
+    for nota in db.query(NotaTopico).filter(NotaTopico.owner_id == local).all():
+        existente = notas_conta.get((nota.disciplina, nota.topico))
+        if existente is None:
+            nota.owner_id = f"user:{user.id}"
+            notas_conta[(nota.disciplina, nota.topico)] = nota
+        else:
+            if (nota.atualizado_em or nota.criado_em) > (existente.atualizado_em or existente.criado_em):
+                existente.texto = nota.texto
+                existente.atualizado_em = nota.atualizado_em
+            db.delete(nota)
+    itens_conta = {(i.tipo, i.ref): i for i in db.query(ItemRevisao)
+                   .filter(ItemRevisao.owner_id == f"user:{user.id}").all()}
+    for item in db.query(ItemRevisao).filter(ItemRevisao.owner_id == local).all():
+        existente = itens_conta.get((item.tipo, item.ref))
+        if existente is None:
+            item.owner_id = f"user:{user.id}"
+            itens_conta[(item.tipo, item.ref)] = item
+        else:
+            if not item.concluido and (existente.concluido or item.vencimento < existente.vencimento):
+                existente.etapa, existente.vencimento = item.etapa, item.vencimento
+                existente.concluido = False
+            db.delete(item)
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -907,6 +933,7 @@ def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_
 def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
     db.query(RevisaoEspacada).filter(RevisaoEspacada.owner_id == aluno).delete(synchronize_session=False)
+    db.query(ItemRevisao).filter(ItemRevisao.owner_id == aluno).delete(synchronize_session=False)
     ids_sim = [i for (i,) in db.query(Simulado.id).filter(Simulado.owner_id == aluno).all()]
     if ids_sim:
         db.query(SimuladoQuestao).filter(SimuladoQuestao.simulado_id.in_(ids_sim)).delete(synchronize_session=False)
@@ -1134,6 +1161,74 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
     if nivel and nivel not in ("medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio ou superior.")
     return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel)
+
+
+# ------------------------------------------- cockpit / Hoje / busca global
+# Estrutura por tópico do edital: score explicável de dados reais, fila
+# do dia dentro das 3h, nota por tópico, card de revisão de erro/grifo
+# e busca em lei, anotações, questões, mapas e tópicos.
+@app.get("/hoje")
+def tela_hoje(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return cockpit_svc.hoje(db, aluno)
+
+
+@app.get("/cockpit/topicos")
+def cockpit_topicos(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return cockpit_svc.listar_topicos(db, aluno)
+
+
+@app.get("/cockpit/topico")
+def cockpit_topico(disciplina: str = Query(..., max_length=120),
+                   topico: str = Query(..., max_length=160),
+                   aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    detalhe = cockpit_svc.detalhe_topico(db, aluno, disciplina, topico)
+    if detalhe is None:
+        raise HTTPException(404, "Tópico não encontrado no acervo.")
+    return detalhe
+
+
+class _NotaTopicoIn(_BaseModel):
+    disciplina: str
+    topico: str
+    texto: str = ""
+
+
+@app.put("/cockpit/nota")
+def cockpit_nota(data: _NotaTopicoIn, aluno: str = Depends(aluno_id),
+                 db: Session = Depends(get_db)):
+    return cockpit_svc.salvar_nota(db, aluno, data.disciplina[:120],
+                                   data.topico[:160], data.texto)
+
+
+class _ItemGrifoIn(_BaseModel):
+    ref: str
+    titulo: str = ""
+    disciplina: str = ""
+    topico: str = ""
+
+
+@app.post("/revisao/itens")
+def criar_item_revisao(data: _ItemGrifoIn, aluno: str = Depends(aluno_id),
+                       db: Session = Depends(get_db)):
+    if not (data.ref or "").strip():
+        raise HTTPException(400, "Grifo sem referência.")
+    return cockpit_svc.criar_item_grifo(db, aluno, data.ref, data.titulo,
+                                         data.disciplina, data.topico)
+
+
+@app.post("/revisao/itens/{item_id}/concluir")
+def concluir_item_revisao(item_id: int, aluno: str = Depends(aluno_id),
+                          db: Session = Depends(get_db)):
+    item = cockpit_svc.concluir_item(db, aluno, item_id)
+    if item is None:
+        raise HTTPException(404, "Item de revisão não encontrado.")
+    return item
+
+
+@app.get("/busca")
+def busca_global(q: str = Query("", max_length=120),
+                 aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return cockpit_svc.busca(db, aluno, q)
 
 
 # ------------------------------------------------------------ simulado (Fase 4)

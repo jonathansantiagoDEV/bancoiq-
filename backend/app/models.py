@@ -229,6 +229,45 @@ class DestaqueTexto(Base):
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+class NotaTopico(Base):
+    """Nota enxuta do aluno por disciplina/tópico (cockpit do tópico).
+    Uma por dono+disciplina+tópico; sincroniza com a conta pelo mesmo
+    padrão de dono do progresso ('user:<id>' ou 'aluno:<id>')."""
+    __tablename__ = "notas_topico"
+    __table_args__ = (UniqueConstraint("owner_id", "disciplina", "topico",
+                                       name="uq_nota_topico_owner"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    disciplina: Mapped[str] = mapped_column(String(120), index=True)
+    topico: Mapped[str] = mapped_column(String(160), index=True)
+    texto: Mapped[str] = mapped_column(Text, default="")
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class ItemRevisao(Base):
+    """Card de revisão do ciclo erro→aprendizado e grifo→revisão.
+
+    tipo='erro': nasce automaticamente quando o aluno erra a questão
+    (ref = id da questão); tipo='grifo': nasce quando ele manda um
+    destaque da lei/questão para revisar (ref = client_id/grupo do
+    destaque). Único por dono+tipo+ref: nunca duplica. Intervalos
+    1/3/7/15 dias, como a revisão espaçada de questões."""
+    __tablename__ = "itens_revisao"
+    __table_args__ = (UniqueConstraint("owner_id", "tipo", "ref",
+                                       name="uq_item_revisao_owner"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    tipo: Mapped[str] = mapped_column(String(20), index=True)  # erro | grifo
+    ref: Mapped[str] = mapped_column(String(120), index=True)
+    titulo: Mapped[str] = mapped_column(Text, default="")
+    disciplina: Mapped[str] = mapped_column(String(120), default="", index=True)
+    topico: Mapped[str] = mapped_column(String(160), default="")
+    etapa: Mapped[int] = mapped_column(Integer, default=0)  # 0=1d, 1=3d, 2=7d, 3=15d
+    vencimento: Mapped[datetime] = mapped_column(DateTime, index=True)
+    concluido: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 class ComandanteAudioCache(Base):
     """Cache das leituras do Comandante Zero guardado NO SUPABASE (Postgres),
     não no disco/memória do Render (plano gratuito: 512 MB de RAM e disco
