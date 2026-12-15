@@ -11,6 +11,23 @@ export const VELOCIDADE_MAX = 2800;   // px/s: arremesso forte, sem teleporte
 export const VELOCIDADE_MIN_INERCIA = 90;  // abaixo disso, só pousa onde soltou
 export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 
+// Área útil da bolinha: no desktop (lg, >=1024px) a sidebar esquerda
+// ocupa 240px (w-60) e a barra inferior de sessão fica embaixo — a
+// bolinha arrasta/quica só na área de conteúdo, nunca atrás do menu.
+// No celular não há sidebar: limites são a tela menos o menu inferior.
+export const LARGURA_SIDEBAR = 240;
+export function limitesAreaUtil(vw: number, vh: number, tam: number): Limites {
+  const desktop = vw >= 1024;
+  const reservaInferior = desktop ? 104 : 116;
+  const minX = desktop ? LARGURA_SIDEBAR + 8 : 4;
+  return {
+    minX,
+    minY: 4,
+    maxX: Math.max(minX, vw - tam - 4),
+    maxY: Math.max(4, vh - tam - reservaInferior),
+  };
+}
+
 export function limitarPosicao(p: Ponto, l: Limites): Ponto {
   return {
     x: Math.min(Math.max(l.minX, p.x), Math.max(l.minX, l.maxX)),

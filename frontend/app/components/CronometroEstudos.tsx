@@ -15,7 +15,7 @@ import {
 } from "../lib/cronometro";
 import { aquecerComandante, desbloquearComandante, falarTextoComandante, preCarregarLeitura } from "./Comandante";
 import {
-  VELOCIDADE_MIN_INERCIA, limitarPosicao, passoFisica, velocidadeDoArrasto,
+  LARGURA_SIDEBAR, VELOCIDADE_MIN_INERCIA, limitarPosicao, limitesAreaUtil, passoFisica, velocidadeDoArrasto,
   type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
 
@@ -260,8 +260,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const painelAberto = painelRef.current;
     const vw = window.innerWidth, vh = window.innerHeight;
     const reserva = vw >= 1024 ? 104 : 116;
-    const diametro = Math.max(280, Math.min(vw - 16, vh - reserva - 16, 560));
-    const cx = painelAberto ? vw / 2 : p.x + tam / 2;
+    const deslocSidebar = vw >= 1024 ? LARGURA_SIDEBAR : 0;
+    const diametro = Math.max(280, Math.min(vw - deslocSidebar - 16, vh - reserva - 16, 560));
+    const cx = painelAberto ? deslocSidebar + (vw - deslocSidebar) / 2 : p.x + tam / 2;
     const cy = painelAberto ? Math.max(8, (vh - reserva - diametro) / 2) + diametro / 2 : p.y + tam / 2;
     setExplosao({ id: Date.now(), cx, cy, raio: painelAberto ? diametro / 2 : tam / 2 });
     if (explosaoTimer.current) window.clearTimeout(explosaoTimer.current);
@@ -315,7 +316,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
     } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_POS) || "null");
-      if (p && typeof p.x === "number" && typeof p.y === "number") setPosViva(p); } catch {}
+      if (p && typeof p.x === "number" && typeof p.y === "number") {
+        // Resgate: posição salva sob a sidebar/fora da área útil
+        // (ex. arrastada pra trás do menu no PC) volta pra área visível.
+        const resgatada = limitarPosicao(p, limitesAreaUtil(window.innerWidth, window.innerHeight, tamAtual()));
+        setPosViva(resgatada);
+        if (resgatada.x !== p.x || resgatada.y !== p.y) {
+          try { localStorage.setItem(CHAVE_POS, JSON.stringify(resgatada)); } catch {}
+        }
+      } } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false, voz: p.voz !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
@@ -380,12 +389,10 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const limites = useCallback((): Limites => {
     const w = typeof window !== "undefined" ? window.innerWidth : 400;
     const h = typeof window !== "undefined" ? window.innerHeight : 700;
-    // reserva a faixa da barra inferior de sessão (desktop) / menu
-    // inferior (celular): a bolinha quica acima dela, nunca sobre o Revisão
-    const reservaInferior = w >= 1024 ? 104 : 116;
-    const tam = tamAtual();
-    return { minX: 4, minY: 4, maxX: Math.max(4, w - tam - 4),
-             maxY: Math.max(4, h - tam - reservaInferior) };
+    // Área útil: desktop exclui a sidebar esquerda (240px) e a barra
+    // inferior; celular exclui o menu inferior. A bolinha nunca entra
+    // atrás do menu lateral nem sobre o Revisão.
+    return limitesAreaUtil(w, h, tamAtual());
   }, []);
   const posPadrao = (): Ponto => ({
     x: Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - tamAtual() - 16),
@@ -541,12 +548,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const vh = typeof window !== "undefined" ? window.innerHeight : 700;
   const reservaInferior = vw >= 1024 ? 104 : 116;
   // Bola gigante: quase a largura da tela no celular, proporcional no
-  // desktop, sempre acima do menu inferior. Cresce a partir da bolinha.
-  const diametro = Math.max(280, Math.min(vw - 16, vh - reservaInferior - 16, 560));
-  const bolaLeft = Math.max(8, (vw - diametro) / 2);
+  // desktop centrada na área de conteúdo (fora da sidebar), sempre
+  // acima do menu inferior. Cresce a partir da bolinha.
+  const deslocSidebar = vw >= 1024 ? LARGURA_SIDEBAR : 0;
+  const diametro = Math.max(280, Math.min(vw - deslocSidebar - 16, vh - reservaInferior - 16, 560));
+  const bolaLeft = deslocSidebar + Math.max(8, (vw - deslocSidebar - diametro) / 2);
   const bolaTop = Math.max(8, (vh - reservaInferior - diametro) / 2);
   const painelPos = {
-    left: Math.min(Math.max(8, posClamp.x + tam / 2 - 128), Math.max(8, vw - 264)),
+    left: Math.min(Math.max(deslocSidebar + 8, posClamp.x + tam / 2 - 128), Math.max(deslocSidebar + 8, vw - 264)),
     top: posClamp.y > vh / 2 ? undefined : posClamp.y + tam + 10,
     bottom: posClamp.y > vh / 2 ? vh - posClamp.y + 10 : undefined,
   } as React.CSSProperties;
@@ -649,7 +658,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
-      className={`cronometro-circulo fixed z-40 select-none rounded-full ring-1 ring-white/40 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
+      className={`cronometro-circulo fixed z-[70] select-none rounded-full ring-1 ring-white/40 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
       style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam, touchAction: "none",
         background: calor.fundo, boxShadow: calor.brilho,
         ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s` } : {}) }}>
@@ -675,7 +684,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
     {/* aviso de transição */}
     {aviso && !painel && (
-      <div role="status" className="fixed z-40 w-64 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl"
+      <div role="status" className="fixed z-[70] w-64 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl"
         style={{ left: painelPos.left, top: painelPos.top, bottom: painelPos.bottom }}>
         {aviso}
       </div>
@@ -684,9 +693,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     {/* painel ao clicar: a bolinha cresce virando bola gigante */}
     {painel && <>
       <div aria-hidden onClick={fecharPainel}
-        className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px]"/>
+        className="fixed inset-0 z-[60] bg-slate-950/45 backdrop-blur-[2px]"/>
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} ${esferaQuente || fase?.tipo === "pausa" ? "bola-calor" : ""} fixed z-40 overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40`}
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} ${esferaQuente || fase?.tipo === "pausa" ? "bola-calor" : ""} fixed z-[70] overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40`}
         style={{ left: bolaLeft, top: bolaTop, width: diametro, height: diametro,
           ...(calor.fundoBola ? { background: calor.fundoBola, boxShadow: calor.brilho } : {}),
           transformOrigin: `${posClamp.x + tam / 2 - bolaLeft}px ${posClamp.y + tam / 2 - bolaTop}px` }}>
@@ -773,7 +782,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         expandindo, ondas, partículas/faíscas e fumaça subindo;
         depois a bolinha recompõe esfriando e o descanso conta */}
     {explosao && (
-      <div key={explosao.id} aria-hidden className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+      <div key={explosao.id} aria-hidden className="pointer-events-none fixed inset-0 z-[80] overflow-hidden">
         <span className="explosao-clarao" style={{ left: explosao.cx, top: explosao.cy,
           width: explosao.raio * 3.2, height: explosao.raio * 3.2 }}/>
         <span className="explosao-bola-fogo" style={{ left: explosao.cx, top: explosao.cy,
