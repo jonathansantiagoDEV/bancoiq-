@@ -14,6 +14,7 @@ import SeloOrigem from "./components/SeloOrigem";
 import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, pararVoz, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
 import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, FALAS_ZERO, audioFalaZero, type EstadoZero, type CategoriaZero } from "./lib/comandanteZeroFalas";
 import OfflineCard from "./components/Offline";
+import CronometroEstudos from "./components/CronometroEstudos";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, cachearVozComandante, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -138,6 +139,9 @@ export default function Home() {
  const [authSenha,setAuthSenha] = useState("");
  const [authErro,setAuthErro] = useState("");
  const [authBusy,setAuthBusy] = useState(false);
+ const [servidorAquecendo,setServidorAquecendo] = useState(false); // cold start do plano gratuito
+ const [authSegundos,setAuthSegundos] = useState(0); // tempo esperando o login responder
+ const aquecimentoRef = useRef<Promise<boolean>|null>(null);
  const [claimCount,setClaimCount] = useState<number|null>(null); // respostas locais a oferecer para a conta
  const [claimMapas,setClaimMapas] = useState(0); // mapas mentais locais a oferecer para a conta
  const [claimMsg,setClaimMsg] = useState("");
@@ -195,7 +199,33 @@ export default function Home() {
  const authHeaders = useCallback((token=authToken):Record<string,string> => token ? {Authorization:`Bearer ${token}`} : {},[authToken]);
  const loadStats = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/stats`),{headers:authHeaders()}); if(r.ok){ setApiStats(await r.json()); setStatsAt(new Date()); } }catch{} },[authHeaders]);
  const loadHistory = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/attempts/resumo`),{headers:authHeaders()}); if(r.ok) setHistory(await r.json()); }catch{} },[authHeaders]);
- useEffect(()=>{ loadQuestions(); },[loadQuestions]);
+ // Backend no plano gratuito dorme sem uso e demora a acordar (cold start).
+ // Aquecemos ao abrir o site e ao abrir a tela de login, para o clique em
+ // "Entrar" nao pagar esse tempo escondido atras de um "Aguarde...".
+ const aquecerBackend = useCallback((forcar=false)=>{
+   if(aquecimentoRef.current && !forcar) return aquecimentoRef.current;
+   setServidorAquecendo(true);
+   const promessa = (async()=>{
+     try{
+       const ctrl = new AbortController();
+       const limite = window.setTimeout(()=>ctrl.abort(), 90000);
+       const r = await fetch(`${API}/health`,{signal:ctrl.signal,cache:"no-store"});
+       window.clearTimeout(limite);
+       return r.ok;
+     }catch{ return false; }
+     finally{ setServidorAquecendo(false); }
+   })();
+   aquecimentoRef.current = promessa;
+   promessa.then(ok=>{ if(!ok && aquecimentoRef.current===promessa) aquecimentoRef.current=null; });
+   return promessa;
+ },[]);
+ useEffect(()=>{ // acorda o servidor ja na abertura; o acervo espera o
+   // aquecimento (ou 2,5s, o que vier antes) para nao competir com o login
+   let cancelado = false;
+   Promise.race([aquecerBackend(), new Promise(r=>window.setTimeout(r,2500))])
+     .then(()=>{ if(!cancelado) loadQuestions(); });
+   return ()=>{ cancelado = true; };
+ },[aquecerBackend,loadQuestions]);
  useEffect(()=>{ // tema deste aparelho + conta já logada neste aparelho
    const pref = temaGuardado(); setTemaState(pref); aplicarTema(pref);
    const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -412,12 +442,13 @@ export default function Home() {
    setTemaState(pref); aplicarTema(pref);
    if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({tema:pref})}).catch(()=>{});
  };
- const depoisDeEntrar = async (token:string, u:Usuario) => {
+ const depoisDeEntrar = (token:string, u:Usuario) => {
    try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro("");
    if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
-   // Este aparelho tem progresso/mapas de visitante? Oferece trazer para a conta.
-   try{
+   // Login liberado na hora: a checagem de progresso/mapas de visitante
+   // roda depois, em segundo plano, sem segurar a tela.
+   void (async()=>{ try{
      const [r, rm] = await Promise.all([
        fetch(comAluno(`${API}/stats`)), // sem token: progresso local
        fetch(comAluno(`${API}/mapas`)), // sem token: mapas locais
@@ -426,21 +457,44 @@ export default function Home() {
      if(r.ok){ const st = await r.json(); respostas = st.attempts||0; }
      if(rm.ok){ const lista = await rm.json(); mapasLocais = Array.isArray(lista) ? lista.length : 0; }
      if(respostas>0 || mapasLocais>0){ setClaimCount(respostas); setClaimMapas(mapasLocais); }
-   }catch{}
+   }catch{} })();
  };
  const enviarAuth = async () => {
    if(authBusy) return;
    setAuthErro("");
    if(authMode==="criar" && authSenha.length<8){ setAuthErro("A senha precisa ter pelo menos 8 caracteres."); return; }
-   setAuthBusy(true);
+   setAuthBusy(true); setAuthSegundos(0);
+   const inicio = Date.now();
+   const relogio = window.setInterval(()=>setAuthSegundos(Math.floor((Date.now()-inicio)/1000)),500);
+   const tentar = async () => {
+     const ctrl = new AbortController();
+     const limite = window.setTimeout(()=>ctrl.abort(), 90000); // cobre o cold start
+     try{
+       const r = await fetch(`${API}/auth/${authMode==="criar"?"registrar":"entrar"}`,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctrl.signal,
+         body:JSON.stringify(authMode==="criar"?{email:authEmail,senha:authSenha,nome:authNome}:{email:authEmail,senha:authSenha})});
+       const data = await r.json().catch(()=>({}));
+       if(!r.ok) throw new Error(data.detail || "Não foi possível continuar. Tente de novo.");
+       return data;
+     }finally{ window.clearTimeout(limite); }
+   };
    try{
-     const r = await fetch(`${API}/auth/${authMode==="criar"?"registrar":"entrar"}`,{method:"POST",headers:{"Content-Type":"application/json"},
-       body:JSON.stringify(authMode==="criar"?{email:authEmail,senha:authSenha,nome:authNome}:{email:authEmail,senha:authSenha})});
-     const data = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(data.detail || "Não foi possível continuar. Tente de novo.");
-     await depoisDeEntrar(data.token, data.usuario);
-   }catch(e){ setAuthErro(e instanceof TypeError ? "O servidor não respondeu. Espere 1 minuto e tente de novo." : (e instanceof Error ? e.message : "Falha ao entrar.")); }
-   finally{ setAuthBusy(false); }
+     let data;
+     try{ data = await tentar(); }
+     catch(e){
+       // Rede caiu ou servidor ainda acordando: no "entrar" (idempotente)
+       // tenta mais uma vez depois de aquecer. No "criar conta" nao repete,
+       // para nao duplicar cadastro se a 1a resposta se perdeu.
+       const rede = e instanceof TypeError || (e instanceof Error && e.name==="AbortError");
+       if(!rede || authMode!=="entrar") throw e;
+       await aquecerBackend(true);
+       data = await tentar();
+     }
+     depoisDeEntrar(data.token, data.usuario);
+   }catch(e){
+     const rede = e instanceof TypeError || (e instanceof Error && e.name==="AbortError");
+     setAuthErro(rede ? "O servidor não respondeu (o plano gratuito demora a acordar). Espere alguns segundos e toque em Entrar de novo — sua senha não foi alterada." : (e instanceof Error ? e.message : "Falha ao entrar."));
+   }
+   finally{ window.clearInterval(relogio); setAuthBusy(false); setAuthSegundos(0); }
  };
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
@@ -456,7 +510,7 @@ export default function Home() {
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
  };
- const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setAuthModal(true); };
+ const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setAuthModal(true); aquecerBackend(); };
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={17}/> : tema==="escuro" ? <Moon size={17}/> : <Monitor size={17}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -638,7 +692,7 @@ export default function Home() {
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
- return <main className="min-h-screen"><FerramentaDestaque/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"}/>
   <header className="bg-[#101d35] text-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-500 p-2"><GraduationCap size={23}/></div><div><div className="font-bold tracking-wide">DPE-PB <span className="text-blue-300">QUESTÕES</span></div><div className="hidden text-xs text-slate-300 sm:block">Seu ambiente pessoal de preparação</div></div></div><div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20">{temaIcon}<span className="hidden sm:inline">{temaLabel}</span></button>
      <button onClick={()=>abrirConta(usuario?"entrar":"entrar")} className="flex max-w-[150px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
@@ -852,7 +906,8 @@ export default function Home() {
         <input type="password" required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? "Aguarde…" : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+      {(servidorAquecendo || (authBusy && authSegundos>=4)) && <p role="status" className="text-center text-xs leading-5 text-slate-500">O servidor gratuito dorme sem uso e pode levar até 1 minuto para acordar na primeira vez. Depois disso o login é rápido — e você continua logado neste aparelho.</p>}
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
      <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
