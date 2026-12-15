@@ -1,8 +1,9 @@
 "use client";
 // Cronômetro de estudos flutuante e redondo: anel de progresso ao redor do
 // tempo, cores por fase (estudo azul, pausa verde, reta final âmbar),
-// clique curto abre o painel, segurar ~1s arrasta para qualquer lugar
-// (posição salva). Estado por timestamps: recarregar não perde tempo.
+// clique curto abre o painel; arrastar move na hora e, ao soltar com
+// força, a bolinha segue com inércia quicando nas bordas até parar
+// (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
@@ -12,6 +13,10 @@ import {
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
 } from "../lib/cronometro";
 import { aquecerComandante, desbloquearComandante, falarTextoComandante, preCarregarLeitura } from "./Comandante";
+import {
+  VELOCIDADE_MIN_INERCIA, limitarPosicao, passoFisica, velocidadeDoArrasto,
+  type Limites, type Ponto,
+} from "../lib/bolinhaFisica";
 
 const CHAVE = "bancoiq_cronometro_estudos";
 const CHAVE_POS = "bancoiq_cronometro_pos";
@@ -20,7 +25,6 @@ const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 interface PrefsAlerta { som: boolean; voz: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
 const PREFS_PADRAO: PrefsAlerta = { som: true, voz: true, avisoMin: 5 };
 const TAM = 84;          // diâmetro do círculo (compacto, não cobre a tela)
-const SEGURAR_MS = 900;  // toque longo para arrastar
 
 const CORES: Record<FaseTipo | "fim" | "parado", { anel: string; texto: string; fundo: string }> = {
   estudo:      { anel: "#3b82f6", texto: "text-blue-700",    fundo: "bg-blue-600" },
@@ -74,9 +78,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [estado, setEstado] = useState<EstadoCronometro | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
   const [painel, setPainel] = useState(false);
+  const [fechandoPainel, setFechandoPainel] = useState(false);
+  const fecharPainel = useCallback(() => {
+    setFechandoPainel(true);
+    window.setTimeout(() => { setPainel(false); setFechandoPainel(false); }, 200);
+  }, []);
+  const alternarPainel = useCallback(() => {
+    setPainel(aberto => { if (aberto) { setFechandoPainel(true);
+      window.setTimeout(() => { setPainel(false); setFechandoPainel(false); }, 200); return true; }
+      return true; });
+  }, []);
   const [aviso, setAviso] = useState("");
   const [arrastando, setArrastando] = useState(false);
-  const [posSalva, setPosSalva] = useState<{x:number;y:number}|null>(null);
+  const [posViva, setPosViva] = useState<Ponto | null>(null);
   const [prefs, setPrefs] = useState<PrefsAlerta>(PREFS_PADRAO);
   const [editFalta, setEditFalta] = useState("");
   const [editEstudado, setEditEstudado] = useState("");
@@ -113,7 +127,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     }
   }, []);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
-    timer: number | null; arrastou: boolean; moveu: boolean } | null>(null);
+    moveu: boolean; amostras: { x: number; y: number; t: number }[] } | null>(null);
+  const inercia = useRef<number | null>(null);
+  const posRef = useRef<Ponto | null>(null);
 
   const salvar = useCallback((e: EstadoCronometro | null) => {
     estadoRef.current = e; setEstado(e);
@@ -138,7 +154,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
     } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_POS) || "null");
-      if (p && typeof p.x === "number" && typeof p.y === "number") setPosSalva(p); } catch {}
+      if (p && typeof p.x === "number" && typeof p.y === "number") setPosViva(p); } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false, voz: p.voz !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
@@ -191,58 +207,104 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     return () => window.clearInterval(t);
   }, [salvar, dispararAlerta]);
 
-  const posPadrao = () => ({
-    x: Math.max(8, window.innerWidth - TAM - 16),
-    y: Math.max(8, window.innerHeight - TAM - 190), // acima da barra de sessão/menu inferior
+  const limites = useCallback((): Limites => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 400;
+    const h = typeof window !== "undefined" ? window.innerHeight : 700;
+    // reserva a faixa da barra inferior de sessão (desktop) / menu
+    // inferior (celular): a bolinha quica acima dela, nunca sobre o Revisão
+    const reservaInferior = w >= 1024 ? 104 : 116;
+    return { minX: 4, minY: 4, maxX: Math.max(4, w - TAM - 4),
+             maxY: Math.max(4, h - TAM - reservaInferior) };
+  }, []);
+  const posPadrao = (): Ponto => ({
+    x: Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - TAM - 16),
+    y: Math.max(8, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - 190),
   });
-  const pos = posSalva ?? estado?.pos ?? (typeof window !== "undefined" ? posPadrao() : { x: 16, y: 16 });
-  // reserva a faixa da barra inferior de sessão (desktop) / menu
-  // inferior (celular): o círculo nunca fica sobre o botão Revisão,
-  // mesmo com posição salva antiga encostada embaixo
-  const reservaInferior = typeof window !== "undefined" && window.innerWidth >= 1024 ? 104 : 116;
-  const posClamp = {
-    x: Math.min(Math.max(4, pos.x), Math.max(4, (typeof window !== "undefined" ? window.innerWidth : 400) - TAM - 4)),
-    y: Math.min(Math.max(4, pos.y), Math.max(4, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - reservaInferior)),
-  };
+  const pos = posViva ?? estado?.pos ?? posPadrao();
+  const posClamp = limitarPosicao(pos, limites());
+  posRef.current = posClamp;
 
-  // ---- gesto: clique curto = painel; segurar ~1s = arrastar
+  const pararInercia = useCallback(() => {
+    if (inercia.current != null) { cancelAnimationFrame(inercia.current); inercia.current = null; }
+  }, []);
+  const salvarPos = useCallback((p: Ponto) => {
+    try { localStorage.setItem(CHAVE_POS, JSON.stringify(p)); } catch {}
+  }, []);
+
+  // Inércia tipo game: solta com força, ela voa, quica nas bordas e
+  // o atrito para. Posição final salva ao parar.
+  const soltarComInercia = useCallback((velInicial: Ponto) => {
+    pararInercia();
+    let vel = velInicial;
+    let atual = posRef.current ?? posPadrao();
+    let ultimo = performance.now();
+    const passo = (agoraMs: number) => {
+      const dt = (agoraMs - ultimo) / 1000;
+      ultimo = agoraMs;
+      const r = passoFisica(atual, vel, dt, limites());
+      atual = r.pos; vel = r.vel;
+      setPosViva(atual);
+      if (r.movendo) { inercia.current = requestAnimationFrame(passo); }
+      else { inercia.current = null; salvarPos(atual); }
+    };
+    inercia.current = requestAnimationFrame(passo);
+  }, [limites, pararInercia, salvarPos]);
+
+  // Redimensionar/rotacionar: bolinha volta pra dentro da tela.
+  useEffect(() => {
+    const aoRedimensionar = () => {
+      pararInercia();
+      setPosViva(p => {
+        const nova = limitarPosicao(p ?? posPadrao(), limites());
+        salvarPos(nova);
+        return nova;
+      });
+    };
+    window.addEventListener("resize", aoRedimensionar);
+    window.addEventListener("orientationchange", aoRedimensionar);
+    return () => {
+      window.removeEventListener("resize", aoRedimensionar);
+      window.removeEventListener("orientationchange", aoRedimensionar);
+      pararInercia();
+    };
+  }, [limites, pararInercia, salvarPos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- gesto: toque curto = painel; arrastar move na hora e soltar
+  // com força joga a bolinha (inércia + quique nas bordas)
   const aoPressionar = (ev: React.PointerEvent) => {
     desbloquearSom(); // gesto do John libera som/voz dos alertas futuros
+    pararInercia();   // pegar a bolinha no voo para ela na mão
     try { (ev.target as HTMLElement).setPointerCapture?.(ev.pointerId); } catch {}
-    const g = { x0: ev.clientX, y0: ev.clientY, dx: ev.clientX - posClamp.x,
-                dy: ev.clientY - posClamp.y, timer: null as number | null,
-                arrastou: false, moveu: false };
-    g.timer = window.setTimeout(() => {
-      g.arrastou = true; setArrastando(true);
-      try { navigator.vibrate?.(40); } catch {}
-    }, SEGURAR_MS);
-    gesto.current = g;
+    gesto.current = { x0: ev.clientX, y0: ev.clientY,
+      dx: ev.clientX - posClamp.x, dy: ev.clientY - posClamp.y,
+      moveu: false, amostras: [{ x: ev.clientX, y: ev.clientY, t: performance.now() }] };
   };
   const aoMover = (ev: React.PointerEvent) => {
     const g = gesto.current; if (!g) return;
-    if (Math.abs(ev.clientX - g.x0) + Math.abs(ev.clientY - g.y0) > 10) g.moveu = true;
-    if (!g.arrastou) return;
-    const novaPos = {
-      x: Math.min(Math.max(4, ev.clientX - g.dx), window.innerWidth - TAM - 4),
-      y: Math.min(Math.max(4, ev.clientY - g.dy),
-                  window.innerHeight - TAM - (window.innerWidth >= 1024 ? 104 : 116)),
-    };
-    setPosSalva(novaPos);
+    if (Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) > 6) {
+      if (!g.moveu) { g.moveu = true; setArrastando(true); }
+    }
+    if (!g.moveu) return;
+    g.amostras.push({ x: ev.clientX, y: ev.clientY, t: performance.now() });
+    if (g.amostras.length > 24) g.amostras.splice(0, g.amostras.length - 24);
+    setPosViva(limitarPosicao({ x: ev.clientX - g.dx, y: ev.clientY - g.dy }, limites()));
   };
-  const aoSoltar = () => {
+  const aoSoltar = (ev: React.PointerEvent) => {
     const g = gesto.current; gesto.current = null;
     if (!g) return;
-    if (g.timer) window.clearTimeout(g.timer);
-    if (g.arrastou) {
-      setArrastando(false);
-      setPosSalva(p => { try { if (p) localStorage.setItem(CHAVE_POS, JSON.stringify(p)); } catch {} return p; });
-      return;
+    if (!g.moveu) { alternarPainel(); return; } // toque curto: bolinha cresce/recolhe
+    setArrastando(false);
+    g.amostras.push({ x: ev.clientX, y: ev.clientY, t: performance.now() });
+    const vel = velocidadeDoArrasto(g.amostras);
+    if (Math.hypot(vel.x, vel.y) >= VELOCIDADE_MIN_INERCIA) {
+      soltarComInercia(vel); // jogou: voa e quica até o atrito parar
+    } else if (posRef.current) {
+      salvarPos(posRef.current); // soltou devagar: pousa onde está
     }
-    if (!g.moveu) setPainel(p => !p); // clique curto
   };
 
   const iniciar = () => { desbloquearSom(); salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
-  const encerrar = () => { salvar(null); setPainel(false); setAviso(""); };
+  const encerrar = () => { salvar(null); fecharPainel(); setAviso(""); };
 
   // Testar o alerta agora (som + voz), sem esperar o bloco acabar.
   const testarAlerta = () => {
@@ -391,7 +453,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             {disciplinaAtual || "Sessão de estudos"}
           </div>
         </div>
-        <button onClick={() => setPainel(p => !p)}
+        <button onClick={alternarPainel}
           aria-label="Abrir painel do cronômetro de estudos"
           className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
           <Timer size={15}/> Cronômetro
@@ -410,8 +472,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     </div>
     {/* círculo flutuante */}
     <button type="button" aria-label={fase
-        ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, segure para arrastar.`
-        : "Cronômetro de estudos de 3 horas. Toque para abrir, segure para arrastar."}
+        ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover e jogue para ela quicar.`
+        : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover e jogue para ela quicar."}
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
@@ -447,8 +509,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     {/* painel ao clicar */}
     {painel && (
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className="fixed z-40 max-h-[calc(100dvh-24px)] w-80 max-w-[calc(100vw-16px)] overflow-y-auto rounded-3xl bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200"
-        style={painelPos}>
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 max-h-[min(560px,calc(100dvh-132px))] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-3xl bg-white p-4 shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200`}
+        style={{ ...painelPos,
+          transformOrigin: `${Math.min(304, Math.max(16, posClamp.x + TAM / 2 - (painelPos.left as number)))}px ${painelPos.top != null ? "0px" : "100%"}` }}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cronômetro de estudos</div>
@@ -456,7 +519,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h de estudo líquido"}
             </div>
           </div>
-          <button aria-label="Fechar painel" onClick={() => setPainel(false)}
+          <button aria-label="Fechar painel" onClick={fecharPainel}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><X size={17}/></button>
         </div>
 
@@ -471,7 +534,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             <Play size={17}/> Iniciar sessão de 3h
           </button>
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            O círculo fica flutuante em todas as telas. Segure ~1s para arrastar; toque para ver quanto falta.
+            O círculo fica flutuante em todas as telas. Arraste para mover, jogue com força pra ela quicar nas bordas; toque para ver quanto falta.
           </p>
           {secaoAlertas}
         </> : <>
@@ -529,7 +592,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           )}
           {secaoAlertas}
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            Segure o círculo ~1s para arrastar. Recarregar a página não perde o tempo.
+            Arraste o círculo para mover e jogue com força pra ele quicar. Recarregar a página não perde o tempo.
           </p>
         </>}
       </div>

@@ -170,3 +170,20 @@ pre, table { max-width: 100%; }
   /* cronômetro flutuante menor no celular: não cobre o conteúdo */
   .cronometro-circulo { transform: scale(.76); transform-origin: bottom right; }
 }
+
+/* Painel do cronômetro: a bolinha cresce num card arredondado
+   (morph a partir dela) e recolhe de volta ao fechar. */
+@keyframes cronometroCresce {
+  from { transform: scale(.18); opacity: 0; border-radius: 999px; }
+  60% { opacity: 1; }
+  to { transform: scale(1); opacity: 1; border-radius: 24px; }
+}
+@keyframes cronometroRecolhe {
+  from { transform: scale(1); opacity: 1; border-radius: 24px; }
+  to { transform: scale(.18); opacity: 0; border-radius: 999px; }
+}
+.cronometro-painel { animation: cronometroCresce .3s cubic-bezier(.22,1.2,.36,1) both; }
+.cronometro-painel-fechando { animation: cronometroRecolhe .2s ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .cronometro-painel, .cronometro-painel-fechando { animation-duration: .01s; }
+}
