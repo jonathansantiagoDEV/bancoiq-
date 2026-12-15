@@ -168,5 +168,5 @@ pre, table { max-width: 100%; }
   button { -webkit-tap-highlight-color: transparent; }
   table { display: block; overflow-x: auto; }
   /* cronômetro flutuante menor no celular: não cobre o conteúdo */
-  .cronometro-circulo { transform: scale(.8); transform-origin: bottom right; }
+  .cronometro-circulo { transform: scale(.76); transform-origin: bottom right; }
 }

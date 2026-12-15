@@ -194,55 +194,57 @@ export function TelaHoje({ api, authToken, acoes }: {
       valor: ind.acerto_pct === null || ind.acerto_pct === undefined ? "—" : `${ind.acerto_pct}%` },
   ];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
     <div>
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
-      <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+      <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl">
         {saudacao}, <span className="text-blue-600">rumo à aprovação.</span>
       </h1>
     </div>
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-3xl p-4 shadow-sm sm:p-5 ${c.destaque ? "bg-blue-600 text-white" : "bg-white"}`}>
-          <div className={`text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-blue-100" : "text-slate-400"}`}>{c.rotulo}</div>
-          <div className={`mt-2 font-mono text-3xl font-extrabold ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</div>
-          {c.valor === "—" && <div className="mt-1 text-xs text-slate-400">sem dados ainda</div>}
+        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-[20px] p-3.5 shadow-sm sm:rounded-3xl sm:p-5 ${c.destaque ? "bg-blue-600 text-white" : "bg-white"}`}>
+          <div className={`truncate text-[11px] font-semibold uppercase tracking-wider sm:text-xs ${c.destaque ? "text-blue-100" : "text-slate-400"}`}>{c.rotulo}</div>
+          <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
+            <span className={`shrink-0 font-mono text-[28px] font-extrabold leading-none sm:text-3xl ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
+            {c.valor === "—" && <span className="truncate text-[11px] text-slate-400 sm:text-xs">sem dados ainda</span>}
+          </div>
         </div>
       ))}
     </div>
     {disciplinas.length > 0 && (
       <div>
         <div className="flex items-baseline gap-2">
-          <h2 className="text-lg font-bold text-slate-900">Disciplinas</h2>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:mt-3 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="w-full min-w-0 overflow-hidden rounded-3xl bg-white p-4 text-left shadow-sm transition hover:shadow-md sm:p-5">
-              <div className="flex w-full min-w-0 items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
+              className="w-full min-w-0 overflow-hidden rounded-[20px] bg-white p-3 text-left shadow-sm transition hover:shadow-md sm:rounded-3xl sm:p-5">
+              <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                  <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold text-slate-900">{d.disciplina}</span>
-                    <span className="block text-xs text-slate-500">{d.topicos} tópicos · {d.questoes} questões</span>
+                    <span className="block truncate text-[15px] font-bold leading-snug text-slate-900 sm:text-base">{d.disciplina}</span>
+                    <span className="block truncate text-[11px] text-slate-500 sm:text-xs">{d.topicos} {d.topicos === 1 ? "tópico" : "tópicos"} · {d.questoes} questões</span>
                   </span>
                 </div>
                 <span className="shrink-0 text-right">
-                  <span className="block font-mono text-2xl font-extrabold leading-none text-slate-900">
+                  <span className="block font-mono text-lg font-extrabold leading-none text-slate-900 sm:text-2xl">
                     {d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}
                   </span>
-                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  <span className="mt-0.5 block whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[10px]">
                     {d.score_medio === null || d.score_medio === undefined ? "sem dados" : "score"}
                   </span>
                 </span>
               </div>
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-slate-100 sm:mt-4 sm:h-1.5">
                 <div className="h-full rounded-full bg-emerald-500"
                      style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
               </div>
-              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500 sm:mt-2 sm:text-xs">
                 <span>{d.topicos_concluidos || 0} de {d.topicos} tópicos com score bom</span>
                 {d.revisao_vencidas > 0 &&
                   <span className="font-bold text-red-600">{d.revisao_vencidas} revisão(ões) vencida(s)</span>}
@@ -252,7 +254,7 @@ export function TelaHoje({ api, authToken, acoes }: {
         </div>
       </div>
     )}
-    <div className="rounded-3xl bg-white p-4 shadow-sm sm:p-5">
+    <div className="rounded-[20px] bg-white p-3.5 shadow-sm sm:rounded-3xl sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
