@@ -2,9 +2,12 @@
 
 export type Block = { num: number; suffix: string; adct: boolean; lines: string[] };
 
-const ART_RE = /^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/;
-const HEAD_RE = /^(PARTE|LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ATO DAS DISPOSI|DISPOSI[ÇC][ÕO]ES)\b/i;
-const NEW_PARA_RE = /^(Art\.?\s*\d|§|Par[áa]grafo [úu]nico|[IVXLC]+\s*[-–—.]|[a-z]\)|\d+\s*[-–.)]|\(|PARTE|LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ATO DAS)/i;
+// "Art. 5º, VIII" é cabeçalho de página do PDF do STF, não artigo.
+// Título só com numeral ("CAPÍTULO II"): fragmento "parte."/"título,"
+// no meio da frase não encerra o artigo (era o deslocamento de rótulos).
+const ART_RE = /^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?(?!\s*,\s*(?:[IVXLC]+\b|§|caput\b))(?:[\s.]|$)/;
+const HEAD_RE = /^((T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS DISPOSI[ÇC][ÕO]ES)/i;
+const NEW_PARA_RE = /^(Art\.?\s*\d|§|Par[áa]grafo [úu]nico|[IVXLC]+\s*[-–—.]|[a-z]\)|\d+\s*[-–.)]|\(|(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS|PRE[ÂA]MBULO)/i;
 
 /** Só o título em maiúsculas abre o ADCT. O link "Ato das Disposições..." do cabeçalho do Planalto NÃO abre
  *  (senão a Constituição inteira era marcada como ADCT). */
@@ -21,12 +24,14 @@ export function reflow(raw: string): string[] {
   const out: string[] = [];
   let cur = "";
   for (const l0 of raw.split(/\r?\n/)) {
-    const l = clean(l0).trim();
+    const l = clean(l0).replace(/\u00ad/g, "").trim();
+    if (/^(sum[áa]rio|Art\.\s*\d+\s*[º°o]?\s*,\s*([IVXLC]+|§.*|caput.*))$/i.test(l)) continue;
     if (!l) { if (cur) out.push(cur); cur = ""; continue; }
-    const isAnnotation = /^\(/.test(l) || /^\(/.test(cur) && /\)$/.test(cur);
-    // Planalto às vezes quebra "Art." e o número em linhas separadas: junta de volta
+    // mesmo algoritmo do backend (lei_seca.reflow_text): os índices de
+    // parágrafo precisam bater com a busca global
     if (cur === "Art." && /^\d/.test(l)) cur += " " + l;
-    else if (!cur || NEW_PARA_RE.test(l) || isAnnotation) { if (cur) out.push(cur); cur = l; }
+    else if (!cur || NEW_PARA_RE.test(l) || cur.startsWith("(")) { if (cur) out.push(cur); cur = l; }
+    else if (cur.endsWith("-") && /^[a-zà-ÿ]/.test(l)) cur = cur.slice(0, -1) + l;
     else cur += " " + l;
   }
   if (cur) out.push(cur);

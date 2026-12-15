@@ -67,18 +67,24 @@ def _workers() -> int:
     return 2 if provider() == "gemini" else 4  # a camada grátis do Gemini aceita poucas chamadas por minuto
 
 
-def _call(content: list[dict], system: str = SYSTEM) -> dict:
+def _call(content: list[dict], system: str = SYSTEM, **kw) -> dict:
     if provider() == "gemini":
-        return _call_gemini(content, system)
-    return _call_anthropic(content, system)
+        return _call_gemini(content, system, **kw)
+    return _call_anthropic(content, system, **kw)
 
 
-def call_with_system(system: str, content: list[dict]) -> dict:
-    """Chamada genérica à IA configurada (usada na geração de questões da lei seca)."""
-    return _call(content, system)
+def call_with_system(system: str, content: list[dict], max_tokens: int = 16000,
+                     timeout: int = 180, rapido: bool = False) -> dict:
+    """Chamada genérica à IA configurada (geração de questões da lei seca).
+
+    rapido=True usa o modelo leve e teto de saída pequeno: gerar 1 questão
+    não precisa de 16k tokens nem do modelo maior — era isso que fazia
+    5 questões levarem minutos."""
+    return _call(content, system, max_tokens=max_tokens, timeout=timeout, rapido=rapido)
 
 
-def _call_gemini(content: list[dict], system: str = SYSTEM) -> dict:
+def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16000,
+                 timeout: int = 180, rapido: bool = False) -> dict:
     parts = []
     for c in content:
         if c["type"] == "text":
@@ -88,16 +94,21 @@ def _call_gemini(content: list[dict], system: str = SYSTEM) -> dict:
     body = {
         "system_instruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0, "maxOutputTokens": 16000, "responseMimeType": "application/json",
+        "generationConfig": {"temperature": 0.4 if rapido else 0, "maxOutputTokens": max_tokens, "responseMimeType": "application/json",
                              # copiar questões não precisa de "raciocínio"; desligar deixa cada chamada muito mais rápida
                              "thinkingConfig": {"thinkingBudget": 0}},
     }
-    url = GEMINI_URL.format(model=settings.gemini_model)
+    modelo = settings.gemini_model_fast if rapido and settings.gemini_model_fast else settings.gemini_model
+    url = GEMINI_URL.format(model=modelo)
     headers = {"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"}
     last_err = None
     for attempt in range(6):
         try:
-            r = httpx.post(url, headers=headers, json=body, timeout=180)
+            r = httpx.post(url, headers=headers, json=body, timeout=timeout)
+            if r.status_code in (400, 404) and modelo != settings.gemini_model:
+                modelo = settings.gemini_model  # modelo rápido indisponível: usa o padrão
+                url = GEMINI_URL.format(model=modelo)
+                continue
             if r.status_code == 400 and "thinking" in r.text.lower() and "thinkingConfig" in body["generationConfig"]:
                 body["generationConfig"].pop("thinkingConfig")  # modelo não aceita desligar o raciocínio
                 continue
@@ -107,7 +118,7 @@ def _call_gemini(content: list[dict], system: str = SYSTEM) -> dict:
                     wait = float(r.headers.get("retry-after", ""))
                 except ValueError:
                     wait = 5 * (attempt + 1)
-                time.sleep(min(60, max(2, wait)))
+                time.sleep(min(20 if rapido else 60, max(1, wait)))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")
@@ -121,7 +132,8 @@ def _call_gemini(content: list[dict], system: str = SYSTEM) -> dict:
     raise RuntimeError(f"Gemini indisponível: {last_err}")
 
 
-def _call_anthropic(content: list[dict], system: str = SYSTEM) -> dict:
+def _call_anthropic(content: list[dict], system: str = SYSTEM, max_tokens: int = 16000,
+                    timeout: int = 240, rapido: bool = False) -> dict:
     headers = {
         "x-api-key": settings.anthropic_api_key,
         "anthropic-version": "2023-06-01",
@@ -129,14 +141,14 @@ def _call_anthropic(content: list[dict], system: str = SYSTEM) -> dict:
     }
     body = {
         "model": settings.anthropic_model,
-        "max_tokens": 16000,
+        "max_tokens": max_tokens,
         "system": system,
         "messages": [{"role": "user", "content": content}],
     }
     last_err = None
     for attempt in range(4):
         try:
-            r = httpx.post(API_URL, headers=headers, json=body, timeout=240)
+            r = httpx.post(API_URL, headers=headers, json=body, timeout=timeout)
             if r.status_code in (429, 500, 502, 503, 529):
                 last_err = f"HTTP {r.status_code}"
                 time.sleep(5 * (attempt + 1))

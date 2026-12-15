@@ -137,6 +137,7 @@ class LegalSource(BaseModel):
 class GerarQuestoesIn(BaseModel):
     articles: str = ""
     quantidade: int = 10
+    novo: bool = False  # True = ignorar cache e gerar questões novas
 
 class RegistrarIn(BaseModel):
     email: str = ""

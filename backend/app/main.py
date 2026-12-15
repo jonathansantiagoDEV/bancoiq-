@@ -1607,7 +1607,8 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     # cópia guardada cortada (ex.: CF sem o art. 250) é tratada como vencida e baixa de novo
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
-        or "�" in row.content[:5000] or "Art." not in row.content))
+        or "�" in row.content[:5000] or "Art." not in row.content
+        or lei_seca.texto_fragmentado(row.content)))
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
@@ -1628,29 +1629,59 @@ def legal_refresh(key: str, db: Session = Depends(get_db)):
     row = _refresh_legal(db, entry)
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
 
-@app.post("/lei-seca/{key}/questoes")
-async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
-    """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
+def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     row = _legal_row(db, key)
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
-        or "�" in row.content[:5000] or "Art." not in row.content))
+        or "�" in row.content[:5000] or "Art." not in row.content
+        or lei_seca.texto_fragmentado(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
         row = _refresh_legal(db, entry)
     if not row or not row.content:
         raise HTTPException(404, "Ainda não há texto desta norma. Abra a lei primeiro.")
     if not data.articles.strip():
         raise HTTPException(400, "Selecione ao menos um artigo para gerar questões.")
+    return entry, row
+
+
+@app.post("/lei-seca/{key}/questoes")
+async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
+    """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
+    entry, row = _lei_para_questoes(db, key, data)
     try:
         return await run_in_threadpool(
-            questoes_geradas.generate, entry["title"], row.content, data.articles, data.quantidade)
+            questoes_geradas.generate, entry["title"], row.content,
+            data.articles, data.quantidade, None, data.novo)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Não consegui gerar as questões agora: {exc}")
+
+
+@app.post("/lei-seca/{key}/questoes/stream")
+def legal_generate_questions_stream(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
+    """Mesma geração, em streaming NDJSON: cada questão chega assim que
+    fica pronta, sem esperar o lote inteiro (era 1-3min de espera)."""
+    import json as _json
+    entry, row = _lei_para_questoes(db, key, data)
+    titulo, conteudo = entry["title"], row.content
+
+    def eventos():
+        try:
+            for evento in questoes_geradas.generate_stream(
+                    titulo, conteudo, data.articles, data.quantidade, novo=data.novo):
+                yield _json.dumps(evento, ensure_ascii=False) + "\n"
+        except Exception as exc:
+            yield _json.dumps({"tipo": "erro", "detail": str(exc)},
+                              ensure_ascii=False) + "\n"
+
+    return StreamingResponse(eventos(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store",
+                                      "X-Accel-Buffering": "no"})
+
 
 @app.put("/lei-seca/{key}")
 def legal_set_source(key: str, data: LegalSource, db: Session = Depends(get_db)):

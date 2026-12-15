@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
-import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading } from "../lib/leiPdf";
+import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -30,6 +30,8 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const [qtdGeradas, setQtdGeradas] = useState(10);
   const [gerando, setGerando] = useState(false);
   const [gerandoSeg, setGerandoSeg] = useState(0);
+  const [geradasChegaram, setGeradasChegaram] = useState(0);
+  const [carregandoSeg, setCarregandoSeg] = useState(0);
   const [faltamGeradas, setFaltamGeradas] = useState(0);
   const [gerarMsg, setGerarMsg] = useState("");
   const [sessao, setSessao] = useState<SessaoGerada | null>(null);
@@ -37,27 +39,41 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
   const textRef = useRef<HTMLDivElement>(null);
   const pendenteRef = useRef<number | null>(null);
+  const rolarAteLinha = useCallback((linha: number, destaqueId?: string) => {
+    // A lei tem milhares de parágrafos: o elemento pode demorar a entrar
+    // no DOM. Retenta por até ~6s em vez de desistir no topo (busca
+    // global abria a CF no art. 1º sem ir ao trecho).
+    let tentativas = 0;
+    const tentar = () => {
+      const alvo = (destaqueId && document.querySelector(`[data-destaque-id="${destaqueId}"]`))
+        || document.getElementById(`ln-${linha}`);
+      if (alvo) {
+        const caixa = textRef.current;
+        if (caixa && caixa.contains(alvo)) {
+          caixa.scrollTo({ top: (alvo as HTMLElement).offsetTop - caixa.clientHeight / 3, behavior: "smooth" });
+        }
+        alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+        setLinhaDestacada(linha);
+        setTimeout(() => setLinhaDestacada(null), 6000);
+        return;
+      }
+      if (++tentativas < 30) setTimeout(tentar, 200);
+    };
+    setTimeout(tentar, 60);
+  }, []);
   const irAoDestaque = (h: Hl) => {
     const m = h.scope.match(/^lei:([^:]+):(\d+)$/); if (!m) return;
     const linha = Number(m[2]);
-    const rolar = () => setTimeout(() => {
-      const alvo = document.querySelector(`[data-destaque-id="${h.id}"]`) || document.getElementById(`ln-${linha}`);
-      alvo?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 80);
-    if (law && law.key === m[1]) { setBusca(""); setFiltroAtivo(""); rolar(); }
+    if (law && law.key === m[1]) { setBusca(""); setFiltroAtivo(""); rolarAteLinha(linha, h.id); }
     else { pendenteRef.current = linha; openLaw(m[1]); }
   };
   const [linhaDestacada, setLinhaDestacada] = useState<number | null>(null);
   useEffect(() => {
     if (law && pendenteRef.current !== null) {
       const linha = pendenteRef.current; pendenteRef.current = null;
-      setLinhaDestacada(linha);
-      setTimeout(() => document.getElementById(`ln-${linha}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
-      const t = setTimeout(() => setLinhaDestacada(null), 6000);
-      return () => clearTimeout(t);
+      rolarAteLinha(linha);
     }
-  }, [law]);
+  }, [law, rolarAteLinha]);
   useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
   const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
 
@@ -65,16 +81,33 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
   const call = async (key: string, path = "", init?: RequestInit) => {
-    setLoading(key); setErr(null);
+    setLoading(key); setErr(null); setCarregandoSeg(0);
+    const inicio = Date.now();
+    const relogio = window.setInterval(
+      () => setCarregandoSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
     try {
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
       setLaw(j); setBusca(""); setArts(""); setFiltroAtivo(""); setPdfMsg(""); setSessao(null); setGerarMsg(""); loadCatalog();
-    } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
-    finally { setLoading(null); }
+      try { localStorage.setItem(`bancoiq_lei_cache_${key}`, JSON.stringify(j)); } catch {}
+    } catch (e) {
+      // sem rede/servidor: mostra a cópia guardada neste aparelho, se houver
+      let cache: Law | null = null;
+      try { cache = JSON.parse(localStorage.getItem(`bancoiq_lei_cache_${key}`) || "null"); } catch {}
+      if (cache && !path) { setLaw({ ...cache, warning: "Mostrando a cópia guardada neste aparelho (servidor sem responder agora)." }); }
+      else { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
+    }
+    finally { window.clearInterval(relogio); setLoading(null); }
   };
-  const openLaw = (key: string) => { setLaw(null); setErr({ key, msg: "" }); call(key); };
+  const openLaw = (key: string) => {
+    // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
+    let cache: Law | null = null;
+    try { cache = JSON.parse(localStorage.getItem(`bancoiq_lei_cache_${key}`) || "null"); } catch {}
+    if (cache) { setLaw(cache); setErr(null); setBusca(""); setFiltroAtivo(""); }
+    else { setLaw(null); setErr({ key, msg: "" }); }
+    call(key);
+  };
   // Busca global / cockpit: abrir direto na lei pedida.
   useEffect(() => { if (abrirLei) {
       if (abrirLei.linha !== null && abrirLei.linha !== undefined)
@@ -82,7 +115,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       openLaw(abrirLei.key);
     } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrirLei?.nonce]);
-  const lines = useMemo(() => law ? law.text.split("\n") : [], [law]);
+  const lines = useMemo(() => law ? reflow(law.text) : [], [law]);
   const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
   // UM campo tudo-em-um: "5, 37" / "5-10" = artigos; "5 XXIII" / "5 caput" / "37 §6" = trechos; resto = texto
   const buscaArtigos = useMemo(() => {
@@ -117,32 +150,62 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   };
   // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
   const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
-  const gerarQuestoes = async (completar = false) => {
+  const gerarQuestoes = async (completar = false, novo = false) => {
     if (!law || !selecaoGeracao) return;
     const pedir = completar && faltamGeradas > 0 ? faltamGeradas : qtdGeradas;
-    setGerando(true); setGerarMsg(""); setGerandoSeg(0);
+    setGerando(true); setGerarMsg(""); setGerandoSeg(0); setGeradasChegaram(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
-      () => setGerandoSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
+      () => setGerandoSeg(Math.floor((Date.now() - inicio) / 1000)), 250);
+    const base: QuestaoGerada[] = completar && sessao ? sessao.questions : [];
+    let recebidas: QuestaoGerada[] = [];
     try {
-      const r = await fetch(`${api}/lei-seca/${law.key}/questoes`, {
+      // streaming: cada questão entra na tela assim que fica pronta,
+      // sem esperar o lote inteiro (antes: 1-3min olhando "Gerando…")
+      const r = await fetch(`${api}/lei-seca/${law.key}/questoes/stream`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "Falha ao gerar questões");
-      const novas: QuestaoGerada[] = j.questions || [];
-      if (completar && sessao) {
-        setSessao({ ...sessao, questions: [...sessao.questions, ...novas] });
-      } else {
-        setSessao({ id: `${law.key}-${Date.now()}`, labels: j.labels || [], questions: novas });
-        setQAtual(0); setRespostasGeradas({});
+        body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir, novo }) });
+      if (!r.ok || !r.body) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.detail || "Falha ao gerar questões");
       }
-      const entregues = j.entregues ?? novas.length;
+      const leitor = r.body.getReader();
+      const dec = new TextDecoder();
+      let resto = "";
+      let fim: any = null;
+      const tratar = (linha: string) => {
+        if (!linha.trim()) return;
+        const ev = JSON.parse(linha);
+        if (ev.tipo === "questao") {
+          recebidas = [...recebidas, ev.question];
+          setGeradasChegaram(recebidas.length);
+          setSessao(prev => ({
+            id: completar && prev ? prev.id : `${law.key}-${inicio}`,
+            labels: prev && (completar || recebidas.length > 1) ? prev.labels : [],
+            questions: [...base, ...recebidas],
+          }));
+          if (!completar && recebidas.length === 1) { setQAtual(0); setRespostasGeradas({}); }
+        } else if (ev.tipo === "fim") fim = ev;
+        else if (ev.tipo === "erro") throw new Error(ev.detail || "Falha ao gerar questões");
+      };
+      for (;;) {
+        const { done, value } = await leitor.read();
+        if (done) break;
+        resto += dec.decode(value, { stream: true });
+        const partes = resto.split("\n");
+        resto = partes.pop() || "";
+        partes.forEach(tratar);
+      }
+      if (resto.trim()) tratar(resto);
+      if (!recebidas.length) throw new Error("A IA não devolveu questões desta vez. Tente de novo.");
+      if (fim?.labels?.length) setSessao(prev => prev ? { ...prev, labels: fim.labels } : prev);
+      const entregues = fim?.entregues ?? recebidas.length;
       setFaltamGeradas(Math.max(0, pedir - entregues));
-      const avisos = [j.aviso || "",
-        j.missing?.length ? `Não encontrei: ${j.missing.join(", ")}` : ""].filter(Boolean);
+      const avisos = [fim?.aviso || "", fim?.cache ? "Questões da última geração desta seleção (cache). Toque em Gerar novas para outras." : "",
+        fim?.missing?.length ? `Não encontrei: ${fim.missing.join(", ")}` : ""].filter(Boolean);
       setGerarMsg(avisos.join(" · "));
     } catch (e: any) {
+      if (!recebidas.length) setSessao(completar ? sessao : null);
       setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
     }
     window.clearInterval(relogio);
@@ -180,7 +243,12 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   if (law || err) return <div className={card}>
     <button onClick={() => { setLaw(null); setErr(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
     <div className="mt-2 flex items-center gap-2 text-lg font-bold"><Scale size={18} className="text-blue-600" /> {law?.title || current?.title}</div>
-    {loading && <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">Buscando o texto atualizado na fonte oficial… na primeira vez (ou se o servidor estava dormindo) pode levar cerca de 1 minuto.</p>}
+    {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+      <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
+      {law ? "Atualizando o texto na fonte oficial…" : "Abrindo a lei…"} {carregandoSeg}s</p>
+      <p className="mt-1 text-xs text-blue-800">Na primeira vez (ou se o servidor estava dormindo) pode levar cerca de 1 minuto. Depois fica guardada neste aparelho e abre na hora.</p>
+      {!law && <div className="mt-3 space-y-2" aria-hidden>{[0,1,2,3].map(i => <div key={i} className="h-4 animate-pulse rounded bg-blue-100" style={{ width: `${92 - i * 9}%` }}/>)}</div>}
+    </div>}
     {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
     {law?.warning && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{law.warning}</div>}
     {law && <>
@@ -244,10 +312,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           </span>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
             className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
-            <Sparkles size={16} /> {gerando ? `Gerando… ${gerandoSeg}s` : "Gerar questões"}</button>
+            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar questões"}</button>
         </>}
       </div>}
-      {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em lotes paralelos… {gerandoSeg}s</p>}
+      {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
       {gerarMsg && !sessao && <p className="mt-2 text-xs font-semibold text-amber-700">{gerarMsg}</p>}
       {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
         <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
@@ -329,9 +397,9 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
                 className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>
-              <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
+              <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false, true)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">
-                <Sparkles size={16} /> {gerando ? "Gerando…" : "Gerar novas"}</button>
+                <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas}` : "Gerar novas"}</button>
               <button type="button" onClick={() => setSessao(null)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-900 px-4 text-sm font-bold text-white">
                 <ArrowLeft size={16} /> Voltar à lei</button>

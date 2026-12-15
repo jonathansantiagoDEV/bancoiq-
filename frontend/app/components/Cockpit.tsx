@@ -136,6 +136,14 @@ export function TelaHoje({ api, authToken, acoes }: {
   const [disciplinas, setDisciplinas] = useState<any[]>([]);
   const [erro, setErro] = useState("");
   const [feitos, setFeitos] = useState<Set<number>>(new Set());
+  const [esperaSeg, setEsperaSeg] = useState(0);
+  useEffect(() => {
+    if (dados) return;
+    const inicio = Date.now();
+    const t = window.setInterval(
+      () => setEsperaSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
+    return () => window.clearInterval(t);
+  }, [dados]);
   const carregar = useCallback(() => {
     // conteúdo progressivo: mostra a última fila guardada na hora e
     // atualiza em segundo plano (1ª abertura não fica no esqueleto)
@@ -165,6 +173,10 @@ export function TelaHoje({ api, authToken, acoes }: {
     <p className="mt-2 text-sm text-slate-500">{erro}</p></div>;
   if (!dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
     <div className="font-bold">Hoje</div>
+    <p role="status" className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-600">
+      <span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
+      Montando sua fila… {esperaSeg}s{esperaSeg >= 4 ? " (servidor acordando: a primeira abertura do dia é a lenta; depois fica guardada neste aparelho)" : ""}
+    </p>
     <div className="mt-4 space-y-3" aria-label="carregando">
       {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}
     </div></div>;

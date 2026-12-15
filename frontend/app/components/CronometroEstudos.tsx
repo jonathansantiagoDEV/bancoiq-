@@ -196,9 +196,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     y: Math.max(8, window.innerHeight - TAM - 150), // acima da barra de sessão/menu inferior
   });
   const pos = posSalva ?? estado?.pos ?? (typeof window !== "undefined" ? posPadrao() : { x: 16, y: 16 });
+  // reserva a faixa da barra inferior de sessão (desktop) / menu
+  // inferior (celular): o círculo nunca fica sobre o botão Revisão,
+  // mesmo com posição salva antiga encostada embaixo
+  const reservaInferior = typeof window !== "undefined" && window.innerWidth >= 1024 ? 64 : 76;
   const posClamp = {
     x: Math.min(Math.max(4, pos.x), Math.max(4, (typeof window !== "undefined" ? window.innerWidth : 400) - TAM - 4)),
-    y: Math.min(Math.max(4, pos.y), Math.max(4, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - 4)),
+    y: Math.min(Math.max(4, pos.y), Math.max(4, (typeof window !== "undefined" ? window.innerHeight : 700) - TAM - reservaInferior)),
   };
 
   // ---- gesto: clique curto = painel; segurar ~1s = arrastar
@@ -220,7 +224,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (!g.arrastou) return;
     const novaPos = {
       x: Math.min(Math.max(4, ev.clientX - g.dx), window.innerWidth - TAM - 4),
-      y: Math.min(Math.max(4, ev.clientY - g.dy), window.innerHeight - TAM - 4),
+      y: Math.min(Math.max(4, ev.clientY - g.dy),
+                  window.innerHeight - TAM - (window.innerWidth >= 1024 ? 64 : 76)),
     };
     setPosSalva(novaPos);
   };
@@ -388,11 +393,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </div>
         <button onClick={() => setPainel(p => !p)}
           aria-label="Abrir painel do cronômetro de estudos"
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-base font-bold text-slate-900 hover:bg-slate-200">
-          {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "00:00"}
-          <span className={`grid h-7 w-7 place-items-center rounded-lg text-white ${cor.fundo}`}>
-            {estado?.rodando ? <Pause size={14}/> : <Play size={14}/>}
-          </span>
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
+          <Timer size={15}/> Cronômetro
         </button>
         <div className="shrink-0 text-sm text-slate-500">
           Hoje: <b className="text-slate-900">{fmtHoras(estudado)}</b>
@@ -463,6 +465,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             Blocos de <b>50min</b> com <b>2 pausas de 10min</b> e uma reta final de 30min:
             50 + 10 + 50 + 10 + 50 + 30 = <b>3h de estudo líquido</b> (3h20 de relógio).
           </p>
+          {secaoEditar}
           <button onClick={iniciar}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-semibold text-white hover:bg-blue-700">
             <Play size={17}/> Iniciar sessão de 3h
@@ -470,7 +473,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <p className="mt-3 text-xs leading-5 text-slate-500">
             O círculo fica flutuante em todas as telas. Segure ~1s para arrastar; toque para ver quanto falta.
           </p>
-          {secaoEditar}
           {secaoAlertas}
         </> : <>
           <div className="mt-3 flex items-end justify-between">
@@ -518,13 +520,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               <Square size={15}/> Encerrar sessão
             </button>
           )}
+          {secaoEditar}
           {fim && (
             <button onClick={iniciar}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700">
               <Play size={17}/> Nova sessão de 3h
             </button>
           )}
-          {secaoEditar}
           {secaoAlertas}
           <p className="mt-3 text-xs leading-5 text-slate-500">
             Segure o círculo ~1s para arrastar. Recarregar a página não perde o tempo.

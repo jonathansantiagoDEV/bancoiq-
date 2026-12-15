@@ -138,22 +138,83 @@ def download(url: str) -> str:
     except UnicodeDecodeError:
         return raw.decode("cp1252", errors="replace")
 
+# Cabeçalho corrido do PDF da CF do STF: cada página traz "sumário" e
+# "Art. 5º, VIII" no topo. Sem remover, cada cabeçalho virava um artigo
+# falso e deslocava todos os rótulos (filtro do art. 37 terminava no § 10
+# e os §§ 11-16 apareciam como "Art. 38, II").
+_CABECALHO_PDF_RE = re.compile(
+    r"^(sum[áa]rio|Art\.\s*\d+\s*[º°o]?\s*,\s*([IVXLC]+|§.*|caput.*))$", re.I)
+
+_NOVO_PARAGRAFO_RE = re.compile(
+    r"^(Art\.?\s*\d|§|Par[áa]grafo [úu]nico|[IVXLC]+\s*[-–—.]|[a-z]\)|"
+    r"\d+\s*[-–.)]|\(|T[ÍI]TULO\s|CAP[ÍI]TULO\s|SE[ÇC][ÃA]O\s|"
+    r"SUBSE[ÇC][ÃA]O\s|LIVRO\s|PARTE\s|ATO DAS DISPOSI|PRE[ÂA]MBULO)", re.I)
+
+
+def reflow_text(raw: str) -> str:
+    """Junta linhas quebradas no meio da frase em parágrafos lógicos.
+
+    O texto oficial vem quebrado em fragmentos de ~70 caracteres (HTML do
+    Planalto e PDF do STF). Sem juntar, um fragmento começando com
+    "parte."/ "título," era lido como título e encerrava o artigo no meio,
+    e inciso/parágrafo saíam deslocados. Uma linha por parágrafo lógico:
+    caput, cada inciso, cada §, cada alínea, título, anotação."""
+    out, cur = [], ""
+    for linha in (raw or "").replace("\xad", "").split("\n"):
+        l = re.sub(r"\s+", " ", linha.replace("\xa0", " ")).strip()
+        if not l:
+            if cur:
+                out.append(cur); cur = ""
+            continue
+        if cur == "Art." and l[:1].isdigit():
+            cur += " " + l
+        elif not cur or _NOVO_PARAGRAFO_RE.match(l) or cur.startswith("("):
+            if cur:
+                out.append(cur)
+            cur = l
+        elif cur.endswith("-") and l[:1].islower():
+            cur = cur[:-1] + l  # palavra hifenizada na quebra de linha
+        else:
+            cur += " " + l
+    if cur:
+        out.append(cur)
+    return "\n".join(out)
+
+
+def texto_fragmentado(content: str) -> bool:
+    """Cópia guardada no formato antigo (fragmentos de linha, cabeçalhos
+    de página do PDF): tratada como vencida para baixar e curar sozinha."""
+    if not content:
+        return False
+    if "\nsumário\n" in content or "\nSUMÁRIO\n" in content:
+        return True
+    linhas = [l for l in content.split("\n") if l.strip()]
+    if len(linhas) < 800:
+        return False
+    curtas = sum(1 for l in linhas if len(l) < 75)
+    return curtas / len(linhas) > 0.72
+
+
 def _pdf_to_text(raw: bytes) -> str:
     import fitz  # PyMuPDF, já é dependência do backend
     doc = fitz.open(stream=raw, filetype="pdf")
     linhas = []
     for pagina in doc:
         for linha in pagina.get_text().split("\n"):
-            txt = re.sub(r"\s+", " ", linha.replace("\xa0", " ")).strip()
-            if txt:
-                linhas.append(txt)
-    # junta "Art." separado do número e remove rodapés de página soltos
-    out = []
-    for l in linhas:
-        if re.fullmatch(r"\d{1,4}", l):
-            continue
-        out.append(l)
-    return "\n".join(out)
+            txt = re.sub(r"\s+", " ", linha.replace("\xa0", " ").replace("\xad", "")).strip()
+            if not txt or re.fullmatch(r"\d{1,4}", txt):
+                continue  # rodapé com número de página solto
+            if _CABECALHO_PDF_RE.match(txt):
+                continue  # cabeçalho corrido ("sumário", "Art. 5º, VIII")
+            linhas.append(txt)
+    # fora a capa/sumário inicial: o corpo começa no PREÂMBULO (CF) ou
+    # no primeiro artigo, o que vier primeiro depois do sumário
+    inicio = 0
+    for i, l in enumerate(linhas):
+        if re.match(r"^PRE[ÂA]MBULO\b", l, re.I):
+            inicio = i
+            break
+    return reflow_text("\n".join(linhas[inicio:]))
 
 def html_to_text(html: str) -> str:
     """Converte a página do Planalto em texto corrido. Remove trechos revogados (tachados)."""
@@ -163,25 +224,28 @@ def html_to_text(html: str) -> str:
     for tag in soup.find_all(["strike", "s", "del"]):
         tag.decompose()
     for br in soup.find_all("br"):
-        br.replace_with("\n")
+        br.replace_with("\x02")
     blocks = soup.find_all(["p", "h1", "h2", "h3", "h4", "li", "div", "td"])
-    lines, seen_nested = [], set()
+    lines = []
     for b in blocks:
         # evita duplicar: só pega blocos que não contêm outros blocos
         if b.find(["p", "h1", "h2", "h3", "h4", "li", "div", "table"]):
             continue
-        for part in b.get_text(" ").split("\n"):
+        # cada bloco é UM parágrafo lógico: as quebras de linha do HTML
+        # fonte (fragmentos de ~70 caracteres) viram espaço, só o <br>
+        # separa. Era a fragmentação que deslocava inciso/parágrafo.
+        for part in b.get_text(" ").split("\x02"):
             txt = re.sub(r"\s+", " ", part.replace("\xa0", " ")).strip()
             if txt:
                 lines.append(txt)
     if not lines:
         lines = [re.sub(r"\s+", " ", l).strip() for l in soup.get_text("\n").split("\n") if l.strip()]
-    # remove linhas consecutivas repetidas
+    # remove linhas consecutivas repetidas e junta fragmentos restantes
     out = []
     for l in lines:
         if not out or out[-1] != l:
             out.append(l)
-    return "\n".join(out)
+    return reflow_text("\n".join(out))
 
 def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     """Baixa da fonte principal; se vier incompleta (sem o marcador),

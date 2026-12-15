@@ -7,35 +7,26 @@ como inédita gerada dos artigos, nunca oficial.
 """
 from __future__ import annotations
 
+import hashlib
 import random
 import re
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import ai_extract
 
-ART_RE = re.compile(r"^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b")
-HEAD_RE = re.compile(r"^(PARTE|LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ATO DAS DISPOSI|DISPOSI[ÇC][ÕO]ES)\b", re.I)
+ART_RE = re.compile(r"^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?(?!\s*,\s*(?:[IVXLC]+\b|§|caput\b))(?:[\s.]|$)")
+HEAD_RE = re.compile(r"^((T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS DISPOSI[ÇC][ÕO]ES)", re.I)
 ROMAN = re.compile(r"^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 
-SYSTEM = """Você cria questões inéditas de concurso no padrão da banca FCC (nível médio/técnico),
-SOMENTE sobre o texto de lei fornecido pelo usuário (artigos selecionados).
-
-Regras:
-1. Use apenas o conteúdo do texto fornecido. Nunca invente artigo, inciso, prazo ou regra
-   que não esteja nele. Se um tema não está no texto, não pergunte sobre ele.
-2. Cada questão: enunciado claro (misture caso concreto curto e pergunta direta sobre a lei),
-   5 alternativas (A a E), uma única correta defensável pelo texto.
-3. Distratores plausíveis no estilo FCC: palavra trocada, exceção omitida, número/prazo seco
-   alterado, troca de papéis entre órgãos/pessoas, meio-verdade. Nada de alternativa absurda.
-4. "explanation": comentário fundamentado citando o artigo e, quando houver, inciso/parágrafo
-   do texto fornecido, e por que a principal alternativa errada falha.
-5. "artigo": o artigo do texto em que a questão se baseia (ex.: "art. 37" ou "art. 5º, XXIII").
-6. Varie os pontos cobrados dentro dos artigos; não repita a mesma regra em duas questões.
-7. Não copie questões de provas reais; são questões novas sobre o texto.
-
-Responda APENAS com JSON válido, sem texto antes ou depois, sem ```:
-{"questions":[{"statement":"...","options":{"A":"...","B":"...","C":"...","D":"...","E":"..."},
-"answer":"B","explanation":"...","artigo":"art. 37"}]}"""
+SYSTEM = """Crie 1 questão inédita de concurso padrão FCC (nível médio/técnico) SOMENTE sobre o trecho de lei fornecido.
+Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
+Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
+Distratores plausíveis FCC: palavra trocada, exceção omitida, número/prazo alterado, troca de papéis, meio-verdade. Nada absurdo.
+"explanation": no máximo 2 frases, citando artigo/inciso/parágrafo do trecho e por que a principal errada falha.
+"artigo": ex. "art. 37" ou "art. 5º, XXIII". Não copie questão de prova real.
+Responda APENAS JSON válido, sem ```:
+{"questions":[{"statement":"...","options":{"A":"...","B":"...","C":"...","D":"...","E":"..."},"answer":"B","explanation":"...","artigo":"art. 37"}]}"""
 
 
 def _is_adct_heading(line: str) -> bool:
@@ -245,11 +236,47 @@ def _validar(raw, questions, seen, limite):
         if len(questions) >= limite:
             break
 
-def generate(law_title: str, law_text: str, selection: str, quantidade: int,
-             ja_tem: list | None = None) -> dict:
-    """Gera em lotes paralelos de até 5 (uma chamada única de 20 demorava
-    minutos e voltava curta sem avisar). Se faltar, completa com novas
-    chamadas; o retorno diz quantas pediu, quantas entregou e o aviso."""
+# Cache por seleção: repetir a mesma seleção devolve na hora (o botão
+# "Gerar novas" manda novo=True e ignora). Vive no processo; deploy limpa.
+_CACHE: dict[str, tuple[float, dict]] = {}
+_CACHE_TTL = 6 * 3600
+
+
+def _fatias(texto: str, labels: list[str]) -> list[str]:
+    """Fatias pequenas do texto selecionado (~3,5k caracteres), uma por
+    chamada: prompt curto = resposta em segundos. Antes ia o art. 5º
+    inteiro (17k) + art. 37 (14k) numa chamada só de 5 questões."""
+    linhas = [l for l in texto.split("\n") if l.strip()]
+    fatias, cur, tam = [], [], 0
+    for l in linhas:
+        cur.append(l); tam += len(l) + 1
+        if tam >= 3500:
+            fatias.append("\n".join(cur)); cur, tam = [], 0
+    if cur:
+        if fatias and tam < 900:
+            fatias[-1] += "\n" + "\n".join(cur)
+        else:
+            fatias.append("\n".join(cur))
+    return fatias or [texto]
+
+
+def _balancear(q: dict, i: int, rng: random.Random) -> dict:
+    correta = q["options"][q["answer"]]
+    erradas = [v for L, v in q["options"].items() if L != q["answer"]]
+    rng.shuffle(erradas)
+    alvo = "ABCDE"[i % 5]
+    novas, it = {}, iter(erradas)
+    for L in "ABCDE":
+        novas[L] = correta if L == alvo else next(it)
+    q["options"], q["answer"] = novas, alvo
+    return q
+
+
+def generate_stream(law_title: str, law_text: str, selection: str, quantidade: int,
+                    ja_tem: list | None = None, novo: bool = False):
+    """Gera 1 questão por chamada, todas em paralelo, entregando cada uma
+    assim que fica pronta (streaming): a primeira aparece em segundos em
+    vez de esperar o lote inteiro. Eventos: questao / fim / erro."""
     if not (1 <= quantidade <= 20):
         raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
     if not ai_extract.available():
@@ -260,49 +287,84 @@ def generate(law_title: str, law_text: str, selection: str, quantidade: int,
         raise ValueError(f"Não encontrei os artigos selecionados neste texto ({', '.join(missing) or selection}).")
     if len(texto) > 90000:
         raise ValueError("Artigos demais para gerar de uma vez. Selecione menos artigos ou trechos menores.")
-    questions, seen = [], set()
-    for q in ja_tem or []:  # completar: não repetir o que já foi entregue
-        seen.add(re.sub(r"\W+", "", str(q.get("statement") or "").lower())[:120])
-    def lote(n, rodada):
-        prompt = (f"Lei: {law_title}\nArtigos selecionados: {', '.join(labels)}\n"
-                  f"Gere exatamente {n} questões inéditas padrão FCC somente sobre o texto abaixo. "
-                  f"Rodada {rodada}: varie os pontos cobrados, sem repetir regras de outras rodadas.\n\n"
-                  f"--- TEXTO DOS ARTIGOS SELECIONADOS ---\n{texto}")
-        data = ai_extract.call_with_system(SYSTEM, [{"type": "text", "text": prompt}])
+    chave = hashlib.sha256(
+        f"{law_title}|{selection.strip().lower()}|{quantidade}|"
+        f"{hashlib.sha256(texto.encode()).hexdigest()}".encode()).hexdigest()
+    if not novo and not ja_tem:
+        hit = _CACHE.get(chave)
+        if hit and time.time() - hit[0] < _CACHE_TTL:
+            resultado = hit[1]
+            for q in resultado["questions"]:
+                yield {"tipo": "questao", "question": q}
+            yield {"tipo": "fim", **{k: resultado[k] for k in
+                   ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},
+                   "cache": True}
+            return
+    fatias = _fatias(texto, labels)
+    rng = random.Random()
+    ordem = list(range(len(fatias))); rng.shuffle(ordem)
+    seen = {re.sub(r"\W+", "", str(q.get("statement") or "").lower())[:120]
+            for q in ja_tem or []}
+    questions: list[dict] = []
+    erros: list[str] = []
+
+    def uma(idx: int):
+        fatia = fatias[ordem[idx % len(ordem)]]
+        prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente 1 questão "
+                  f"inédita padrão FCC somente sobre o trecho abaixo, cobrindo um ponto "
+                  f"específico dele (variação {idx + 1}: escolha um ponto diferente do óbvio).\n\n"
+                  f"--- TRECHO ---\n{fatia}")
+        data = ai_extract.call_with_system(
+            SYSTEM, [{"type": "text", "text": prompt}],
+            max_tokens=1400, timeout=60, rapido=True)
         return data.get("questions") or []
-    erros = []
-    for rodada in range(3):
-        faltam = quantidade - len(questions)
-        if faltam <= 0:
-            break
-        tamanhos = []
-        while faltam > 0:
-            tamanhos.append(min(5, faltam)); faltam -= tamanhos[-1]
-        with ThreadPoolExecutor(max_workers=min(4, len(tamanhos))) as ex:
-            futuros = [ex.submit(lote, n, rodada + 1) for n in tamanhos]
-            for f in futuros:
+
+    tentativas = 0
+    while len(questions) < quantidade and tentativas < quantidade + 4:
+        lote = min(quantidade - len(questions),
+                   quantidade + 4 - tentativas)
+        with ThreadPoolExecutor(max_workers=min(5, lote)) as ex:
+            futuros = [ex.submit(uma, tentativas + i) for i in range(lote)]
+            tentativas += lote
+            for f in as_completed(futuros):
                 try:
-                    _validar(f.result(timeout=200), questions, seen, quantidade)
+                    antes = len(questions)
+                    _validar(f.result(timeout=90), questions, seen, quantidade)
+                    for q in questions[antes:]:
+                        yield {"tipo": "questao",
+                               "question": _balancear(q, len(questions) - 1, rng)}
                 except Exception as exc:
                     erros.append(str(exc)[:200])
+        if erros and not questions and tentativas >= quantidade:
+            break
     if not questions:
         raise ValueError("A IA não devolveu questões válidas desta vez. Tente de novo."
                          + (f" ({erros[0]})" if erros else ""))
-    rng = random.Random()
-    for i, q in enumerate(questions):
-        correta = q["options"][q["answer"]]
-        erradas = [v for L, v in q["options"].items() if L != q["answer"]]
-        rng.shuffle(erradas)
-        alvo = "ABCDE"[i % 5]
-        novas, it = {}, iter(erradas)
-        for L in "ABCDE":
-            novas[L] = correta if L == alvo else next(it)
-        q["options"], q["answer"] = novas, alvo
     aviso = ""
     if len(questions) < quantidade:
-        aviso = (f"Pedi {quantidade} e a IA entregou {len(questions)} válidas "
-                 f"após completar em rodadas. Toque em Completar para gerar "
-                 f"as {quantidade - len(questions)} que faltam.")
-    return {"questions": questions, "labels": labels, "missing": missing,
-            "provider": ai_extract.provider(), "pedidas": quantidade,
-            "entregues": len(questions), "aviso": aviso}
+        aviso = (f"Pedi {quantidade} e a IA entregou {len(questions)} válidas. "
+                 f"Toque em Completar para gerar as {quantidade - len(questions)} que faltam.")
+    resultado = {"questions": questions, "labels": labels, "missing": missing,
+                 "provider": ai_extract.provider(), "pedidas": quantidade,
+                 "entregues": len(questions), "aviso": aviso}
+    if not ja_tem:
+        _CACHE[chave] = (time.time(), resultado)
+    yield {"tipo": "fim", **{k: resultado[k] for k in
+           ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},
+           "cache": False}
+
+
+def generate(law_title: str, law_text: str, selection: str, quantidade: int,
+             ja_tem: list | None = None, novo: bool = False) -> dict:
+    questions, fim = [], {}
+    for evento in generate_stream(law_title, law_text, selection, quantidade,
+                                  ja_tem=ja_tem, novo=novo):
+        if evento["tipo"] == "questao":
+            questions.append(evento["question"])
+        else:
+            fim = evento
+    return {"questions": questions, "labels": fim.get("labels", []),
+            "missing": fim.get("missing", []), "provider": fim.get("provider", ""),
+            "pedidas": fim.get("pedidas", quantidade),
+            "entregues": len(questions), "aviso": fim.get("aviso", ""),
+            "cache": fim.get("cache", False)}

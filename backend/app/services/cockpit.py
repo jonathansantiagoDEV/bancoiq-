@@ -632,13 +632,15 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
             # cf88/cf88-b compartilham a mesma cópia guardada
             row = textos.get("cf88" if entrada["key"] == "cf88-b" else entrada["key"])
             if row and row.content:
-                pos = _sem_acento(row.content).find(alvo)
-                if pos >= 0:
-                    inicio = max(0, pos - 80)
-                    leis.append({"key": entrada["key"], "titulo": titulo,
-                                 "linha": row.content[:pos].count("\n"),
-                                 "trecho": row.content[inicio:pos + len(termo) + 120]
-                                           .replace("\n", " ")})
+                # linha = índice do parágrafo lógico (mesmo reflow da tela
+                # da lei), para a rolagem cair no trecho, não no topo
+                paragrafos = lei_seca.reflow_text(row.content).split("\n")
+                for idx, paragrafo in enumerate(paragrafos):
+                    if alvo in _sem_acento(paragrafo):
+                        leis.append({"key": entrada["key"], "titulo": titulo,
+                                     "linha": idx,
+                                     "trecho": paragrafo[:260]})
+                        break
             if len(leis) >= limite:
                 break
         if len(leis) >= limite:

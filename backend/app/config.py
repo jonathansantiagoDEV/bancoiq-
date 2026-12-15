@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     # Alternativa gratuita: Google Gemini (camada grátis do Google AI Studio, com limite de uso)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-flash-latest"
+    # modelo rápido p/ gerar questões da lei seca (fallback p/ o de cima se recusar)
+    gemini_model_fast: str = "gemini-flash-lite-latest"
     # "auto": IA só quando o leitor automático não der conta; "always": sempre IA; "never": nunca
     ai_mode: str = "auto"
     # Seed do acervo auditado (332 questões) na inicialização. SEED_ACERVO=false desativa.

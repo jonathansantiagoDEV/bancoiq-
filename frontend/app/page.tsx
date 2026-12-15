@@ -956,6 +956,11 @@ export default function Home() {
     </> : <>
      <h3 className="text-center text-lg font-bold text-slate-900">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
      <p className="mt-2 text-center text-sm leading-6 text-slate-600">Entre para ver seu progresso em qualquer dispositivo — celular, computador ou outro aparelho.</p>
+     <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5">{servidorAquecendo
+        ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-amber-700"><span className="h-2 w-2 animate-ping rounded-full bg-amber-500"/>Servidor acordando… o plano gratuito dorme sem uso e pode levar até 1 minuto na primeira vez.</p>
+        : servidorPronto
+          ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Servidor pronto. Login rápido.</p>
+          : <p role="status" className="text-center text-xs leading-5 text-slate-500">Verificando o servidor…</p>}</div>
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
       <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
@@ -970,11 +975,6 @@ export default function Home() {
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
       <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
-      {servidorAquecendo
-        ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-amber-700"><span className="h-2 w-2 animate-ping rounded-full bg-amber-500"/>Servidor acordando… o plano gratuito dorme sem uso e pode levar até 1 minuto na primeira vez.</p>
-        : servidorPronto
-          ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Servidor pronto. Login rápido.</p>
-          : <p role="status" className="text-center text-xs leading-5 text-slate-500">Verificando o servidor…</p>}
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
      <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
