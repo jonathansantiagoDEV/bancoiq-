@@ -182,7 +182,11 @@ pre, table { max-width: 100%; }
   from { transform: scale(1); opacity: 1; border-radius: 50%; }
   to { transform: scale(.16); opacity: .4; border-radius: 50%; }
 }
-.cronometro-painel { animation: cronometroCresce .38s cubic-bezier(.22,1.15,.36,1) both; }
+.cronometro-painel { animation: cronometroCresce .38s cubic-bezier(.22,1.15,.36,1) both;
+  background: #ffffff; }
+.dark .cronometro-painel { background: #16213a; }
+.bola-conteudo { scrollbar-width: none; }
+.bola-conteudo::-webkit-scrollbar { display: none; }
 .cronometro-painel-fechando { animation: cronometroRecolhe .2s ease-in both; }
 @media (prefers-reduced-motion: reduce) {
   .cronometro-painel, .cronometro-painel-fechando { animation-duration: .01s; }

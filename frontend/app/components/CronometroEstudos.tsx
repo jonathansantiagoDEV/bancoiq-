@@ -97,6 +97,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [editFalta, setEditFalta] = useState("");
   const [editEstudado, setEditEstudado] = useState("");
   const [erroEdicao, setErroEdicao] = useState("");
+  const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas">("principal");
   const estadoRef = useRef<EstadoCronometro | null>(null);
   const silenciosoRef = useRef(silencioso);
   silenciosoRef.current = silencioso;
@@ -381,69 +382,51 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   );
 
   const secaoAlertas = (
-    <div className="mt-4 border-t border-slate-100 pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Alertas</span>
-        <button onClick={testarAlerta}
-          className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600">
-          <Volume2 size={14}/> Testar alerta agora
-        </button>
-      </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div className="flex flex-col items-center gap-2.5 text-center">
+      <button onClick={testarAlerta}
+        className="flex items-center gap-1.5 rounded-full bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600">
+        <Volume2 size={14}/> Testar alerta agora
+      </button>
+      <div className="flex items-center justify-center gap-4">
         {interruptor("Som", prefs.som, () => mudarPrefs({ som: !prefs.som }))}
         {interruptor("Voz", prefs.voz, () => mudarPrefs({ voz: !prefs.voz }))}
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-          Avisar antes
-          <select aria-label="Avisar quantos minutos antes do fim do bloco" value={prefs.avisoMin}
-            onChange={e => mudarPrefs({ avisoMin: Number(e.target.value) })}
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-800">
-            <option value={0}>não</option>
-            <option value={1}>1 min</option>
-            <option value={5}>5 min</option>
-            <option value={10}>10 min</option>
-          </select>
-        </label>
       </div>
-      <p className="mt-2 text-xs leading-5 text-slate-500">
-        No fim do bloco toca o alerta e a voz avisa a pausa; no fim da pausa, chama de volta.
-        No simulado fica silencioso.
-      </p>
+      <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+        Avisar antes
+        <select aria-label="Avisar quantos minutos antes do fim do bloco" value={prefs.avisoMin}
+          onChange={e => mudarPrefs({ avisoMin: Number(e.target.value) })}
+          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800">
+          <option value={0}>não</option>
+          <option value={1}>1 min</option>
+          <option value={5}>5 min</option>
+          <option value={10}>10 min</option>
+        </select>
+      </label>
+      <p className="text-[11px] leading-4 text-slate-500">No simulado fica silencioso.</p>
     </div>
   );
 
+  const campoPilula = "min-w-0 flex-1 rounded-full border border-slate-200 px-3 py-2 text-center text-sm text-slate-800";
+  const botaoPilula = "shrink-0 rounded-full bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700";
   const secaoEditar = !fim ? (
-    <div className="mt-4 border-t border-slate-100 pt-3">
-      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-        <Pencil size={13}/> Editar tempo
-      </div>
-      <div className="mt-2.5 flex gap-2">
+    <div className="flex w-full flex-col items-center gap-2">
+      <div className="flex w-full gap-1.5">
         <input value={editFalta} onChange={e => setEditFalta(e.target.value)}
-          inputMode="numeric" placeholder="Falta no bloco: mm:ss"
-          aria-label="Editar quanto falta neste bloco, em minutos e segundos"
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"/>
-        <button onClick={() => aplicarFaltaBloco(parseTempo(editFalta))}
-          className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
-          Aplicar
-        </button>
+          inputMode="numeric" placeholder="Falta: mm:ss"
+          aria-label="Editar quanto falta neste bloco, em minutos e segundos" className={campoPilula}/>
+        <button onClick={() => aplicarFaltaBloco(parseTempo(editFalta))} className={botaoPilula}>Aplicar</button>
       </div>
       <button onClick={() => aplicarFaltaBloco(10 * 1000)}
-        className="mt-2 w-full rounded-xl border border-amber-300 bg-amber-50 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100">
-        Adiantar p/ faltar 0:10 (testar o alerta)
+        className="w-full rounded-full border border-amber-300 bg-amber-50 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+        Adiantar p/ faltar 0:10
       </button>
-      <div className="mt-2 flex gap-2">
+      <div className="flex w-full gap-1.5">
         <input value={editEstudado} onChange={e => setEditEstudado(e.target.value)}
-          inputMode="numeric" placeholder="Já estudado: min ou h:mm"
-          aria-label="Editar total já estudado, em minutos ou horas e minutos"
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"/>
-        <button onClick={aplicarEstudado}
-          className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
-          Aplicar
-        </button>
+          inputMode="numeric" placeholder="Já estudado: min"
+          aria-label="Editar total já estudado, em minutos ou horas e minutos" className={campoPilula}/>
+        <button onClick={aplicarEstudado} className={botaoPilula}>Aplicar</button>
       </div>
-      {erroEdicao && <p role="alert" className="mt-2 text-xs font-medium text-red-700">{erroEdicao}</p>}
-      <p className="mt-2 text-xs leading-5 text-slate-500">
-        Só muda quando você aplica; depois conta normalmente a partir do tempo editado.
-      </p>
+      {erroEdicao && <p role="alert" className="text-center text-[11px] font-medium text-red-700">{erroEdicao}</p>}
     </div>
   ) : null;
 
@@ -516,107 +499,89 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </div>
     )}
 
-    {/* painel ao clicar */}
-    {painel && (
+    {/* painel ao clicar: a bolinha cresce virando bola gigante */}
+    {painel && <>
+      <div aria-hidden onClick={fecharPainel}
+        className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px]"/>
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 overflow-hidden rounded-full bg-white shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200`}
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} fixed z-40 overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-slate-300/40`}
         style={{ left: bolaLeft, top: bolaTop, width: diametro, height: diametro,
           transformOrigin: `${posClamp.x + tam / 2 - bolaLeft}px ${posClamp.y + tam / 2 - bolaTop}px` }}>
-        {/* anel de progresso acompanhando a bola gigante */}
         <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" aria-hidden>
-          <circle cx="50" cy="50" r="47.5" fill="none" strokeWidth="2.4" className="stroke-slate-200"/>
-          <circle cx="50" cy="50" r="47.5" fill="none" stroke={cor.anel} strokeWidth="2.4"
-            strokeLinecap="round" strokeDasharray={2 * Math.PI * 47.5}
-            strokeDashoffset={2 * Math.PI * 47.5 * (1 - Math.min(1, Math.max(0, fracaoFase)))}
+          <circle cx="50" cy="50" r="48.2" fill="none" strokeWidth="1.6" className="stroke-slate-200"/>
+          <circle cx="50" cy="50" r="48.2" fill="none" stroke={cor.anel} strokeWidth="1.6"
+            strokeLinecap="round" strokeDasharray={2 * Math.PI * 48.2}
+            strokeDashoffset={2 * Math.PI * 48.2 * (1 - Math.min(1, Math.max(0, fracaoFase)))}
             style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
         </svg>
         <button aria-label="Fechar painel" onClick={fecharPainel}
-          className="absolute left-1/2 top-[4.5%] z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"><X size={17}/></button>
-        {/* itens dentro da bola: coluna central inscrita no círculo */}
-        <div className="absolute inset-0 overflow-y-auto overscroll-contain">
-        <div className="mx-auto flex min-h-full w-[74%] flex-col py-[15%]">
-        <div className="text-center">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cronômetro de estudos</div>
-          <div className="mt-0.5 font-bold text-slate-900">
-            {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h de estudo líquido"}
+          className="absolute left-1/2 top-[5%] z-10 grid h-8 w-8 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 shadow hover:bg-slate-200"><X size={15}/></button>
+        {/* conteúdo inscrito no quadrado central do círculo (64%):
+            nada encosta na curvatura, topo/base mais estreitos */}
+        <div className="bola-conteudo absolute left-1/2 top-1/2 flex max-h-[66%] w-[64%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-y-auto overscroll-contain py-1 text-center">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
+          <div className="mt-0.5 max-w-full truncate text-sm font-bold text-slate-900">
+            {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h líquido"}
           </div>
-        </div>
-
-        {semSessao && !fim ? <>
-          <p className="mt-3 text-sm leading-6 text-slate-600">
-            Blocos de <b>50min</b> com <b>2 pausas de 10min</b> e uma reta final de 30min:
-            50 + 10 + 50 + 10 + 50 + 30 = <b>3h de estudo líquido</b> (3h20 de relógio).
-          </p>
-          {secaoEditar}
-          <button onClick={iniciar}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-semibold text-white hover:bg-blue-700">
-            <Play size={17}/> Iniciar sessão de 3h
-          </button>
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            O círculo fica flutuante em todas as telas. Arraste para mover, jogue com força pra ela quicar nas bordas; toque para ver quanto falta.
-          </p>
-          {secaoAlertas}
-        </> : <>
-          <div className="mt-3 flex items-end justify-between">
-            <div>
-              <div className="text-xs text-slate-500">{fim ? "Estudo líquido" : "Falta neste bloco"}</div>
-              <div className={`font-mono text-4xl font-bold leading-none ${cor.texto}`}>
-                {fim ? "3h00" : fmtRelogio(restante)}
-              </div>
-            </div>
-            <div className="text-right text-sm leading-6 text-slate-600">
-              <div>Feito: <b className="text-slate-900">{fmtHoras(estudado)}</b></div>
-              <div>Faltando: <b className="text-slate-900">{fmtHoras(faltando)}</b></div>
-            </div>
+          <div className={`mt-1 font-mono text-4xl font-bold leading-none ${cor.texto}`}>
+            {fim ? "3h00" : fase ? fmtRelogio(restante) : "3h00"}
           </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          <div className="mt-1 text-[11px] font-medium text-slate-500">
+            {semSessao && !fim ? "50 + 10 + 50 + 10 + 50 + 30"
+              : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
+          </div>
+          <div className="mt-2 h-2 w-[86%] overflow-hidden rounded-full bg-slate-100" aria-hidden>
             <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
               style={{ width: `${Math.round(fracaoMeta * 100)}%` }}/>
           </div>
-          <div className="mt-1.5 flex justify-between text-[11px] font-medium text-slate-500">
-            <span>{Math.round(fracaoMeta * 100)}% da meta</span>
-            <span>50 + 10 + 50 + 10 + 50 + 30 final</span>
+          {aviso && <p role="status" className="mt-2 w-full rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-medium leading-4 text-amber-900">{aviso}</p>}
+
+          {vistaBola === "principal" && <>
+            {semSessao && !fim && (
+              <button onClick={iniciar}
+                className="mt-3 flex w-[92%] items-center justify-center gap-2 rounded-full bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+                <Play size={16}/> Iniciar sessão de 3h
+              </button>
+            )}
+            {!semSessao && !fim && estado && (
+              <div className="mt-3 flex w-full justify-center gap-1.5">
+                {estado.rodando
+                  ? <button onClick={() => salvar(pausar(estado, Date.now()))}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                      <Pause size={14}/> Pausar</button>
+                  : <button onClick={() => salvar(retomar(estado, Date.now()))}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                      <Play size={14}/> Retomar</button>}
+                {fase?.tipo === "pausa"
+                  ? <button onClick={() => salvar(pularPausa(estado, Date.now()))}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
+                      <SkipForward size={14}/> Pular pausa</button>
+                  : <button onClick={encerrar}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-red-200 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
+                      <Square size={13}/> Encerrar</button>}
+              </div>
+            )}
+            {fim && (
+              <button onClick={iniciar}
+                className="mt-3 flex w-[92%] items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                <Play size={16}/> Nova sessão de 3h
+              </button>
+            )}
+          </>}
+          {vistaBola === "editar" && <div className="mt-3 w-full">{secaoEditar}</div>}
+          {vistaBola === "alertas" && <div className="mt-3 w-full">{secaoAlertas}</div>}
+
+          <div className="mt-3 flex shrink-0 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Seções do cronômetro">
+            {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"]] as const).map(([v, rotulo]) => (
+              <button key={v} role="tab" aria-selected={vistaBola === v}
+                onClick={() => setVistaBola(v)}
+                className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${vistaBola === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+                {rotulo}
+              </button>
+            ))}
           </div>
-          {aviso && <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{aviso}</p>}
-          {!fim && estado && (
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {estado.rodando
-                ? <button onClick={() => salvar(pausar(estado, Date.now()))}
-                    className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                    <Pause size={16}/> Pausar</button>
-                : <button onClick={() => salvar(retomar(estado, Date.now()))}
-                    className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                    <Play size={16}/> Retomar</button>}
-              {fase?.tipo === "pausa"
-                ? <button onClick={() => salvar(pularPausa(estado, Date.now()))}
-                    className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-                    <SkipForward size={16}/> Pular pausa</button>
-                : <button onClick={encerrar}
-                    className="flex items-center justify-center gap-2 rounded-2xl border border-red-200 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">
-                    <Square size={15}/> Encerrar</button>}
-            </div>
-          )}
-          {fase?.tipo === "pausa" && (
-            <button onClick={encerrar}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-red-200 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">
-              <Square size={15}/> Encerrar sessão
-            </button>
-          )}
-          {secaoEditar}
-          {fim && (
-            <button onClick={iniciar}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700">
-              <Play size={17}/> Nova sessão de 3h
-            </button>
-          )}
-          {secaoAlertas}
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            Arraste o círculo para mover e jogue com força pra ele quicar. Recarregar a página não perde o tempo.
-          </p>
-        </>}
-        </div>
         </div>
       </div>
-    )}
+    </>}
   </>;
 }
