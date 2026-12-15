@@ -6,6 +6,13 @@ const ART_RE = /^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/;
 const HEAD_RE = /^(PARTE|LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ATO DAS DISPOSI|DISPOSI[ÇC][ÕO]ES)\b/i;
 const NEW_PARA_RE = /^(Art\.?\s*\d|§|Par[áa]grafo [úu]nico|[IVXLC]+\s*[-–—.]|[a-z]\)|\d+\s*[-–.)]|\(|PARTE|LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ATO DAS)/i;
 
+/** Só o título em maiúsculas abre o ADCT. O link "Ato das Disposições..." do cabeçalho do Planalto NÃO abre
+ *  (senão a Constituição inteira era marcada como ADCT). */
+export const isAdctHeading = (l: string) => {
+  const t = l.trim();
+  return /^ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS\b/.test(t) && t === t.toUpperCase();
+};
+
 const clean = (s: string) =>
   s.replace(/[   ]/g, " ").replace(/[​-‍﻿]/g, "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+$/g, "");
 
@@ -17,7 +24,9 @@ export function reflow(raw: string): string[] {
     const l = clean(l0).trim();
     if (!l) { if (cur) out.push(cur); cur = ""; continue; }
     const isAnnotation = /^\(/.test(l) || /^\(/.test(cur) && /\)$/.test(cur);
-    if (!cur || NEW_PARA_RE.test(l) || isAnnotation) { if (cur) out.push(cur); cur = l; }
+    // Planalto às vezes quebra "Art." e o número em linhas separadas: junta de volta
+    if (cur === "Art." && /^\d/.test(l)) cur += " " + l;
+    else if (!cur || NEW_PARA_RE.test(l) || isAnnotation) { if (cur) out.push(cur); cur = l; }
     else cur += " " + l;
   }
   if (cur) out.push(cur);
@@ -31,7 +40,7 @@ export function splitArticles(raw: string): Block[] {
   let cur: Block | null = null;
   let adct = false;
   for (const p of paras) {
-    if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(p) && !ART_RE.test(p)) adct = true;
+    if (isAdctHeading(p)) adct = true;
     const m = p.match(ART_RE);
     if (m) {
       cur = { num: parseInt(m[1], 10), suffix: (m[2] || "").toUpperCase(), adct, lines: [p] };
@@ -90,7 +99,7 @@ export function pickArticles(raw: string, input: string): Picked {
     if (!use.length) { missing.push(trechoLabel(k)); continue; }
     if (!k.partes) { blocks.push(...use); labels.push(trechoLabel(k)); continue; }
     // trechos dentro do artigo: só caput/incisos/parágrafos/alíneas pedidos, identificados
-    const lines: string[] = []; const achadas: Parte[] = [];
+    const lines: string[] = []; const achadas: Parte[] = []; const faltantes: Parte[] = [];
     for (const b of use) {
       const segs = segmentize(b.lines);
       const sel = selectSegments(segs, k.partes);
@@ -99,8 +108,11 @@ export function pickArticles(raw: string, input: string): Picked {
         if (g.parte.kind !== "caput") lines.push(`${artLabel(k).replace(/^art\./, "Art.")}, ${parteLabel(g.parte)}`);
         for (const si of g.segs) lines.push(...b.lines.slice(segs[si].start, segs[si].end));
       }
-      for (const p of sel.faltantes) missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
+      faltantes.push(...sel.faltantes);
     }
+    // parte achada numa ocorrência não é "não encontrei" por faltar noutra (CF × ADCT)
+    for (const p of faltantes) if (!achadas.some(a => a.kind === p.kind && a.id === p.id && a.pai === p.pai))
+      missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
     if (lines.length) { blocks.push({ num: k.num, suffix: k.suffix, adct: k.adct, lines }); labels.push(trechoLabel({ ...k, partes: achadas.length ? achadas : k.partes })); }
   }
   return { blocks, missing, invalid, labels };
@@ -321,8 +333,10 @@ export type LinhaFiltrada = { index: number; header?: string };
 export function articleLineIndexes(lines: string[], input: string): { entries: LinhaFiltrada[]; indexes: number[]; found: string[]; missing: string[] } {
   const ocorrencias = new Map<string, number[][]>(); let adct = false; let cur: number[] | null = null;
   lines.forEach((l, i) => {
-    if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(l) && !ART_RE.test(l)) { adct = true; cur = null; }
-    const m = l.match(ART_RE);
+    if (isAdctHeading(l)) { adct = true; cur = null; }
+    // "Art." sozinho numa linha e o número na seguinte (formato do Planalto)
+    const m = l.match(ART_RE) || (l.trim() === "Art." && lines[i + 1]
+      ? lines[i + 1].match(/^(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/) : null);
     if (m) {
       const id = `${adct ? "A" : "C"}${parseInt(m[1], 10)}${(m[2] || "").toUpperCase()}`;
       cur = []; if (!ocorrencias.has(id)) ocorrencias.set(id, []); ocorrencias.get(id)!.push(cur);
@@ -337,7 +351,7 @@ export function articleLineIndexes(lines: string[], input: string): { entries: L
     const use = ocorrencias.get(id) || (!k.adct ? ocorrencias.get(`A${k.num}${k.suffix}`) : undefined);
     if (!use?.length) { missing.push(trechoLabel(k)); continue; }
     if (!k.partes) { use.forEach(occ => occ.forEach(i => push(i))); found.push(trechoLabel(k)); continue; }
-    const achadas: Parte[] = [];
+    const achadas: Parte[] = []; const faltantes: Parte[] = [];
     for (const occ of use) {
       const segs = segmentize(occ.map(i => lines[i]));
       const sel = selectSegments(segs, k.partes);
@@ -349,8 +363,10 @@ export function articleLineIndexes(lines: string[], input: string): { entries: L
           primeiro = false;
         }
       }
-      for (const p of sel.faltantes) missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
+      faltantes.push(...sel.faltantes);
     }
+    for (const p of faltantes) if (!achadas.some(a => a.kind === p.kind && a.id === p.id && a.pai === p.pai))
+      missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
     if (achadas.length) found.push(trechoLabel({ ...k, partes: achadas }));
   }
   return { entries, indexes: entries.map(e => e.index), found, missing };

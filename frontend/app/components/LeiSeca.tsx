@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
-import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf } from "../lib/leiPdf";
+import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -97,8 +97,9 @@ export default function LeiSeca({ api }: { api: string }) {
   const artLabel = useMemo(() => {
     const m = new Map<number, { label: string; id: string }>(); let adct = false;
     lines.forEach((l, i) => {
-      if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(l) && !/^art/i.test(l)) adct = true;
-      const a = l.match(/^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/);
+      if (isAdctHeading(l)) adct = true;
+      const a = l.match(/^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/)
+        || (l.trim() === "Art." && lines[i + 1] ? lines[i + 1].match(/^(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?\b/) : null);
       if (a) { const suf = (a[2] || "").toUpperCase(); m.set(i, { label: `${adct ? "ADCT " : ""}${a[1]}${suf ? "-" + suf : ""}`, id: `${adct ? "A" : "C"}${a[1]}${suf}` }); }
     });
     return m;

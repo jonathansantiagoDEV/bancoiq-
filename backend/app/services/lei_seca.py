@@ -16,7 +16,7 @@ def L(key, title, url=None, note=""):
 
 CATALOG = [
     {"group": "Conhecimentos Gerais", "subject": "Legislação da Defensoria", "topics": [
-        L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Edital cobra arts. 5º, 37 e 134; o texto integral serve também para Direito Constitucional e ADCT."),
+        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Edital cobra arts. 5º, 37 e 134; o texto integral serve também para Direito Constitucional e ADCT."), "marker": "Art. 250"},
         L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"),
         L("ec45-2004", "Emenda Constitucional nº 45/2004", f"{P}/constituicao/emendas/emc/emc45.htm"),
         L("ec80-2014", "Emenda Constitucional nº 80/2014", f"{P}/constituicao/emendas/emc/emc80.htm"),
@@ -33,7 +33,7 @@ CATALOG = [
         L("cdc", "Lei nº 8.078/1990 – Código de Defesa do Consumidor", f"{P}/leis/l8078compilado.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Constitucional", "topics": [
-        L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"),
+        {**L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"), "marker": "Art. 250"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Administrativo", "topics": [
         L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/L14133.htm"),
@@ -71,9 +71,28 @@ def host_ok(url: str) -> bool:
 def download(url: str) -> str:
     if not host_ok(url):
         raise ValueError("Endereço não permitido (use um site oficial https).")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (DPE-PB-Questoes)"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        raw = r.read(30 * 1024 * 1024)
+    last_exc = None
+    for _ in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (DPE-PB-Questoes)"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                expected = r.headers.get("Content-Length")
+                # read() sem tamanho: se a conexão cair no meio, levanta IncompleteRead
+                # em vez de devolver um texto cortado em silêncio (foi o que cortou a CF no art. 24).
+                raw = r.read()
+            if expected and len(raw) < int(expected):
+                raise ValueError(f"Download incompleto ({len(raw)} de {expected} bytes).")
+            if len(raw) > 30 * 1024 * 1024:
+                raise ValueError("Arquivo grande demais.")
+            break
+        except Exception as exc:  # rede instável: tenta de novo antes de desistir
+            last_exc = exc
+    else:
+        raise ValueError(f"Não consegui baixar o texto completo: {last_exc}")
+    # algumas páginas do Planalto vêm em UTF-16 (ex.: Lei Maria da Penha);
+    # decodificar como utf-8 não levanta erro, só gera lixo — detecta pelo BOM/nulos
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[:2000].count(b"\x00") > 100:
+        return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -107,8 +126,10 @@ def html_to_text(html: str) -> str:
             out.append(l)
     return "\n".join(out)
 
-def fetch_law_text(url: str) -> str:
+def fetch_law_text(url: str, marker: str = "") -> str:
     text = html_to_text(download(url))
     if len(text) < 500:
         raise ValueError("O texto baixado veio vazio ou curto demais; confira o endereço.")
+    if marker and marker not in text:
+        raise ValueError(f"O texto baixado veio incompleto (não achei '{marker}'); tente atualizar de novo.")
     return text

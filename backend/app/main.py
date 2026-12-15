@@ -1472,7 +1472,7 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     if not target:
         raise HTTPException(400, "Esta norma não tem endereço oficial cadastrado. Informe o link ou cole o texto.")
     try:
-        text = lei_seca.fetch_law_text(target)
+        text = lei_seca.fetch_law_text(target, entry.get("marker", ""))
     except Exception as exc:
         if row:
             row.last_error = str(exc)[:500]; db.commit()
@@ -1502,7 +1502,11 @@ def legal_text(key: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     row = _legal_row(db, key)
     warning = ""
-    stale = row is None or not row.content or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
+    # cópia guardada cortada (ex.: CF sem o art. 250) é tratada como vencida e baixa de novo
+    truncated = bool(row and row.content and entry.get("url") and (
+        (entry.get("marker") and entry["marker"] not in row.content)
+        or "�" in row.content[:5000] or "Art." not in row.content))
+    stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
             row = _refresh_legal(db, entry)
