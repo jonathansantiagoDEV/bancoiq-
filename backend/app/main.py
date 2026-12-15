@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
@@ -314,6 +314,18 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
     # Histórico e simulado em andamento do aparelho acompanham a conta.
     simulados_movidos = (db.query(Simulado).filter(Simulado.owner_id == local)
                          .update({Simulado.owner_id: f"user:{user.id}"}, synchronize_session=False))
+    # Destaques do marcador de texto acompanham a conta; se a conta já tem
+    # o mesmo client_id (já sincronizado logado), a cópia do visitante sai.
+    destaques_movidos = 0
+    ids_conta = {c for (c,) in db.query(DestaqueTexto.client_id)
+                 .filter(DestaqueTexto.owner_id == f"user:{user.id}").all()}
+    for destaque in db.query(DestaqueTexto).filter(DestaqueTexto.owner_id == local).all():
+        if destaque.client_id in ids_conta:
+            db.delete(destaque)
+        else:
+            destaque.owner_id = f"user:{user.id}"
+            ids_conta.add(destaque.client_id)
+            destaques_movidos += 1
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -322,7 +334,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         partes.append(f"{movidas} resposta(s)")
     if mapas_movidos:
         partes.append(f"{mapas_movidos} mapa(s) mental(is)")
-    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos,
+    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos, "destaques_movidos": destaques_movidos,
             "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
@@ -997,6 +1009,84 @@ def excluir_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Dep
     titulo = mapa.titulo or mapa.nome_original
     db.delete(mapa); db.commit()
     return {"ok": True, "message": f"Mapa “{titulo}” excluído do seu acervo."}
+
+
+# ------------------------------------------------ marcador de texto (destaques)
+# Sincronização local-first: o aparelho guarda tudo e envia os alterados;
+# (owner_id, client_id) único = reenviar nunca duplica. Logado, os
+# destaques são da conta e aparecem em qualquer aparelho.
+_CORES_DESTAQUE = {"amarelo", "verde", "rosa", "azul", "laranja", "roxo", "vermelho", "turquesa"}
+
+class _DestaqueIn(_BaseModel):
+    client_id: str
+    grupo: str = ""
+    scope: str
+    rotulo: str = ""
+    inicio: int = 0
+    fim: int = 0
+    cor: str = "amarelo"
+    texto: str = ""
+    contexto_antes: str = ""
+    contexto_depois: str = ""
+    nota: str = ""
+    atualizado_em: str = ""  # ISO do aparelho; o mais novo vence
+
+class _DestaquesSyncIn(_BaseModel):
+    itens: list[_DestaqueIn] = []
+    removidos: list[str] = []
+
+def _destaque_out(d: DestaqueTexto) -> dict:
+    return {"client_id": d.client_id, "grupo": d.grupo or d.client_id, "scope": d.scope,
+            "rotulo": d.rotulo or "", "inicio": d.inicio, "fim": d.fim, "cor": d.cor,
+            "texto": d.texto or "", "contexto_antes": d.contexto_antes or "",
+            "contexto_depois": d.contexto_depois or "", "nota": d.nota or "",
+            "atualizado_em": (d.atualizado_em or d.criado_em).isoformat() + "Z"}
+
+@app.get("/destaques")
+def listar_destaques(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    linhas = (db.query(DestaqueTexto).filter(DestaqueTexto.owner_id == aluno)
+              .order_by(DestaqueTexto.scope, DestaqueTexto.inicio).limit(5000).all())
+    return {"itens": [_destaque_out(d) for d in linhas]}
+
+@app.put("/destaques/sincronizar")
+def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id),
+                          db: Session = Depends(get_db)):
+    if len(data.itens) > 2000 or len(data.removidos) > 2000:
+        raise HTTPException(413, "Destaques demais de uma vez. Sincronize em partes.")
+    salvos = removidos = 0
+    for client_id in data.removidos:
+        removidos += (db.query(DestaqueTexto)
+                      .filter(DestaqueTexto.owner_id == aluno,
+                              DestaqueTexto.client_id == str(client_id)[:80])
+                      .delete(synchronize_session=False))
+    for item in data.itens:
+        client_id = (item.client_id or "").strip()[:80]
+        scope = (item.scope or "").strip()[:160]
+        texto = (item.texto or "")[:4000]
+        if not client_id or not scope or not texto or item.fim <= item.inicio or item.inicio < 0:
+            continue
+        try:
+            atualizado = datetime.fromisoformat((item.atualizado_em or "").replace("Z", "+00:00")).replace(tzinfo=None)
+        except ValueError:
+            atualizado = datetime.utcnow()
+        existente = (db.query(DestaqueTexto)
+                     .filter_by(owner_id=aluno, client_id=client_id).first())
+        if existente and existente.atualizado_em and existente.atualizado_em > atualizado:
+            continue  # versão do servidor é mais nova; não regride
+        campos = dict(grupo=(item.grupo or client_id)[:80], scope=scope,
+                      rotulo=(item.rotulo or "")[:200], inicio=item.inicio, fim=item.fim,
+                      cor=item.cor if item.cor in _CORES_DESTAQUE else "amarelo",
+                      texto=texto, contexto_antes=(item.contexto_antes or "")[:80],
+                      contexto_depois=(item.contexto_depois or "")[:80],
+                      nota=(item.nota or "")[:2000], atualizado_em=atualizado)
+        if existente:
+            for campo, valor in campos.items():
+                setattr(existente, campo, valor)
+        else:
+            db.add(DestaqueTexto(owner_id=aluno, client_id=client_id, **campos))
+        salvos += 1
+    db.commit()
+    return {"ok": True, "salvos": salvos, "removidos": removidos}
 
 
 @app.get("/revisao/hoje")

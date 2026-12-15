@@ -1,9 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import LeiPdfBar from "./LeiPdfBar";
-import TextoDestaque from "./Destaque";
-import { parseSelection, articleLineIndexes } from "../lib/leiPdf";
-import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale } from "lucide-react";
+import TextoDestaque, { PainelDestaques, type Hl } from "./Destaque";
+import { parseSelection, articleLineIndexes, saveLawPdf } from "../lib/leiPdf";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
 type Group = { group: string; subject: string; topics: Item[] };
@@ -18,14 +17,32 @@ export default function LeiSeca({ api }: { api: string }) {
   const [law, setLaw] = useState<Law | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [err, setErr] = useState<{ key: string; msg: string } | null>(null);
-  const [term, setTerm] = useState("");
-  const [jump, setJump] = useState("");
+  const [busca, setBusca] = useState("");
+  const [ocorrencia, setOcorrencia] = useState(0);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfMsg, setPdfMsg] = useState("");
   const [link, setLink] = useState(""); const [paste, setPaste] = useState("");
   const [arts, setArts] = useState("");
   const [zoom, setZoom] = useState(120);
-  const [filtroTxt, setFiltroTxt] = useState("");
   const [filtroAtivo, setFiltroAtivo] = useState("");
   const textRef = useRef<HTMLDivElement>(null);
+  const pendenteRef = useRef<number | null>(null);
+  const irAoDestaque = (h: Hl) => {
+    const m = h.scope.match(/^lei:([^:]+):(\d+)$/); if (!m) return;
+    const linha = Number(m[2]);
+    const rolar = () => setTimeout(() => {
+      const alvo = document.querySelector(`[data-destaque-id="${h.id}"]`) || document.getElementById(`ln-${linha}`);
+      alvo?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    if (law && law.key === m[1]) { setBusca(""); setFiltroAtivo(""); rolar(); }
+    else { pendenteRef.current = linha; openLaw(m[1]); }
+  };
+  useEffect(() => {
+    if (law && pendenteRef.current !== null) {
+      const linha = pendenteRef.current; pendenteRef.current = null;
+      setTimeout(() => document.getElementById(`ln-${linha}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    }
+  }, [law]);
   useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
   const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
 
@@ -38,19 +55,43 @@ export default function LeiSeca({ api }: { api: string }) {
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
-      setLaw(j); setTerm(""); setArts(""); setFiltroTxt(""); setFiltroAtivo(""); loadCatalog();
+      setLaw(j); setBusca(""); setArts(""); setFiltroAtivo(""); setPdfMsg(""); loadCatalog();
     } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
     finally { setLoading(null); }
   };
   const openLaw = (key: string) => { setLaw(null); setErr({ key, msg: "" }); call(key); };
   const lines = useMemo(() => law ? law.text.split("\n") : [], [law]);
   const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
+  // UM campo tudo-em-um: "5, 37" / "5-10" / "art. 37" = artigos; qualquer outra coisa = texto
+  const buscaArtigos = useMemo(() => {
+    const b = busca.trim(); if (!b) return null;
+    const sel = parseSelection(b);
+    return sel.keys.length && sel.invalid.length === 0 ? sel : null;
+  }, [busca]);
+  const term = buscaArtigos ? "" : busca.trim();
   const shown = useMemo(() => {
     const base = filtro ? filtro.indexes.map(i => [i, lines[i]] as const) : lines.map((l, i) => [i, l] as const);
-    const t = term.trim().toLowerCase();
+    const t = term.toLowerCase();
     if (!t) return base;
     return base.filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
   }, [lines, term, filtro]);
+  useEffect(() => { setOcorrencia(0); }, [busca, filtroAtivo]);
+  const irOcorrencia = (delta: number) => {
+    if (!shown.length) return;
+    const n = ((ocorrencia + delta) % shown.length + shown.length) % shown.length;
+    setOcorrencia(n);
+    document.getElementById(`ln-${shown[n][0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const gerarPdf = async (opts: { articles?: string; term?: string }) => {
+    if (!law) return;
+    setPdfBusy(true); setPdfMsg("");
+    try {
+      const { warnings } = await saveLawPdf({ title: law.title, text: law.text, url: law.url || undefined,
+        fetchedAt: law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z"), ...opts });
+      setPdfMsg(warnings.join(" · "));
+    } catch (e: any) { setPdfMsg("Não consegui gerar o PDF: " + (e?.message || e)); }
+    setPdfBusy(false);
+  };
   // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
   const artLabel = useMemo(() => {
     const m = new Map<number, { label: string; id: string }>(); let adct = false;
@@ -70,12 +111,12 @@ export default function LeiSeca({ api }: { api: string }) {
       setArts(rest.join(", "));
     } else setArts([...parts, label].join(", "));
   };
-  const goArt = () => {
-    const n = jump.trim().replace(/\D/g, ""); if (!n) return;
+  const goArt = (num?: number) => {
+    const n = String(num ?? buscaArtigos?.keys[0]?.num ?? "").replace(/\D/g, ""); if (!n) return;
     const re = new RegExp(`^art\\.?\\s*${n}\\s*(º|°|o|\\.|-|–|\\s|$)`, "i");
     const i = lines.findIndex(l => re.test(l));
     if (i < 0) { alert(`Art. ${n} não encontrado neste texto.`); return; }
-    setTerm(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const current = catalog.flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
   const card = "rounded-2xl bg-white p-5 shadow-sm";
@@ -87,34 +128,68 @@ export default function LeiSeca({ api }: { api: string }) {
     {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
     {law?.warning && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{law.warning}</div>}
     {law && <>
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>Texto baixado da fonte em {fmt(law.fetched_at)}</span>
-        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={13} /> Abrir no site oficial</a>}
-        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-600 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={13} /> Atualizar agora</button>}
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+        <span>Fonte oficial · baixado em {fmt(law.fetched_at)}</span>
+        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={12} /> Site oficial</a>}
+        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={12} /> Atualizar</button>}
       </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"><Search size={15} className="text-slate-400" /><input value={term} onChange={e => setTerm(e.target.value)} placeholder="Buscar no texto…" className="w-full outline-none" /></label>
-        <form onSubmit={e => { e.preventDefault(); goArt(); }} className="flex items-center gap-2"><input value={jump} onChange={e => setJump(e.target.value)} placeholder="Ir ao art. nº" className="w-32 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" /><button className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Ir</button></form>
-      </div>
-      <LeiPdfBar title={law.title} text={law.text} url={law.url || undefined} fetchedAt={law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z")} arts={arts} setArts={setArts} term={term} />
-      {term && <p className="mt-2 text-xs text-slate-500">{shown.length >= 400 ? "400+ trechos (refine a busca)" : `${shown.length} trecho(s)`}</p>}
-      <form onSubmit={e => { e.preventDefault(); setFiltroAtivo(filtroTxt.trim()); }} className="mt-4 flex flex-wrap items-center gap-2">
-        <input value={filtroTxt} onChange={e => setFiltroTxt(e.target.value)} placeholder="Filtrar artigos: 5, 37 ou 5-10" aria-label="Filtrar artigos" className="min-h-[44px] min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-blue-400" />
-        <button type="submit" disabled={!filtroTxt.trim()} className="min-h-[44px] rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40">Mostrar só esses</button>
-        {filtroAtivo && <button type="button" onClick={() => { setFiltroAtivo(""); setFiltroTxt(""); }} className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700">Limpar filtro · ver lei toda</button>}
+      <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
+        className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner">
+        <label className="flex min-h-[48px] min-w-[220px] flex-1 items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
+          <Search size={17} className="shrink-0 text-slate-400" />
+          <input value={busca} onChange={e => setBusca(e.target.value)}
+            placeholder="Buscar texto, artigo (5, 37 ou 5-10)…"
+            aria-label="Buscar na lei: texto ou artigos"
+            className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
+          {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100"><X size={16} /></button>}
+        </label>
+        <div className="flex items-center gap-0.5 rounded-xl bg-white px-1 shadow-sm" aria-label="Tamanho da letra">
+          <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
+            className="grid h-11 w-10 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-30">A−</button>
+          <span className="w-11 text-center text-xs font-bold text-slate-500">{zoom}%</span>
+          <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
+            className="grid h-11 w-10 place-items-center rounded-lg text-lg font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-30">A+</button>
+        </div>
+        <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({})} title="Gerar PDF da lei toda"
+          className="flex min-h-[48px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white shadow-sm disabled:opacity-40">
+          <FileDown size={16} /> <span className="hidden sm:inline">PDF da lei</span><span className="sm:hidden">PDF</span>
+        </button>
       </form>
-      <p className="mt-2 text-xs text-slate-500">Marcador: selecione um trecho do texto e escolha a cor. Toque num destaque para remover.</p>
-      {filtro && <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">Mostrando só: {filtro.found.length ? "art. " + filtro.found.join(", ") : "nenhum artigo"}{filtro.missing.length ? ` · não encontrei: art. ${filtro.missing.join(", ")}` : ""}</p>}
-      <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Tamanho da letra da lei">
-        <span className="text-sm font-semibold text-slate-600">Letra:</span>
-        <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)} className="min-h-[44px] min-w-[52px] rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-800 disabled:opacity-40">A−</button>
-        <span className="min-w-[56px] text-center text-sm font-bold text-slate-700">{zoom}%</span>
-        <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)} className="min-h-[44px] min-w-[52px] rounded-xl border border-slate-300 bg-white px-3 text-xl font-bold text-slate-800 disabled:opacity-40">A+</button>
-        {[100, 140, 180, 220].map(z => <button key={z} type="button" onClick={() => mudarZoom(z)} className={`min-h-[44px] rounded-xl px-3 text-sm font-semibold ${zoom === z ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>{z}%</button>)}
-      </div>
+      {(buscaArtigos || term || filtroAtivo || arts.trim()) && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        {buscaArtigos && <>
+          <button type="button" onClick={() => setFiltroAtivo(busca.trim())}
+            className="min-h-[44px] rounded-full bg-blue-600 px-4 font-semibold text-white shadow-sm">Mostrar só art. {busca.trim()}</button>
+          <button type="button" onClick={() => goArt()}
+            className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700">Ir ao art. {buscaArtigos.keys[0].num}</button>
+          <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: busca.trim() })}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={15} /> PDF desses artigos</button>
+        </>}
+        {!buscaArtigos && term && <>
+          <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${shown.length} trecho(s)`}{shown.length > 0 && ` · ${ocorrencia + 1} de ${shown.length}`}</span>
+          <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
+            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↑</button>
+          <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
+            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↓</button>
+          <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ term })}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={15} /> PDF dos artigos com “{term}”</button>
+        </>}
+        {arts.trim() && <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: arts })}
+          className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:opacity-40">
+          <FileDown size={15} /> PDF dos marcados ({selected.size})</button>}
+        {arts.trim() && <button type="button" onClick={() => setArts("")}
+          className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
+      </div>}
+      {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+        <span>Mostrando só: {filtro.found.length ? "art. " + filtro.found.join(", ") : "nenhum artigo"}{filtro.missing.length ? ` · não encontrei: art. ${filtro.missing.join(", ")}` : ""}</span>
+        <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
+          className="ml-auto min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-blue-700 shadow-sm">Ver lei toda</button>
+      </p>}
+      {pdfMsg && <p className="mt-2 text-xs font-semibold text-amber-700">{pdfMsg}</p>}
+      <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Destaques desta lei" onIr={irAoDestaque}/>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 p-4 text-slate-800">
         {shown.map(([i, l]) => { const a = artLabel.get(i); return <p key={i} id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""}`}>
-          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className="mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600" />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} /></p>; })}
+          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p>; })}
       </div>
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
@@ -131,6 +206,7 @@ export default function LeiSeca({ api }: { api: string }) {
   return <div className={card}>
     <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca por assunto do edital</div>
     <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e atualizados automaticamente a cada 7 dias. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
+    <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
     {catalog.length === 0 ? <p className="mt-4 text-sm text-slate-500">Carregando catálogo…</p> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-blue-600">{g.group}</div>}

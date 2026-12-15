@@ -198,6 +198,32 @@ class MapaMental(Base):
     dados: Mapped[bytes] = deferred(mapped_column(LargeBinary))
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+class DestaqueTexto(Base):
+    """Marcador de texto do aluno (lei seca e questões), sincronizado com a
+    conta: logado, aparece em qualquer aparelho; visitante, fica no dono
+    'aluno:<id>' e migra para a conta no reivindicar, sem duplicar.
+    client_id é gerado no aparelho; (owner_id, client_id) único torna a
+    sincronização idempotente. scope identifica o trecho: 'lei:<lei>:<linha>'
+    ou 'q:<questao>:enunciado'/'q:<questao>:alt:<letra>'. grupo liga os
+    segmentos de uma seleção que atravessa linhas/parágrafos."""
+    __tablename__ = "destaques_texto"
+    __table_args__ = (UniqueConstraint("owner_id", "client_id", name="uq_destaque_owner_client"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    client_id: Mapped[str] = mapped_column(String(80), index=True)
+    grupo: Mapped[str] = mapped_column(String(80), default="", index=True)
+    scope: Mapped[str] = mapped_column(String(160), index=True)
+    rotulo: Mapped[str] = mapped_column(String(200), default="")  # lei/matéria, p/ lista geral
+    inicio: Mapped[int] = mapped_column(Integer, default=0)
+    fim: Mapped[int] = mapped_column(Integer, default=0)
+    cor: Mapped[str] = mapped_column(String(20), default="amarelo")
+    texto: Mapped[str] = mapped_column(Text, default="")
+    contexto_antes: Mapped[str] = mapped_column(String(80), default="")
+    contexto_depois: Mapped[str] = mapped_column(String(80), default="")
+    nota: Mapped[str] = mapped_column(Text, default="")
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 class ComandanteAudioCache(Base):
     """Cache das leituras do Comandante Zero guardado NO SUPABASE (Postgres),
     não no disco/memória do Render (plano gratuito: 512 MB de RAM e disco
