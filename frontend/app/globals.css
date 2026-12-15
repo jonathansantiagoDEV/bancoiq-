@@ -153,10 +153,20 @@ button, input { font: inherit; }
 .dark .selo-origem-nao-classificada { background: #1b2947; border-color: #475569; color: #94a3b8; }
 
 /* ---- mobile (360-430px): sem rolagem horizontal, toque e leitura ---- */
-html, body { max-width: 100%; overflow-x: hidden; }
+html, body { max-width: 100%; overflow-x: clip; }
 img, video, canvas, svg { max-width: 100%; }
+/* Item de grid/flex não encolhe abaixo do conteúdo sem min-width:0 —
+   era isso que estourava os cards de disciplinas no celular (título
+   longo empurrava o card para fora da tela, cortando o "sem dados"). */
+.grid > * { min-width: 0; }
+.flex > * { min-width: 0; }
+button { max-width: 100%; }
+pre, table { max-width: 100%; }
 @media (max-width: 640px) {
   /* iOS dá zoom automático em campo com fonte < 16px */
   input, select, textarea { font-size: 16px !important; }
   button { -webkit-tap-highlight-color: transparent; }
+  table { display: block; overflow-x: auto; }
+  /* cronômetro flutuante menor no celular: não cobre o conteúdo */
+  .cronometro-circulo { transform: scale(.8); transform-origin: bottom right; }
 }

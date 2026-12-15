@@ -415,7 +415,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
-      className={`fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"}`}
+      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"}`}
       style={{ left: posClamp.x, top: posClamp.y, width: TAM, height: TAM, touchAction: "none" }}>
       <svg viewBox="0 0 84 84" className="absolute inset-0 h-full w-full -rotate-90">
         <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" className="stroke-slate-200"/>

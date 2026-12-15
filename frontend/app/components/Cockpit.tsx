@@ -201,9 +201,9 @@ export function TelaHoje({ api, authToken, acoes }: {
         {saudacao}, <span className="text-blue-600">rumo à aprovação.</span>
       </h1>
     </div>
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`rounded-3xl p-5 shadow-sm ${c.destaque ? "bg-blue-600 text-white" : "bg-white"}`}>
+        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-3xl p-4 shadow-sm sm:p-5 ${c.destaque ? "bg-blue-600 text-white" : "bg-white"}`}>
           <div className={`text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-blue-100" : "text-slate-400"}`}>{c.rotulo}</div>
           <div className={`mt-2 font-mono text-3xl font-extrabold ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</div>
           {c.valor === "—" && <div className="mt-1 text-xs text-slate-400">sem dados ainda</div>}
@@ -216,15 +216,15 @@ export function TelaHoje({ api, authToken, acoes }: {
           <h2 className="text-lg font-bold text-slate-900">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="rounded-3xl bg-white p-5 text-left shadow-sm transition hover:shadow-md">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
+              className="w-full min-w-0 overflow-hidden rounded-3xl bg-white p-4 text-left shadow-sm transition hover:shadow-md sm:p-5">
+              <div className="flex w-full min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold text-slate-900">{d.disciplina}</span>
                     <span className="block text-xs text-slate-500">{d.topicos} tópicos · {d.questoes} questões</span>
                   </span>
@@ -242,7 +242,7 @@ export function TelaHoje({ api, authToken, acoes }: {
                 <div className="h-full rounded-full bg-emerald-500"
                      style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
               </div>
-              <div className="mt-2 flex justify-between text-xs text-slate-500">
+              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
                 <span>{d.topicos_concluidos || 0} de {d.topicos} tópicos com score bom</span>
                 {d.revisao_vencidas > 0 &&
                   <span className="font-bold text-red-600">{d.revisao_vencidas} revisão(ões) vencida(s)</span>}
@@ -465,7 +465,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     {detalhe.leis.map((lei) => (
                       <button key={lei.key} onClick={() => acoes.onLei(lei.key)}
                         className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm font-medium text-slate-800 hover:bg-blue-50">
-                        <span className="min-w-0">{lei.titulo}</span>
+                        <span className="min-w-0 flex-1">{lei.titulo}</span>
                         <ChevronRight size={16} className="shrink-0 text-slate-400" />
                       </button>
                     ))}
@@ -504,7 +504,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 : <ul className="mt-3 space-y-2">
                     {detalhe.anotacoes.map((a) => (
                       <li key={a.grupo} className="rounded-xl border border-slate-200 p-3">
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex w-full min-w-0 items-start justify-between gap-3">
                           <p className="min-w-0 text-sm leading-6 text-slate-800">
                             <span className="mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
                               {a.cor}

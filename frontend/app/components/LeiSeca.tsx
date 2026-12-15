@@ -289,7 +289,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner">
-        <label className="flex min-h-[48px] min-w-[220px] flex-1 items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
+        <label className="flex min-h-[48px] min-w-0 flex-1 basis-[220px] items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
           <Search size={17} className="shrink-0 text-slate-400" />
           <input value={busca} onChange={e => setBusca(e.target.value)}
             placeholder="Buscar texto ou trecho: 5 XXIII, 37 §6, 5-10…"
