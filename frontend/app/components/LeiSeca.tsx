@@ -21,7 +21,10 @@ export default function LeiSeca({ api }: { api: string }) {
   const [jump, setJump] = useState("");
   const [link, setLink] = useState(""); const [paste, setPaste] = useState("");
   const [arts, setArts] = useState("");
+  const [zoom, setZoom] = useState(120);
   const textRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
+  const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
 
   const loadCatalog = useCallback(async () => { try { const r = await fetch(`${api}/lei-seca`); if (r.ok) setCatalog(await r.json()); } catch {} }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
@@ -90,7 +93,14 @@ export default function LeiSeca({ api }: { api: string }) {
       </div>
       <LeiPdfBar title={law.title} text={law.text} url={law.url || undefined} fetchedAt={law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z")} arts={arts} setArts={setArts} term={term} />
       {term && <p className="mt-2 text-xs text-slate-500">{shown.length >= 400 ? "400+ trechos (refine a busca)" : `${shown.length} trecho(s)`}</p>}
-      <div ref={textRef} className="mt-4 max-h-[640px] overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-7 text-slate-800">
+      <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Tamanho da letra da lei">
+        <span className="text-sm font-semibold text-slate-600">Letra:</span>
+        <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)} className="min-h-[44px] min-w-[52px] rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-800 disabled:opacity-40">A−</button>
+        <span className="min-w-[56px] text-center text-sm font-bold text-slate-700">{zoom}%</span>
+        <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)} className="min-h-[44px] min-w-[52px] rounded-xl border border-slate-300 bg-white px-3 text-xl font-bold text-slate-800 disabled:opacity-40">A+</button>
+        {[100, 140, 180, 220].map(z => <button key={z} type="button" onClick={() => mudarZoom(z)} className={`min-h-[44px] rounded-xl px-3 text-sm font-semibold ${zoom === z ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>{z}%</button>)}
+      </div>
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 p-4 text-slate-800">
         {shown.map(([i, l]) => { const a = artLabel.get(i); return <p key={i} id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""}`}>
           {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className="mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600" />}{l}</p>; })}
       </div>
