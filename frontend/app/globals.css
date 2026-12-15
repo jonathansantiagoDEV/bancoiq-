@@ -200,51 +200,90 @@ pre, table { max-width: 100%; }
 }
 .cronometro-alerta10 { animation: cronometroAlerta10 2s ease-in-out infinite; }
 
-/* Explosão ao zerar o bloco: a bolinha estoura e recompõe, partículas
-   voam com gravidade, onda de choque expande e some. */
+/* Explosão ao zerar o bloco (~3s, profissional): clarão inicial,
+   bola de fogo expandindo com núcleo branco-amarelo, ondas de
+   choque em sequência, partículas e faíscas com gravidade, fumaça
+   subindo e dissipando; a bolinha estoura, some no fogo e recompõe
+   esfriando no fim — só então o descanso começa a contar.
+   Só transform/opacity (blur leve e fixo): leve no celular. */
 @keyframes cronometroExplodindo {
   0% { transform: scale(1); opacity: 1; }
-  18% { transform: scale(1.45); opacity: 1; }
-  38% { transform: scale(.55); opacity: .25; }
-  70% { transform: scale(1.12); opacity: 1; }
+  7% { transform: scale(1.55); opacity: 1; }
+  16% { transform: scale(.4); opacity: 0; }
+  72% { transform: scale(.4); opacity: 0; }
+  86% { transform: scale(1.18); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
-.cronometro-explodindo { animation: cronometroExplodindo .95s ease-out both; }
-.explosao-clarao, .explosao-onda, .explosao-particula, .explosao-boom {
+.cronometro-explodindo { animation: cronometroExplodindo 3s ease-out both; }
+.explosao-clarao, .explosao-bola-fogo, .explosao-onda,
+.explosao-particula, .explosao-faisca, .explosao-fumaca {
   position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+  will-change: transform, opacity;
 }
 .explosao-clarao { border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,247,237,.95) 0%, rgba(251,191,36,.75) 38%, rgba(249,115,22,.35) 62%, transparent 72%);
-  animation: explosaoClarao .55s ease-out both; }
+  background: radial-gradient(circle, rgba(255,255,255,.98) 0%, rgba(254,240,138,.9) 26%, rgba(251,191,36,.55) 48%, rgba(249,115,22,.22) 66%, transparent 74%);
+  animation: explosaoClarao .8s ease-out both; }
 @keyframes explosaoClarao {
-  from { transform: translate(-50%,-50%) scale(.35); opacity: 1; }
-  to { transform: translate(-50%,-50%) scale(1.7); opacity: 0; }
+  0% { transform: translate(-50%,-50%) scale(.3); opacity: 1; }
+  35% { opacity: 1; }
+  100% { transform: translate(-50%,-50%) scale(2.1); opacity: 0; }
 }
-.explosao-onda { border-radius: 50%; border: 4px solid rgba(249,115,22,.85);
-  animation: explosaoOnda .9s ease-out both; }
-.explosao-onda-2 { border-color: rgba(239,68,68,.6); animation-delay: .14s; }
+/* bola de fogo: núcleo branco → amarelo → laranja → vermelho escuro,
+   expandindo, tremulando e virando brasa/fumaça até ~2,6s */
+.explosao-bola-fogo { border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 46%, #ffffff 0%, #fef08a 22%, #fbbf24 42%, #f97316 62%, #dc2626 80%, rgba(127,29,29,.55) 92%, transparent 100%);
+  filter: blur(1.5px) saturate(1.25);
+  box-shadow: 0 0 90px 34px rgba(249,115,22,.55), 0 0 190px 80px rgba(239,68,68,.28);
+  animation: explosaoBolaFogo 2.65s cubic-bezier(.16,.84,.3,1) both; }
+@keyframes explosaoBolaFogo {
+  0% { transform: translate(-50%,-50%) scale(.35); opacity: 1; }
+  10% { transform: translate(-50%,-52%) scale(1.85); opacity: 1; }
+  22% { transform: translate(-50%,-55%) scale(2.35) rotate(3deg); opacity: .98; }
+  38% { transform: translate(-50%,-60%) scale(2.6) rotate(-2deg); opacity: .9; }
+  58% { transform: translate(-50%,-68%) scale(2.85); opacity: .62; }
+  80% { transform: translate(-50%,-78%) scale(3.05); opacity: .3; }
+  100% { transform: translate(-50%,-88%) scale(3.2); opacity: 0; }
+}
+.explosao-onda { border-radius: 50%; border: 4px solid rgba(251,191,36,.9);
+  animation: explosaoOnda 1.5s cubic-bezier(.1,.7,.3,1) both; }
+.explosao-onda-2 { border-color: rgba(249,115,22,.65); animation-delay: .32s; }
+.explosao-onda-3 { border-color: rgba(239,68,68,.42); border-width: 3px; animation-delay: .68s; }
 @keyframes explosaoOnda {
-  from { transform: translate(-50%,-50%) scale(.45); opacity: .95; }
-  to { transform: translate(-50%,-50%) scale(2.6); opacity: 0; }
+  0% { transform: translate(-50%,-50%) scale(.45); opacity: .95; }
+  100% { transform: translate(-50%,-50%) scale(3.6); opacity: 0; }
 }
 .explosao-particula { border-radius: 9999px;
-  animation: explosaoParticula 1.15s cubic-bezier(.17,.67,.35,1) both; }
+  box-shadow: 0 0 10px 2px rgba(249,115,22,.65);
+  animation: explosaoParticula 2.3s cubic-bezier(.12,.72,.28,1) both; }
 @keyframes explosaoParticula {
-  0% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.35); opacity: 0; }
+  0% { transform: translate(-50%,-50%) scale(1.15); opacity: 1; }
+  55% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.3); opacity: 0; }
 }
-.explosao-boom { font-size: 54px; line-height: 1;
-  animation: explosaoBoom .95s ease-out both; }
-@keyframes explosaoBoom {
-  0% { transform: translate(-50%,-50%) scale(.3) rotate(-8deg); opacity: 0; }
-  22% { transform: translate(-50%,-50%) scale(1.25) rotate(4deg); opacity: 1; }
-  55% { transform: translate(-50%,-58%) scale(1) rotate(0deg); opacity: 1; }
-  100% { transform: translate(-50%,-78%) scale(.9); opacity: 0; }
+/* faísca: risquinho incandescente voando na direção do arremesso */
+.explosao-faisca { border-radius: 9999px;
+  box-shadow: 0 0 12px 3px rgba(251,191,36,.75);
+  animation: explosaoFaisca 1.7s cubic-bezier(.08,.75,.3,1) both; }
+@keyframes explosaoFaisca {
+  0% { transform: translate(-50%,-50%) rotate(var(--rot)) scaleX(.4); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scaleX(1.25); opacity: 0; }
+}
+/* fumaça: puffs cinza-escuros subindo, expandindo e dissipando */
+.explosao-fumaca { border-radius: 50%;
+  background: radial-gradient(circle, rgba(71,85,105,.5) 0%, rgba(51,65,85,.34) 46%, transparent 70%);
+  filter: blur(7px);
+  animation: explosaoFumaca 2.45s ease-out both; }
+@keyframes explosaoFumaca {
+  0% { transform: translate(-50%,-50%) scale(.45); opacity: 0; }
+  22% { opacity: .85; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(2.15); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cronometro-alerta10, .cronometro-explodindo { animation: none; }
-  .explosao-clarao, .explosao-onda, .explosao-particula, .explosao-boom {
+  .explosao-clarao, .explosao-bola-fogo, .explosao-onda,
+  .explosao-particula, .explosao-faisca, .explosao-fumaca {
     animation-duration: .01s; }
 }
 

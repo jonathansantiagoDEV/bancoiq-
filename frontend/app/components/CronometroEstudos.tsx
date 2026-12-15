@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
   FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
-  calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
+  EXPLOSAO_MS, calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
   faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
@@ -74,39 +74,137 @@ function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
   try { navigator.vibrate?.(tipo === "fim" ? [250, 100, 250, 100, 400] : [200, 90, 200, 90, 200]); } catch {}
 }
 
-// Explosão sintetizada no navegador (sem arquivo): ruído com filtro
-// varrendo para baixo + subgrave caindo, ~1,3s de estrondo.
+// Explosão profissional sintetizada (~3s, sem arquivo): impacto
+// inicial curto, corpo grave encorpado (ruído marrom filtrado +
+// subgrave caindo), crepitar de fogo e cauda reverberando. Tudo
+// passa por compressor + ganho-mestre controlado: sem clipagem e
+// sem o chiado feio do ruído branco cru da versão anterior.
+let bufferRuidoMarrom: AudioBuffer | null = null;
+let bufferImpulso: AudioBuffer | null = null;
 function somExplosao() {
   try {
     desbloquearSom();
     if (!ctxAlerta) return;
-    const ctx = ctxAlerta, t = ctx.currentTime;
-    const dur = 1.3;
-    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-    const dados = buffer.getChannelData(0);
-    for (let i = 0; i < dados.length; i++) {
-      dados[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dados.length, 1.6);
+    const ctx = ctxAlerta, t = ctx.currentTime + 0.01;
+    const DUR = 3.1;
+    // mestre com compressor: segura o pico, volume controlado
+    const mestre = ctx.createGain(); mestre.gain.value = 0.9;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18;
+    comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.28;
+    mestre.connect(comp); comp.connect(ctx.destination);
+    // reverberação: impulso gerado (ruído decaindo), cauda molhada
+    if (!bufferImpulso) {
+      bufferImpulso = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.4), ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = bufferImpulso.getChannelData(c);
+        let ultimo = 0;
+        for (let i = 0; i < d.length; i++) {
+          const branco = Math.random() * 2 - 1;
+          ultimo = (ultimo + 0.08 * branco) / 1.08; // escurece a cauda
+          d[i] = ultimo * 3.2 * Math.pow(1 - i / d.length, 2.4);
+        }
+      }
     }
-    const ruido = ctx.createBufferSource(); ruido.buffer = buffer;
-    const filtro = ctx.createBiquadFilter(); filtro.type = "lowpass";
-    filtro.frequency.setValueAtTime(3200, t);
-    filtro.frequency.exponentialRampToValueAtTime(90, t + dur);
-    const gRuido = ctx.createGain();
-    gRuido.gain.setValueAtTime(0.9, t);
-    gRuido.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    ruido.connect(filtro); filtro.connect(gRuido); gRuido.connect(ctx.destination);
-    ruido.start(t); ruido.stop(t + dur);
-    const sub = ctx.createOscillator(), gSub = ctx.createGain();
-    sub.type = "sine";
-    sub.frequency.setValueAtTime(150, t);
-    sub.frequency.exponentialRampToValueAtTime(34, t + 0.9);
-    gSub.gain.setValueAtTime(0.85, t);
-    gSub.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
-    sub.connect(gSub); gSub.connect(ctx.destination);
-    sub.start(t); sub.stop(t + 1.1);
+    const reverb = ctx.createConvolver(); reverb.buffer = bufferImpulso;
+    const ganhoReverb = ctx.createGain(); ganhoReverb.gain.value = 0.38;
+    reverb.connect(ganhoReverb); ganhoReverb.connect(mestre);
+    const enviar = (no: AudioNode, molhado = 0.5) => {
+      no.connect(mestre);
+      const g = ctx.createGain(); g.gain.value = molhado;
+      no.connect(g); g.connect(reverb);
+    };
+    // ruído marrom (grave, sem chiado) gerado uma vez e reutilizado
+    if (!bufferRuidoMarrom) {
+      bufferRuidoMarrom = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+      const d = bufferRuidoMarrom.getChannelData(0);
+      let ultimo = 0;
+      for (let i = 0; i < d.length; i++) {
+        const branco = Math.random() * 2 - 1;
+        ultimo = (ultimo + 0.02 * branco) / 1.02;
+        d[i] = ultimo * 3.5;
+      }
+    }
+    const fonteRuido = (dur: number) => {
+      const f = ctx.createBufferSource(); f.buffer = bufferRuidoMarrom;
+      f.loop = true; f.start(t); f.stop(t + dur); return f;
+    };
+    // 1) impacto inicial: estalo curto e seco (o "baque" de abertura)
+    {
+      const f = fonteRuido(0.35);
+      const filtro = ctx.createBiquadFilter(); filtro.type = "bandpass";
+      filtro.frequency.setValueAtTime(900, t);
+      filtro.frequency.exponentialRampToValueAtTime(160, t + 0.3);
+      filtro.Q.value = 0.7;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.85, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      f.connect(filtro); filtro.connect(g); enviar(g, 0.35);
+    }
+    // 2) corpo da explosão: grave encorpado varrendo para baixo, ~3s
+    {
+      const f = fonteRuido(DUR);
+      const filtro = ctx.createBiquadFilter(); filtro.type = "lowpass";
+      filtro.frequency.setValueAtTime(1100, t);
+      filtro.frequency.exponentialRampToValueAtTime(240, t + 0.7);
+      filtro.frequency.exponentialRampToValueAtTime(58, t + DUR);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(1.0, t + 0.03);
+      g.gain.setValueAtTime(1.0, t + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.32, t + 1.4);
+      g.gain.exponentialRampToValueAtTime(0.001, t + DUR);
+      f.connect(filtro); filtro.connect(g); enviar(g, 0.55);
+    }
+    // 3) subgrave que desce (pressão no peito), duas camadas
+    for (const [atraso, f0, f1, pico, dur] of
+      [[0, 128, 27, 0.95, 2.3], [0.14, 72, 23, 0.7, 2.7]] as const) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f0, t + atraso);
+      o.frequency.exponentialRampToValueAtTime(f1, t + atraso + dur * 0.75);
+      g.gain.setValueAtTime(0.0001, t + atraso);
+      g.gain.exponentialRampToValueAtTime(pico, t + atraso + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + atraso + dur);
+      o.connect(g); enviar(g, 0.22);
+      o.start(t + atraso); o.stop(t + atraso + dur + 0.05);
+    }
+    // 4) crepitar de fogo: estalinhos aleatórios depois do baque,
+    //    baixinhos e escuros, rareando até a cauda sumir
+    for (let i = 0; i < 46; i++) {
+      const quando = t + 0.18 + Math.pow(Math.random(), 1.35) * 2.45;
+      const dur = 0.015 + Math.random() * 0.05;
+      const f = ctx.createBufferSource(); f.buffer = bufferRuidoMarrom;
+      f.playbackRate.value = 2.6 + Math.random() * 2.2;
+      const filtro = ctx.createBiquadFilter(); filtro.type = "bandpass";
+      filtro.frequency.value = 1100 + Math.random() * 2100; filtro.Q.value = 1.1;
+      const g = ctx.createGain();
+      const pico = (0.025 + Math.random() * 0.085)
+        * Math.max(0.15, 1 - (quando - t) / 3.1);
+      g.gain.setValueAtTime(0.0001, quando);
+      g.gain.exponentialRampToValueAtTime(pico, quando + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, quando + dur);
+      f.connect(filtro); filtro.connect(g); enviar(g, 0.6);
+      f.start(quando, Math.random() * 2); f.stop(quando + dur + 0.02);
+    }
+    // 5) ronco final da cauda, bem grave, fechando os 3s
+    {
+      const f = fonteRuido(DUR);
+      const filtro = ctx.createBiquadFilter(); filtro.type = "lowpass";
+      filtro.frequency.value = 130;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.5);
+      g.gain.exponentialRampToValueAtTime(0.001, t + DUR);
+      f.connect(filtro); filtro.connect(g); enviar(g, 0.7);
+    }
   } catch {}
-  try { navigator.vibrate?.([320, 60, 220, 60, 420]); } catch {}
+  try { navigator.vibrate?.([380, 70, 260, 90, 200, 120, 320]); } catch {}
 }
+
+const duracaoFaseAtual = (e: EstadoCronometro | null) =>
+  e && !concluido(e) ? duracaoFase(e.faseIdx) : 0;
 
 export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao }: {
   silencioso?: boolean; disciplinaAtual?: string;
@@ -167,7 +265,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const cy = painelAberto ? Math.max(8, (vh - reserva - diametro) / 2) + diametro / 2 : p.y + tam / 2;
     setExplosao({ id: Date.now(), cx, cy, raio: painelAberto ? diametro / 2 : tam / 2 });
     if (explosaoTimer.current) window.clearTimeout(explosaoTimer.current);
-    explosaoTimer.current = window.setTimeout(() => setExplosao(null), 1500);
+    explosaoTimer.current = window.setTimeout(() => setExplosao(null), EXPLOSAO_MS + 250);
   }, []);
 
   // Dispara som + voz do alerta (respeita simulado e os interruptores).
@@ -186,7 +284,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           aoBloqueado: () => setAviso(`${frase} (o navegador bloqueou a voz: toque no cronômetro e em Testar alerta)`),
           aoFalhar: () => setAviso(`${frase} (voz indisponível agora: servidor sem responder)`),
         });
-      }, p.som ? (explodir ? 1700 : 1400) : 0);
+      }, explodir ? EXPLOSAO_MS + 250 : p.som ? 1400 : 0);
     }
   }, [dispararExplosaoVisual]);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
@@ -238,16 +336,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       const n = Date.now(); setAgora(n);
       const e = estadoRef.current;
       if (!e || !e.rodando || concluido(e)) return;
-      const { estado: novo, entrouEm } = avancar(e, n);
+      // Explode só quando o bloco de estudo/reta final zera AO VIVO
+      // (deadline nos últimos segundos). Recarregar com fase vencida
+      // atravessa no carregamento, sem explosão; aba dormindo muito
+      // tempo também não explode fora de contexto. Explodindo, a
+      // próxima fase ganha os ~3s da sequência: o descanso só começa
+      // a contar depois da explosão, sem roubar pausa do John.
+      const explodir = !silenciosoRef.current
+        && FASES[e.faseIdx].tipo !== "pausa"
+        && e.terminaEm != null && n >= e.terminaEm && n - e.terminaEm < 4000;
+      const { estado: novo, entrouEm } = avancar(e, n, explodir ? EXPLOSAO_MS : 0);
       if (novo !== e) {
         salvar(novo);
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : FASES[novo.faseIdx].tipo;
-        // Explode só quando o bloco de estudo/reta final zera AO VIVO
-        // (deadline nos últimos segundos). Recarregar com fase vencida
-        // atravessa no carregamento, sem explosão; aba dormindo muito
-        // tempo também não explode fora de contexto.
-        const explodir = FASES[e.faseIdx].tipo !== "pausa"
-          && e.terminaEm != null && n - e.terminaEm < 4000;
         dispararAlerta(tipo, FRASES_TRANSICAO[tipo], explodir);
         setAviso(concluido(novo)
           ? "3h de estudo líquido fechadas. Missão cumprida! 🎉"
@@ -412,7 +513,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const semSessao = !estado;
   const fim = !!estado && concluido(estado) && estado.estudadoBaseMs > 0;
   const fase = estado && !concluido(estado) ? FASES[estado.faseIdx] : null;
-  const restante = estado ? restanteMs(estado, agora) : 0;
+  const restanteBruto = estado ? restanteMs(estado, agora) : 0;
+  const restante = duracaoFaseAtual(estado) > 0
+    ? Math.min(restanteBruto, duracaoFaseAtual(estado)) : restanteBruto;
   const estudado = estado ? estudadoMs(estado, agora) : 0;
   const faltando = estado ? faltandoMs(estado, agora) : META_MS;
   const corBase = CORES[fim ? "fim" : !fase ? "parado" : estado && !estado.rodando ? "parado" : fase.tipo];
@@ -666,29 +769,48 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </div>
     </>}
 
-    {/* explosão ao zerar o bloco: partículas + onda, sem bloquear a tela */}
+    {/* explosão ao zerar o bloco (~3s): clarão, bola de fogo
+        expandindo, ondas, partículas/faíscas e fumaça subindo;
+        depois a bolinha recompõe esfriando e o descanso conta */}
     {explosao && (
       <div key={explosao.id} aria-hidden className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
         <span className="explosao-clarao" style={{ left: explosao.cx, top: explosao.cy,
-          width: explosao.raio * 2.4, height: explosao.raio * 2.4 }}/>
+          width: explosao.raio * 3.2, height: explosao.raio * 3.2 }}/>
+        <span className="explosao-bola-fogo" style={{ left: explosao.cx, top: explosao.cy,
+          width: explosao.raio * 2, height: explosao.raio * 2 }}/>
         <span className="explosao-onda" style={{ left: explosao.cx, top: explosao.cy,
           width: explosao.raio * 2, height: explosao.raio * 2 }}/>
         <span className="explosao-onda explosao-onda-2" style={{ left: explosao.cx, top: explosao.cy,
           width: explosao.raio * 2, height: explosao.raio * 2 }}/>
-        {Array.from({ length: 30 }, (_, i) => {
-          const ang = (i / 30) * Math.PI * 2 + (i % 5) * 0.13;
-          const dist = explosao.raio * (1.6 + ((i * 37) % 10) / 6);
+        <span className="explosao-onda explosao-onda-3" style={{ left: explosao.cx, top: explosao.cy,
+          width: explosao.raio * 2, height: explosao.raio * 2 }}/>
+        {Array.from({ length: 42 }, (_, i) => {
+          const ang = (i / 42) * Math.PI * 2 + (i % 7) * 0.11;
+          const dist = explosao.raio * (1.9 + ((i * 37) % 11) / 4.2);
           const cores = ["#f59e0b", "#f97316", "#ef4444", "#fbbf24", "#fff7ed"];
-          return <span key={i} className="explosao-particula" style={{
+          const faisca = i % 3 === 0;
+          return <span key={i} className={faisca ? "explosao-faisca" : "explosao-particula"} style={{
             left: explosao.cx, top: explosao.cy,
-            width: 5 + (i % 4) * 2, height: 5 + (i % 4) * 2,
+            width: faisca ? 14 + (i % 4) * 5 : 4 + (i % 4) * 2,
+            height: faisca ? 2 : 4 + (i % 4) * 2,
             backgroundColor: cores[i % cores.length],
             ["--dx" as any]: `${Math.cos(ang) * dist}px`,
-            ["--dy" as any]: `${Math.sin(ang) * dist + explosao.raio * 0.55}px`,
-            animationDelay: `${(i % 6) * 18}ms`,
+            ["--dy" as any]: `${Math.sin(ang) * dist + explosao.raio * 0.85}px`,
+            ["--rot" as any]: `${(ang * 180) / Math.PI}deg`,
+            animationDelay: `${(i % 8) * 26}ms`,
           }}/>;
         })}
-        <span className="explosao-boom" style={{ left: explosao.cx, top: explosao.cy }}>💥</span>
+        {Array.from({ length: 11 }, (_, i) => {
+          const desvio = ((i * 53) % 9 - 4) * explosao.raio * 0.22;
+          return <span key={`f${i}`} className="explosao-fumaca" style={{
+            left: explosao.cx + desvio, top: explosao.cy,
+            width: explosao.raio * (0.9 + (i % 4) * 0.35),
+            height: explosao.raio * (0.9 + (i % 4) * 0.35),
+            ["--dx" as any]: `${desvio * 1.6}px`,
+            ["--dy" as any]: `${-explosao.raio * (1.7 + (i % 5) * 0.4)}px`,
+            animationDelay: `${380 + i * 130}ms`,
+          }}/>;
+        })}
       </div>
     )}
   </>;

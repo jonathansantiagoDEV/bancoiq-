@@ -58,10 +58,18 @@ export function estudadoMs(e: EstadoCronometro, agora: number): number {
 export const faltandoMs = (e: EstadoCronometro, agora: number) =>
   Math.max(0, META_MS - estudadoMs(e, agora));
 
+// Explosão ao zerar o bloco: ~3s de sequência (clarão, bola de fogo,
+// fumaça) e SÓ DEPOIS a próxima fase (descanso) começa a contar — o
+// deadline da fase seguinte ganha esses 3s, sem roubar descanso.
+export const EXPLOSAO_MS = 3000;
+
 /** Atravessa fases vencidas. Retorna o estado novo e as fases em que entrou
  *  (para o aviso sonoro/visual). Encadeia pelo deadline anterior, então o
- *  tempo com a aba fechada conta de verdade. */
-export function avancar(e: EstadoCronometro, agora: number):
+ *  tempo com a aba fechada conta de verdade. `atrasoPrimeiraTransicaoMs`
+ *  (explosão ao vivo) empurra o deadline da fase seguinte, para a pausa
+ *  só começar a contar depois da explosão. */
+export function avancar(e: EstadoCronometro, agora: number,
+  atrasoPrimeiraTransicaoMs = 0):
   { estado: EstadoCronometro; entrouEm: FaseTipo[] } {
   if (!e.rodando || e.terminaEm == null || concluido(e) || agora < e.terminaEm) {
     return { estado: e, entrouEm: [] };
@@ -69,12 +77,15 @@ export function avancar(e: EstadoCronometro, agora: number):
   let { faseIdx, estudadoBaseMs } = e;
   let terminaEm: number | null = e.terminaEm;
   const entrouEm: FaseTipo[] = [];
+  let primeira = true;
   while (faseIdx < FASES.length && terminaEm != null && agora >= terminaEm) {
     if (ehEstudo(faseIdx)) estudadoBaseMs += duracaoFase(faseIdx);
     faseIdx += 1;
     if (faseIdx >= FASES.length) { terminaEm = null; break; }
     entrouEm.push(FASES[faseIdx].tipo);
-    terminaEm = terminaEm + duracaoFase(faseIdx);
+    terminaEm = terminaEm + (primeira ? atrasoPrimeiraTransicaoMs : 0)
+      + duracaoFase(faseIdx);
+    primeira = false;
   }
   const fim = faseIdx >= FASES.length;
   return {
