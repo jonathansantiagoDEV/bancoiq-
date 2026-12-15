@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LeiPdfBar from "./LeiPdfBar";
+import TextoDestaque from "./Destaque";
 import { parseSelection, articleLineIndexes } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale } from "lucide-react";
 
@@ -102,6 +103,7 @@ export default function LeiSeca({ api }: { api: string }) {
         <button type="submit" disabled={!filtroTxt.trim()} className="min-h-[44px] rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40">Mostrar só esses</button>
         {filtroAtivo && <button type="button" onClick={() => { setFiltroAtivo(""); setFiltroTxt(""); }} className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700">Limpar filtro · ver lei toda</button>}
       </form>
+      <p className="mt-2 text-xs text-slate-500">Marcador: selecione um trecho do texto e escolha a cor. Toque num destaque para remover.</p>
       {filtro && <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">Mostrando só: {filtro.found.length ? "art. " + filtro.found.join(", ") : "nenhum artigo"}{filtro.missing.length ? ` · não encontrei: art. ${filtro.missing.join(", ")}` : ""}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Tamanho da letra da lei">
         <span className="text-sm font-semibold text-slate-600">Letra:</span>
@@ -112,7 +114,7 @@ export default function LeiSeca({ api }: { api: string }) {
       </div>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 p-4 text-slate-800">
         {shown.map(([i, l]) => { const a = artLabel.get(i); return <p key={i} id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""}`}>
-          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className="mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600" />}{l}</p>; })}
+          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className="mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600" />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} /></p>; })}
       </div>
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
