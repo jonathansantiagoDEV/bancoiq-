@@ -33,7 +33,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   useEffect(() => { load(); }, [load]);
 
   const levelOf = useMemo(() => { const m: Record<string, TopicError["level"]> = {}; data?.topics.forEach(t => { m[t.subject + "||" + t.topic] = t.level; }); return m; }, [data]);
-  const card = "rounded-2xl bg-white p-5 shadow-sm";
+  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
   const notebook = data?.notebooks.find(n => n.subject === openSubject) || null;
   const items = notebook ? notebook.questions.filter(q => (!topicFilter || q.topic === topicFilter) && (!onlyOpen || !q.last_correct)) : [];
   const totalErrQ = data?.notebooks.reduce((n, b) => n + b.total_questions, 0) ?? 0;

@@ -151,3 +151,12 @@ button, input { font: inherit; }
 .dark .selo-origem-inedita { background: #31245c; border-color: #6d28d9; color: #ddd6fe; }
 .dark .selo-origem-material { background: #453311; border-color: #b45309; color: #fde68a; }
 .dark .selo-origem-nao-classificada { background: #1b2947; border-color: #475569; color: #94a3b8; }
+
+/* ---- mobile (360-430px): sem rolagem horizontal, toque e leitura ---- */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+@media (max-width: 640px) {
+  /* iOS dá zoom automático em campo com fonte < 16px */
+  input, select, textarea { font-size: 16px !important; }
+  button { -webkit-tap-highlight-color: transparent; }
+}

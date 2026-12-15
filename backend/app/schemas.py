@@ -138,6 +138,7 @@ class GerarQuestoesIn(BaseModel):
     articles: str = ""
     quantidade: int = 10
     novo: bool = False  # True = ignorar cache e gerar questões novas
+    excluir_ids: list[str] = []  # banco do Spider: não repetir as já vistas
 
 class RegistrarIn(BaseModel):
     email: str = ""

@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
-import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
 type Group = { group: string; subject: string; topics: Item[] };
 type Law = { key: string; title: string; url: string | null; fetched_at: string; text: string; warning: string };
-type QuestaoGerada = { statement: string; options: Record<string, string>; answer: string; explanation: string; artigo: string };
-type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[] };
+type QuestaoGerada = { id?: string; statement: string; options: Record<string, string>; answer: string; explanation: string; artigo: string };
+type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[]; fonte?: "banco" | "ia" | "mista" };
 
 const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
@@ -34,6 +34,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const [carregandoSeg, setCarregandoSeg] = useState(0);
   const [faltamGeradas, setFaltamGeradas] = useState(0);
   const [gerarMsg, setGerarMsg] = useState("");
+  const [bancoSemQuestao, setBancoSemQuestao] = useState(false);
   const [sessao, setSessao] = useState<SessaoGerada | null>(null);
   const [qAtual, setQAtual] = useState(0);
   const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
@@ -183,6 +184,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             id: completar && prev ? prev.id : `${law.key}-${inicio}`,
             labels: prev && (completar || recebidas.length > 1) ? prev.labels : [],
             questions: [...base, ...recebidas],
+            fonte: completar && prev?.fonte === "banco" ? "mista" : "ia",
           }));
           if (!completar && recebidas.length === 1) { setQAtual(0); setRespostasGeradas({}); }
         } else if (ev.tipo === "fim") fim = ev;
@@ -209,6 +211,34 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
     }
     window.clearInterval(relogio);
+    setGerando(false);
+  };
+  // Banco do Spider: pré-geradas e etiquetadas por artigo, instantâneo.
+  // Só entrega questão do artigo/trecho selecionado; se faltar, avisa e
+  // oferece completar por IA (nunca questão de outro artigo disfarçada).
+  const buscarBanco = async (novas = false) => {
+    if (!law || !selecaoGeracao) return;
+    setGerando(true); setGerarMsg(""); setBancoSemQuestao(false);
+    try {
+      const excluir = novas && sessao ? sessao.questions.map(q => q.id).filter(Boolean) : [];
+      const r = await fetch(`${api}/lei-seca/${law.key}/questoes/banco`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdGeradas, excluir_ids: excluir }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || "Falha ao buscar no banco");
+      if (!j.questions?.length) {
+        setSessao(null); setFaltamGeradas(qtdGeradas); setBancoSemQuestao(true);
+        setGerarMsg(j.aviso || "O banco do Spider ainda não tem questão desta seleção.");
+        return;
+      }
+      setSessao({ id: `${law.key}-banco-${Date.now()}`, labels: j.labels || [],
+        questions: j.questions, fonte: "banco" });
+      setQAtual(0); setRespostasGeradas({});
+      setFaltamGeradas(Math.max(0, j.faltam ?? (qtdGeradas - j.questions.length)));
+      setGerarMsg(j.aviso || "");
+    } catch (e: any) {
+      setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
+    }
     setGerando(false);
   };
   // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
@@ -238,7 +268,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const current = catalog.flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
-  const card = "rounded-2xl bg-white p-5 shadow-sm";
+  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
 
   if (law || err) return <div className={card}>
     <button onClick={() => { setLaw(null); setErr(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
@@ -310,13 +340,23 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               onClick={() => setQtdGeradas(n)}
               className={`min-h-[44px] min-w-[44px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
           </span>
+          <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
+            title="Questões pré-geradas pelo Spider, etiquetadas por artigo: instantâneo, sem esperar IA"
+            className="flex min-h-[48px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
+            <Library size={16} /> Questões do banco do Spider</button>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
-            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar questões"}</button>
+            title="A IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
+            className="flex min-h-[48px] flex-1 basis-36 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
+            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar por IA"}</button>
         </>}
       </div>}
       {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
-      {gerarMsg && !sessao && <p className="mt-2 text-xs font-semibold text-amber-700">{gerarMsg}</p>}
+      {gerarMsg && !sessao && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
+        <span>{gerarMsg}</span>
+        {bancoSemQuestao && <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
+          className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:opacity-50">
+          <Sparkles size={14} /> Gerar por IA</button>}
+      </p>}
       {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
         <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
         <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
@@ -335,8 +375,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             <button type="button" onClick={() => setSessao(null)}
               className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">
               <ArrowLeft size={16} /> Voltar à lei</button>
-            <span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-800">
-              INÉDITAS geradas dos artigos — não são oficiais FCC</span>
+            <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${sessao.fonte === "banco" ? "bg-emerald-100 text-emerald-800" : "bg-violet-100 text-violet-800"}`}>
+              {sessao.fonte === "banco" ? "BANCO DO SPIDER · INÉDITAS — não são oficiais FCC"
+                : sessao.fonte === "mista" ? "BANCO DO SPIDER + IA · INÉDITAS — não são oficiais FCC"
+                : "GERADAS POR IA · INÉDITAS — não são oficiais FCC"}</span>
             <span className="text-xs font-semibold text-slate-500">{sessao.labels.join(" · ")}</span>
           </div>
           <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.</p>
@@ -345,7 +387,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             {faltamGeradas > 0 && <button type="button" disabled={gerando}
               onClick={() => gerarQuestoes(true)}
               className="min-h-[36px] rounded-full bg-amber-600 px-3 font-bold text-white disabled:opacity-50">
-              {gerando ? `Completando… ${gerandoSeg}s` : `Completar (${faltamGeradas})`}</button>}
+              {gerando ? `Completando… ${gerandoSeg}s` : sessao.fonte === "banco" ? `Completar por IA (${faltamGeradas})` : `Completar (${faltamGeradas})`}</button>}
           </p>}
           {!fim && q && <>
             <div className="mt-3 flex items-center gap-3 text-sm font-bold text-slate-700">
@@ -397,9 +439,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
                 className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>
-              <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false, true)}
+              <button type="button" disabled={gerando}
+                onClick={() => sessao.fonte === "banco" ? buscarBanco(true) : gerarQuestoes(false, true)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">
-                <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas}` : "Gerar novas"}</button>
+                <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas}` : sessao.fonte === "banco" ? "Outras do banco" : "Gerar novas"}</button>
               <button type="button" onClick={() => setSessao(null)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-900 px-4 text-sm font-bold text-white">
                 <ArrowLeft size={16} /> Voltar à lei</button>

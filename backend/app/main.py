@@ -17,7 +17,7 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, questoes_geradas, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -1660,6 +1660,21 @@ async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session 
     except Exception as exc:
         raise HTTPException(502, f"Não consegui gerar as questões agora: {exc}")
 
+
+@app.post("/lei-seca/{key}/questoes/banco")
+def legal_bank_questions(key: str, data: GerarQuestoesIn):
+    """Banco do Spider: questões pré-geradas e etiquetadas por artigo.
+    Instantâneo, sem IA. Só entrega questão do artigo/trecho selecionado;
+    se faltar, avisa quantas faltam para completar por IA."""
+    entry = lei_seca.find_entry(key)
+    if not entry:
+        raise HTTPException(404, "Norma não encontrada no catálogo.")
+    if not data.articles.strip():
+        raise HTTPException(400, "Selecione ao menos um artigo para buscar no banco.")
+    try:
+        return banco_spider.buscar(key, data.articles, data.quantidade, data.excluir_ids)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 @app.post("/lei-seca/{key}/questoes/stream")
 def legal_generate_questions_stream(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):

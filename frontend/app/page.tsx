@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -79,6 +79,7 @@ const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior"
 
 export default function Home() {
  const [view,setView] = useState<View>("painel");
+ const [menuMais,setMenuMais] = useState(false);
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
  const [loaded,setLoaded] = useState(false);
  const [sources,setSources] = useState<Source[]>([]);
@@ -1040,9 +1041,21 @@ export default function Home() {
     </div>
    </div>
   </div>);})()}
+  {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>setMenuMais(false)}>
+   <div role="dialog" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white p-4 pb-8 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200"/>
+    <div className="grid grid-cols-3 gap-2">
+     {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id)).map(([id,label,Icon])=>
+      <button key={id} onClick={()=>{setView(id); setMenuMais(false); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined}
+       className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
+       <Icon size={21}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+    </div>
+   </div>
+  </div>}
   <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
-   <div className="mx-auto grid max-w-xl grid-cols-9">
-    {navItems.map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[10px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={19}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+   <div className="mx-auto grid max-w-xl grid-cols-5">
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;

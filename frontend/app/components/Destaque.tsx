@@ -483,7 +483,7 @@ export function FerramentaDestaque() {
     {notaAberta && <div className="mt-1.5">
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
-        className="w-full min-w-[260px] rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400" />
+        className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400" />
       <div className="mt-1 flex gap-1.5">
         <button type="button" className="min-h-[40px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white"
           onClick={() => { if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, nota.trim()); fechar(); }
@@ -531,7 +531,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
       <div className="flex flex-wrap items-center gap-2">
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nos destaques…"
           aria-label="Buscar nos destaques"
-          className="min-h-[44px] min-w-[180px] flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
+          className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
         {historico.length > 0 && <button type="button" onClick={desfazer}
           className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700">↩ Desfazer</button>}
       </div>

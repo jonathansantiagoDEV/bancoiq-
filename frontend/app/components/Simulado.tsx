@@ -298,7 +298,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-amber-500" />marcada p/ revisar</span>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-10 gap-1.5 sm:grid-cols-12 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
+        <div className="mt-3 grid grid-cols-6 gap-1.5 min-[430px]:grid-cols-8 sm:grid-cols-12 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
           {questoes.map((x, i) => <button key={x.ordem} onClick={() => setIdx(i)}
             aria-label={`Questão ${x.ordem}${x.resposta ? ", respondida" : ", em branco"}${x.marcada_revisar ? ", marcada para revisar" : ""}`}
             aria-current={i === idx ? "true" : undefined}

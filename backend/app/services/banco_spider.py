@@ -1,0 +1,124 @@
+"""Banco do Spider: questões inéditas pré-geradas (pelo Muse) e etiquetadas
+por lei + artigo (+ inciso/parágrafo quando a citação permite certeza).
+
+Regra de condizência, inegociável: só entrega questão cuja etiqueta bate
+com o artigo/trecho selecionado na lei seca. Se houver menos que o pedido,
+entrega as que há e avisa quantas faltam (a tela oferece completar por IA).
+Nunca entrega questão de outro artigo fingindo ser do selecionado.
+Instantâneo: sem chamada de IA, sem limite de camada grátis.
+"""
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+
+from .questoes_geradas import _parse_selection, _label, _balancear
+
+_DATA = Path(__file__).resolve().parent.parent / "data" / "banco-spider.json"
+_BANCO: list[dict] | None = None
+
+# cf88 e cf88-b são a mesma Constituição em duas entradas do catálogo
+_CANONICA = {"cf88-b": "cf88"}
+
+
+def _carregar() -> list[dict]:
+    global _BANCO
+    if _BANCO is None:
+        try:
+            _BANCO = json.loads(_DATA.read_text(encoding="utf-8"))
+        except Exception:
+            _BANCO = []
+    return _BANCO
+
+
+def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
+    """Seleção de artigo inteiro aceita qualquer parte. Seleção de trecho
+    (caput/inciso/parágrafo/alínea) só aceita questão etiquetada naquele
+    trecho — sem etiqueta de parte, não entra (não chutar condizência)."""
+    if not partes_sel:
+        return True
+    if not parte_q:
+        return False
+    for p in partes_sel:
+        if p["kind"] in ("incisos", "paragrafos"):
+            if parte_q["kind"] == p["kind"][:-1]:
+                return True
+        elif parte_q["kind"] == p["kind"] and str(parte_q.get("id")) == str(p.get("id")):
+            return True
+    return False
+
+
+def _rotulo_questao(q: dict) -> str:
+    base = f"{'ADCT ' if q.get('adct') else ''}art. {q['artigo']}"
+    if q.get("sufixo"):
+        base += f"-{q['sufixo']}"
+    elif q["artigo"] <= 9:
+        base += "º"
+    p = q.get("parte")
+    if p:
+        if p["kind"] == "caput":
+            base += ", caput"
+        elif p["kind"] == "inciso":
+            base += f", {p['id']}"
+        elif p["kind"] == "paragrafo":
+            base += ", parágrafo único" if p["id"] == "unico" else f", § {p['id']}º"
+        elif p["kind"] == "alinea":
+            base += f", alínea {p['id']}"
+    return base
+
+
+def buscar(law_key: str, selection: str, quantidade: int,
+           excluir: list[str] | None = None) -> dict:
+    if not (1 <= quantidade <= 20):
+        raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
+    lei = _CANONICA.get(law_key, law_key)
+    chaves = _parse_selection(selection)
+    if not chaves:
+        raise ValueError("Selecione ao menos um artigo para buscar no banco.")
+    excluir = set(excluir or [])
+    candidatas: list[dict] = []
+    for q in _carregar():
+        if q["lei"] != lei or q["id"] in excluir:
+            continue
+        for k in chaves:
+            if (q["artigo"] == k["num"] and (q.get("sufixo") or "") == k["suffix"]
+                    and bool(q.get("adct")) == bool(k["adct"])
+                    and _parte_bate(q.get("parte"), k.get("partes"))):
+                candidatas.append(q)
+                break
+    rng = random.Random()
+    rng.shuffle(candidatas)
+    # distribui entre os artigos selecionados (não entrega tudo de um só
+    # quando há vários), mantendo embaralhamento dentro de cada artigo
+    escolhidas: list[dict] = []
+    por_artigo: dict[tuple, list[dict]] = {}
+    for q in candidatas:
+        por_artigo.setdefault((q["artigo"], q.get("sufixo") or "", bool(q.get("adct"))), []).append(q)
+    filas = list(por_artigo.values())
+    while len(escolhidas) < quantidade and any(filas):
+        for fila in filas:
+            if fila and len(escolhidas) < quantidade:
+                escolhidas.append(fila.pop(0))
+    questions = []
+    for i, q in enumerate(escolhidas):
+        questions.append(_balancear({
+            "id": q["id"], "statement": q["enunciado"], "options": dict(q["alts"]),
+            "answer": q["gab"], "explanation": q["comentario"],
+            "artigo": _rotulo_questao(q), "topico": q.get("topico", ""),
+        }, i, rng))
+    labels = [_label(k) for k in chaves]
+    faltam = quantidade - len(questions)
+    if not questions:
+        aviso = (f"O banco do Spider ainda não tem questão de {', '.join(labels)} "
+                 "nesta lei. Gere por IA ou escolha outro artigo.")
+    elif faltam > 0:
+        aviso = (f"O banco do Spider tem {len(candidatas)} questão(ões) de "
+                 f"{', '.join(labels)}; entreguei {len(questions)} e faltam {faltam}. "
+                 "Complete por IA se quiser fechar a quantidade.")
+    else:
+        aviso = ""
+    return {"questions": questions, "labels": labels, "missing": [],
+            "provider": "banco-spider", "pedidas": quantidade,
+            "entregues": len(questions), "disponiveis": len(candidatas),
+            "faltam": max(0, faltam), "aviso": aviso, "cache": False}
