@@ -4,7 +4,9 @@ O texto NÃO é digitado aqui: é baixado da fonte oficial (Planalto) pelo servi
 e atualizado sob demanda. Assim a lei seca é sempre a versão compilada vigente no site oficial.
 Normas estaduais (PB) não têm URL fixa aqui: use PUT /lei-seca/{key} para informar o link ou colar o texto.
 """
+import gzip
 import re
+import urllib.error
 import urllib.request
 from bs4 import BeautifulSoup
 
@@ -62,41 +64,96 @@ def find_entry(key: str):
                 return t
     return None
 
-ALLOWED_HOSTS = ("planalto.gov.br", "al.pb.gov.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "senado.leg.br", "camara.leg.br")
+ALLOWED_HOSTS = ("planalto.gov.br", "al.pb.gov.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "senado.leg.br", "camara.leg.br", "normas.leg.br", "congressonacional.leg.br")
+
+# Fontes reserva oficiais quando a principal volta incompleta (o Planalto
+# já cortou a CF no art. 24 vindo do servidor). STF publica a CF integral
+# em PDF; é reserva, a principal continua sendo o texto compilado.
+FONTES_RESERVA = {
+    "cf88": ["https://www.stf.jus.br/arquivo/cms/legislacaoConstituicao/anexo/CF.pdf"],
+    "cf88-b": ["https://www.stf.jus.br/arquivo/cms/legislacaoConstituicao/anexo/CF.pdf"],
+}
 
 def host_ok(url: str) -> bool:
     m = re.match(r"^https://([^/]+)/", url or "")
     return bool(m) and any(m.group(1) == h or m.group(1).endswith("." + h) for h in ALLOWED_HOSTS)
 
-def download(url: str) -> str:
+def _baixar_bytes(url: str) -> bytes:
+    """Baixa com gzip e, se a conexão cortar no meio, retoma com Range
+    em partes até completar o Content-Length. O Planalto já entregou a
+    CF cortada no art. 24 para o servidor: read() simples não basta."""
     if not host_ok(url):
         raise ValueError("Endereço não permitido (use um site oficial https).")
-    last_exc = None
-    for _ in range(3):
+    dados = bytearray()
+    total = None
+    codificado_gzip = False
+    ultimo_erro = None
+    for tentativa in range(10):
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                 "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                 "Chrome/126.0 Safari/537.36",
+                   "Accept": "text/html,application/pdf,*/*",
+                   "Accept-Encoding": "gzip"}
+        if dados:
+            # Range sobre a mesma representação (gzip continua gzip):
+            # retoma os bytes comprimidos e só descomprime no fim.
+            headers["Range"] = f"bytes={len(dados)}-"
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (DPE-PB-Questoes)"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                expected = r.headers.get("Content-Length")
-                # read() sem tamanho: se a conexão cair no meio, levanta IncompleteRead
-                # em vez de devolver um texto cortado em silêncio (foi o que cortou a CF no art. 24).
-                raw = r.read()
-            if expected and len(raw) < int(expected):
-                raise ValueError(f"Download incompleto ({len(raw)} de {expected} bytes).")
-            if len(raw) > 30 * 1024 * 1024:
-                raise ValueError("Arquivo grande demais.")
-            break
-        except Exception as exc:  # rede instável: tenta de novo antes de desistir
-            last_exc = exc
-    else:
-        raise ValueError(f"Não consegui baixar o texto completo: {last_exc}")
-    # algumas páginas do Planalto vêm em UTF-16 (ex.: Lei Maria da Penha);
-    # decodificar como utf-8 não levanta erro, só gera lixo — detecta pelo BOM/nulos
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=45) as r:
+                status = getattr(r, "status", 200)
+                if dados and status == 200:
+                    dados = bytearray()  # servidor ignorou o Range: recomeça
+                crange = r.headers.get("Content-Range") or ""
+                m = re.search(r"/(\d+)\s*$", crange)
+                if m:
+                    total = int(m.group(1))
+                elif r.headers.get("Content-Length") and not dados:
+                    total = int(r.headers["Content-Length"])
+                while True:
+                    bloco = r.read(256 * 1024)
+                    if not bloco:
+                        break
+                    dados.extend(bloco)
+                    if len(dados) > 30 * 1024 * 1024:
+                        raise ValueError("Arquivo grande demais.")
+                if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+                    codificado_gzip = True
+            if total is None or len(dados) >= total:
+                bruto = bytes(dados)
+                return gzip.decompress(bruto) if codificado_gzip else bruto
+            ultimo_erro = ValueError(f"incompleto: {len(dados)} de {total} bytes")
+        except Exception as exc:  # corta no meio: retoma de onde parou
+            ultimo_erro = exc
+            if isinstance(exc, ValueError) and "grande demais" in str(exc):
+                raise
+    raise ValueError(f"Não consegui baixar o texto completo: {ultimo_erro}")
+
+def download(url: str) -> str:
+    raw = _baixar_bytes(url)
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[:2000].count(b"\x00") > 100:
         return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         return raw.decode("cp1252", errors="replace")
+
+def _pdf_to_text(raw: bytes) -> str:
+    import fitz  # PyMuPDF, já é dependência do backend
+    doc = fitz.open(stream=raw, filetype="pdf")
+    linhas = []
+    for pagina in doc:
+        for linha in pagina.get_text().split("\n"):
+            txt = re.sub(r"\s+", " ", linha.replace("\xa0", " ")).strip()
+            if txt:
+                linhas.append(txt)
+    # junta "Art." separado do número e remove rodapés de página soltos
+    out = []
+    for l in linhas:
+        if re.fullmatch(r"\d{1,4}", l):
+            continue
+        out.append(l)
+    return "\n".join(out)
 
 def html_to_text(html: str) -> str:
     """Converte a página do Planalto em texto corrido. Remove trechos revogados (tachados)."""
@@ -126,10 +183,30 @@ def html_to_text(html: str) -> str:
             out.append(l)
     return "\n".join(out)
 
-def fetch_law_text(url: str, marker: str = "") -> str:
-    text = html_to_text(download(url))
-    if len(text) < 500:
-        raise ValueError("O texto baixado veio vazio ou curto demais; confira o endereço.")
-    if marker and marker not in text:
-        raise ValueError(f"O texto baixado veio incompleto (não achei '{marker}'); tente atualizar de novo.")
-    return text
+def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
+    """Baixa da fonte principal; se vier incompleta (sem o marcador),
+    tenta as fontes reserva oficiais da norma antes de desistir."""
+    erros = []
+    for alvo in [url] + [u for u in FONTES_RESERVA.get(key, []) if u != url]:
+        try:
+            raw = _baixar_bytes(alvo)
+            if raw[:4] == b"%PDF":
+                text = _pdf_to_text(raw)
+            else:
+                if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[:2000].count(b"\x00") > 100:
+                    html = raw.decode("utf-16", errors="replace")
+                else:
+                    try:
+                        html = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        html = raw.decode("cp1252", errors="replace")
+                text = html_to_text(html)
+            if len(text) < 500:
+                raise ValueError("texto vazio ou curto demais")
+            if marker and marker not in text:
+                raise ValueError(f"incompleto (não achei '{marker}')")
+            return text
+        except Exception as exc:
+            erros.append(f"{alvo}: {exc}")
+    raise ValueError("Não consegui o texto completo em nenhuma fonte oficial. "
+                     + " | ".join(erros))

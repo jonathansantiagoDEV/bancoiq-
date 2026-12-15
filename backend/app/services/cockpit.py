@@ -547,7 +547,22 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
                                ItemRevisao.tipo == "grifo",
                                ItemRevisao.concluido.isnot(True),
                                ItemRevisao.vencimento <= agora).count())
+    disciplinas = []
+    for disciplina in sorted({o["disciplina"] for o in outs.values()}):
+        itens_d = [o for o in outs.values() if o["disciplina"] == disciplina]
+        com_score = [o["score"] for o in itens_d if o["score"] is not None]
+        disciplinas.append({
+            "disciplina": disciplina, "topicos": len(itens_d),
+            "questoes": sum(o["questoes"] for o in itens_d),
+            "tentativas": sum(o["tentativas"] for o in itens_d),
+            "respondidas": sum(o["respondidas"] for o in itens_d),
+            "topicos_concluidos": sum(1 for o in itens_d
+                                      if o["score"] is not None and o["score"] >= 65),
+            "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
+            "revisao_vencidas": sum(o["revisao_vencidas"] for o in itens_d),
+        })
     return {
+        "disciplinas": disciplinas,
         "indicadores": {
             "revisoes_hoje": fila_revisao["vencidas"] + grifos_vencidos,
             "minutos_semana": round(segundos_semana / 60),
@@ -612,14 +627,16 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
             titulo = entrada["title"]
             if alvo in _sem_acento(titulo):
                 leis.append({"key": entrada["key"], "titulo": titulo,
-                             "trecho": ""})
+                             "trecho": "", "linha": None})
                 continue
-            row = textos.get(entrada["key"])
+            # cf88/cf88-b compartilham a mesma cópia guardada
+            row = textos.get("cf88" if entrada["key"] == "cf88-b" else entrada["key"])
             if row and row.content:
                 pos = _sem_acento(row.content).find(alvo)
                 if pos >= 0:
                     inicio = max(0, pos - 80)
                     leis.append({"key": entrada["key"], "titulo": titulo,
+                                 "linha": row.content[:pos].count("\n"),
                                  "trecho": row.content[inicio:pos + len(termo) + 120]
                                            .replace("\n", " ")})
             if len(leis) >= limite:

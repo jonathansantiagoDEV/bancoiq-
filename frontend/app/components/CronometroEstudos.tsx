@@ -251,21 +251,21 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // passa a contar a partir do valor editado (ex. faltar 0:10 para
   // testar o alerta em segundos).
   const aplicarFaltaBloco = (ms: number | null) => {
-    if (!estado || concluido(estado)) return;
+    if (estado && concluido(estado)) return;
     if (ms == null) { setErroEdicao("Tempo inválido. Use mm:ss (ex. 0:10) ou minutos (ex. 5)."); return; }
     desbloquearSom();
-    salvar(editarRestanteBloco(estado, Date.now(), ms));
+    // sem sessão: inicia já contando do tempo editado (testar o alerta)
+    salvar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms));
     setErroEdicao(""); setEditFalta("");
-    setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, duracaoFase(estado.faseIdx)))} neste bloco. Contando daí.`);
+    setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, duracaoFase(estado?.faseIdx ?? 0)))} neste bloco. Contando daí.`);
   };
   const aplicarEstudado = () => {
-    if (!estado) return;
     // aqui "1:35" é 1h35 (h:mm), não mm:ss
     const m = editEstudado.trim().match(/^(\d+):([0-5]\d)$/);
     const ms = m ? (Number(m[1]) * 60 + Number(m[2])) * 60 * 1000 : parseTempo(editEstudado);
     if (ms == null) { setErroEdicao("Tempo inválido. Use minutos (ex. 95) ou h:mm (ex. 1:35)."); return; }
     desbloquearSom();
-    salvar(editarEstudado(estado, Date.now(), ms));
+    salvar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms));
     setErroEdicao(""); setEditEstudado("");
     setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, META_MS))}. Contando daí.`);
   };
@@ -334,7 +334,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     </div>
   );
 
-  const secaoEditar = estado && !fim ? (
+  const secaoEditar = !fim ? (
     <div className="mt-4 border-t border-slate-100 pt-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
         <Pencil size={13}/> Editar tempo
@@ -470,6 +470,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <p className="mt-3 text-xs leading-5 text-slate-500">
             O círculo fica flutuante em todas as telas. Segure ~1s para arrastar; toque para ver quanto falta.
           </p>
+          {secaoEditar}
           {secaoAlertas}
         </> : <>
           <div className="mt-3 flex items-end justify-between">

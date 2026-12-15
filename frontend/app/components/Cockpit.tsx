@@ -45,7 +45,7 @@ type Detalhe = TopicoScore & {
 export type AcoesCockpit = {
   onDisciplina?: (disciplina: string) => void;
   onQuestoes: (ids: number[], titulo: string) => void;
-  onLei: (key: string) => void;
+  onLei: (key: string, linha?: number | null) => void;
   onQuestao: (id: number) => void;
   onMapas: () => void;
   onTopico: (disciplina: string, topico: string) => void;
@@ -137,15 +137,21 @@ export function TelaHoje({ api, authToken, acoes }: {
   const [erro, setErro] = useState("");
   const [feitos, setFeitos] = useState<Set<number>>(new Set());
   const carregar = useCallback(() => {
-    chamar("/hoje").then(setDados).catch((e) => setErro(
-      e instanceof TypeError ? "Servidor acordando… recarregue em instantes."
+    // conteúdo progressivo: mostra a última fila guardada na hora e
+    // atualiza em segundo plano (1ª abertura não fica no esqueleto)
+    try {
+      const cache = JSON.parse(localStorage.getItem("bancoiq_hoje_cache") || "null");
+      if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
+    } catch {}
+    chamar("/hoje").then((j) => {
+      setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
+      try { localStorage.setItem("bancoiq_hoje_cache",
+        JSON.stringify({ dados: j, em: Date.now() })); } catch {}
+    }).catch((e) => setErro(
+      e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
                              : e.message));
   }, [chamar]);
   useEffect(() => { carregar(); }, [carregar]);
-  useEffect(() => {
-    chamar("/cockpit/topicos").then((j) => setDisciplinas(j.disciplinas || []))
-      .catch(() => {});
-  }, [chamar]);
 
   const concluirGrifo = async (item: ItemRevisao) => {
     try {
@@ -154,7 +160,7 @@ export function TelaHoje({ api, authToken, acoes }: {
     } catch { /* mantém na tela para tentar de novo */ }
   };
 
-  if (erro) return <div className="rounded-2xl bg-white p-5 shadow-sm">
+  if (erro && !dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
     <div className="font-bold">Hoje</div>
     <p className="mt-2 text-sm text-slate-500">{erro}</p></div>;
   if (!dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
@@ -765,17 +771,17 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
               `${t.disciplina}${t.score !== null ? ` · score ${t.score}` : " · sem dados"}`,
               () => acoes.onTopico(t.disciplina, t.topico)))}
           {secao("Lei seca", resultados.leis, (l: any) =>
-            linha(`l-${l.key}`, l.titulo, l.trecho, () => acoes.onLei(l.key)))}
+            linha(`l-${l.key}`, l.titulo, l.trecho, () => acoes.onLei(l.key, l.linha)))}
           {secao("Questões", resultados.questoes, (q: any) =>
             linha(`q-${q.id}`, `${q.disciplina} · ${q.topico}`, q.trecho,
               () => acoes.onQuestao(q.id)))}
           {secao("Minhas anotações e grifos", resultados.anotacoes, (a: any) => {
             const mq = String(a.scope).match(/^q:(\d+):/);
-            const ml = String(a.scope).match(/^lei:([^:]+):/);
+            const ml = String(a.scope).match(/^lei:([^:]+):(\d+)?/);
             return linha(`a-${a.grupo}`, a.texto || a.nota,
               [a.rotulo, a.nota].filter(Boolean).join(" · "),
               () => mq ? acoes.onQuestao(Number(mq[1]))
-                       : ml ? acoes.onLei(ml[1]) : undefined);
+                       : ml ? acoes.onLei(ml[1], ml[2] ? Number(ml[2]) : null) : undefined);
           })}
           {secao("Mapas mentais", resultados.mapas, (m: any) =>
             linha(`m-${m.id}`, m.titulo, m.disciplina, () => acoes.onMapas()))}

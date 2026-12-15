@@ -141,6 +141,7 @@ export default function Home() {
  const [authErro,setAuthErro] = useState("");
  const [authBusy,setAuthBusy] = useState(false);
  const [servidorAquecendo,setServidorAquecendo] = useState(false); // cold start do plano gratuito
+ const [servidorPronto,setServidorPronto] = useState(false);
  const [authSegundos,setAuthSegundos] = useState(0); // tempo esperando o login responder
  const aquecimentoRef = useRef<Promise<boolean>|null>(null);
  const [claimCount,setClaimCount] = useState<number|null>(null); // respostas locais a oferecer para a conta
@@ -152,7 +153,7 @@ export default function Home() {
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
  const [abrirDisciplina,setAbrirDisciplina] = useState<{nome:string;nonce:number}|null>(null);
  const [revisoesVencidas,setRevisoesVencidas] = useState<number|null>(null);
- const [abrirLei,setAbrirLei] = useState<{key:string;nonce:number}|null>(null);
+ const [abrirLei,setAbrirLei] = useState<{key:string;linha?:number|null;nonce:number}|null>(null);
  const [reacao,setReacao] = useState<Reacao>(null);
  const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
  const comandanteEstado = useRef<EstadoZero>(ESTADO_ZERO_INICIAL); // sequências + anti-repetição
@@ -210,7 +211,7 @@ export default function Home() {
  // "Entrar" nao pagar esse tempo escondido atras de um "Aguarde...".
  const aquecerBackend = useCallback((forcar=false)=>{
    if(aquecimentoRef.current && !forcar) return aquecimentoRef.current;
-   setServidorAquecendo(true);
+   setServidorAquecendo(true); setServidorPronto(false);
    const promessa = (async()=>{
      try{
        const ctrl = new AbortController();
@@ -220,9 +221,11 @@ export default function Home() {
        return r.ok;
      }catch{ return false; }
      finally{ setServidorAquecendo(false); }
+
    })();
    aquecimentoRef.current = promessa;
-   promessa.then(ok=>{ if(!ok && aquecimentoRef.current===promessa) aquecimentoRef.current=null; });
+   promessa.then(ok=>{ setServidorPronto(ok);
+     if(!ok && aquecimentoRef.current===promessa) aquecimentoRef.current=null; });
    return promessa;
  },[]);
  useEffect(()=>{ // acorda o servidor ja na abertura; o acervo espera o
@@ -401,7 +404,7 @@ export default function Home() {
  const acoesCockpit: AcoesCockpit = {
    onDisciplina: (disciplina)=>{ setAbrirDisciplina({nome:disciplina,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
    onQuestoes: (ids,titulo)=>redoQuestions(ids,titulo),
-   onLei: (key)=>{ setAcervoTab("lei"); setAbrirLei({key,nonce:Date.now()}); setView("acervo"); window.scrollTo({top:0}); },
+   onLei: (key,linha)=>{ setAcervoTab("lei"); setAbrirLei({key,linha:linha??null,nonce:Date.now()}); setView("acervo"); window.scrollTo({top:0}); },
    onQuestao: (id)=>reviewQuestion(id),
    onMapas: ()=>{ setAcervoTab("mapas"); setView("acervo"); window.scrollTo({top:0}); },
    onTopico: (disciplina,topico)=>{ setAbrirTopico({disciplina,topico,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
@@ -967,7 +970,11 @@ export default function Home() {
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
       <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
-      {(servidorAquecendo || (authBusy && authSegundos>=4)) && <p role="status" className="text-center text-xs leading-5 text-slate-500">O servidor gratuito dorme sem uso e pode levar até 1 minuto para acordar na primeira vez. Depois disso o login é rápido — e você continua logado neste aparelho.</p>}
+      {servidorAquecendo
+        ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-amber-700"><span className="h-2 w-2 animate-ping rounded-full bg-amber-500"/>Servidor acordando… o plano gratuito dorme sem uso e pode levar até 1 minuto na primeira vez.</p>
+        : servidorPronto
+          ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Servidor pronto. Login rápido.</p>
+          : <p role="status" className="text-center text-xs leading-5 text-slate-500">Verificando o servidor…</p>}
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
      <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>

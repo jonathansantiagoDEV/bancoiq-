@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 from . import ai_extract
 
@@ -223,24 +224,8 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
     return "\n\n".join(parts), labels, missing
 
 
-def generate(law_title: str, law_text: str, selection: str, quantidade: int) -> dict:
-    if quantidade not in (5, 10, 20):
-        raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
-    if not ai_extract.available():
-        raise ValueError("A geração por IA está desligada neste servidor (sem chave Gemini/Claude). "
-                         "Cadastre GEMINI_API_KEY no Render para ligar.")
-    texto, labels, missing = extract_selected(law_text, selection)
-    if not texto.strip():
-        raise ValueError(f"Não encontrei os artigos selecionados neste texto ({', '.join(missing) or selection}).")
-    if len(texto) > 90000:
-        raise ValueError("Artigos demais para gerar de uma vez. Selecione menos artigos ou trechos menores.")
-    prompt = (f"Lei: {law_title}\nArtigos selecionados: {', '.join(labels)}\n"
-              f"Gere exatamente {quantidade} questões inéditas padrão FCC somente sobre o texto abaixo.\n\n"
-              f"--- TEXTO DOS ARTIGOS SELECIONADOS ---\n{texto}")
-    data = ai_extract.call_with_system(SYSTEM, [{"type": "text", "text": prompt}])
-    raw = data.get("questions") or []
-    questions, seen = [], set()
-    for q in raw:
+def _validar(raw, questions, seen, limite):
+    for q in raw or []:
         statement = str(q.get("statement") or "").strip()
         options = q.get("options") or {}
         answer = str(q.get("answer") or "").strip().upper()
@@ -257,11 +242,52 @@ def generate(law_title: str, law_text: str, selection: str, quantidade: int) -> 
         seen.add(key)
         questions.append({"statement": statement, "options": opts, "answer": answer,
                           "explanation": explanation, "artigo": artigo})
-        if len(questions) >= quantidade:
+        if len(questions) >= limite:
             break
+
+def generate(law_title: str, law_text: str, selection: str, quantidade: int,
+             ja_tem: list | None = None) -> dict:
+    """Gera em lotes paralelos de até 5 (uma chamada única de 20 demorava
+    minutos e voltava curta sem avisar). Se faltar, completa com novas
+    chamadas; o retorno diz quantas pediu, quantas entregou e o aviso."""
+    if not (1 <= quantidade <= 20):
+        raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
+    if not ai_extract.available():
+        raise ValueError("A geração por IA está desligada neste servidor (sem chave Gemini/Claude). "
+                         "Cadastre GEMINI_API_KEY no Render para ligar.")
+    texto, labels, missing = extract_selected(law_text, selection)
+    if not texto.strip():
+        raise ValueError(f"Não encontrei os artigos selecionados neste texto ({', '.join(missing) or selection}).")
+    if len(texto) > 90000:
+        raise ValueError("Artigos demais para gerar de uma vez. Selecione menos artigos ou trechos menores.")
+    questions, seen = [], set()
+    for q in ja_tem or []:  # completar: não repetir o que já foi entregue
+        seen.add(re.sub(r"\W+", "", str(q.get("statement") or "").lower())[:120])
+    def lote(n, rodada):
+        prompt = (f"Lei: {law_title}\nArtigos selecionados: {', '.join(labels)}\n"
+                  f"Gere exatamente {n} questões inéditas padrão FCC somente sobre o texto abaixo. "
+                  f"Rodada {rodada}: varie os pontos cobrados, sem repetir regras de outras rodadas.\n\n"
+                  f"--- TEXTO DOS ARTIGOS SELECIONADOS ---\n{texto}")
+        data = ai_extract.call_with_system(SYSTEM, [{"type": "text", "text": prompt}])
+        return data.get("questions") or []
+    erros = []
+    for rodada in range(3):
+        faltam = quantidade - len(questions)
+        if faltam <= 0:
+            break
+        tamanhos = []
+        while faltam > 0:
+            tamanhos.append(min(5, faltam)); faltam -= tamanhos[-1]
+        with ThreadPoolExecutor(max_workers=min(4, len(tamanhos))) as ex:
+            futuros = [ex.submit(lote, n, rodada + 1) for n in tamanhos]
+            for f in futuros:
+                try:
+                    _validar(f.result(timeout=200), questions, seen, quantidade)
+                except Exception as exc:
+                    erros.append(str(exc)[:200])
     if not questions:
-        raise ValueError("A IA não devolveu questões válidas desta vez. Tente de novo.")
-    # embaralha alternativas e balanceia o gabarito entre as letras
+        raise ValueError("A IA não devolveu questões válidas desta vez. Tente de novo."
+                         + (f" ({erros[0]})" if erros else ""))
     rng = random.Random()
     for i, q in enumerate(questions):
         correta = q["options"][q["answer"]]
@@ -272,5 +298,11 @@ def generate(law_title: str, law_text: str, selection: str, quantidade: int) -> 
         for L in "ABCDE":
             novas[L] = correta if L == alvo else next(it)
         q["options"], q["answer"] = novas, alvo
+    aviso = ""
+    if len(questions) < quantidade:
+        aviso = (f"Pedi {quantidade} e a IA entregou {len(questions)} válidas "
+                 f"após completar em rodadas. Toque em Completar para gerar "
+                 f"as {quantidade - len(questions)} que faltam.")
     return {"questions": questions, "labels": labels, "missing": missing,
-            "provider": ai_extract.provider()}
+            "provider": ai_extract.provider(), "pedidas": quantidade,
+            "entregues": len(questions), "aviso": aviso}

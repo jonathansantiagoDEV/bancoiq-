@@ -1558,8 +1558,13 @@ def sincronizar_respostas(data: SincronizarIn, aluno: str = Depends(aluno_id),
 # ---------------- Lei seca ----------------
 STALE_DAYS = 7
 
+# As duas entradas da CF (Legislação e Constitucional) são o MESMO texto:
+# compartilham a mesma linha guardada, nunca divergem.
+_CHAVE_CANONICA = {"cf88-b": "cf88"}
+
 def _legal_row(db: Session, key: str):
-    return db.query(LegalText).filter_by(owner_id=OWNER, key=key).first()
+    return db.query(LegalText).filter_by(
+        owner_id=OWNER, key=_CHAVE_CANONICA.get(key, key)).first()
 
 def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalText:
     row = _legal_row(db, entry["key"])
@@ -1567,13 +1572,15 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     if not target:
         raise HTTPException(400, "Esta norma não tem endereço oficial cadastrado. Informe o link ou cole o texto.")
     try:
-        text = lei_seca.fetch_law_text(target, entry.get("marker", ""))
+        text = lei_seca.fetch_law_text(target, entry.get("marker", ""), entry["key"])
     except Exception as exc:
         if row:
             row.last_error = str(exc)[:500]; db.commit()
         raise HTTPException(502, f"Não consegui baixar o texto oficial agora: {exc}")
     if not row:
-        row = LegalText(owner_id=OWNER, key=entry["key"]); db.add(row)
+        row = LegalText(owner_id=OWNER,
+                        key=_CHAVE_CANONICA.get(entry["key"], entry["key"]))
+        db.add(row)
     row.url, row.content, row.fetched_at, row.last_error = target, text, datetime.utcnow(), ""
     db.commit(); db.refresh(row)
     return row
@@ -1653,7 +1660,7 @@ def legal_set_source(key: str, data: LegalSource, db: Session = Depends(get_db))
     if data.content and data.content.strip():
         row = _legal_row(db, key)
         if not row:
-            row = LegalText(owner_id=OWNER, key=key); db.add(row)
+            row = LegalText(owner_id=OWNER, key=_CHAVE_CANONICA.get(key, key)); db.add(row)
         row.content, row.fetched_at, row.last_error = data.content.strip(), datetime.utcnow(), ""
         if data.url: row.url = data.url
         db.commit(); db.refresh(row)

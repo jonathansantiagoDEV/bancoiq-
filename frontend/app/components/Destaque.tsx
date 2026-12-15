@@ -642,7 +642,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
   // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
-  return <div data-marcador-ui className="sticky top-2 z-40 mt-3">
+  return <div data-marcador-ui className="sticky top-2 z-40 mt-3 max-w-full">
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto}
         onClick={() => aberto ? fechar() : abrir()}
@@ -652,26 +652,29 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className="mt-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur">
-      <div className="flex items-stretch gap-1 overflow-x-auto pb-1">
+      className="mt-2 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur">
+      <div className="flex items-center justify-between gap-2 px-1 pb-1">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Comentários</span>
+        <button type="button" onClick={fechar}
+          className="flex min-h-[40px] items-center gap-1 rounded-full bg-slate-900 px-3.5 text-sm font-bold text-white">
+          <X size={16} /> Fechar</button>
+      </div>
+      <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
         {grupos.map((g, gi) => <div key={g.titulo}
-          className={`flex shrink-0 items-stretch gap-1 ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
+          className={`flex max-w-full flex-wrap items-stretch gap-1 ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
           {g.ferramentas.map(({ id, rotulo: r, Icone }) => <button key={id} type="button"
             aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight transition ${
+            className={`flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight transition ${
               ferramenta === id ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300" : "text-slate-600 hover:bg-slate-50"}`}>
             <Icone size={20} /> {r}
           </button>)}
         </div>)}
-        <div className="flex shrink-0 items-stretch gap-1 border-l border-slate-200 pl-1">
+        <div className="flex items-stretch gap-1 border-l border-slate-200 pl-1">
           <button type="button" disabled={!historico.length} title="Desfazer última anotação"
             onClick={desfazer}
-            className="flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50 disabled:opacity-35">
+            className="flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50 disabled:opacity-35">
             <Undo2 size={20} /> Desfazer</button>
-          <button type="button" title="Fechar ferramentas" onClick={fechar}
-            className="flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50">
-            <X size={20} /> Fechar</button>
         </div>
       </div>
       {mostraCores && <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
@@ -697,7 +700,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
         <input value={termo} onChange={e => setTermo(e.target.value)} autoFocus
           placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"
-          className="min-h-[44px] min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
+          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
         <button type="submit" className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">
           <Search size={16} /> Destacar todas</button>
       </form>}
