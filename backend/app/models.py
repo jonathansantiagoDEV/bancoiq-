@@ -221,6 +221,11 @@ class DestaqueTexto(Base):
     contexto_antes: Mapped[str] = mapped_column(String(80), default="")
     contexto_depois: Mapped[str] = mapped_column(String(80), default="")
     nota: Mapped[str] = mapped_column(Text, default="")
+    # Barra "Comentários" (estilo Foxit): tipo da anotação e dados livres
+    # em JSON (geometria de desenho/área/caixa/balão/nota). Registros
+    # antigos nascem 'destaque' com dados vazio — nada se perde.
+    tipo: Mapped[str] = mapped_column(String(20), default="destaque")
+    dados: Mapped[str] = mapped_column(Text, default="")
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

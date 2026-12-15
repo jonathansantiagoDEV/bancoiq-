@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import TextoDestaque, { PainelDestaques, type Hl } from "./Destaque";
+import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
 import { parseSelection, articleLineIndexes, saveLawPdf } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X } from "lucide-react";
 
@@ -186,10 +186,14 @@ export default function LeiSeca({ api }: { api: string }) {
           className="ml-auto min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-blue-700 shadow-sm">Ver lei toda</button>
       </p>}
       {pdfMsg && <p className="mt-2 text-xs font-semibold text-amber-700">{pdfMsg}</p>}
-      <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Destaques desta lei" onIr={irAoDestaque}/>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 p-4 text-slate-800">
+      <BarraComentarios superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/>
+      <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800">
+        <div className="relative min-h-full p-4">
         {shown.map(([i, l]) => { const a = artLabel.get(i); return <p key={i} id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""}`}>
           {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p>; })}
+        <CamadaAnotacoes superficie={`lei:${law.key}:superficie`} rotulo={law.title}/>
+        </div>
       </div>
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">

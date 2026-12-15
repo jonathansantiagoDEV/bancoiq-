@@ -23,6 +23,20 @@ Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
 metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
 offline_svc.garantir_colunas(engine)  # attempts.client_id p/ sincronização offline idempotente
+try:
+    # Barra "Comentários": colunas tipo/dados em destaques_texto (idempotente,
+    # sem apagar destaques/notas já salvos; antigos viram tipo='destaque').
+    from sqlalchemy import inspect as _inspect, text as _text
+    _insp = _inspect(engine)
+    if "destaques_texto" in _insp.get_table_names():
+        _existentes = {c["name"] for c in _insp.get_columns("destaques_texto")}
+        with engine.begin() as _con:
+            if "tipo" not in _existentes:
+                _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN tipo VARCHAR(20) DEFAULT 'destaque'"))
+            if "dados" not in _existentes:
+                _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN dados TEXT DEFAULT ''"))
+except Exception:
+    logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
 if settings.seed_acervo:
     try:
         from .database import SessionLocal as _SessionLocal
@@ -1016,6 +1030,8 @@ def excluir_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Dep
 # (owner_id, client_id) único = reenviar nunca duplica. Logado, os
 # destaques são da conta e aparecem em qualquer aparelho.
 _CORES_DESTAQUE = {"amarelo", "verde", "rosa", "azul", "laranja", "roxo", "vermelho", "turquesa"}
+_TIPOS_ANOTACAO = {"destaque", "sublinhado", "tachado", "ondulado",
+                   "nota", "caixa", "balao", "desenho", "area"}
 
 class _DestaqueIn(_BaseModel):
     client_id: str
@@ -1029,6 +1045,8 @@ class _DestaqueIn(_BaseModel):
     contexto_antes: str = ""
     contexto_depois: str = ""
     nota: str = ""
+    tipo: str = "destaque"  # barra "Comentários"; antigo sem tipo = destaque
+    dados: str = ""  # JSON livre (geometria); teto validado no sync
     atualizado_em: str = ""  # ISO do aparelho; o mais novo vence
 
 class _DestaquesSyncIn(_BaseModel):
@@ -1040,6 +1058,8 @@ def _destaque_out(d: DestaqueTexto) -> dict:
             "rotulo": d.rotulo or "", "inicio": d.inicio, "fim": d.fim, "cor": d.cor,
             "texto": d.texto or "", "contexto_antes": d.contexto_antes or "",
             "contexto_depois": d.contexto_depois or "", "nota": d.nota or "",
+            "tipo": getattr(d, "tipo", None) or "destaque",
+            "dados": getattr(d, "dados", None) or "",
             "atualizado_em": (d.atualizado_em or d.criado_em).isoformat() + "Z"}
 
 @app.get("/destaques")
@@ -1063,8 +1083,10 @@ def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id)
         client_id = (item.client_id or "").strip()[:80]
         scope = (item.scope or "").strip()[:160]
         texto = (item.texto or "")[:4000]
-        if not client_id or not scope or not texto or item.fim <= item.inicio or item.inicio < 0:
-            continue
+        dados = item.dados or ""
+        if (not client_id or not scope or not texto or item.fim <= item.inicio
+                or item.inicio < 0 or len(dados) > 80000):
+            continue  # dados gigante não entra truncado (corromperia o desenho)
         try:
             atualizado = datetime.fromisoformat((item.atualizado_em or "").replace("Z", "+00:00")).replace(tzinfo=None)
         except ValueError:
@@ -1078,7 +1100,9 @@ def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id)
                       cor=item.cor if item.cor in _CORES_DESTAQUE else "amarelo",
                       texto=texto, contexto_antes=(item.contexto_antes or "")[:80],
                       contexto_depois=(item.contexto_depois or "")[:80],
-                      nota=(item.nota or "")[:2000], atualizado_em=atualizado)
+                      nota=(item.nota or "")[:2000],
+                      tipo=item.tipo if item.tipo in _TIPOS_ANOTACAO else "destaque",
+                      dados=dados, atualizado_em=atualizado)
         if existente:
             for campo, valor in campos.items():
                 setattr(existente, campo, valor)

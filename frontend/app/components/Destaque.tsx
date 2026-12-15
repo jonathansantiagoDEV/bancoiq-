@@ -1,30 +1,49 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves,
+  StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
+  Undo2, X, MessageSquareText } from "lucide-react";
 
-/* Marcador de texto completo (padrão extensão tipo Zettamaker):
+/* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
+   "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
    - selecionar trecho (inclusive atravessando linhas/parágrafos/alternativas)
    - 8 cores nomeadas, trocar cor, remover, desfazer (botão e Ctrl+Z)
-   - nota curta ligada ao destaque
-   - painel com busca, filtro por cor e "ir ao trecho"
+   - tipos de texto: destaque, sublinhado, tachado, sublinhado ondulado
+   - tipos sobre a página: nota (pino), caixa de texto, balão de comentário,
+     desenho/lápis livre, destacar área (retângulo)
+   - mão (rolar sem selecionar), apagador, pesquisar & destacar tudo
+   - nota curta ligada ao destaque; painel com busca, filtro e "ir ao trecho"
    - local-first: salva no aparelho na hora e sincroniza com a conta
      (logado aparece em outro aparelho; visitante migra ao entrar)
-   - âncora por texto + contexto: se o conteúdo mudar de posição, relocaliza */
+   - âncora por texto + contexto; anotação espacial ancorada na linha/bloco */
+
+export type TipoAnotacao = "destaque" | "sublinhado" | "tachado" | "ondulado"
+  | "nota" | "caixa" | "balao" | "desenho" | "area";
+export const TIPOS_TEXTO: TipoAnotacao[] = ["destaque", "sublinhado", "tachado", "ondulado"];
+export const ROTULO_TIPO: Record<string, string> = {
+  destaque: "Destaque", sublinhado: "Sublinhado", tachado: "Tachado",
+  ondulado: "Ondulado", nota: "Nota", caixa: "Caixa de texto",
+  balao: "Balão de comentário", desenho: "Desenho", area: "Área destacada",
+};
 
 export type Hl = {
   id: string; grupo: string; scope: string; rotulo: string;
   inicio: number; fim: number; cor: string; texto: string;
   antes: string; depois: string; nota: string; atualizado: string;
+  tipo: TipoAnotacao; dados: string; // JSON livre (geometria espacial)
 };
+const normalizar = (h: Hl): Hl => ({ ...h,
+  tipo: (ROTULO_TIPO[h.tipo] ? h.tipo : "destaque") as TipoAnotacao, dados: h.dados || "" });
 
-export const CORES: Record<string, { nome: string; fundo: string; borda: string }> = {
-  amarelo:  { nome: "Amarelo · importante", fundo: "rgba(250,204,21,.55)",  borda: "#ca8a04" },
-  verde:    { nome: "Verde · entendi",      fundo: "rgba(74,222,128,.50)",  borda: "#16a34a" },
-  rosa:     { nome: "Rosa",                 fundo: "rgba(244,114,182,.50)", borda: "#db2777" },
-  azul:     { nome: "Azul · conceito",      fundo: "rgba(96,165,250,.50)",  borda: "#2563eb" },
-  laranja:  { nome: "Laranja · atenção",    fundo: "rgba(251,146,60,.55)",  borda: "#ea580c" },
-  roxo:     { nome: "Roxo · prazo/número",  fundo: "rgba(192,132,252,.50)", borda: "#9333ea" },
-  vermelho: { nome: "Vermelho · pegadinha", fundo: "rgba(248,113,113,.50)", borda: "#dc2626" },
-  turquesa: { nome: "Turquesa",             fundo: "rgba(45,212,191,.50)",  borda: "#0d9488" },
+export const CORES: Record<string, { nome: string; fundo: string; borda: string; solido: string }> = {
+  amarelo:  { nome: "Amarelo · importante", fundo: "rgba(250,204,21,.55)",  borda: "#ca8a04", solido: "#eab308" },
+  verde:    { nome: "Verde · entendi",      fundo: "rgba(74,222,128,.50)",  borda: "#16a34a", solido: "#22c55e" },
+  rosa:     { nome: "Rosa",                 fundo: "rgba(244,114,182,.50)", borda: "#db2777", solido: "#ec4899" },
+  azul:     { nome: "Azul · conceito",      fundo: "rgba(96,165,250,.50)",  borda: "#2563eb", solido: "#3b82f6" },
+  laranja:  { nome: "Laranja · atenção",    fundo: "rgba(251,146,60,.55)",  borda: "#ea580c", solido: "#f97316" },
+  roxo:     { nome: "Roxo · prazo/número",  fundo: "rgba(192,132,252,.50)", borda: "#9333ea", solido: "#a855f7" },
+  vermelho: { nome: "Vermelho · pegadinha", fundo: "rgba(248,113,113,.50)", borda: "#dc2626", solido: "#ef4444" },
+  turquesa: { nome: "Turquesa",             fundo: "rgba(45,212,191,.50)",  borda: "#0d9488", solido: "#14b8a6" },
 };
 
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -86,7 +105,7 @@ function migrarLegado() {
           if (!itens.has(id)) {
             itens.set(id, { id, grupo: id, scope, rotulo: "", inicio: h.start, fim: h.end,
               cor: CORES[h.color] ? h.color : "amarelo", texto: h.text, antes: "", depois: "",
-              nota: "", atualizado: agora() });
+              nota: "", atualizado: agora(), tipo: "destaque", dados: "" });
             sujos.add(id);
           }
         }
@@ -107,7 +126,7 @@ function garantirCarga() {
         // não mistura nem empurra os da conta anterior para esta.
         itens = new Map(); sujos = new Set(); removidos = new Set();
       } else {
-        itens = new Map((salvo.itens || []).map((h: Hl) => [h.id, h]));
+        itens = new Map((salvo.itens || []).map((h: Hl) => [h.id, normalizar(h)]));
         sujos = new Set(salvo.sujos || []);
         removidos = new Set(salvo.removidos || []);
         if (identSalva !== identidadeAtual) itens.forEach(h => sujos.add(h.id)); // visitante -> conta: migra
@@ -131,7 +150,8 @@ async function puxarServidor() {
         itens.set(s.client_id, { id: s.client_id, grupo: s.grupo || s.client_id, scope: s.scope,
           rotulo: s.rotulo || "", inicio: s.inicio, fim: s.fim, cor: CORES[s.cor] ? s.cor : "amarelo",
           texto: s.texto, antes: s.contexto_antes || "", depois: s.contexto_depois || "",
-          nota: s.nota || "", atualizado: s.atualizado_em });
+          nota: s.nota || "", atualizado: s.atualizado_em,
+          tipo: ROTULO_TIPO[s.tipo] ? s.tipo : "destaque", dados: s.dados || "" });
       }
     }
     salvarLocal(); avisar();
@@ -153,7 +173,8 @@ async function empurrarServidor() {
       body: JSON.stringify({
         itens: enviarItens.map(h => ({ client_id: h.id, grupo: h.grupo, scope: h.scope, rotulo: h.rotulo,
           inicio: h.inicio, fim: h.fim, cor: h.cor, texto: h.texto, contexto_antes: h.antes,
-          contexto_depois: h.depois, nota: h.nota, atualizado_em: h.atualizado })),
+          contexto_depois: h.depois, nota: h.nota, tipo: h.tipo || "destaque",
+          dados: h.dados || "", atualizado_em: h.atualizado })),
         removidos: enviarRemovidos,
       }),
     });
@@ -187,6 +208,14 @@ type Segmento = { scope: string; rotulo: string; inicio: number; fim: number; te
 const registro = new Map<HTMLElement, { scope: string; text: string; rotulo: string }>();
 let barra: { segmentos: Segmento[]; grupoExistente?: string; top: number; left: number; abaixo: boolean } | null = null;
 let listenersInstalados = false;
+
+/* ferramenta ativa da barra "Comentários" (global: uma superfície por vez) */
+export type Ferramenta = "selecionar" | "mao" | TipoAnotacao | "apagador" | "pesquisar";
+let ferramenta: Ferramenta = "selecionar";
+let corAtiva = "amarelo";
+let espessura = 3;
+let superficieAtiva = "";
+function definirFerramenta(f: Ferramenta) { ferramenta = f; if (f !== "selecionar") barra = null; avisar(); }
 
 function offsetNoElemento(el: HTMLElement, node: Node, off: number) {
   let total = 0; const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -223,6 +252,13 @@ function capturarSelecao() {
   };
   document.addEventListener("click", suprimir, { capture: true, once: true });
   setTimeout(() => document.removeEventListener("click", suprimir, { capture: true }), 400);
+  // ferramenta de texto ativa na barra Comentários: selecionar já aplica (Foxit)
+  if (TIPOS_TEXTO.includes(ferramenta as TipoAnotacao)) {
+    aplicarTipo(segmentos, ferramenta as TipoAnotacao, corAtiva, "");
+    try { sel.removeAllRanges(); } catch {}
+    return;
+  }
+  if (ferramenta !== "selecionar") return; // mão/apagador/desenho etc.: sem barrinha
   const r = range.getBoundingClientRect();
   const abaixo = r.top < 150;
   barra = { segmentos, top: abaixo ? r.bottom + 10 : r.top - 10, left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 340)), abaixo };
@@ -248,13 +284,14 @@ function instalarListeners() {
   });
 }
 
-/* aplicar cor sobre segmentos, recortando destaques sobrepostos sem corromper */
-function aplicarCor(segmentos: Segmento[], cor: string, nota: string, grupoExistente?: string) {
+/* aplicar tipo+cor sobre segmentos, recortando sobrepostos DO MESMO TIPO
+   sem corromper (destaque + sublinhado no mesmo trecho convivem) */
+function aplicarTipo(segmentos: Segmento[], tipo: TipoAnotacao, cor: string, nota: string, grupoExistente?: string) {
   const grupo = grupoExistente || novoId();
   const novos: Hl[] = []; const remover: string[] = [];
   for (const seg of segmentos) {
     itens.forEach(h => {
-      if (h.scope !== seg.scope || h.fim <= seg.inicio || h.inicio >= seg.fim) return;
+      if (h.scope !== seg.scope || (h.tipo || "destaque") !== tipo || h.fim <= seg.inicio || h.inicio >= seg.fim) return;
       remover.push(h.id);
       if (h.inicio < seg.inicio) novos.push({ ...h, id: novoId(), fim: seg.inicio,
         texto: h.texto.slice(0, seg.inicio - h.inicio), atualizado: agora() });
@@ -262,9 +299,49 @@ function aplicarCor(segmentos: Segmento[], cor: string, nota: string, grupoExist
         texto: h.texto.slice(seg.fim - h.inicio), atualizado: agora() });
     });
     novos.push({ id: novoId(), grupo, scope: seg.scope, rotulo: seg.rotulo, inicio: seg.inicio,
-      fim: seg.fim, cor, texto: seg.texto, antes: seg.antes, depois: seg.depois, nota, atualizado: agora() });
+      fim: seg.fim, cor, texto: seg.texto, antes: seg.antes, depois: seg.depois, nota,
+      atualizado: agora(), tipo, dados: "" });
   }
   aplicarMudanca(novos, remover);
+  return grupo;
+}
+const aplicarCor = (segmentos: Segmento[], cor: string, nota: string, grupoExistente?: string) =>
+  aplicarTipo(segmentos, "destaque", cor, nota, grupoExistente);
+function trocarTipoGrupo(grupo: string, tipo: TipoAnotacao) {
+  aplicarMudanca([...itens.values()].filter(h => h.grupo === grupo)
+    .map(h => ({ ...h, tipo, atualizado: agora() })), []);
+}
+/* anotação espacial (nota/caixa/balão/desenho/área) numa superfície */
+function adicionarEspacial(superficie: string, rotulo: string, tipo: TipoAnotacao,
+    cor: string, texto: string, dados: Record<string, unknown>, nota = "") {
+  const id = novoId();
+  aplicarMudanca([{ id, grupo: id, scope: superficie, rotulo, inicio: 0, fim: 1, cor,
+    texto: texto.slice(0, 4000) || ROTULO_TIPO[tipo], antes: "", depois: "", nota,
+    atualizado: agora(), tipo, dados: JSON.stringify(dados) }], []);
+  return id;
+}
+function atualizarEspacial(id: string, patch: Partial<Hl>) {
+  const h = itens.get(id); if (!h) return;
+  aplicarMudanca([{ ...h, ...patch, atualizado: agora() }], []);
+}
+/* Pesquisar & Destacar: todas as ocorrências visíveis sob o prefixo */
+function pesquisarEDestacar(prefixo: string, termo: string, cor: string): number {
+  const t = termo.trim().toLowerCase(); if (t.length < 2) return 0;
+  const segmentos: Segmento[] = [];
+  registro.forEach(info => {
+    if (!info.scope.startsWith(prefixo)) return;
+    const baixo = info.text.toLowerCase(); let idx = baixo.indexOf(t);
+    while (idx >= 0 && segmentos.length < 300) {
+      segmentos.push({ scope: info.scope, rotulo: info.rotulo, inicio: idx, fim: idx + t.length,
+        texto: info.text.slice(idx, idx + t.length),
+        antes: info.text.slice(Math.max(0, idx - 40), idx),
+        depois: info.text.slice(idx + t.length, idx + t.length + 40) });
+      idx = baixo.indexOf(t, idx + t.length);
+    }
+  });
+  if (!segmentos.length) return 0;
+  aplicarTipo(segmentos, "destaque", cor, "");
+  return segmentos.length;
 }
 function removerGrupo(grupo: string) {
   aplicarMudanca([], [...itens.values()].filter(h => h.grupo === grupo).map(h => h.id));
@@ -303,28 +380,52 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
     return () => { registro.delete(el); };
   }, [scope, text, rotulo]);
 
-  const meus = [...itens.values()].filter(h => h.scope === scope)
+  const meus = [...itens.values()]
+    .filter(h => h.scope === scope && TIPOS_TEXTO.includes(h.tipo || "destaque"))
     .map(h => ({ h, pos: posicaoEfetiva(h, text) })).filter(x => x.pos)
     .sort((a, b) => a.pos!.inicio - b.pos!.inicio);
-  const segmentos: React.ReactNode[] = []; let pos = 0;
-  for (const { h, pos: p } of meus) {
-    if (p!.inicio < pos) continue; // sobreposição residual: primeiro vence, nada corrompe
-    if (p!.inicio > pos) segmentos.push(text.slice(pos, p!.inicio));
-    const c = CORES[h.cor] || CORES.amarelo;
-    segmentos.push(<mark key={h.id} data-destaque-id={h.id} data-grupo={h.grupo}
-      title={h.nota ? `Nota: ${h.nota}` : "Toque para trocar a cor, anotar ou remover"}
+  // fatia o texto nas fronteiras de todas as anotações: tipos diferentes
+  // sobre o mesmo trecho combinam (fundo + sublinhado + tachado + ondulado)
+  const fronteiras = new Set<number>([0, text.length]);
+  meus.forEach(({ pos: p }) => { fronteiras.add(p!.inicio); fronteiras.add(p!.fim); });
+  const cortes = [...fronteiras].sort((a, b) => a - b);
+  const segmentos: React.ReactNode[] = [];
+  for (let i = 0; i + 1 < cortes.length; i++) {
+    const ini = cortes[i], fim = cortes[i + 1]; if (fim <= ini) continue;
+    const cobrindo = meus.filter(({ pos: p }) => p!.inicio <= ini && p!.fim >= fim);
+    if (!cobrindo.length) { segmentos.push(text.slice(ini, fim)); continue; }
+    const porTipo = (t: TipoAnotacao) => cobrindo.find(({ h }) => (h.tipo || "destaque") === t)?.h;
+    const dest = porTipo("destaque"), sub = porTipo("sublinhado"),
+          tac = porTipo("tachado"), ond = porTipo("ondulado");
+    const principal = dest || sub || tac || ond || cobrindo[0].h;
+    const decoracoes: string[] = []; const coresDecor: string[] = [];
+    if (sub) { decoracoes.push("underline"); coresDecor.push((CORES[sub.cor] || CORES.amarelo).borda); }
+    if (tac) { decoracoes.push("line-through"); coresDecor.push((CORES[tac.cor] || CORES.amarelo).borda); }
+    if (ond) { if (!sub) decoracoes.push("underline"); coresDecor.push((CORES[ond.cor] || CORES.amarelo).borda); }
+    const notaTxt = cobrindo.map(({ h }) => h.nota).find(Boolean);
+    segmentos.push(<mark key={`${principal.id}-${ini}`} data-destaque-id={principal.id} data-grupo={principal.grupo}
+      title={ferramenta === "apagador" ? "Apagar anotação" :
+        notaTxt ? `Nota: ${notaTxt}` : "Toque para trocar cor/tipo, anotar ou remover"}
       onClick={e => { e.stopPropagation(); e.preventDefault();
+        if (ferramenta === "apagador") { // apaga as anotações deste trecho
+          aplicarMudanca([], cobrindo.map(({ h }) => h.id)); return;
+        }
+        if (ferramenta !== "selecionar") return;
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
         const abaixo = r.top < 150;
-        barra = { segmentos: [{ scope, rotulo, inicio: p!.inicio, fim: p!.fim, texto: h.texto, antes: h.antes, depois: h.depois }],
-          grupoExistente: h.grupo, top: abaixo ? r.bottom + 10 : r.top - 10,
+        barra = { segmentos: [{ scope, rotulo, inicio: ini, fim, texto: text.slice(ini, fim),
+            antes: principal.antes, depois: principal.depois }],
+          grupoExistente: principal.grupo, top: abaixo ? r.bottom + 10 : r.top - 10,
           left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 340)), abaixo };
         avisar(); }}
-      style={{ background: c.fundo, color: "inherit", borderRadius: 3, padding: "0 1px",
-        borderBottom: `2px solid ${c.borda}`, cursor: "pointer" }}>{text.slice(p!.inicio, p!.fim)}</mark>);
-    pos = p!.fim;
+      style={{ background: dest ? (CORES[dest.cor] || CORES.amarelo).fundo : "transparent",
+        color: "inherit", borderRadius: 3, padding: "0 1px", cursor: "pointer",
+        borderBottom: dest ? `2px solid ${(CORES[dest.cor] || CORES.amarelo).borda}` : undefined,
+        textDecorationLine: decoracoes.length ? decoracoes.join(" ") : undefined,
+        textDecorationStyle: ond ? "wavy" : undefined,
+        textDecorationColor: coresDecor[0], textDecorationThickness: "2px",
+        textUnderlineOffset: "3px" }}>{text.slice(ini, fim)}</mark>);
   }
-  if (pos < text.length) segmentos.push(text.slice(pos));
   return <span ref={ref}>{segmentos}</span>;
 }
 
@@ -333,11 +434,14 @@ export function FerramentaDestaque() {
   usarVersao();
   const [notaAberta, setNotaAberta] = useState(false);
   const [nota, setNota] = useState("");
+  const [tipoBar, setTipoBar] = useState<TipoAnotacao>("destaque");
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   useEffect(() => {
     if (!barra) { setNotaAberta(false); return; }
     const grupo = barra.grupoExistente;
-    setNota(grupo ? ([...itens.values()].find(h => h.grupo === grupo)?.nota || "") : "");
+    const existente = grupo ? [...itens.values()].find(h => h.grupo === grupo) : undefined;
+    setNota(existente?.nota || "");
+    setTipoBar((existente?.tipo || "destaque") as TipoAnotacao);
     setNotaAberta(false);
   }, [barra?.grupoExistente, barra?.segmentos]);
   if (!barra) return null;
@@ -349,11 +453,17 @@ export function FerramentaDestaque() {
     style={{ position: "fixed", top: b.top, left: b.left, zIndex: 80,
       transform: b.abaixo ? "none" : "translateY(-100%)", maxWidth: "calc(100vw - 16px)" }}
     className="rounded-2xl border border-slate-300 bg-white p-2 shadow-xl">
+    <div className="mb-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Tipo de anotação">
+      {TIPOS_TEXTO.map(t => <button key={t} type="button" aria-pressed={tipoBar === t}
+        onClick={() => { setTipoBar(t); if (b.grupoExistente) trocarTipoGrupo(b.grupoExistente, t); }}
+        className={`min-h-[36px] rounded-full px-2.5 text-xs font-bold ${tipoBar === t ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        {ROTULO_TIPO[t]}</button>)}
+    </div>
     <div className="flex flex-wrap items-center gap-1.5">
       {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-        aria-label={`Destacar em ${info.nome}`} title={info.nome}
+        aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
         onClick={() => { if (b.grupoExistente) trocarCorGrupo(b.grupoExistente, cor);
-          else aplicarCor(b.segmentos, cor, nota); fechar(); }}
+          else aplicarTipo(b.segmentos, tipoBar, cor, nota); fechar(); }}
         className={`h-10 w-10 rounded-full border-2 ${corAtual === cor ? "border-slate-900" : "border-black/20"}`}
         style={{ background: info.fundo }} />)}
     </div>
@@ -400,13 +510,15 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
     .sort((a, b) => a.scope.localeCompare(b.scope) || a.inicio - b.inicio)
     .forEach(h => { const g = grupos.get(h.grupo) || []; g.push(h); grupos.set(h.grupo, g); });
   const lista = [...grupos.entries()].map(([grupo, segs]) => ({ grupo, segs, cor: segs[0].cor,
+    tipo: segs[0].tipo || "destaque",
     texto: segs.map(s => s.texto).join(" … "), nota: segs.find(s => s.nota)?.nota || "",
     rotulo: segs.find(s => s.rotulo)?.rotulo || "" }))
     .filter(x => (!corFiltro || x.cor === corFiltro) &&
       (!busca.trim() || (x.texto + " " + x.nota + " " + x.rotulo).toLowerCase().includes(busca.trim().toLowerCase())));
   const ir = (segs: Hl[]) => {
     if (onIr) { onIr(segs[0]); return; }
-    document.querySelector(`[data-destaque-id="${segs[0].id}"]`)
+    (document.querySelector(`[data-destaque-id="${segs[0].id}"]`) ||
+     document.querySelector(`[data-anotacao-id="${segs[0].id}"]`))
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
@@ -439,7 +551,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
               <span aria-hidden className="mt-1 h-4 w-4 shrink-0 rounded"
                 style={{ background: (CORES[x.cor] || CORES.amarelo).fundo, borderBottom: `2px solid ${(CORES[x.cor] || CORES.amarelo).borda}` }} />
               <div className="min-w-0 flex-1">
-                {x.rotulo && <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">{x.rotulo}</div>}
+                <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">
+                  {ROTULO_TIPO[x.tipo] || "Destaque"}{x.rotulo ? ` · ${x.rotulo}` : ""}</div>
                 <div className="text-sm leading-5 text-slate-800">{x.texto}</div>
                 {x.nota && editandoNota !== x.grupo && <div className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">✎ {x.nota}</div>}
                 {editandoNota === x.grupo && <div className="mt-1">
@@ -463,7 +576,357 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
             </div>
           </li>)}
         </ul>}
-      <p className="mt-2 text-[11px] text-slate-400">Destaques salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
+      <p className="mt-2 text-[11px] text-slate-400">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>}
+  </div>;
+}
+
+/* =====================================================================
+   Barra "Comentários" estilo Foxit: botão discreto abre o leque de
+   ferramentas; fechar volta ao visual limpo. A camada de anotações
+   espaciais (nota/caixa/balão/desenho/área) fica sobre o conteúdo,
+   ancorada na linha/bloco mais próximo para acompanhar zoom e filtro.
+   ===================================================================== */
+type Geo = { x: number; y: number; ancora?: string; dy?: number;
+  w?: number; h?: number; pontos?: [number, number][]; espessura?: number };
+const lerGeo = (h: Hl): Geo => { try { return JSON.parse(h.dados || "{}"); } catch { return { x: 0, y: 0 }; } };
+const DICAS: Record<string, string> = {
+  mao: "Arraste para rolar sem selecionar texto nem marcar alternativa.",
+  selecionar: "Selecione um trecho para destacar, ou toque numa anotação para editar.",
+  destaque: "Selecione o trecho: o destaque entra na hora, na cor escolhida.",
+  sublinhado: "Selecione o trecho para sublinhar na cor escolhida.",
+  tachado: "Selecione o trecho para tachar na cor escolhida.",
+  ondulado: "Selecione o trecho para o sublinhado ondulado na cor escolhida.",
+  nota: "Toque no ponto do texto onde quer deixar a nota.",
+  caixa: "Toque onde quer a caixa e escreva sua anotação.",
+  balao: "Toque onde quer o balão de comentário e escreva.",
+  desenho: "Desenhe com o dedo ou o mouse sobre o texto.",
+  area: "Arraste para destacar uma área retangular.",
+  apagador: "Toque numa anotação (destaque, desenho, caixa…) para apagar.",
+  pesquisar: "Digite um termo e destaque todas as ocorrências visíveis de uma vez.",
+};
+
+export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
+  { superficie: string; rotulo?: string; prefixoBusca: string }) {
+  usarVersao();
+  const [aberto, setAberto] = useState(false);
+  const [termo, setTermo] = useState("");
+  const [msg, setMsg] = useState("");
+  useEffect(() => { instalarListeners(); garantirCarga(); }, []);
+  // trocou de questão/lei com ferramenta ativa: volta ao selecionar, para a
+  // seleção de texto nunca ficar bloqueada em silêncio numa tela nova
+  useEffect(() => { if (superficieAtiva !== superficie) definirFerramenta("selecionar"); }, [superficie]);
+  const fechar = () => { setAberto(false); setMsg(""); definirFerramenta("selecionar");
+    if (superficieAtiva === superficie) superficieAtiva = ""; };
+  const abrir = () => { setAberto(true); superficieAtiva = superficie; };
+  const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; Icone: any }[] }[] = [
+    { titulo: "Navegar", ferramentas: [
+      { id: "mao", rotulo: "Mão", Icone: Hand },
+      { id: "selecionar", rotulo: "Selecionar", Icone: MousePointer2 } ] },
+    { titulo: "Texto", ferramentas: [
+      { id: "destaque", rotulo: "Destaque", Icone: Highlighter },
+      { id: "sublinhado", rotulo: "Sublinhado", Icone: Underline },
+      { id: "tachado", rotulo: "Tachado", Icone: Strikethrough },
+      { id: "ondulado", rotulo: "Ondulado", Icone: Waves } ] },
+    { titulo: "Comentário", ferramentas: [
+      { id: "nota", rotulo: "Nota", Icone: StickyNote },
+      { id: "caixa", rotulo: "Caixa de texto", Icone: SquareDashed },
+      { id: "balao", rotulo: "Balão", Icone: MessageSquare } ] },
+    { titulo: "Desenho", ferramentas: [
+      { id: "desenho", rotulo: "Lápis", Icone: Pencil },
+      { id: "area", rotulo: "Destacar área", Icone: Square },
+      { id: "apagador", rotulo: "Apagador", Icone: Eraser } ] },
+    { titulo: "Buscar", ferramentas: [
+      { id: "pesquisar", rotulo: "Pesquisar & destacar", Icone: Search } ] },
+  ];
+  const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
+    "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
+  return <div data-marcador-ui className="mt-3">
+    <div className="flex justify-end">
+      <button type="button" aria-expanded={aberto}
+        onClick={() => aberto ? fechar() : abrir()}
+        className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold shadow-sm transition ${
+          aberto ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"}`}>
+        <MessageSquareText size={17} /> Comentários
+      </button>
+    </div>
+    {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
+      className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="flex items-stretch gap-1 overflow-x-auto pb-1">
+        {grupos.map((g, gi) => <div key={g.titulo}
+          className={`flex shrink-0 items-stretch gap-1 ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
+          {g.ferramentas.map(({ id, rotulo: r, Icone }) => <button key={id} type="button"
+            aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
+            onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
+            className={`flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight transition ${
+              ferramenta === id ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300" : "text-slate-600 hover:bg-slate-50"}`}>
+            <Icone size={20} /> {r}
+          </button>)}
+        </div>)}
+        <div className="flex shrink-0 items-stretch gap-1 border-l border-slate-200 pl-1">
+          <button type="button" disabled={!historico.length} title="Desfazer última anotação"
+            onClick={desfazer}
+            className="flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50 disabled:opacity-35">
+            <Undo2 size={20} /> Desfazer</button>
+          <button type="button" title="Fechar ferramentas" onClick={fechar}
+            className="flex min-h-[56px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50">
+            <X size={20} /> Fechar</button>
+        </div>
+      </div>
+      {mostraCores && <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+        <span className="text-xs font-bold text-slate-500">Cor:</span>
+        {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+          aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
+          onClick={() => { corAtiva = cor; avisar(); }}
+          className={`h-9 w-9 rounded-full border-2 ${corAtiva === cor ? "border-slate-900" : "border-black/20"}`}
+          style={{ background: info.fundo }} />)}
+        {ferramenta === "desenho" && <span className="ml-2 flex items-center gap-1">
+          <span className="text-xs font-bold text-slate-500">Traço:</span>
+          {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
+            aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
+            className={`grid h-9 w-10 place-items-center rounded-lg ${espessura === e ? "bg-blue-50 ring-1 ring-blue-300" : "hover:bg-slate-50"}`}>
+            <span className="w-6 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
+          </button>)}
+        </span>}
+      </div>}
+      {ferramenta === "pesquisar" && <form className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
+        onSubmit={e => { e.preventDefault();
+          const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
+          setMsg(n ? `${n} ocorrência(s) destacada(s). Desfazer volta atrás.`
+                   : "Nenhuma ocorrência visível desse termo aqui."); }}>
+        <input value={termo} onChange={e => setTermo(e.target.value)} autoFocus
+          placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"
+          className="min-h-[44px] min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
+        <button type="submit" className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">
+          <Search size={16} /> Destacar todas</button>
+      </form>}
+      <p className="mt-1.5 px-1 text-xs text-slate-500" role="status">{msg || DICAS[ferramenta]}</p>
+    </div>}
+  </div>;
+}
+
+/** Camada espacial sobre o conteúdo. O pai deve ser position:relative. */
+export function CamadaAnotacoes({ superficie, rotulo = "" }:
+  { superficie: string; rotulo?: string }) {
+  usarVersao();
+  const camadaRef = useRef<HTMLDivElement>(null);
+  const [altura, setAltura] = useState(0);
+  const [topos, setTopos] = useState<Record<string, number>>({});
+  const [rascunho, setRascunho] = useState<Geo | null>(null);
+  const [editor, setEditor] = useState<{ id: string | null; tipo: TipoAnotacao;
+    geo: Geo; texto: string } | null>(null);
+  const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
+    rolagem: HTMLElement | null; ultimoX: number; ultimoY: number } | null>(null);
+
+  const espaciais = [...itens.values()].filter(h => h.scope === superficie &&
+    ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || ""));
+  const ativa = superficieAtiva === superficie;
+  const captura = ativa && ["mao", "nota", "caixa", "balao", "desenho", "area"].includes(ferramenta);
+
+  useLayoutEffect(() => {
+    const camada = camadaRef.current; const pai = camada?.parentElement; if (!pai) return;
+    const medir = () => {
+      const base = pai.getBoundingClientRect();
+      if (Math.abs(base.height - altura) > 1) setAltura(base.height);
+      const novos: Record<string, number> = {};
+      pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']").forEach(el => {
+        const chave = el.dataset.anotacaoAncora || el.id;
+        novos[chave] = el.getBoundingClientRect().top - base.top;
+      });
+      setTopos(prev => JSON.stringify(prev) === JSON.stringify(novos) ? prev : novos);
+    };
+    medir();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
+    ro?.observe(pai);
+    return () => ro?.disconnect();
+  });
+
+  const topoDe = (g: Geo): number | null => {
+    if (!g.ancora) return g.y;
+    return g.ancora in topos ? topos[g.ancora] + (g.dy || 0) : null; // âncora fora do filtro: esconde
+  };
+  const ponto = (e: React.PointerEvent) => {
+    const pai = camadaRef.current!.parentElement!;
+    const r = pai.getBoundingClientRect();
+    return { x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)),
+             y: Math.max(0, e.clientY - r.top), clientX: e.clientX, clientY: e.clientY };
+  };
+  const ancorar = (clientX: number, clientY: number, y: number) => {
+    const pai = camadaRef.current!.parentElement!;
+    const base = pai.getBoundingClientRect();
+    const els = document.elementsFromPoint?.(clientX, clientY) || [];
+    for (const el of els) {
+      const alvo = (el as HTMLElement).closest?.("[data-anotacao-ancora], [id^='ln-']") as HTMLElement | null;
+      if (alvo && pai.contains(alvo)) {
+        const chave = alvo.dataset.anotacaoAncora || alvo.id;
+        return { ancora: chave, dy: y - (alvo.getBoundingClientRect().top - base.top) };
+      }
+    }
+    return {};
+  };
+  const rolavel = (): HTMLElement | null => {
+    let el = camadaRef.current?.parentElement || null;
+    while (el) { const st = getComputedStyle(el);
+      if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight) return el;
+      el = el.parentElement; }
+    return null;
+  };
+  const aoDescer = (e: React.PointerEvent) => {
+    if (!captura) return;
+    e.preventDefault(); e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    const p = ponto(e);
+    if (ferramenta === "mao") {
+      arrasto.current = { x: p.x, y: p.y, pontos: [], rolagem: rolavel(),
+        ultimoX: e.clientX, ultimoY: e.clientY }; return;
+    }
+    if (ferramenta === "nota" || ferramenta === "caixa" || ferramenta === "balao") {
+      setEditor({ id: null, tipo: ferramenta, texto: "",
+        geo: { x: p.x, y: p.y, ...ancorar(e.clientX, e.clientY, p.y) } }); return;
+    }
+    arrasto.current = { x: p.x, y: p.y, pontos: [[p.x, p.y]], rolagem: null,
+      ultimoX: e.clientX, ultimoY: e.clientY };
+    setRascunho(ferramenta === "desenho"
+      ? { x: p.x, y: p.y, pontos: [[p.x, p.y]], espessura }
+      : { x: p.x, y: p.y, w: 0, h: 0 });
+  };
+  const aoMover = (e: React.PointerEvent) => {
+    const a = arrasto.current; if (!a) return;
+    e.preventDefault();
+    if (ferramenta === "mao") {
+      const dx = e.clientX - a.ultimoX, dy = e.clientY - a.ultimoY;
+      a.ultimoX = e.clientX; a.ultimoY = e.clientY;
+      if (a.rolagem) { a.rolagem.scrollTop -= dy; a.rolagem.scrollLeft -= dx; }
+      else window.scrollBy(-dx, -dy);
+      return;
+    }
+    const p = ponto(e);
+    if (ferramenta === "desenho") {
+      const ult = a.pontos[a.pontos.length - 1];
+      if (Math.abs(p.x - ult[0]) + Math.abs(p.y - ult[1]) > 0.35 && a.pontos.length < 600)
+        a.pontos.push([Math.round(p.x * 100) / 100, Math.round(p.y)]);
+      setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos], espessura });
+    } else if (ferramenta === "area") {
+      setRascunho({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y),
+        w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) });
+    }
+  };
+  const aoSoltar = (e: React.PointerEvent) => {
+    const a = arrasto.current; arrasto.current = null;
+    if (!a || ferramenta === "mao") { setRascunho(null); return; }
+    const p = ponto(e);
+    if (ferramenta === "desenho" && a.pontos.length > 1) {
+      adicionarEspacial(superficie, rotulo, "desenho", corAtiva, "Desenho à mão livre",
+        { x: a.x, y: a.y, pontos: a.pontos, espessura,
+          ...ancorar(e.clientX, e.clientY, a.y) });
+    } else if (ferramenta === "area" && rascunho && (rascunho.w || 0) > 1 && (rascunho.h || 0) > 8) {
+      adicionarEspacial(superficie, rotulo, "area", corAtiva, "Área destacada",
+        { ...rascunho, ...ancorar(e.clientX, e.clientY, rascunho.y) });
+    }
+    setRascunho(null);
+  };
+  const clicarEspacial = (h: Hl) => (e: React.MouseEvent) => {
+    e.stopPropagation(); e.preventDefault();
+    if (ferramenta === "apagador") { aplicarMudanca([], [h.id]); return; }
+    if (ferramenta !== "selecionar") return;
+    if (h.tipo === "nota" || h.tipo === "caixa" || h.tipo === "balao")
+      setEditor({ id: h.id, tipo: h.tipo, geo: lerGeo(h), texto: h.texto });
+  };
+  const salvarEditor = () => {
+    if (!editor) return;
+    const texto = editor.texto.trim();
+    if (editor.id) {
+      if (texto) atualizarEspacial(editor.id, { texto, cor: corAtiva });
+      else aplicarMudanca([], [editor.id]);
+    } else if (texto) {
+      adicionarEspacial(superficie, rotulo, editor.tipo, corAtiva, texto,
+        { ...editor.geo, w: editor.tipo === "nota" ? undefined : 46 });
+    }
+    setEditor(null);
+  };
+  const clicavel = ferramenta === "selecionar" || ferramenta === "apagador";
+  const desenhos = espaciais.filter(h => h.tipo === "desenho");
+  const caminho = (g: Geo, deslocY: number) => (g.pontos || [])
+    .map(([x, y], i) => `${i ? "L" : "M"}${x},${y + deslocY}`).join(" ");
+
+  return <div ref={camadaRef} data-marcador-ui className="absolute inset-0 z-20"
+    style={{ pointerEvents: captura ? "auto" : "none",
+      touchAction: captura ? "none" : undefined,
+      cursor: !captura ? undefined : ferramenta === "mao" ? "grab" : "crosshair" }}
+    onPointerDown={aoDescer} onPointerMove={aoMover} onPointerUp={aoSoltar}
+    onPointerCancel={() => { arrasto.current = null; setRascunho(null); }}
+    onClick={e => { if (captura) { e.stopPropagation(); e.preventDefault(); } }}>
+    {/* desenhos à mão livre */}
+    <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 100 ${Math.max(altura, 1)}`}
+      preserveAspectRatio="none" style={{ pointerEvents: "none" }} aria-hidden>
+      {desenhos.map(h => { const g = lerGeo(h); const topo = topoDe(g);
+        if (topo === null) return null;
+        return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
+          fill="none" stroke={(CORES[h.cor] || CORES.amarelo).solido}
+          strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" opacity={0.9}
+          style={{ pointerEvents: clicavel ? "stroke" : "none",
+            cursor: ferramenta === "apagador" ? "pointer" : undefined }}
+          onClick={clicarEspacial(h)} />; })}
+      {rascunho?.pontos && <path d={caminho(rascunho, 0)} fill="none"
+        stroke={CORES[corAtiva].solido} strokeWidth={rascunho.espessura || 3}
+        strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={0.9} />}
+    </svg>
+    {/* áreas, notas, caixas e balões */}
+    {espaciais.filter(h => h.tipo !== "desenho").map(h => {
+      const g = lerGeo(h); const topo = topoDe(g); if (topo === null) return null;
+      const c = CORES[h.cor] || CORES.amarelo;
+      const comum = { "data-anotacao-id": h.id, onClick: clicarEspacial(h),
+        style: { left: `${g.x}%`, top: topo, pointerEvents: clicavel ? "auto" as const : "none" as const,
+          cursor: ferramenta === "apagador" ? "pointer" : "pointer" } };
+      if (h.tipo === "area") return <div key={h.id} {...comum} title="Área destacada"
+        className="absolute rounded-md"
+        style={{ ...comum.style, width: `${g.w || 10}%`, height: g.h || 24,
+          background: c.fundo, border: `2px solid ${c.borda}` }} />;
+      if (h.tipo === "nota") return <button key={h.id} type="button" {...comum}
+        title={h.texto} aria-label={`Nota: ${h.texto}`}
+        className="absolute grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white shadow-md"
+        style={{ ...comum.style, background: c.solido }}>
+        <StickyNote size={16} /></button>;
+      if (h.tipo === "balao") return <div key={h.id} {...comum} title={h.texto}
+        className="absolute max-w-[240px] rounded-2xl px-3 py-2 text-sm font-semibold text-slate-800 shadow-md"
+        style={{ ...comum.style, width: `${Math.min(g.w || 46, 70)}%`, background: c.fundo,
+          border: `2px solid ${c.borda}` }}>
+        {h.texto}
+        <span aria-hidden className="absolute -bottom-[7px] left-5 h-3 w-3 rotate-45"
+          style={{ background: c.fundo, borderRight: `2px solid ${c.borda}`,
+            borderBottom: `2px solid ${c.borda}` }} /></div>;
+      return <div key={h.id} {...comum} title={h.texto}
+        className="absolute max-w-[260px] rounded-lg bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-md"
+        style={{ ...comum.style, width: `${Math.min(g.w || 46, 70)}%`,
+          border: `2px dashed ${c.borda}` }}>{h.texto}</div>;
+    })}
+    {rascunho && !rascunho.pontos && <div aria-hidden className="absolute rounded-md"
+      style={{ left: `${rascunho.x}%`, top: rascunho.y, width: `${rascunho.w || 0}%`,
+        height: rascunho.h || 0, background: CORES[corAtiva].fundo,
+        border: `2px solid ${CORES[corAtiva].borda}` }} />}
+    {/* editor de nota/caixa/balão */}
+    {editor && (() => { const topo = topoDe(editor.geo) ?? editor.geo.y; return <div
+      className="absolute z-30 w-[min(300px,86%)] rounded-2xl border border-slate-300 bg-white p-2 shadow-xl"
+      style={{ left: `${Math.min(editor.geo.x, 52)}%`, top: topo + 14, pointerEvents: "auto" }}
+      onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+      <div className="px-1 pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+        {ROTULO_TIPO[editor.tipo]}</div>
+      <textarea value={editor.texto} autoFocus rows={3}
+        onChange={e => setEditor({ ...editor, texto: e.target.value })}
+        placeholder={editor.tipo === "nota" ? "Escreva a nota…" : "Escreva sua anotação…"}
+        aria-label={`Texto da ${ROTULO_TIPO[editor.tipo].toLowerCase()}`}
+        className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400" />
+      <div className="mt-1.5 flex gap-1.5">
+        <button type="button" onClick={salvarEditor}
+          className="min-h-[42px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white">
+          {editor.texto.trim() ? "Salvar" : editor.id ? "Apagar" : "Cancelar"}</button>
+        {editor.id && <button type="button"
+          onClick={() => { aplicarMudanca([], [editor.id!]); setEditor(null); }}
+          className="min-h-[42px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
+        <button type="button" onClick={() => setEditor(null)} aria-label="Fechar editor"
+          className="min-h-[42px] rounded-full px-3 text-sm font-bold text-slate-500 hover:bg-slate-100">✕</button>
+      </div>
+    </div>; })()}
   </div>;
 }
