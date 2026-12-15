@@ -179,6 +179,37 @@ export function fmtHoras(ms: number): string {
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
 }
 
+// Alerta visual dos últimos 10 minutos do bloco de estudo/reta final:
+// a bolinha esquenta de âmbar (10min) para laranja (5min) e vermelho
+// (último minuto), pulsando cada vez mais rápido. Pausa nunca esquenta.
+export const ALERTA_10MIN_MS = 10 * 60 * 1000;
+export function emAlerta10Min(tipo: FaseTipo | null, rodando: boolean, restante: number): boolean {
+  return !!tipo && tipo !== "pausa" && rodando && restante > 0 && restante <= ALERTA_10MIN_MS;
+}
+/** Cor do alerta interpolada: 10min âmbar → 5min laranja → 0 vermelho. */
+export function corAlerta10Min(restante: number): string {
+  const t = Math.min(1, Math.max(0, 1 - restante / ALERTA_10MIN_MS)); // 0..1
+  const paradas: Array<[number, [number, number, number]]> = [
+    [0, [245, 158, 11]],   // âmbar
+    [0.5, [249, 115, 22]], // laranja
+    [1, [239, 68, 68]],    // vermelho
+  ];
+  for (let i = 1; i < paradas.length; i++) {
+    if (t <= paradas[i][0]) {
+      const [t0, c0] = paradas[i - 1], [t1, c1] = paradas[i];
+      const f = (t - t0) / (t1 - t0);
+      const rgb = c0.map((v, j) => Math.round(v + (c1[j] - v) * f));
+      return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    }
+  }
+  return "rgb(239,68,68)";
+}
+/** Duração do pulso: 2s faltando 10min, 0,5s no último minuto. */
+export function pulsoAlertaSeg(restante: number): number {
+  const t = Math.min(1, Math.max(0, 1 - restante / ALERTA_10MIN_MS));
+  return 2 - 1.5 * t;
+}
+
 export function estadoValido(x: any): x is EstadoCronometro {
   return !!x && x.v === 1 && Number.isInteger(x.faseIdx) && x.faseIdx >= 0 &&
     typeof x.rodando === "boolean" && typeof x.estudadoBaseMs === "number";

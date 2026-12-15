@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
-  FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, duracaoFase, editarEstudado,
-  editarRestanteBloco, estadoValido, estudadoMs, faltandoMs, fmtHoras, fmtRelogio,
+  FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
+  editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
+  faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
 } from "../lib/cronometro";
@@ -73,6 +74,40 @@ function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
   try { navigator.vibrate?.(tipo === "fim" ? [250, 100, 250, 100, 400] : [200, 90, 200, 90, 200]); } catch {}
 }
 
+// Explosão sintetizada no navegador (sem arquivo): ruído com filtro
+// varrendo para baixo + subgrave caindo, ~1,3s de estrondo.
+function somExplosao() {
+  try {
+    desbloquearSom();
+    if (!ctxAlerta) return;
+    const ctx = ctxAlerta, t = ctx.currentTime;
+    const dur = 1.3;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const dados = buffer.getChannelData(0);
+    for (let i = 0; i < dados.length; i++) {
+      dados[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dados.length, 1.6);
+    }
+    const ruido = ctx.createBufferSource(); ruido.buffer = buffer;
+    const filtro = ctx.createBiquadFilter(); filtro.type = "lowpass";
+    filtro.frequency.setValueAtTime(3200, t);
+    filtro.frequency.exponentialRampToValueAtTime(90, t + dur);
+    const gRuido = ctx.createGain();
+    gRuido.gain.setValueAtTime(0.9, t);
+    gRuido.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    ruido.connect(filtro); filtro.connect(gRuido); gRuido.connect(ctx.destination);
+    ruido.start(t); ruido.stop(t + dur);
+    const sub = ctx.createOscillator(), gSub = ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(150, t);
+    sub.frequency.exponentialRampToValueAtTime(34, t + 0.9);
+    gSub.gain.setValueAtTime(0.85, t);
+    gSub.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
+    sub.connect(gSub); gSub.connect(ctx.destination);
+    sub.start(t); sub.stop(t + 1.1);
+  } catch {}
+  try { navigator.vibrate?.([320, 60, 220, 60, 420]); } catch {}
+}
+
 export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao }: {
   silencioso?: boolean; disciplinaAtual?: string;
   onQuestao?: () => void; onRevisao?: () => void;
@@ -98,9 +133,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [editEstudado, setEditEstudado] = useState("");
   const [erroEdicao, setErroEdicao] = useState("");
   const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas">("principal");
+  // Explosão ao zerar o bloco: id único por disparo (não repete), centro
+  // capturado no momento (bolinha ou bola gigante) e some sozinha.
+  const [explosao, setExplosao] = useState<{ id: number; cx: number; cy: number; raio: number } | null>(null);
+  const explosaoTimer = useRef<number | null>(null);
   const estadoRef = useRef<EstadoCronometro | null>(null);
   const silenciosoRef = useRef(silencioso);
   silenciosoRef.current = silencioso;
+  const painelRef = useRef(painel);
+  painelRef.current = painel;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
@@ -112,23 +153,42 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     });
   }, []);
 
+  // Explosão visual centrada onde a bola está (pequena ou gigante).
+  const dispararExplosaoVisual = useCallback(() => {
+    if (silenciosoRef.current) return; // simulado: sem explosão
+    const tam = tamAtual();
+    const p = posRef.current ?? { x: window.innerWidth - tam - 16, y: window.innerHeight - tam - 190 };
+    // painel aberto: explode no centro da bola gigante
+    const painelAberto = painelRef.current;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const reserva = vw >= 1024 ? 104 : 116;
+    const diametro = Math.max(280, Math.min(vw - 16, vh - reserva - 16, 560));
+    const cx = painelAberto ? vw / 2 : p.x + tam / 2;
+    const cy = painelAberto ? Math.max(8, (vh - reserva - diametro) / 2) + diametro / 2 : p.y + tam / 2;
+    setExplosao({ id: Date.now(), cx, cy, raio: painelAberto ? diametro / 2 : tam / 2 });
+    if (explosaoTimer.current) window.clearTimeout(explosaoTimer.current);
+    explosaoTimer.current = window.setTimeout(() => setExplosao(null), 1500);
+  }, []);
+
   // Dispara som + voz do alerta (respeita simulado e os interruptores).
-  const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", frase: string) => {
+  // Com `explodir`, o som vira explosão e a animação dispara junto;
+  // a voz entra depois do estrondo, sem falar por cima dele.
+  const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", frase: string, explodir = false) => {
     if (silenciosoRef.current) return; // simulado: só aviso visual
     const p = prefsRef.current;
-    if (p.som) alertaSonoro(tipo);
+    if (explodir) dispararExplosaoVisual();
+    if (p.som) { if (explodir) somExplosao(); else alertaSonoro(tipo); }
     else { try { navigator.vibrate?.([200, 90, 200]); } catch {} }
     if (p.voz) {
-      // A voz entra logo depois do som, sem falar por cima dele.
       window.setTimeout(() => {
         if (silenciosoRef.current) return;
         falarTextoComandante(frase, {
           aoBloqueado: () => setAviso(`${frase} (o navegador bloqueou a voz: toque no cronômetro e em Testar alerta)`),
           aoFalhar: () => setAviso(`${frase} (voz indisponível agora: servidor sem responder)`),
         });
-      }, p.som ? 1400 : 0);
+      }, p.som ? (explodir ? 1700 : 1400) : 0);
     }
-  }, []);
+  }, [dispararExplosaoVisual]);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
     moveu: boolean; amostras: { x: number; y: number; t: number }[] } | null>(null);
   const inercia = useRef<number | null>(null);
@@ -182,7 +242,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       if (novo !== e) {
         salvar(novo);
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : FASES[novo.faseIdx].tipo;
-        dispararAlerta(tipo, FRASES_TRANSICAO[tipo]);
+        // Explode só quando o bloco de estudo/reta final zera AO VIVO
+        // (deadline nos últimos segundos). Recarregar com fase vencida
+        // atravessa no carregamento, sem explosão; aba dormindo muito
+        // tempo também não explode fora de contexto.
+        const explodir = FASES[e.faseIdx].tipo !== "pausa"
+          && e.terminaEm != null && n - e.terminaEm < 4000;
+        dispararAlerta(tipo, FRASES_TRANSICAO[tipo], explodir);
         setAviso(concluido(novo)
           ? "3h de estudo líquido fechadas. Missão cumprida! 🎉"
           : tipo === "pausa" ? "Bloco fechado. Pausa de 10min — levanta, água, longe da tela."
@@ -310,11 +376,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const iniciar = () => { desbloquearSom(); salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
   const encerrar = () => { salvar(null); fecharPainel(); setAviso(""); };
 
-  // Testar o alerta agora (som + voz), sem esperar o bloco acabar.
+  // Testar o alerta agora: explosão (visual + som) e voz, sem esperar
+  // o bloco acabar. Editar para faltar 0:10 testa o caminho real.
   const testarAlerta = () => {
     desbloquearSom();
     const min = prefs.avisoMin > 0 ? prefs.avisoMin : 5;
-    dispararAlerta("aviso", fraseAvisoAntecipado(min));
+    dispararAlerta("aviso", fraseAvisoAntecipado(min), true);
     setAviso(`Teste de alerta: ${fraseAvisoAntecipado(min)}`);
   };
 
@@ -348,7 +415,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const restante = estado ? restanteMs(estado, agora) : 0;
   const estudado = estado ? estudadoMs(estado, agora) : 0;
   const faltando = estado ? faltandoMs(estado, agora) : META_MS;
-  const cor = CORES[fim ? "fim" : !fase ? "parado" : estado && !estado.rodando ? "parado" : fase.tipo];
+  const corBase = CORES[fim ? "fim" : !fase ? "parado" : estado && !estado.rodando ? "parado" : fase.tipo];
+  // Últimos 10min do bloco: cor esquenta âmbar→laranja→vermelho e pulsa.
+  const alerta10 = emAlerta10Min(fase?.tipo ?? null, !!estado?.rodando, restante);
+  const corAlerta = alerta10 ? corAlerta10Min(restante) : null;
+  const cor = corAlerta ? { ...corBase, anel: corAlerta } : corBase;
   const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx) : fim ? 1 : 0;
   const fracaoMeta = estudado / META_MS;
 
@@ -470,8 +541,10 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
-      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"}`}
-      style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam, touchAction: "none" }}>
+      className={`cronometro-circulo fixed z-40 select-none rounded-full bg-white shadow-[0_10px_30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 transition-transform ${painel ? "pointer-events-none opacity-0" : ""} ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
+      style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam, touchAction: "none",
+        ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s`,
+          boxShadow: `0 0 0 4px ${corAlerta}55, 0 10px 30px rgba(15,23,42,0.35)` } : {}) }}>
       <svg viewBox="0 0 84 84" className="absolute inset-0 h-full w-full -rotate-90">
         <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" className="stroke-slate-200"/>
         <circle cx="42" cy="42" r={R} fill="none" stroke={cor.anel} strokeWidth="6"
@@ -480,8 +553,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
-        <span className={cor.texto}>{icone}</span>
-        <span className="font-mono text-[15px] font-bold leading-none text-slate-900">
+        <span className={cor.texto} style={corAlerta ? { color: corAlerta } : undefined}>{icone}</span>
+        <span className="font-mono text-[15px] font-bold leading-none text-slate-900"
+          style={corAlerta ? { color: corAlerta } : undefined}>
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
         <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
@@ -523,7 +597,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <div className="mt-0.5 max-w-full truncate text-sm font-bold text-slate-900">
             {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h líquido"}
           </div>
-          <div className={`mt-1 font-mono text-4xl font-bold leading-none ${cor.texto}`}>
+          <div className={`mt-1 font-mono text-4xl font-bold leading-none ${cor.texto}`}
+            style={corAlerta ? { color: corAlerta } : undefined}>
             {fim ? "3h00" : fase ? fmtRelogio(restante) : "3h00"}
           </div>
           <div className="mt-1 text-[11px] font-medium text-slate-500">
@@ -532,7 +607,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </div>
           <div className="mt-2 h-2 w-[86%] overflow-hidden rounded-full bg-slate-100" aria-hidden>
             <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
-              style={{ width: `${Math.round(fracaoMeta * 100)}%` }}/>
+              style={{ width: `${Math.round(fracaoMeta * 100)}%`,
+                ...(corAlerta ? { backgroundColor: corAlerta } : {}) }}/>
           </div>
           {aviso && <p role="status" className="mt-2 w-full rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-medium leading-4 text-amber-900">{aviso}</p>}
 
@@ -583,5 +659,31 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </div>
       </div>
     </>}
+
+    {/* explosão ao zerar o bloco: partículas + onda, sem bloquear a tela */}
+    {explosao && (
+      <div key={explosao.id} aria-hidden className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+        <span className="explosao-clarao" style={{ left: explosao.cx, top: explosao.cy,
+          width: explosao.raio * 2.4, height: explosao.raio * 2.4 }}/>
+        <span className="explosao-onda" style={{ left: explosao.cx, top: explosao.cy,
+          width: explosao.raio * 2, height: explosao.raio * 2 }}/>
+        <span className="explosao-onda explosao-onda-2" style={{ left: explosao.cx, top: explosao.cy,
+          width: explosao.raio * 2, height: explosao.raio * 2 }}/>
+        {Array.from({ length: 30 }, (_, i) => {
+          const ang = (i / 30) * Math.PI * 2 + (i % 5) * 0.13;
+          const dist = explosao.raio * (1.6 + ((i * 37) % 10) / 6);
+          const cores = ["#f59e0b", "#f97316", "#ef4444", "#fbbf24", "#fff7ed"];
+          return <span key={i} className="explosao-particula" style={{
+            left: explosao.cx, top: explosao.cy,
+            width: 5 + (i % 4) * 2, height: 5 + (i % 4) * 2,
+            backgroundColor: cores[i % cores.length],
+            ["--dx" as any]: `${Math.cos(ang) * dist}px`,
+            ["--dy" as any]: `${Math.sin(ang) * dist + explosao.raio * 0.55}px`,
+            animationDelay: `${(i % 6) * 18}ms`,
+          }}/>;
+        })}
+        <span className="explosao-boom" style={{ left: explosao.cx, top: explosao.cy }}>💥</span>
+      </div>
+    )}
   </>;
 }
