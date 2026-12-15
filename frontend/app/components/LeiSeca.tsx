@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LeiPdfBar from "./LeiPdfBar";
-import { parseSelection } from "../lib/leiPdf";
+import { parseSelection, articleLineIndexes } from "../lib/leiPdf";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -22,6 +22,8 @@ export default function LeiSeca({ api }: { api: string }) {
   const [link, setLink] = useState(""); const [paste, setPaste] = useState("");
   const [arts, setArts] = useState("");
   const [zoom, setZoom] = useState(120);
+  const [filtroTxt, setFiltroTxt] = useState("");
+  const [filtroAtivo, setFiltroAtivo] = useState("");
   const textRef = useRef<HTMLDivElement>(null);
   useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
   const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
@@ -35,17 +37,19 @@ export default function LeiSeca({ api }: { api: string }) {
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
-      setLaw(j); setTerm(""); setArts(""); loadCatalog();
+      setLaw(j); setTerm(""); setArts(""); setFiltroTxt(""); setFiltroAtivo(""); loadCatalog();
     } catch (e) { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
     finally { setLoading(null); }
   };
   const openLaw = (key: string) => { setLaw(null); setErr({ key, msg: "" }); call(key); };
   const lines = useMemo(() => law ? law.text.split("\n") : [], [law]);
+  const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
   const shown = useMemo(() => {
+    const base = filtro ? filtro.indexes.map(i => [i, lines[i]] as const) : lines.map((l, i) => [i, l] as const);
     const t = term.trim().toLowerCase();
-    if (!t) return lines.map((l, i) => [i, l] as const);
-    return lines.map((l, i) => [i, l] as const).filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
-  }, [lines, term]);
+    if (!t) return base;
+    return base.filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
+  }, [lines, term, filtro]);
   // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
   const artLabel = useMemo(() => {
     const m = new Map<number, { label: string; id: string }>(); let adct = false;
@@ -93,6 +97,12 @@ export default function LeiSeca({ api }: { api: string }) {
       </div>
       <LeiPdfBar title={law.title} text={law.text} url={law.url || undefined} fetchedAt={law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z")} arts={arts} setArts={setArts} term={term} />
       {term && <p className="mt-2 text-xs text-slate-500">{shown.length >= 400 ? "400+ trechos (refine a busca)" : `${shown.length} trecho(s)`}</p>}
+      <form onSubmit={e => { e.preventDefault(); setFiltroAtivo(filtroTxt.trim()); }} className="mt-4 flex flex-wrap items-center gap-2">
+        <input value={filtroTxt} onChange={e => setFiltroTxt(e.target.value)} placeholder="Filtrar artigos: 5, 37 ou 5-10" aria-label="Filtrar artigos" className="min-h-[44px] min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-blue-400" />
+        <button type="submit" disabled={!filtroTxt.trim()} className="min-h-[44px] rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40">Mostrar só esses</button>
+        {filtroAtivo && <button type="button" onClick={() => { setFiltroAtivo(""); setFiltroTxt(""); }} className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700">Limpar filtro · ver lei toda</button>}
+      </form>
+      {filtro && <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">Mostrando só: {filtro.found.length ? "art. " + filtro.found.join(", ") : "nenhum artigo"}{filtro.missing.length ? ` · não encontrei: art. ${filtro.missing.join(", ")}` : ""}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Tamanho da letra da lei">
         <span className="text-sm font-semibold text-slate-600">Letra:</span>
         <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)} className="min-h-[44px] min-w-[52px] rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-800 disabled:opacity-40">A−</button>

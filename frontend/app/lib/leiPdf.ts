@@ -94,6 +94,27 @@ export function pickArticles(raw: string, input: string): Picked {
   return { blocks, missing, invalid };
 }
 
+/** Índices das linhas dos artigos pedidos ("5, 37", "5-10", "ADCT 10"), só eles, sem vizinhos. */
+export function articleLineIndexes(lines: string[], input: string): { indexes: number[]; found: string[]; missing: string[] } {
+  const ranges = new Map<string, number[]>(); let adct = false; let cur: string | null = null;
+  lines.forEach((l, i) => {
+    if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(l) && !ART_RE.test(l)) { adct = true; cur = null; }
+    const m = l.match(ART_RE);
+    if (m) { cur = `${adct ? "A" : "C"}${parseInt(m[1], 10)}${(m[2] || "").toUpperCase()}`; if (!ranges.has(cur)) ranges.set(cur, []); }
+    else if (HEAD_RE.test(l)) cur = null;
+    if (cur) ranges.get(cur)!.push(i);
+  });
+  const indexes: number[] = []; const found: string[] = []; const missing: string[] = []; const seen = new Set<string>();
+  for (const k of parseSelection(input).keys) {
+    const id = `${k.adct ? "A" : "C"}${k.num}${k.suffix}`;
+    if (seen.has(id)) continue; seen.add(id);
+    const use = ranges.get(id) || (!k.adct ? ranges.get(`A${k.num}${k.suffix}`) : undefined);
+    if (use) { indexes.push(...use); found.push(`${k.adct ? "ADCT " : ""}${k.num}${k.suffix ? "-" + k.suffix : ""}`); }
+    else missing.push(`${k.adct ? "ADCT " : ""}${k.num}${k.suffix ? "-" + k.suffix : ""}`);
+  }
+  return { indexes, found, missing };
+}
+
 const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
 export type PdfInput = { title: string; text: string; url?: string; fetchedAt?: string; articles?: string; term?: string };
