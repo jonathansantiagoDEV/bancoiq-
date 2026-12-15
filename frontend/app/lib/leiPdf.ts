@@ -76,43 +76,284 @@ export function pickByTerm(raw: string, term: string): Block[] {
   return splitArticles(raw).filter(b => norm(b.lines.join(" ")).includes(t));
 }
 
-export type Picked = { blocks: Block[]; missing: string[]; invalid: string[] };
+export type Picked = { blocks: Block[]; missing: string[]; invalid: string[]; labels: string[] };
 
 export function pickArticles(raw: string, input: string): Picked {
   const all = splitArticles(raw);
-  const { keys, invalid } = parseSelection(input);
-  const blocks: Block[] = []; const missing: string[] = []; const seen = new Set<string>();
+  const { keys, invalid } = parseTrechos(input);
+  const blocks: Block[] = []; const missing: string[] = []; const labels: string[] = [];
   for (const k of keys) {
-    const id = `${k.adct ? "A" : "C"}${k.num}${k.suffix}`;
-    if (seen.has(id)) continue; seen.add(id);
     const found = all.filter(b => b.num === k.num && b.suffix === k.suffix && b.adct === k.adct);
     // se pediu sem "ADCT" e só existe no ADCT (leis que não são a CF), usa mesmo assim
     const fallback = !found.length && !k.adct ? all.filter(b => b.num === k.num && b.suffix === k.suffix) : [];
     const use = found.length ? found : fallback;
-    if (use.length) blocks.push(...use); else missing.push(`${k.adct ? "ADCT " : ""}${k.num}${k.suffix ? "-" + k.suffix : ""}`);
+    if (!use.length) { missing.push(trechoLabel(k)); continue; }
+    if (!k.partes) { blocks.push(...use); labels.push(trechoLabel(k)); continue; }
+    // trechos dentro do artigo: só caput/incisos/parágrafos/alíneas pedidos, identificados
+    const lines: string[] = []; const achadas: Parte[] = [];
+    for (const b of use) {
+      const segs = segmentize(b.lines);
+      const sel = selectSegments(segs, k.partes);
+      for (const g of sel.grupos) {
+        achadas.push(g.parte);
+        if (g.parte.kind !== "caput") lines.push(`${artLabel(k).replace(/^art\./, "Art.")}, ${parteLabel(g.parte)}`);
+        for (const si of g.segs) lines.push(...b.lines.slice(segs[si].start, segs[si].end));
+      }
+      for (const p of sel.faltantes) missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
+    }
+    if (lines.length) { blocks.push({ num: k.num, suffix: k.suffix, adct: k.adct, lines }); labels.push(trechoLabel({ ...k, partes: achadas.length ? achadas : k.partes })); }
   }
-  return { blocks, missing, invalid };
+  return { blocks, missing, invalid, labels };
 }
 
-/** Índices das linhas dos artigos pedidos ("5, 37", "5-10", "ADCT 10"), só eles, sem vizinhos. */
-export function articleLineIndexes(lines: string[], input: string): { indexes: number[]; found: string[]; missing: string[] } {
-  const ranges = new Map<string, number[]>(); let adct = false; let cur: string | null = null;
+// ---------- Trechos dentro do artigo: caput, incisos, parágrafos, alíneas ----------
+
+export type Parte = { kind: "caput" | "inciso" | "paragrafo" | "alinea" | "item" | "incisos" | "paragrafos" | "itens"; id?: string; pai?: string };
+export type TrechoKey = { num: number; suffix: string; adct: boolean; partes: Parte[] | null };
+export type TrechoSelection = { keys: TrechoKey[]; invalid: string[] };
+
+const ROMAN_RE = /^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;
+export const isRoman = (s: string) => s.length > 0 && ROMAN_RE.test(s.toUpperCase());
+export function romanToInt(s: string): number {
+  const v: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+  let n = 0; const u = s.toUpperCase();
+  for (let i = 0; i < u.length; i++) n += (v[u[i + 1]] || 0) > v[u[i]] ? -v[u[i]] : v[u[i]];
+  return n;
+}
+export function intToRoman(n: number): string {
+  const t: [number, string][] = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let r = ""; for (const [v, s] of t) while (n >= v) { r += s; n -= v; } return r;
+}
+
+export const artLabel = (k: { num: number; suffix: string; adct: boolean }) =>
+  `${k.adct ? "ADCT " : ""}art. ${k.num}${k.suffix ? "-" + k.suffix : k.num <= 9 ? "º" : ""}`;
+export function parteLabel(p: Parte): string {
+  switch (p.kind) {
+    case "caput": return "caput";
+    case "inciso": return `${p.pai ? `§ ${p.pai}º, ` : ""}${p.id}`;
+    case "incisos": return "incisos";
+    case "paragrafo": return p.id === "unico" ? "parágrafo único" : `§ ${p.id}º`;
+    case "paragrafos": return "parágrafos";
+    case "alinea": return `${p.pai ? (/^\d+$/.test(p.pai) ? `§ ${p.pai}º, ` : p.pai + ", ") : ""}alínea ${p.id}`;
+    case "item": return `item ${p.id}`;
+    case "itens": return "itens";
+  }
+}
+export const trechoLabel = (k: TrechoKey) =>
+  k.partes?.length ? `${artLabel(k)}, ${k.partes.map(parteLabel).join(", ")}` : artLabel(k);
+
+/**
+ * Sintaxe tolerante, tudo no mesmo campo:
+ * "5, 37" · "5-10" · "5-A" · "ADCT 10" (artigos inteiros)
+ * "5 caput" · "5 XXIII" · "5, XXII, XXIII" · "5 caput + XXIII" · "5 XXII-XXIII"
+ * "37 §6" · "37 § 6º" · "134 §§" (todos os parágrafos) · "5 incisos"
+ * "5 XXII a" (alínea a do inciso XXII) · "37 §6 I" (inciso I do § 6º)
+ * Combinações: "5 XXIII, 37 caput".
+ */
+export function parseTrechos(input: string): TrechoSelection {
+  const invalid: string[] = [];
+  const byId = new Map<string, TrechoKey>();
+  const order: TrechoKey[] = [];
+  let cur: TrechoKey | null = null;
+  let adctPending = false;
+  let expect: "inciso" | "paragrafo" | "alinea" | "item" | null = null;
+  let lastParte: Parte | null = null; // última parte adicionada sem separador (contexto de pai)
+  let rangeArticles = false;
+
+  const getKey = (num: number, suffix: string, adct: boolean): TrechoKey => {
+    const id = `${adct ? "A" : "C"}${num}${suffix}`;
+    let k = byId.get(id);
+    if (!k) { k = { num, suffix, adct, partes: null }; byId.set(id, k); order.push(k); }
+    return k;
+  };
+  const addParte = (p: Parte) => {
+    if (!cur) { invalid.push(parteLabel(p)); return; }
+    if (rangeArticles) { invalid.push(parteLabel(p)); return; }
+    if (!cur.partes) cur.partes = [];
+    // "5 XXII a" = alínea do inciso (não o inciso inteiro); "37 §6 I" = inciso do parágrafo
+    if ((p.kind === "alinea" || p.kind === "inciso") && !p.pai && lastParte &&
+        ((p.kind === "alinea" && (lastParte.kind === "inciso" || lastParte.kind === "paragrafo")) ||
+         (p.kind === "inciso" && lastParte.kind === "paragrafo"))) {
+      p.pai = lastParte.kind === "paragrafo" ? (lastParte.id === "unico" ? "único" : lastParte.id) : lastParte.id;
+      cur.partes = cur.partes.filter(x => x !== lastParte);
+    }
+    if (!cur.partes.some(x => x.kind === p.kind && x.id === p.id && x.pai === p.pai)) cur.partes.push(p);
+    lastParte = p;
+  };
+
+  const tokens = input
+    .replace(/§§/g, " \u0001 ").replace(/§\s*(?=\d)/g, " § ").replace(/§/g, " § ").replace(/\u0001/g, "§§")
+    .replace(/([,;+])/g, " $1 ").replace(/[º°]/g, "")
+    .split(/\s+/).filter(Boolean);
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]; const low = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const next = tokens[i + 1] || "";
+    if (t === "," || t === ";" || t === "+" || low === "e") {
+      if (expect) { invalid.push(t); expect = null; }
+      lastParte = null; continue;
+    }
+    if (/^art(igos?)?\.?$/.test(low)) { lastParte = null; continue; }
+    if (low === "adct") { adctPending = true; lastParte = null; continue; }
+    if (low === "caput") { if (expect) invalid.push(t); expect = null; addParte({ kind: "caput" }); continue; }
+    if (low === "inciso") { expect = "inciso"; continue; }
+    if (low === "incisos") { if (isRoman(next) && next.length > 1 || /^[IVXLC]+$/.test(next)) expect = "inciso"; else addParte({ kind: "incisos" }); continue; }
+    if (low === "paragrafo") { expect = "paragrafo"; continue; }
+    if (low === "paragrafos" || t === "§§") { addParte({ kind: "paragrafos" }); continue; }
+    if (t === "§") { expect = "paragrafo"; continue; }
+    if (low === "alinea") { expect = "alinea"; continue; }
+    if (low === "item") { expect = "item"; continue; }
+    if (low === "itens") { if (/^\d+$/.test(next)) expect = "item"; else addParte({ kind: "itens" }); continue; }
+    if (low === "unico" && expect === "paragrafo") { expect = null; addParte({ kind: "paragrafo", id: "unico" }); continue; }
+
+    if (expect === "paragrafo") {
+      const m = t.match(/^(\d+)(?:-(\d+))?$/);
+      expect = null;
+      if (m) { const a = +m[1], b = m[2] ? +m[2] : a; if (b >= a && b - a <= 60) for (let n = a; n <= b; n++) addParte({ kind: "paragrafo", id: String(n) }); else invalid.push(t); }
+      else invalid.push(t);
+      continue;
+    }
+    if (expect === "item") {
+      expect = null;
+      if (/^\d+$/.test(t)) addParte({ kind: "item", id: String(+t) }); else invalid.push(t);
+      continue;
+    }
+    if (expect === "alinea") {
+      expect = null;
+      if (/^[a-zA-Z]$/.test(t)) addParte({ kind: "alinea", id: t.toLowerCase() }); else invalid.push(t);
+      continue;
+    }
+    // intervalo de incisos: XXII-XXIII
+    let m = t.match(/^([IVXLCivxlc]+)-([IVXLCivxlc]+)$/);
+    if (m && isRoman(m[1]) && isRoman(m[2]) && cur) {
+      expect = null;
+      const a = romanToInt(m[1]), b = romanToInt(m[2]);
+      if (b >= a && b - a <= 80) for (let n = a; n <= b; n++) addParte({ kind: "inciso", id: intToRoman(n) });
+      else invalid.push(t);
+      continue;
+    }
+    // intervalo de artigos: 5-10
+    m = t.match(/^(\d+)-(\d+)$/);
+    if (m) {
+      const a = +m[1], b = +m[2];
+      if (b >= a && b - a <= 400) { for (let n = a; n <= b; n++) cur = getKey(n, "", adctPending); rangeArticles = b > a; }
+      else invalid.push(t);
+      adctPending = false; lastParte = null; expect = null; continue;
+    }
+    // artigo: 5 · 5-A · 5A
+    m = t.match(/^(\d+)(?:-?([A-Za-z]{1,2}))?$/);
+    if (m && expect !== "inciso") {
+      cur = getKey(+m[1], (m[2] || "").toUpperCase(), adctPending);
+      adctPending = false; lastParte = null; rangeArticles = false; continue;
+    }
+    // inciso em romano (maiúsculo, ou minúsculo com 2+ letras): XXIII · xxiii
+    if (cur && isRoman(t) && (/^[IVXLC]+$/.test(t) || t.length > 1)) {
+      expect = null; addParte({ kind: "inciso", id: t.toUpperCase() }); continue;
+    }
+    // alínea solta depois do artigo/inciso: "5 XXII a" (a/e só viram alínea se não ligarem outro trecho)
+    if (cur && /^[a-z]$/.test(t) && !(t === "a" && /^(\d|art|adct)/i.test(next))) {
+      addParte({ kind: "alinea", id: t }); continue;
+    }
+    invalid.push(t); expect = null;
+  }
+  if (expect) invalid.push(expect);
+  if (adctPending && !order.length) invalid.push("ADCT");
+  return { keys: order, invalid };
+}
+
+type Seg = { kind: Parte["kind"]; id?: string; pai?: string; start: number; end: number };
+
+/** Divide as linhas/parágrafos de um artigo em caput, incisos, parágrafos, alíneas e itens. */
+function segmentize(items: string[]): Seg[] {
+  const segs: Seg[] = [{ kind: "caput", start: 0, end: items.length }];
+  let parAtual: string | undefined; let incAtual: string | undefined;
+  items.forEach((l, i) => {
+    if (i === 0) return;
+    let kind: Seg["kind"] | null = null; let id: string | undefined; let pai: string | undefined;
+    let m: RegExpMatchArray | null;
+    if ((m = l.match(/^§\s*(\d+)/))) { kind = "paragrafo"; id = String(+m[1]); parAtual = id; incAtual = undefined; }
+    else if (/^Par[áa]grafo [úu]nico/i.test(l)) { kind = "paragrafo"; id = "unico"; parAtual = "único"; incAtual = undefined; }
+    else if ((m = l.match(/^([IVXLC]+)\s*[-–—.]\s/)) && isRoman(m[1])) { kind = "inciso"; id = m[1].toUpperCase(); pai = parAtual; incAtual = id; }
+    else if ((m = l.match(/^([a-z])\)\s/))) { kind = "alinea"; id = m[1]; pai = incAtual || parAtual; }
+    else if ((m = l.match(/^(\d{1,2})\s*[-–.)]\s/))) { kind = "item"; id = String(+m[1]); pai = incAtual || parAtual; }
+    if (kind) { segs[segs.length - 1].end = i; segs.push({ kind, id, pai, start: i, end: items.length }); }
+  });
+  return segs;
+}
+
+/** Segmentos de cada parte pedida (inciso leva suas alíneas; parágrafo leva seus incisos/alíneas). */
+function selectSegments(segs: Seg[], partes: Parte[]): { grupos: { parte: Parte; segs: number[] }[]; faltantes: Parte[] } {
+  const grupos: { parte: Parte; segs: number[] }[] = []; const faltantes: Parte[] = [];
+  const comFilhos = (idx: number, paraEm: string[]) => {
+    const out = [idx];
+    for (let j = idx + 1; j < segs.length && !paraEm.includes(segs[j].kind); j++) out.push(j);
+    return out;
+  };
+  for (const p of partes) {
+    let idxs: number[] = [];
+    if (p.kind === "caput") idxs = [0];
+    else if (p.kind === "incisos") segs.forEach((s, i) => { if (s.kind === "inciso") idxs.push(...comFilhos(i, ["inciso", "paragrafo"])); });
+    else if (p.kind === "paragrafos") segs.forEach((s, i) => { if (s.kind === "paragrafo") idxs.push(...comFilhos(i, ["paragrafo"])); });
+    else if (p.kind === "itens") segs.forEach((s, i) => { if (s.kind === "item") idxs.push(i); });
+    else {
+      let achou = segs.map((s, i) => [s, i] as const).filter(([s]) =>
+        s.kind === p.kind && s.id === p.id && (!p.pai || s.pai === p.pai));
+      // sem pai indicado, inciso/alínea do caput ganha do homônimo dentro de parágrafo
+      if (!p.pai && achou.some(([s]) => !s.pai)) achou = achou.filter(([s]) => !s.pai);
+      for (const [, i] of achou) {
+        if (p.kind === "paragrafo") idxs.push(...comFilhos(i, ["paragrafo"]));
+        else if (p.kind === "inciso") idxs.push(...comFilhos(i, ["inciso", "paragrafo"]));
+        else idxs.push(i);
+      }
+    }
+    idxs = [...new Set(idxs)].sort((a, b) => a - b);
+    if (idxs.length) grupos.push({ parte: p, segs: idxs }); else faltantes.push(p);
+  }
+  return { grupos, faltantes };
+}
+
+export type LinhaFiltrada = { index: number; header?: string };
+
+/**
+ * Linhas dos artigos/trechos pedidos ("5, 37", "5-10", "5 XXIII", "37 §6"), só eles, sem vizinhos.
+ * Trecho dentro do artigo vem com `header` identificando (ex.: "Art. 5º, XXIII").
+ */
+export function articleLineIndexes(lines: string[], input: string): { entries: LinhaFiltrada[]; indexes: number[]; found: string[]; missing: string[] } {
+  const ocorrencias = new Map<string, number[][]>(); let adct = false; let cur: number[] | null = null;
   lines.forEach((l, i) => {
     if (/ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(l) && !ART_RE.test(l)) { adct = true; cur = null; }
     const m = l.match(ART_RE);
-    if (m) { cur = `${adct ? "A" : "C"}${parseInt(m[1], 10)}${(m[2] || "").toUpperCase()}`; if (!ranges.has(cur)) ranges.set(cur, []); }
-    else if (HEAD_RE.test(l)) cur = null;
-    if (cur) ranges.get(cur)!.push(i);
+    if (m) {
+      const id = `${adct ? "A" : "C"}${parseInt(m[1], 10)}${(m[2] || "").toUpperCase()}`;
+      cur = []; if (!ocorrencias.has(id)) ocorrencias.set(id, []); ocorrencias.get(id)!.push(cur);
+    } else if (HEAD_RE.test(l)) cur = null;
+    if (cur) cur.push(i);
   });
-  const indexes: number[] = []; const found: string[] = []; const missing: string[] = []; const seen = new Set<string>();
-  for (const k of parseSelection(input).keys) {
+  const entries: LinhaFiltrada[] = []; const found: string[] = []; const missing: string[] = [];
+  const jaFoi = new Set<number>();
+  const push = (index: number, header?: string) => { if (!jaFoi.has(index)) { jaFoi.add(index); entries.push(header ? { index, header } : { index }); } };
+  for (const k of parseTrechos(input).keys) {
     const id = `${k.adct ? "A" : "C"}${k.num}${k.suffix}`;
-    if (seen.has(id)) continue; seen.add(id);
-    const use = ranges.get(id) || (!k.adct ? ranges.get(`A${k.num}${k.suffix}`) : undefined);
-    if (use) { indexes.push(...use); found.push(`${k.adct ? "ADCT " : ""}${k.num}${k.suffix ? "-" + k.suffix : ""}`); }
-    else missing.push(`${k.adct ? "ADCT " : ""}${k.num}${k.suffix ? "-" + k.suffix : ""}`);
+    const use = ocorrencias.get(id) || (!k.adct ? ocorrencias.get(`A${k.num}${k.suffix}`) : undefined);
+    if (!use?.length) { missing.push(trechoLabel(k)); continue; }
+    if (!k.partes) { use.forEach(occ => occ.forEach(i => push(i))); found.push(trechoLabel(k)); continue; }
+    const achadas: Parte[] = [];
+    for (const occ of use) {
+      const segs = segmentize(occ.map(i => lines[i]));
+      const sel = selectSegments(segs, k.partes);
+      for (const g of sel.grupos) {
+        if (!achadas.some(p => p.kind === g.parte.kind && p.id === g.parte.id && p.pai === g.parte.pai)) achadas.push(g.parte);
+        let primeiro = true;
+        for (const si of g.segs) for (let j = segs[si].start; j < segs[si].end; j++) {
+          push(occ[j], primeiro && g.parte.kind !== "caput" ? `${artLabel(k).replace(/^art\./, "Art.")}, ${parteLabel(g.parte)}` : undefined);
+          primeiro = false;
+        }
+      }
+      for (const p of sel.faltantes) missing.push(`${artLabel(k)}, ${parteLabel(p)}`);
+    }
+    if (achadas.length) found.push(trechoLabel({ ...k, partes: achadas }));
   }
-  return { indexes, found, missing };
+  return { entries, indexes: entries.map(e => e.index), found, missing };
 }
 
 const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
@@ -182,11 +423,11 @@ export async function saveLawPdf({ title, text, url, fetchedAt, articles, term }
     label = `Artigos que contêm "${term.trim()}" (${bl.length}): ` + bl.map(b => `${b.adct ? "ADCT " : ""}${b.num}${b.suffix ? "-" + b.suffix : ""}`).join(", ");
   } else if (articles && articles.trim()) {
     const pk = pickArticles(text, articles);
-    if (pk.missing.length) warnings.push(`Não encontrei: art. ${pk.missing.join(", ")}`);
+    if (pk.missing.length) warnings.push(`Não encontrei: ${pk.missing.join(", ")}`);
     if (pk.invalid.length) warnings.push(`Ignorado: ${pk.invalid.join(", ")}`);
     if (!pk.blocks.length) return { warnings: warnings.length ? warnings : ["Nenhum artigo encontrado."] };
     body = pk.blocks;
-    label = "Artigos selecionados: " + pk.blocks.map(b => `${b.adct ? "ADCT " : ""}${b.num}${b.suffix ? "-" + b.suffix : ""}`).join(", ");
+    label = "Trechos selecionados: " + pk.labels.join(" · ");
   } else {
     body = [{ lines: reflow(text) }];
   }
