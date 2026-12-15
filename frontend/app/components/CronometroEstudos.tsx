@@ -4,15 +4,21 @@
 // clique curto abre o painel, segurar ~1s arrasta para qualquer lugar
 // (posição salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer } from "lucide-react";
+import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil } from "lucide-react";
 import {
-  FASES, META_MS, avancar, concluido, duracaoFase, estadoValido, estudadoMs,
-  faltandoMs, fmtHoras, fmtRelogio, novoCronometro, pausar, pularPausa,
+  FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, duracaoFase, editarEstudado,
+  editarRestanteBloco, estadoValido, estudadoMs, faltandoMs, fmtHoras, fmtRelogio,
+  fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
 } from "../lib/cronometro";
+import { aquecerComandante, desbloquearComandante, falarTextoComandante, preCarregarLeitura } from "./Comandante";
 
 const CHAVE = "bancoiq_cronometro_estudos";
 const CHAVE_POS = "bancoiq_cronometro_pos";
+const CHAVE_PREFS = "bancoiq_cronometro_alertas";
+
+interface PrefsAlerta { som: boolean; voz: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
+const PREFS_PADRAO: PrefsAlerta = { som: true, voz: true, avisoMin: 5 };
 const TAM = 84;          // diâmetro do círculo (compacto, não cobre a tela)
 const SEGURAR_MS = 900;  // toque longo para arrastar
 
@@ -24,24 +30,41 @@ const CORES: Record<FaseTipo | "fim" | "parado", { anel: string; texto: string; 
   parado:      { anel: "#94a3b8", texto: "text-slate-600",   fundo: "bg-slate-500" },
 };
 
-function bip(tipo: FaseTipo | "fim") {
+// Alerta sonoro claro (não é bipe discreto): sequência de tons fortes,
+// repetida, para o John ouvir mesmo longe da tela. O AudioContext é
+// único e desbloqueado nos toques (iniciar/testar/editar), porque o
+// navegador pode bloquear som sem gesto prévio do usuário.
+let ctxAlerta: AudioContext | null = null;
+function desbloquearSom() {
   try {
     const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (Ctx) {
-      const ctx = new Ctx();
-      const notas = tipo === "pausa" ? [660, 880] : tipo === "fim" ? [880, 880, 1320] : [880, 660];
+    if (!Ctx) return;
+    if (!ctxAlerta) ctxAlerta = new Ctx();
+    void ctxAlerta?.resume();
+  } catch {}
+  desbloquearComandante(); // elemento de áudio da voz, idem
+}
+function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
+  try {
+    desbloquearSom();
+    if (ctxAlerta) {
+      const ctx = ctxAlerta;
+      const notas = tipo === "pausa" ? [784, 988, 784, 988]
+        : tipo === "fim" ? [880, 880, 1175, 1568, 1568]
+        : tipo === "aviso" ? [988, 988, 988]
+        : [988, 784, 988, 784];
       notas.forEach((f, i) => {
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = "sine"; o.frequency.value = f;
-        const t = ctx.currentTime + i * 0.28;
-        g.gain.setValueAtTime(0.12, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.26);
+        o.type = "triangle"; o.frequency.value = f;
+        const t = ctx.currentTime + i * 0.32;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.35, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.32);
       });
-      window.setTimeout(() => ctx.close(), 1600);
     }
   } catch {}
-  try { navigator.vibrate?.(tipo === "fim" ? [200, 100, 200] : [150, 80, 150]); } catch {}
+  try { navigator.vibrate?.(tipo === "fim" ? [250, 100, 250, 100, 400] : [200, 90, 200, 90, 200]); } catch {}
 }
 
 export default function CronometroEstudos({ silencioso = false }: { silencioso?: boolean }) {
@@ -51,9 +74,41 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
   const [aviso, setAviso] = useState("");
   const [arrastando, setArrastando] = useState(false);
   const [posSalva, setPosSalva] = useState<{x:number;y:number}|null>(null);
+  const [prefs, setPrefs] = useState<PrefsAlerta>(PREFS_PADRAO);
+  const [editFalta, setEditFalta] = useState("");
+  const [editEstudado, setEditEstudado] = useState("");
+  const [erroEdicao, setErroEdicao] = useState("");
   const estadoRef = useRef<EstadoCronometro | null>(null);
   const silenciosoRef = useRef(silencioso);
   silenciosoRef.current = silencioso;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+
+  const mudarPrefs = useCallback((p: Partial<PrefsAlerta>) => {
+    setPrefs(atual => {
+      const novo = { ...atual, ...p };
+      try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(novo)); } catch {}
+      return novo;
+    });
+  }, []);
+
+  // Dispara som + voz do alerta (respeita simulado e os interruptores).
+  const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", frase: string) => {
+    if (silenciosoRef.current) return; // simulado: só aviso visual
+    const p = prefsRef.current;
+    if (p.som) alertaSonoro(tipo);
+    else { try { navigator.vibrate?.([200, 90, 200]); } catch {} }
+    if (p.voz) {
+      // A voz entra logo depois do som, sem falar por cima dele.
+      window.setTimeout(() => {
+        if (silenciosoRef.current) return;
+        falarTextoComandante(frase, {
+          aoBloqueado: () => setAviso(`${frase} (o navegador bloqueou a voz: toque no cronômetro e em Testar alerta)`),
+          aoFalhar: () => setAviso(`${frase} (voz indisponível agora: servidor sem responder)`),
+        });
+      }, p.som ? 1400 : 0);
+    }
+  }, []);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
     timer: number | null; arrastou: boolean; moveu: boolean } | null>(null);
 
@@ -81,7 +136,19 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
     } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_POS) || "null");
       if (p && typeof p.x === "number" && typeof p.y === "number") setPosSalva(p); } catch {}
+    try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
+      if (p) setPrefs({ som: p.som !== false, voz: p.voz !== false,
+        avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
   }, [salvar]);
+
+  // Pré-busca as frases da voz da sessão ativa: no fim do bloco o
+  // áudio já está pronto, sem esperar o servidor acordar/sintetizar.
+  useEffect(() => {
+    if (!estado || concluido(estado) || !prefs.voz) return;
+    aquecerComandante();
+    if (prefs.avisoMin > 0) preCarregarLeitura(fraseAvisoAntecipado(prefs.avisoMin));
+    Object.values(FRASES_TRANSICAO).forEach(f => preCarregarLeitura(f));
+  }, [estado?.faseIdx, prefs.voz, prefs.avisoMin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tick: atualiza o relógio e dispara a transição de fase com aviso.
   useEffect(() => {
@@ -93,17 +160,33 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
       if (novo !== e) {
         salvar(novo);
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : FASES[novo.faseIdx].tipo;
-        if (!silenciosoRef.current && !document.hidden) bip(tipo);
+        dispararAlerta(tipo, FRASES_TRANSICAO[tipo]);
         setAviso(concluido(novo)
           ? "3h de estudo líquido fechadas. Missão cumprida! 🎉"
           : tipo === "pausa" ? "Bloco fechado. Pausa de 10min — levanta, água, longe da tela."
           : tipo === "reta-final" ? "Reta final: 30min e você fecha as 3h."
           : "Pausa acabou. Bora pro próximo bloco.");
-        window.setTimeout(() => setAviso(""), 12000);
+        window.setTimeout(() => setAviso(""), 15000);
+        return;
+      }
+      // Aviso antecipado: X min antes do fim do bloco de estudo,
+      // uma vez por bloco (chave salva no estado; editar o tempo limpa).
+      const p = prefsRef.current;
+      if (p.avisoMin > 0 && FASES[e.faseIdx].tipo !== "pausa") {
+        const restante = restanteMs(e, n);
+        const chave = `antes:${e.faseIdx}:${p.avisoMin}`;
+        if (restante > 0 && restante <= p.avisoMin * 60 * 1000 && !(e.avisos || []).includes(chave)) {
+          salvar({ ...e, avisos: [...(e.avisos || []), chave] });
+          dispararAlerta("aviso", fraseAvisoAntecipado(p.avisoMin));
+          setAviso(p.avisoMin === 1
+            ? "Falta 1 minuto para o fim do bloco de estudo."
+            : `Faltam ${p.avisoMin} minutos para o fim do bloco de estudo.`);
+          window.setTimeout(() => setAviso(""), 15000);
+        }
       }
     }, 500);
     return () => window.clearInterval(t);
-  }, [salvar]);
+  }, [salvar, dispararAlerta]);
 
   const posPadrao = () => ({
     x: Math.max(8, window.innerWidth - TAM - 16),
@@ -117,6 +200,7 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
 
   // ---- gesto: clique curto = painel; segurar ~1s = arrastar
   const aoPressionar = (ev: React.PointerEvent) => {
+    desbloquearSom(); // gesto do John libera som/voz dos alertas futuros
     try { (ev.target as HTMLElement).setPointerCapture?.(ev.pointerId); } catch {}
     const g = { x0: ev.clientX, y0: ev.clientY, dx: ev.clientX - posClamp.x,
                 dy: ev.clientY - posClamp.y, timer: null as number | null,
@@ -149,8 +233,39 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
     if (!g.moveu) setPainel(p => !p); // clique curto
   };
 
-  const iniciar = () => { salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
+  const iniciar = () => { desbloquearSom(); salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
   const encerrar = () => { salvar(null); setPainel(false); setAviso(""); };
+
+  // Testar o alerta agora (som + voz), sem esperar o bloco acabar.
+  const testarAlerta = () => {
+    desbloquearSom();
+    const min = prefs.avisoMin > 0 ? prefs.avisoMin : 5;
+    dispararAlerta("aviso", fraseAvisoAntecipado(min));
+    setAviso(`Teste de alerta: ${fraseAvisoAntecipado(min)}`);
+  };
+
+  // Edição manual do tempo: só quando o John aplica. O cronômetro
+  // passa a contar a partir do valor editado (ex. faltar 0:10 para
+  // testar o alerta em segundos).
+  const aplicarFaltaBloco = (ms: number | null) => {
+    if (!estado || concluido(estado)) return;
+    if (ms == null) { setErroEdicao("Tempo inválido. Use mm:ss (ex. 0:10) ou minutos (ex. 5)."); return; }
+    desbloquearSom();
+    salvar(editarRestanteBloco(estado, Date.now(), ms));
+    setErroEdicao(""); setEditFalta("");
+    setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, duracaoFase(estado.faseIdx)))} neste bloco. Contando daí.`);
+  };
+  const aplicarEstudado = () => {
+    if (!estado) return;
+    // aqui "1:35" é 1h35 (h:mm), não mm:ss
+    const m = editEstudado.trim().match(/^(\d+):([0-5]\d)$/);
+    const ms = m ? (Number(m[1]) * 60 + Number(m[2])) * 60 * 1000 : parseTempo(editEstudado);
+    if (ms == null) { setErroEdicao("Tempo inválido. Use minutos (ex. 95) ou h:mm (ex. 1:35)."); return; }
+    desbloquearSom();
+    salvar(editarEstudado(estado, Date.now(), ms));
+    setErroEdicao(""); setEditEstudado("");
+    setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, META_MS))}. Contando daí.`);
+  };
 
   // ---- valores exibidos
   const semSessao = !estado;
@@ -175,6 +290,82 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
     bottom: posClamp.y > (typeof window !== "undefined" ? window.innerHeight : 700) / 2
       ? (typeof window !== "undefined" ? window.innerHeight : 700) - posClamp.y + 10 : undefined,
   } as React.CSSProperties;
+
+  const interruptor = (rotulo: string, ligado: boolean, aoMudar: () => void) => (
+    <button type="button" role="switch" aria-checked={ligado} aria-label={rotulo} onClick={aoMudar}
+      className="flex items-center gap-2 text-sm font-medium text-slate-700">
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${ligado ? "bg-blue-600" : "bg-slate-300"}`}>
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${ligado ? "left-[22px]" : "left-0.5"}`}/>
+      </span>{rotulo}
+    </button>
+  );
+
+  const secaoAlertas = (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Alertas</span>
+        <button onClick={testarAlerta}
+          className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600">
+          <Volume2 size={14}/> Testar alerta agora
+        </button>
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+        {interruptor("Som", prefs.som, () => mudarPrefs({ som: !prefs.som }))}
+        {interruptor("Voz", prefs.voz, () => mudarPrefs({ voz: !prefs.voz }))}
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          Avisar antes
+          <select aria-label="Avisar quantos minutos antes do fim do bloco" value={prefs.avisoMin}
+            onChange={e => mudarPrefs({ avisoMin: Number(e.target.value) })}
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-800">
+            <option value={0}>não</option>
+            <option value={1}>1 min</option>
+            <option value={5}>5 min</option>
+            <option value={10}>10 min</option>
+          </select>
+        </label>
+      </div>
+      <p className="mt-2 text-xs leading-5 text-slate-500">
+        No fim do bloco toca o alerta e a voz avisa a pausa; no fim da pausa, chama de volta.
+        No simulado fica silencioso.
+      </p>
+    </div>
+  );
+
+  const secaoEditar = estado && !fim ? (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <Pencil size={13}/> Editar tempo
+      </div>
+      <div className="mt-2.5 flex gap-2">
+        <input value={editFalta} onChange={e => setEditFalta(e.target.value)}
+          inputMode="numeric" placeholder="Falta no bloco: mm:ss"
+          aria-label="Editar quanto falta neste bloco, em minutos e segundos"
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"/>
+        <button onClick={() => aplicarFaltaBloco(parseTempo(editFalta))}
+          className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+          Aplicar
+        </button>
+      </div>
+      <button onClick={() => aplicarFaltaBloco(10 * 1000)}
+        className="mt-2 w-full rounded-xl border border-amber-300 bg-amber-50 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100">
+        Adiantar p/ faltar 0:10 (testar o alerta)
+      </button>
+      <div className="mt-2 flex gap-2">
+        <input value={editEstudado} onChange={e => setEditEstudado(e.target.value)}
+          inputMode="numeric" placeholder="Já estudado: min ou h:mm"
+          aria-label="Editar total já estudado, em minutos ou horas e minutos"
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"/>
+        <button onClick={aplicarEstudado}
+          className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+          Aplicar
+        </button>
+      </div>
+      {erroEdicao && <p role="alert" className="mt-2 text-xs font-medium text-red-700">{erroEdicao}</p>}
+      <p className="mt-2 text-xs leading-5 text-slate-500">
+        Só muda quando você aplica; depois conta normalmente a partir do tempo editado.
+      </p>
+    </div>
+  ) : null;
 
   return <>
     {/* círculo flutuante */}
@@ -216,7 +407,7 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
     {/* painel ao clicar */}
     {painel && (
       <div role="dialog" aria-label="Cronômetro de estudos"
-        className="fixed z-40 w-80 max-w-[calc(100vw-16px)] rounded-3xl bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200"
+        className="fixed z-40 max-h-[calc(100dvh-24px)] w-80 max-w-[calc(100vw-16px)] overflow-y-auto rounded-3xl bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.35)] ring-1 ring-slate-200"
         style={painelPos}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -241,6 +432,7 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
           <p className="mt-3 text-xs leading-5 text-slate-500">
             O círculo fica flutuante em todas as telas. Segure ~1s para arrastar; toque para ver quanto falta.
           </p>
+          {secaoAlertas}
         </> : <>
           <div className="mt-3 flex items-end justify-between">
             <div>
@@ -293,6 +485,8 @@ export default function CronometroEstudos({ silencioso = false }: { silencioso?:
               <Play size={17}/> Nova sessão de 3h
             </button>
           )}
+          {secaoEditar}
+          {secaoAlertas}
           <p className="mt-3 text-xs leading-5 text-slate-500">
             Segure o círculo ~1s para arrastar. Recarregar a página não perde o tempo.
           </p>

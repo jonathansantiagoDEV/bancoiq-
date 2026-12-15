@@ -29,6 +29,7 @@ export interface EstadoCronometro {
   estudadoBaseMs: number;       // estudo líquido das fases já concluídas
   pos: { x: number; y: number } | null; // posição do flutuante (px)
   iniciadoEm: number;
+  avisos?: string[];            // avisos antecipados já disparados (chaves)
 }
 
 export const duracaoFase = (idx: number) => (FASES[idx]?.minutos ?? 0) * 60 * 1000;
@@ -102,6 +103,66 @@ export function pularPausa(e: EstadoCronometro, agora: number): EstadoCronometro
   return { ...e, faseIdx: idx, rodando: true,
            terminaEm: agora + duracaoFase(idx), restanteMs: duracaoFase(idx) };
 }
+
+/** Edição manual do tempo (só quando o John quer, ex. adiantar para
+ *  testar o alerta): define quanto falta NESTE bloco e o cronômetro
+ *  continua contando a partir daí. Limpa os avisos já disparados para
+ *  o aviso antecipado poder tocar de novo no novo tempo. */
+export function editarRestanteBloco(e: EstadoCronometro, agora: number, novoRestanteMs: number): EstadoCronometro {
+  if (concluido(e)) return e;
+  const restante = Math.min(duracaoFase(e.faseIdx), Math.max(0, Math.round(novoRestanteMs)));
+  return { ...e, restanteMs: restante, avisos: [],
+           terminaEm: e.rodando ? agora + restante : null };
+}
+
+/** Edição manual do total já estudado (líquido): reposiciona a sessão
+ *  na fase coerente com esse total e continua contando dali. Pausas
+ *  anteriores ao ponto editado são consideradas já feitas. */
+export function editarEstudado(e: EstadoCronometro, agora: number, novoEstudadoMs: number): EstadoCronometro {
+  const alvo = Math.min(META_MS, Math.max(0, Math.round(novoEstudadoMs)));
+  if (alvo >= META_MS) {
+    return { ...e, faseIdx: FASES.length, rodando: false, terminaEm: null,
+             restanteMs: 0, estudadoBaseMs: META_MS, avisos: [] };
+  }
+  // segmentos de estudo: [faseIdx, base líquida antes dela]
+  const segmentos: Array<[number, number]> = [[0, 0], [2, 50], [4, 100], [5, 150]];
+  for (const [idx, baseMin] of segmentos) {
+    const base = baseMin * 60 * 1000;
+    if (alvo < base + duracaoFase(idx)) {
+      const restante = base + duracaoFase(idx) - alvo;
+      const rodando = e.rodando || concluido(e);
+      return { ...e, faseIdx: idx, rodando, estudadoBaseMs: base,
+               restanteMs: restante, avisos: [],
+               terminaEm: rodando ? agora + restante : null };
+    }
+  }
+  return e; // inalcançável: alvo < META sempre cai num segmento
+}
+
+/** Aceita "mm:ss", "h:mm:ss" ou minutos puros ("5", "1.5"). null se inválido. */
+export function parseTempo(texto: string): number | null {
+  const t = texto.trim().replace(",", ".");
+  if (!t) return null;
+  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(parseFloat(t) * 60 * 1000);
+  const partes = t.split(":");
+  if (partes.length < 2 || partes.length > 3 || partes.some(p => !/^\d+$/.test(p))) return null;
+  const nums = partes.map(Number);
+  if (nums.slice(1).some(n => n >= 60)) return null;
+  const seg = nums.length === 3 ? nums[0] * 3600 + nums[1] * 60 + nums[2]
+                                : nums[0] * 60 + nums[1];
+  return seg * 1000;
+}
+
+// Frases faladas pela voz do servidor (Comandante) nos alertas.
+export const fraseAvisoAntecipado = (min: number) =>
+  min === 1 ? "Atenção, soldado! Falta um minuto para o fim do bloco de estudo."
+            : `Atenção, soldado! Faltam ${min} minutos para o fim do bloco de estudo.`;
+export const FRASES_TRANSICAO: Record<FaseTipo | "fim", string> = {
+  pausa: "Tempo de estudo encerrado, soldado. Hora da pausa de dez minutos. Levanta, bebe água e sai da tela.",
+  estudo: "Pausa encerrada, soldado. De volta aos estudos!",
+  "reta-final": "Reta final, soldado! Faltam trinta minutos para fechar as três horas de estudo.",
+  fim: "Meta de três horas de estudo concluída. Missão cumprida, soldado!",
+};
 
 export function fmtRelogio(ms: number): string {
   const s = Math.ceil(Math.max(0, ms) / 1000);

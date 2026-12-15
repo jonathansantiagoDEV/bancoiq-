@@ -228,6 +228,24 @@ export function preCarregarLeitura(texto: string) {
   if (texto) void buscarAudioLeitura(texto).catch(() => {});
 }
 
+// Fala um texto curto na voz grave do servidor (mesma da leitura de
+// enunciado) — usada nos alertas do cronômetro de estudos. Nunca usa
+// a voz do aparelho: se o servidor falhar ou o navegador bloquear,
+// avisa pelo callback e quem chamou mostra o aviso visual.
+export function falarTextoComandante(
+  texto: string,
+  opcoes?: { aoFalhar?: () => void; aoBloqueado?: () => void },
+) {
+  if (typeof window === "undefined" || !texto) return;
+  aquecerComandante();
+  void buscarAudioLeitura(texto).then((url) => {
+    tocarAudioGravado(url, {
+      aoFalhar: opcoes?.aoFalhar,
+      aoBloqueado: opcoes?.aoBloqueado,
+    });
+  }).catch(() => opcoes?.aoFalhar?.());
+}
+
 // ------------------------------------------------- voz gravada (MP3)
 // Frases de reação pré-gravadas em /comandante-voz/*.mp3: voz masculina
 // grave e firme, igual em qualquer aparelho — sem depender da voz que o
