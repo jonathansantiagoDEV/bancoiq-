@@ -471,6 +471,21 @@ export function FerramentaDestaque() {
       <button type="button" onClick={() => setNotaAberta(v => !v)}
         className="min-h-[40px] rounded-full px-3 text-sm font-bold text-slate-700 hover:bg-slate-100">
         {nota ? "✎ Nota" : "+ Nota"}</button>
+      <button type="button" title="Criar flashcard de memória com este trecho no verso"
+        onClick={() => {
+          const trecho = b.segmentos.map(x => x.texto).join(" … ").trim();
+          const rotulo = b.segmentos.find(x => x.rotulo)?.rotulo || "Lei seca";
+          try {
+            const chave = "bancoiq_flash_pendentes";
+            const atuais = JSON.parse(localStorage.getItem(chave) || "[]");
+            atuais.push({ id: `lei-${Date.now()}`, frente: `O que diz este trecho? (${rotulo})`,
+              verso: trecho, disciplina: rotulo, origem: "Da lei seca", tipo: "lei" });
+            localStorage.setItem(chave, JSON.stringify(atuais));
+          } catch {}
+          fechar();
+        }}
+        className="min-h-[40px] rounded-full bg-violet-700 px-3 text-sm font-bold text-white hover:bg-violet-800">
+        Virar flashcard</button>
       {b.grupoExistente && <button type="button" aria-label="Remover destaque"
         onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
         className="min-h-[40px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
