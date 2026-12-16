@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -404,6 +404,36 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
         user.foto_perfil = foto
     db.commit()
     return _usuario_out(user)
+
+@app.get("/cronograma")
+def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    import json as _json
+    Base.metadata.create_all(bind=engine)
+    row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
+    try:
+        datas = _json.loads(row.datas) if row else []
+    except Exception:
+        datas = []
+    return {"datas": sorted(datas)}
+
+@app.put("/cronograma")
+def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """União, nunca apaga: concluir/pular em qualquer aparelho soma."""
+    import json as _json, re as _re
+    Base.metadata.create_all(bind=engine)
+    row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
+    atuais = set()
+    if row:
+        try: atuais = set(_json.loads(row.datas) or [])
+        except Exception: atuais = set()
+    novas = {d for d in (data.datas or []) if _re.fullmatch(r"\d{4}-\d{2}-\d{2}", d or "")}
+    todas = sorted(atuais | novas)
+    if row:
+        row.datas = _json.dumps(todas); row.atualizado_em = datetime.utcnow()
+    else:
+        db.add(CronogramaProgresso(owner_id=f"user:{user.id}", datas=_json.dumps(todas)))
+    db.commit()
+    return {"datas": todas}
 
 @app.post("/auth/reivindicar")
 def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):

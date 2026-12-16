@@ -17,7 +17,7 @@ import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import Landing from "./components/Landing";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -302,6 +302,21 @@ export default function Home() {
  const [offlineMsg,setOfflineMsg] = useState("");
  const sincronizandoRef = useRef(false);
  const donoOffline = usuario ? `user:${usuario.id}` : `aluno:${alunoId()}`;
+ // Cronograma persistente: conta sincroniza com o backend (qualquer
+ // aparelho, login nunca reseta); visitante fica local e migra ao logar.
+ const sincronizarCronograma = useCallback(async(datas?:string[])=>{
+   const dono = donoOffline;
+   const locais = salvarConcluidosCronograma(dono, datas||[]);
+   if(!usuario || !authToken) return locais;
+   try{
+     const r = await fetch(`${API}/cronograma`,{method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${authToken}`},body:JSON.stringify({datas:locais})});
+     if(r.ok){ const d = await r.json().catch(()=>null);
+       if(d?.datas) { const todas = salvarConcluidosCronograma(dono, d.datas);
+         setProximoBloco(lerProximoBloco(dono)); return todas; } }
+   }catch{}
+   return locais;
+ },[donoOffline,usuario,authToken]);
+ useEffect(()=>{ if(usuario && authToken) sincronizarCronograma(); },[usuario?.id,authToken]);
  const pendentesOffline = filaOffline.filter(f=>f.estado==="pendente").length;
  const recusadasOffline = filaOffline.filter(f=>f.estado==="recusada").length;
 
@@ -1480,9 +1495,9 @@ export default function Home() {
             ? <>Este é o dia <b>{fmtData(cron.data)}</b> do cronograma (dia {numeroDiaCronograma(cron.data)} de 76), que ficou para trás{proximoBloco.atrasados>1?` (${proximoBloco.atrasados} dias anteriores pendentes)`:""}. Hoje é <b>{dataCompleta(isoLocal())}</b>. Já fez este dia? Toque em <b>Concluir este dia</b>. Quer ir direto para hoje{disciplinaHoje?<> (<b>{disciplinaHoje}</b>)</>:""} sem dobrar a carga? Toque em <b>Pular para hoje</b>.</>
             : <>Hoje é <b>{dataCompleta(isoLocal())}</b>, dia {numeroDiaCronograma(cron.data)} de 76 do cronograma. Terminou o estudo de hoje? Toque em <b>Concluir este dia</b> para o cronograma avançar para o próximo dia.</>}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-           <button onClick={()=>{marcarDiaCronograma(donoOffline,cron.data,true); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} concluído. Cronograma avançado, sem dobrar.`);}}
+           <button onClick={()=>{sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} concluído. Cronograma avançado, sem dobrar.`);}}
              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"><CheckCircle2 size={16}/> Concluir este dia ({fmtData(cron.data)})</button>
-           {atrasado && <button onClick={()=>{pularParaHojeCronograma(donoOffline); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga.");}}
+           {atrasado && <button onClick={()=>{sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga.");}}
              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 bg-white px-4 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50">Pular para hoje ({dataCompleta(isoLocal())}){disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
           </div>
          </div>; })()}

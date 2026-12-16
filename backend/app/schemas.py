@@ -169,6 +169,9 @@ class AuthOut(BaseModel):
 class ReivindicarIn(BaseModel):
     aluno: str = ""  # id local do aparelho (sem o prefixo 'aluno:')
 
+class CronogramaIn(BaseModel):
+    datas: list[str] = []
+
 class PreferenciasIn(BaseModel):
     tema: Optional[str] = None
     nome: Optional[str] = None

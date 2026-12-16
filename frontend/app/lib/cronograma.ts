@@ -936,14 +936,28 @@ export function diaVigente(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma
  return CRONOGRAMA.find(r=>r.data===hoje&&!feitos.has(r.data))
    || CRONOGRAMA.find(r=>r.data>hoje) || null;
 }
+const _lerChave=(k:string):string[]=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v.filter((x:any)=>typeof x==="string"):[];}catch{return[];}};
 export function concluidosCronograma(dono:string):string[]{
- try{const v=JSON.parse(localStorage.getItem(`bancoiq_cronograma_feitos_${dono}`)||"[]");return Array.isArray(v)?v:[];}catch{return[];}
+ const datas=new Set(_lerChave(`bancoiq_cronograma_feitos_${dono}`));
+ // Migração visitante -> conta: ao logar, o dono muda de aluno:<id> para
+ // user:<id> e o progresso ficava na chave antiga (voltava ao dia 14).
+ // Logado, une o que foi concluído como visitante neste aparelho.
+ if(dono.startsWith("user:")){
+  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
+   if(k.startsWith("bancoiq_cronograma_feitos_aluno:")) _lerChave(k).forEach(d=>datas.add(d)); } }catch{}
+ }
+ return [...datas].sort();
+}
+export function salvarConcluidosCronograma(dono:string,datas:string[]):string[]{
+ const todas=[...new Set([...concluidosCronograma(dono),...datas])].sort();
+ try{localStorage.setItem(`bancoiq_cronograma_feitos_${dono}`,JSON.stringify(todas));}catch{}
+ return todas;
 }
 export function marcarDiaCronograma(dono:string,data:string,feito=true){
  const atual=new Set(concluidosCronograma(dono));
  if(feito) atual.add(data); else atual.delete(data);
- try{localStorage.setItem(`bancoiq_cronograma_feitos_${dono}`,JSON.stringify([...atual]));}catch{}
- return [...atual];
+ salvarConcluidosCronograma(dono,[...atual]);
+ return concluidosCronograma(dono);
 }
 /** Dias do cronograma anteriores a hoje ainda não marcados. */
 export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma[]{
@@ -955,6 +969,5 @@ export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[]):
 export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  const atual=new Set(concluidosCronograma(dono));
  for(const r of CRONOGRAMA) if(r.data<hoje) atual.add(r.data);
- try{localStorage.setItem(`bancoiq_cronograma_feitos_${dono}`,JSON.stringify([...atual]));}catch{}
- return [...atual];
+ return salvarConcluidosCronograma(dono,[...atual]);
 }

@@ -166,6 +166,15 @@ class User(Base):
     termos_aceitos_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+class CronogramaProgresso(Base):
+    """Dias do cronograma concluídos/pulados por conta (sincroniza entre
+    aparelhos; login nunca reseta). datas = JSON lista de ISO."""
+    __tablename__ = "cronograma_progresso"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    datas: Mapped[str] = mapped_column(Text, default="[]")
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 class AuthSession(Base):
     """Sessão de login: guarda só o SHA-256 do token (o token em si fica no aparelho)."""
     __tablename__ = "auth_sessions"
