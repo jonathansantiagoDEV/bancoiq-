@@ -1,0 +1,162 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+
+// Tour guiado do BancoIQ (botão "?"): passo a passo destacando a parte
+// real da tela, com Voltar/Próximo, Pular tour e progresso. Textos
+// próprios, escritos para as funções que existem aqui.
+
+type Passo = { tela?: string; alvo?: string; titulo: string; texto: string };
+
+const PASSOS: Passo[] = [
+  { tela: "painel", titulo: "Bem-vindo ao BancoIQ",
+    texto: "Este tour rápido mostra onde fica cada coisa. Você pode pular quando quiser e refazer depois pelo botão de interrogação, no topo da tela." },
+  { tela: "painel", alvo: '[data-tour="nav-painel"]', titulo: "Hoje: seu rumo do dia",
+    texto: "A tela Hoje segue o seu cronograma: mostra a matéria principal, a de manutenção, o tema de Português e quanto falta para fechar as 3 horas." },
+  { tela: "painel", alvo: '[data-tour="busca-topo"]', titulo: "Busca no topo",
+    texto: "Este campo pesquisa em tudo: lei seca, questões, grifos, mapas e tópicos. No computador, o atalho Ctrl+K abre a mesma busca de qualquer tela." },
+  { tela: "topicos", alvo: '[data-tour="nav-topicos"]', titulo: "Disciplinas e tópicos",
+    texto: "Aqui ficam as matérias do edital com a sua pontuação em cada tópico. Toque num tópico para ver lei, questões, erros e mapas dele num lugar só." },
+  { tela: "resolver", alvo: '[data-tour="nav-resolver"]', titulo: "Questões",
+    texto: "Monte a sessão do seu jeito: disciplina, quantidade, só erros ou só não respondidas, com gabarito comentado e fundamento na lei." },
+  { tela: "provas", alvo: '[data-tour="nav-provas"]', titulo: "Provas anteriores",
+    texto: "Provas oficiais da FCC para importar e resolver com o selo de origem. Filtre por nível médio ou superior, ano e órgão." },
+  { tela: "flashcards", alvo: '[data-tour="nav-flashcards"]', titulo: "Flashcards",
+    texto: "Cartões de memória frente e verso para prazo seco e letra de lei. Você cria os seus ou transforma um trecho grifado da lei em cartão." },
+  { tela: "revisoes", alvo: '[data-tour="nav-revisoes"]', titulo: "Revisões",
+    texto: "O que você erra volta aqui na revisão espaçada: 1, 3, 7 e 15 dias. Revisão vencida aparece com aviso no menu." },
+  { tela: "acervo", alvo: '[data-tour="nav-acervo"]', titulo: "Acervo e lei seca",
+    texto: "Sua lei seca com busca por artigo e inciso, marcador de cores, comentários e mapas mentais, tudo sincronizado com a sua conta." },
+  { tela: "simulado", alvo: '[data-tour="nav-simulado"]', titulo: "Simulados",
+    texto: "Prova no formato do concurso: 60 questões em 3 horas, sem gabarito durante, com nota ponderada e correção comentada no fim." },
+  { tela: "painel", alvo: ".cronometro-circulo", titulo: "Bolinha do cronômetro",
+    texto: "A bolinha comanda sua sessão de 3 horas em blocos de estudo e descanso. Toque para abrir, arraste para mover e jogue para ela quicar na tela." },
+  { tela: "painel", alvo: '[data-tour="tutorial"]', titulo: "Pronto para estudar",
+    texto: "Se esquecer onde fica algo, toque neste botão de interrogação e o tour começa de novo. Bons estudos!" },
+];
+
+type Retangulo = { top: number; left: number; width: number; height: number };
+
+function acharAlvo(seletor?: string): Retangulo | null {
+  if (!seletor) return null;
+  const els = Array.from(document.querySelectorAll(seletor));
+  for (const el of els) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < window.innerHeight) {
+      return { top: r.top, left: r.left, width: r.width, height: r.height };
+    }
+  }
+  return null;
+}
+
+export default function TourGuiado({ aberto, fechar, irPara }: {
+  aberto: boolean; fechar: () => void; irPara: (tela: string) => void;
+}) {
+  const [passo, setPasso] = useState(0);
+  const [ret, setRet] = useState<Retangulo | null>(null);
+  const cartaoRef = useRef<HTMLDivElement>(null);
+
+  const medir = useCallback(() => {
+    const p = PASSOS[passo];
+    if (p?.alvo) {
+      const el = Array.from(document.querySelectorAll(p.alvo))
+        .find(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    window.setTimeout(() => setRet(acharAlvo(PASSOS[passo]?.alvo)), 90);
+  }, [passo]);
+
+  useEffect(() => { if (aberto) setPasso(0); }, [aberto]);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const p = PASSOS[passo];
+    if (p?.tela) irPara(p.tela);
+    const t = window.setTimeout(medir, 160);
+    const t2 = window.setTimeout(medir, 520);
+    window.addEventListener("resize", medir);
+    window.addEventListener("scroll", medir, true);
+    return () => { window.clearTimeout(t); window.clearTimeout(t2);
+      window.removeEventListener("resize", medir);
+      window.removeEventListener("scroll", medir, true); };
+  }, [aberto, passo, irPara, medir]);
+
+  useEffect(() => {
+    if (!aberto) return;
+    cartaoRef.current?.querySelector<HTMLElement>("[data-tour-proximo]")?.focus();
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") fechar();
+      else if (e.key === "ArrowRight") setPasso(p => Math.min(p + 1, PASSOS.length - 1));
+      else if (e.key === "ArrowLeft") setPasso(p => Math.max(p - 1, 0));
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [aberto, passo, fechar]);
+
+  if (!aberto) return null;
+  const atual = PASSOS[passo];
+  const ultimo = passo === PASSOS.length - 1;
+  const larguraCartao = Math.min(360, window.innerWidth - 24);
+  // Cartão abaixo do destaque quando cabe; senão acima; sem alvo, centro.
+  let estiloCartao: React.CSSProperties;
+  if (ret) {
+    const abaixo = ret.top + ret.height + 14;
+    const cabeAbaixo = abaixo + 230 < window.innerHeight;
+    estiloCartao = {
+      width: larguraCartao,
+      left: Math.max(12, Math.min(ret.left, window.innerWidth - larguraCartao - 12)),
+      top: cabeAbaixo ? abaixo : Math.max(12, ret.top - 244),
+    };
+  } else {
+    estiloCartao = { width: larguraCartao, left: "50%", top: "50%",
+      transform: "translate(-50%,-50%)" };
+  }
+
+  return (
+    <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true"
+      aria-label={`Tour guiado, passo ${passo + 1} de ${PASSOS.length}: ${atual.titulo}`}>
+      {ret ? (
+        <div aria-hidden className="pointer-events-none fixed rounded-2xl ring-4 ring-violet-400 transition-all duration-300"
+          style={{ top: ret.top - 6, left: ret.left - 6, width: ret.width + 12, height: ret.height + 12,
+            boxShadow: "0 0 0 9999px rgba(10,6,24,0.72)" }} />
+      ) : (
+        <div aria-hidden className="fixed inset-0" style={{ background: "rgba(10,6,24,0.72)" }} />
+      )}
+      <div ref={cartaoRef} className="fixed rounded-3xl bg-white p-5 shadow-2xl transition-all duration-300 dark:bg-[#1b1433]"
+        style={estiloCartao}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-violet-600 dark:text-violet-300">
+            Tour · passo {passo + 1} de {PASSOS.length}
+          </div>
+          <button onClick={fechar} aria-label="Pular tour"
+            className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10">
+            <X size={16} />
+          </button>
+        </div>
+        <h2 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-900 dark:text-white">{atual.titulo}</h2>
+        <p className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-slate-300">{atual.texto}</p>
+        <div className="mt-4 flex gap-1.5" aria-hidden>
+          {PASSOS.map((_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= passo ? "bg-violet-600" : "bg-slate-200 dark:bg-white/15"}`} />
+          ))}
+        </div>
+        <div className="mt-4 flex items-center gap-2">
+          <button onClick={fechar}
+            className="rounded-full px-3 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10">
+            Pular tour
+          </button>
+          <span className="flex-1" />
+          <button onClick={() => setPasso(p => Math.max(p - 1, 0))} disabled={passo === 0}
+            className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">
+            <ChevronLeft size={16} /> Voltar
+          </button>
+          <button data-tour-proximo
+            onClick={() => ultimo ? fechar() : setPasso(p => p + 1)}
+            className="inline-flex min-h-[42px] items-center gap-1 rounded-full bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700">
+            {ultimo ? "Concluir" : "Próximo"} {!ultimo && <ChevronRight size={16} />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

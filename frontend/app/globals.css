@@ -1175,3 +1175,39 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
   }
   main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 }
+
+/* Barra de busca + tutorial no topo do conteúdo (John): fixa no topo
+   da área que rola, fundo translúcido do tema nos dois modos. */
+.barra-topo{background:color-mix(in srgb, var(--fundo) 82%, transparent);}
+html.dark .barra-topo [data-tour="busca-topo"],
+html.dark .barra-topo [data-tour="tutorial"]{
+  background-color:rgba(29,24,48,.95);border-color:rgba(167,139,250,.22);color:#c9c2e0;}
+html.dark .barra-topo [data-tour="tutorial"]{color:#c4b5fd;}
+
+/* Rodapé flutuante arredondado com margem (John, como o exemplo):
+   barra desktop e menu inferior do celular soltos das bordas,
+   cantos bem redondos, sombra e respiro em volta. */
+.barra-rodape{
+  bottom:14px;right:20px;margin-left:20px;
+  border:1px solid rgba(15,23,42,.10);border-radius:22px;
+  box-shadow:0 18px 44px -18px rgba(46,16,101,.38),0 4px 14px -6px rgba(15,23,42,.18);
+  overflow:hidden;
+}
+html.dark .barra-rodape{border-color:rgba(167,139,250,.20);
+  box-shadow:0 20px 48px -16px rgba(0,0,0,.75),0 0 0 1px rgba(167,139,250,.06);}
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{margin-bottom:calc(var(--rodape-h) + 28px);}
+  main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
+}
+.menu-inferior{
+  left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));
+  border-radius:24px;overflow:hidden;
+  box-shadow:0 18px 44px -16px rgba(46,16,101,.42),0 4px 14px -6px rgba(15,23,42,.20);
+}
+html.dark .menu-inferior{border-color:rgba(167,139,250,.20);
+  box-shadow:0 20px 48px -14px rgba(0,0,0,.8);}
+main.app-shell>.conteudo-app{margin-bottom:calc(84px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{margin-bottom:calc(var(--rodape-h) + 28px);}
+}
+main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
