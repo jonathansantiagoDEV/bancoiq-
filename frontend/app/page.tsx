@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -16,6 +16,7 @@ import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, FALAS_ZERO, au
 import OfflineCard from "./components/Offline";
 import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
+import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, cachearVozComandante, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -24,7 +25,7 @@ const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho";
+type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho"|TelaNova;
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number; fonte?:string; exam_board?:string; year?:number|null; orgao?:string; nivel?:string };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -57,7 +58,7 @@ function aplicarTema(pref:Tema){
     const h = document.documentElement;
     h.classList.toggle("dark", escuro); h.dataset.tema = pref;
     h.style.colorScheme = escuro ? "dark" : "light";
-    h.style.background = escuro ? "#0b1220" : "#f5f7fb";
+    h.style.background = escuro ? "#0a0a12" : "#f5f7fb";
   }catch{}
 }
 const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
@@ -72,8 +73,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Tópicos", resolver:"Resolver", provas:"Provas", simulado:"Simulado", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Evolução" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["topicos","Tópicos",Layers],["resolver","Resolver questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulado",Timer],["erros","Quadro de erros",NotebookPen],["acervo","Meu acervo",BookOpen],["importar","Importar materiais",FileUp],["desempenho","Desempenho",Target]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas", simulado:"Simulados", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Revisão de véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões de estudo",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Mapas mentais e lei seca",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar materiais",FileUp]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 
@@ -714,7 +715,7 @@ export default function Home() {
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("erros")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos silencioso={view==="simulado"} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
    <div className="flex items-center gap-3 px-5 pb-4 pt-5">
@@ -725,17 +726,17 @@ export default function Home() {
     </div>
    </div>
    <nav aria-label="Menu principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-    {([["Estudos",["painel","topicos","resolver","provas"]],
-       ["Ferramentas",["simulado","erros","acervo","importar"]],
-       ["Acompanhamento",["desempenho"]]] as [string,View[]][]).map(([grupo,ids])=>(
+    {([["", ["painel","desempenho","objetivos","topicos","revisoes","vespera"]],
+       ["Ferramentas",["planejamento","sessoes","mural","estante"]],
+       ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar"]]] as [string,View[]][]).map(([grupo,ids])=>(
      <div key={grupo} className="mt-4 first:mt-1">
-      <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">{grupo}</div>
+      {grupo&&<div className="px-3 pb-1.5 text-[11px] font-medium text-slate-400">{grupo}</div>}
       <div className="space-y-0.5">
        {ids.map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} aria-current={view===id?"page":undefined}
-         className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left text-sm transition ${view===id?"bg-blue-600 font-semibold text-white shadow-sm":"text-slate-600 hover:bg-blue-50 hover:text-slate-900"}`}>
-         <Icon size={17} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{item[1]}</span>
-         {id==="erros" && revisoesVencidas!==null && revisoesVencidas>0 &&
+         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-[9px] text-left ${view===id?"ativo":""}`}>
+         <Icon size={17} className="shrink-0"/><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
+         {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-blue-700":"bg-blue-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
       </div>
@@ -842,7 +843,7 @@ export default function Home() {
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
-    <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0b1220]/95">
+    <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0a0a12]/95">
      <button onClick={requestVoltarMaterias} className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={18}/> Voltar às matérias</button>
      <span className="hidden text-xs font-medium text-slate-500 sm:block">{reviewMode?"Revisão":`${session.total} de ${activePool.length} respondida(s)`}</span>
      {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${pendentesOffline} pendente(s))`:""}</span>}
@@ -924,6 +925,14 @@ export default function Home() {
     </div>
    </div>}
 
+   {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
+    <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline}
+      urlComAluno={comAluno} stats={apiStats} questions={base} sources={sources} history={historyEfetivo}
+      disciplinas={EDITAL} ir={(v)=>{setView(v as View); window.scrollTo({top:0});}}
+      revisarQuestoes={redoQuestions}
+      abrirLei={()=>{setAcervoTab("lei"); setView("acervo");}}
+      abrirMapas={()=>{setAcervoTab("mapas"); setView("acervo");}}
+      importar={()=>setView("importar")}/>}
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">{usuario ? <>Progresso da sua conta (<b>{usuario.email}</b>): aparece em qualquer dispositivo em que você entrar.</> : <>Você está como visitante: o progresso fica só neste aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta</button> para ver em qualquer dispositivo.</>}</p><button onClick={()=>setConfirmClear(true)} className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button></div>
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -941,8 +950,9 @@ export default function Home() {
   </div>
 
  {authModal&&(
-  <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Conta" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+  <div className="entrada-fundo fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4" onClick={()=>setAuthModal(false)}>
+   <div role="dialog" aria-modal="true" aria-label="Conta" className="entrada-cartao max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[28px] p-6 shadow-xl sm:p-8" onClick={e=>e.stopPropagation()}>
+    <div className="mb-5 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={24}/></div><div className="mt-3 text-xl font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div><div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · tudo grátis, sem plano</div></div>
     {usuario ? <>
      <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-50 text-blue-600"><CircleUserRound size={24}/></div>
      <h3 className="mt-3 break-words text-center text-lg font-bold text-slate-900">{usuario.nome || "Sua conta"}</h3>
@@ -963,8 +973,8 @@ export default function Home() {
      <h3 className="mt-4 text-center text-lg font-bold text-slate-900">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
      <p className="mt-2 text-center text-sm leading-6 text-slate-600">Entre para ver seu progresso em qualquer dispositivo — celular, computador ou outro aparelho.</p>
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
-      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
-      <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
+      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
+      <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
      </div>
      <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); enviarAuth();}}>
       {authMode==="criar" && <label className="block text-sm font-medium text-slate-700">Nome (opcional)
@@ -975,7 +985,7 @@ export default function Home() {
         <input type="password" required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
      <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>

@@ -628,7 +628,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <div className="flex items-center gap-4 px-5 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Pelo planejamento
+            Para estudar
           </div>
           <div className="truncate text-sm font-bold text-slate-900">
             {disciplinaAtual || "Sessão de estudos"}
@@ -648,7 +648,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <ListChecks size={16}/> Questão</button>}
         {onRevisao && <button onClick={onRevisao}
           className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50">
-          <RotateCcw size={16}/> Revisão</button>}
+          <RotateCcw size={16}/> Flashcard</button>}
       </div>
     </div>
     {/* círculo flutuante */}
