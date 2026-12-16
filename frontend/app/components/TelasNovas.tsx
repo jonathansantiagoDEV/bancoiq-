@@ -150,50 +150,56 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       <button type="button" onClick={()=>setNovoAberto(false)}
         className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
     </form>}
-    {/* card principal: grande porque o conteúdo é grande — número da
-        contagem, anel de cobertura e métricas alinhadas, sem vazio */}
-    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-violet-800 to-violet-600 p-5 text-white shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-center gap-5 sm:gap-7">
-        <div className="min-w-0 flex-1 basis-64">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-100">
+    {/* card principal no padrão da referência: superfície escura/clara
+        com acento lateral, número grande solto, anel separado e
+        métricas alinhadas à direita — sem laje roxa saturada */}
+    <div className="relative overflow-hidden rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-violet-600"/>
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-5 pl-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-700">
             <Target size={16}/> Objetivo principal</div>
-          <div className="mt-2.5 text-[26px] font-extrabold leading-tight sm:text-[30px]">
+          <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
             Técnico da Defensoria — DPE-PB</div>
-          <p className="mt-2 max-w-lg text-sm leading-6 text-violet-100">
-            Prova em 28/02/2027, banca FCC. Meta de trabalho: 32 a 34 acertos
-            nas 40 de Conhecimentos Específicos.</p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
+          <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
+            Prova em 28/02/2027, banca FCC. Meta: 32 a 34 acertos nas 40
+            de Conhecimentos Específicos.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("painel")}
-              className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
+              className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
               Ver a fila de hoje</button>
             <button onClick={()=>p.ir("simulado")}
-              className="rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+              className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
               Fazer simulado</button>
           </div>
         </div>
-        <div className="mx-auto shrink-0 text-center">
-          <div className="relative h-[132px] w-[132px]">
-            <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90" aria-hidden>
-              <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="10"/>
-              <circle cx="66" cy="66" r={R} fill="none" stroke="#fff" strokeWidth="10"
-                strokeLinecap="round" strokeDasharray={C}
-                strokeDashoffset={C*(1-Math.max(cobertura,2)/100)}/>
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-[44px] font-extrabold leading-none tabular-nums">{p.dias}</span>
-              <span className="mt-1 text-xs font-semibold text-violet-100">
-                {p.dias===1?"dia até a prova":"dias até a prova"}</span>
-            </div>
+        <div className="flex shrink-0 items-center gap-5">
+          <div className="text-center">
+            <div className="text-[56px] font-extrabold leading-none tabular-nums text-slate-900">{p.dias}</div>
+            <div className="mt-1.5 text-xs font-semibold text-slate-500">
+              {p.dias===1?"dia até a prova":"dias até a prova"}<br/>{Math.ceil(p.dias/7)} semanas</div>
           </div>
-          <div className="mt-2 text-xs font-semibold text-violet-100">
-            {Math.ceil(p.dias/7)} semanas · anel: {cobertura}% dos tópicos</div>
+          <div className="text-center">
+            <div className="relative h-[104px] w-[104px]">
+              <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90" aria-hidden>
+                <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(139,92,246,.18)" strokeWidth="11"/>
+                <circle cx="66" cy="66" r={R} fill="none" stroke="#7c3aed" strokeWidth="11"
+                  strokeLinecap="round" strokeDasharray={C}
+                  strokeDashoffset={C*(1-Math.max(cobertura,2)/100)}/>
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-[22px] font-extrabold tabular-nums text-slate-900">{cobertura}%</span>
+              </div>
+            </div>
+            <div className="mt-1.5 text-xs font-semibold text-slate-500">tópicos praticados</div>
+          </div>
         </div>
-      </div>
-      <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/20 pt-4 lg:grid-cols-4">
-        {metricas.map(([r,v,d])=><div key={r} className="min-w-0 rounded-xl bg-white/15 px-4 py-3">
-          <div className="break-words text-xs font-semibold uppercase tracking-wider text-violet-100">{r}</div>
-          <div className="mt-1 text-[28px] font-extrabold leading-none tabular-nums">{v}</div>
-          <div className="mt-1.5 text-xs text-violet-200">{d}</div></div>)}
+        <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-x-6 gap-y-4">
+          {metricas.map(([r,v,d])=><div key={r} className="min-w-0">
+            <dt className="break-words text-xs font-semibold uppercase tracking-wider text-slate-500">{r}</dt>
+            <dd className="mt-0.5 text-[26px] font-extrabold leading-none tabular-nums text-slate-900">{v}</dd>
+            <dd className="mt-1 text-xs text-slate-500">{d}</dd></div>)}
+        </dl>
       </div>
     </div>
     <div className="grid gap-3 lg:grid-cols-2">
