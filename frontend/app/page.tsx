@@ -37,6 +37,10 @@ const demo: Question[] = [
 ];
 const letters = ["A","B","C","D","E"] as const;
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+// Supabase Auth (login com Google): só aparece quando configurado na Vercel.
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const GOOGLE_ATIVO = !!(SUPABASE_URL && SUPABASE_ANON);
 const LIMIT = 180;
 // Progresso é deste aparelho: um id aleatório guardado no navegador identifica o aluno.
 function alunoId(){
@@ -379,6 +383,11 @@ export default function Home() {
    const token = tokenGuardado();
    if(!token){ setAuthChecked(true); }
    else {
+     // Abertura instantânea: conta guardada neste aparelho entra na hora,
+     // sem esperar o servidor acordar; a validação roda atrás e só
+     // desloga se o servidor disser que a sessão acabou (401/403).
+     try{ const u0=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+       if(u0 && u0.id){ setAuthToken(token); setUsuario(u0); setAuthChecked(true); } }catch{}
      fetch(`${API}/auth/eu`,{headers:{Authorization:`Bearer ${token}`}})
        .then(async r=>{
          if(r.status===401 || r.status===403){ try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); }catch{} return; }
@@ -736,6 +745,30 @@ export default function Home() {
      if(respostas>0 || mapasLocais>0){ setClaimCount(respostas); setClaimMapas(mapasLocais); }
    }catch{} })();
  };
+ const entrarComGoogle = () => {
+   if(!GOOGLE_ATIVO){ setAuthErro("Login com Google ainda não ativado. Use e-mail e senha por enquanto."); return; }
+   const volta = window.location.origin + window.location.pathname;
+   window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(volta)}`;
+ };
+ // Retorno do Google (Supabase): access_token vem no hash da URL.
+ useEffect(()=>{
+   const hash = window.location.hash || "";
+   if(!hash.includes("access_token=")) return;
+   const params = new URLSearchParams(hash.replace(/^#/, ""));
+   const sbToken = params.get("access_token") || "";
+   window.history.replaceState(null, "", window.location.pathname + window.location.search);
+   if(!sbToken) return;
+   (async()=>{
+     try{
+       const r = await fetch(`${API}/auth/supabase-google`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:sbToken})});
+       const data = await r.json().catch(()=>({}));
+       if(!r.ok) throw new Error(data.detail || "Não foi possível entrar com o Google.");
+       depoisDeEntrar(data.token, data.usuario, false);
+     }catch(e){ setAuthMode("entrar"); setAuthModal(true);
+       setAuthErro(e instanceof Error ? e.message : "Não foi possível entrar com o Google. Tente e-mail e senha."); }
+   })();
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
  const enviarAuth = async () => {
    if(authBusy) return;
    setAuthErro("");
@@ -1262,6 +1295,9 @@ export default function Home() {
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
       <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
      </div>
+     {GOOGLE_ATIVO && <button type="button" onClick={entrarComGoogle} className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50">
+       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.8-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+       Continuar com o Google</button>}
      <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); enviarAuth();}}>
       {authMode==="criar" && <label className="block text-sm font-medium text-slate-700">Nome (opcional)
         <input type="text" autoComplete="name" value={authNome} onChange={e=>setAuthNome(e.target.value)} placeholder="Como quer ser chamado" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>}

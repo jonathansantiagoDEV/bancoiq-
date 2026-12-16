@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     app_url: str = "https://bancoiq.vercel.app"
+    # Supabase Auth (login com Google). O banco já é Supabase; para o botão
+    # Google funcionar, ativar o provider no painel e preencher estas duas.
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 settings = Settings()

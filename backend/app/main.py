@@ -15,74 +15,102 @@ from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
-from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
-from .services.pipeline import extract_questions
+# Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
+# e o /health não podem pagar esse custo no cold start do Render.
+ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
+                    ".txt", ".md", ".csv", ".tsv", ".text",
+                    ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".gif", ".heic", ".heif"}
+
+def extract_text(*args, **kwargs):
+    from .services.ingestion import extract_text as _f
+    return _f(*args, **kwargs)
+
+def scanned_pdf_pages(*args, **kwargs):
+    from .services.ingestion import scanned_pdf_pages as _f
+    return _f(*args, **kwargs)
+
+def extract_questions(*args, **kwargs):
+    from .services.pipeline import extract_questions as _f
+    return _f(*args, **kwargs)
 from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
 
-Base.metadata.create_all(bind=engine)
-try:
-    from .database import SessionLocal as _SL_banco
-    with _SL_banco() as _db_banco:
-        banco_svc.migrar_legado(_db_banco)
-except Exception:
-    logging.exception("Falha na migração do banco por usuário")
-saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
-metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
-offline_svc.garantir_colunas(engine)  # attempts.client_id p/ sincronização offline idempotente
-try:
-    # Barra "Comentários": colunas tipo/dados em destaques_texto (idempotente,
-    # sem apagar destaques/notas já salvos; antigos viram tipo='destaque').
-    from sqlalchemy import inspect as _inspect, text as _text
-    _insp = _inspect(engine)
-    if "destaques_texto" in _insp.get_table_names():
-        _existentes = {c["name"] for c in _insp.get_columns("destaques_texto")}
-        with engine.begin() as _con:
-            if "tipo" not in _existentes:
-                _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN tipo VARCHAR(20) DEFAULT 'destaque'"))
-            if "dados" not in _existentes:
-                _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN dados TEXT DEFAULT ''"))
-    if "users" in _insp.get_table_names():
-        _cols_user = {c["name"] for c in _insp.get_columns("users")}
-        if "foto_perfil" not in _cols_user:
-            with engine.begin() as _con:
-                _con.execute(_text("ALTER TABLE users ADD COLUMN foto_perfil TEXT DEFAULT ''"))
-        # Aceite de termos (idempotente, sem apagar conta existente)
-        with engine.begin() as _con:
-            if "termos_versao" not in _cols_user:
-                _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
-            if "termos_aceitos_em" not in _cols_user:
-                _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
-except Exception:
-    logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
-if settings.seed_acervo:
+def _manutencao_boot():
+    """Manutenção idempotente de subida (tabelas, colunas, seed, backfills).
+    Roda em segundo plano: no cold start do Render gratuito, /health e o
+    login respondem na hora em vez de esperar dezenas de idas ao Supabase.
+    As tabelas já existem em produção; nada aqui apaga dados."""
+    Base.metadata.create_all(bind=engine)
     try:
+        from .database import SessionLocal as _SL_banco
+        with _SL_banco() as _db_banco:
+            banco_svc.migrar_legado(_db_banco)
+    except Exception:
+        logging.exception("Falha na migração do banco por usuário")
+    saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
+    metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
+    offline_svc.garantir_colunas(engine)  # attempts.client_id p/ sincronização offline idempotente
+    try:
+        # Barra "Comentários": colunas tipo/dados em destaques_texto (idempotente,
+        # sem apagar destaques/notas já salvos; antigos viram tipo='destaque').
+        from sqlalchemy import inspect as _inspect, text as _text
+        _insp = _inspect(engine)
+        if "destaques_texto" in _insp.get_table_names():
+            _existentes = {c["name"] for c in _insp.get_columns("destaques_texto")}
+            with engine.begin() as _con:
+                if "tipo" not in _existentes:
+                    _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN tipo VARCHAR(20) DEFAULT 'destaque'"))
+                if "dados" not in _existentes:
+                    _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN dados TEXT DEFAULT ''"))
+        if "users" in _insp.get_table_names():
+            _cols_user = {c["name"] for c in _insp.get_columns("users")}
+            if "foto_perfil" not in _cols_user:
+                with engine.begin() as _con:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN foto_perfil TEXT DEFAULT ''"))
+            # Aceite de termos (idempotente, sem apagar conta existente)
+            with engine.begin() as _con:
+                if "termos_versao" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
+                if "termos_aceitos_em" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
+    except Exception:
+        logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
+    if settings.seed_acervo:
+        try:
+            from .database import SessionLocal as _SessionLocal
+            with _SessionLocal() as _db:
+                seed.ensure_seed(_db, "local-dev")
+        except Exception:
+            logging.exception("Falha ao aplicar o seed do acervo auditado")
+    try:
+        # Backfill conservador de nível/fonte (seed -> medio/material_john;
+        # lote-NN -> medio/inedita; resto vazio). Só preenche vazio: rodar em
+        # toda subida é seguro e não sobrescreve etiqueta já gravada.
         from .database import SessionLocal as _SessionLocal
         with _SessionLocal() as _db:
-            seed.ensure_seed(_db, "local-dev")
+            _bf = metadados.backfill(_db, "local-dev")
+            if _bf["seed_etiquetadas"] or _bf["lote_etiquetadas"]:
+                logging.info("Metadados de prova (backfill): %s", _bf)
     except Exception:
-        logging.exception("Falha ao aplicar o seed do acervo auditado")
-try:
-    # Backfill conservador de nível/fonte (seed -> medio/material_john;
-    # lote-NN -> medio/inedita; resto vazio). Só preenche vazio: rodar em
-    # toda subida é seguro e não sobrescreve etiqueta já gravada.
-    from .database import SessionLocal as _SessionLocal
-    with _SessionLocal() as _db:
-        _bf = metadados.backfill(_db, "local-dev")
-        if _bf["seed_etiquetadas"] or _bf["lote_etiquetadas"]:
-            logging.info("Metadados de prova (backfill): %s", _bf)
-except Exception:
-    logging.exception("Falha no backfill de metadados de prova")
-try:
-    # Comentários reais das oficiais FCC: atualiza só o explanation das
-    # já importadas (progresso intacto). Idempotente a cada subida.
-    from .database import SessionLocal as _SessionLocal
-    with _SessionLocal() as _db:
-        _co = comentarios_oficiais.aplicar(_db, "local-dev")
-        if _co["atualizadas"]:
-            logging.info("Comentários oficiais aplicados: %s", _co)
-except Exception:
-    logging.exception("Falha ao aplicar comentários oficiais")
-app = FastAPI(title="DPE-PB Questões API", version="0.1.0")
+        logging.exception("Falha no backfill de metadados de prova")
+    try:
+        # Comentários reais das oficiais FCC: atualiza só o explanation das
+        # já importadas (progresso intacto). Idempotente a cada subida.
+        from .database import SessionLocal as _SessionLocal
+        with _SessionLocal() as _db:
+            _co = comentarios_oficiais.aplicar(_db, "local-dev")
+            if _co["atualizadas"]:
+                logging.info("Comentários oficiais aplicados: %s", _co)
+    except Exception:
+        logging.exception("Falha ao aplicar comentários oficiais")
+
+app = FastAPI(title="BancoIQ API", version="0.2.0")
+
+# Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
+if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
+    _manutencao_boot()
+else:
+    import threading as _threading
+    _threading.Thread(target=_manutencao_boot, name="boot-manutencao", daemon=True).start()
 
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
 # sem isso o navegador só mostra "não foi possível conectar".
@@ -238,6 +266,45 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
         auth_svc.registrar_falha(chave)
         raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
     auth_svc.limpar_falhas(chave)
+    token, expira = auth_svc.criar_sessao(db, user)
+    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+
+class _SupabaseGoogleIn(_BaseModel):
+    access_token: str
+
+@app.post("/auth/supabase-google", response_model=AuthOut)
+def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db)):
+    """Login com Google via Supabase Auth.
+
+    O frontend autentica no Supabase (provider Google) e manda o
+    access_token; aqui validamos no próprio Supabase e entramos na conta
+    BancoIQ do MESMO e-mail (cria se não existir) — a conta atual do John,
+    com todo o progresso, é preservada. Sem SUPABASE_URL/ANON_KEY no
+    servidor, responde 501 honesto em vez de fingir que funciona."""
+    if not settings.supabase_url or not settings.supabase_anon_key:
+        raise HTTPException(501, "Login com Google ainda não ativado no servidor. Use e-mail e senha por enquanto.")
+    import httpx as _httpx
+    try:
+        r = _httpx.get(settings.supabase_url.rstrip("/") + "/auth/v1/user",
+                       headers={"apikey": settings.supabase_anon_key,
+                                "Authorization": f"Bearer {data.access_token}"}, timeout=15)
+    except Exception:
+        raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
+    if r.status_code != 200:
+        raise HTTPException(401, "Login com Google inválido ou expirado. Tente de novo.")
+    info = r.json() or {}
+    email = auth_svc.normalizar_email(info.get("email") or "")
+    if not auth_svc.email_valido(email):
+        raise HTTPException(401, "A conta Google não informou um e-mail válido.")
+    meta = info.get("user_metadata") or {}
+    nome = str(meta.get("full_name") or meta.get("name") or "").strip()[:80]
+    user = db.query(User).filter_by(email=email).first()
+    if user is None:
+        user = User(email=email, name=nome,
+                    password_hash=auth_svc.hash_senha(auth_svc.secrets.token_urlsafe(32)))
+        db.add(user); db.commit(); db.refresh(user)
+    elif nome and not (user.name or "").strip():
+        user.name = nome; db.commit()
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
