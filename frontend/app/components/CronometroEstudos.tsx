@@ -204,8 +204,8 @@ function somExplosao() {
 const duracaoFaseAtual = (e: EstadoCronometro | null) =>
   e && !concluido(e) ? duracaoFase(e.faseIdx) : 0;
 
-export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante" }: {
-  silencioso?: boolean; disciplinaAtual?: string;
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false }: {
+  silencioso?: boolean; disciplinaAtual?: string; recolherBarraAuto?: boolean;
   onQuestao?: () => void; onRevisao?: () => void;
   larguraSidebar?: number; dono?: string;
 }) {
@@ -230,6 +230,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [editEstudado, setEditEstudado] = useState("");
   const [erroEdicao, setErroEdicao] = useState("");
   const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas">("principal");
+  const [barraRecolhida, setBarraRecolhida] = useState(false);
+  useEffect(()=>{ // barra recolhe sozinha após 6s (preferência da conta)
+    if(!recolherBarraAuto){ setBarraRecolhida(false); return; }
+    const t=window.setTimeout(()=>setBarraRecolhida(true),6000);
+    return ()=>window.clearTimeout(t);
+  },[recolherBarraAuto,barraRecolhida]);
   // Explosão ao zerar o bloco: id único por disparo (não repete), centro
   // capturado no momento (bolinha ou bola gigante) e some sozinha.
   const [explosao, setExplosao] = useState<{ id: number; cx: number; cy: number; raio: number } | null>(null);
@@ -604,8 +610,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         relógio da sessão, total estudado e ações rápidas. O círculo
         redondo continua arrastável por cima, sem duplicar o controle:
         clicar no relógio da barra abre o mesmo painel do círculo. */}
-    <div className="fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur transition-[left] duration-300 lg:block"
-         style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar }}>
+    <div onMouseEnter={()=>setBarraRecolhida(false)} onFocus={()=>setBarraRecolhida(false)}
+         className="fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur transition-all duration-500 lg:block"
+         style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar,
+           transform: recolherBarraAuto && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
+      {recolherBarraAuto && barraRecolhida &&
+        <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
       <div className="flex items-center gap-4 px-5 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">

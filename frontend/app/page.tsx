@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -62,6 +62,39 @@ function aplicarTema(pref:Tema){
   }catch{}
 }
 const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
+/* Preferências de aparência (Minha conta > Aparência), salvas no aparelho */
+type CorTema = "violeta"|"azul"|"verde"|"rosa"|"ambar";
+type PrefsAparencia = { cor:CorTema; luzAzul:boolean; luzIntensidade:number;
+  modulosOcultos:string[]; recolherBarraAuto:boolean; recolherSidebarAuto:boolean };
+const PREFS_APARENCIA_PADRAO: PrefsAparencia = { cor:"violeta", luzAzul:false, luzIntensidade:35,
+  modulosOcultos:[], recolherBarraAuto:false, recolherSidebarAuto:false };
+const CORES_TEMA: Record<CorTema,{nome:string;primario:string;forte:string;suave:string;texto:string}> = {
+  violeta:{nome:"Violeta",primario:"#7c3aed",forte:"#6d28d9",suave:"#f3efff",texto:"#a78bfa"},
+  azul:{nome:"Azul",primario:"#2563eb",forte:"#1d4ed8",suave:"#eff6ff",texto:"#60a5fa"},
+  verde:{nome:"Verde",primario:"#059669",forte:"#047857",suave:"#ecfdf5",texto:"#34d399"},
+  rosa:{nome:"Rosa",primario:"#db2777",forte:"#be185d",suave:"#fdf2f8",texto:"#f472b6"},
+  ambar:{nome:"Âmbar",primario:"#d97706",forte:"#b45309",suave:"#fffbeb",texto:"#fbbf24"},
+};
+function aplicarPrefsAparencia(p:PrefsAparencia){
+  try{
+    const c=CORES_TEMA[p.cor]||CORES_TEMA.violeta, h=document.documentElement;
+    h.style.setProperty("--primario",c.primario); h.style.setProperty("--primario-forte",c.forte);
+    h.style.setProperty("--primario-suave",c.suave); h.style.setProperty("--primario-texto",c.texto);
+    h.dataset.luzAzul = p.luzAzul ? "1" : "";
+    h.style.setProperty("--luz-azul-opacidade", String(Math.min(60,Math.max(0,p.luzIntensidade))/100));
+    localStorage.setItem("bancoiq_aparencia", JSON.stringify(p));
+  }catch{}
+}
+const prefsAparenciaGuardadas = ():PrefsAparencia => {
+  try{ const p=JSON.parse(localStorage.getItem("bancoiq_aparencia")||"null");
+    return p && typeof p==="object" ? { ...PREFS_APARENCIA_PADRAO, ...p } : PREFS_APARENCIA_PADRAO;
+  }catch{ return PREFS_APARENCIA_PADRAO; }
+};
+const fmtBytes = (n:number|null|undefined) => n==null||!isFinite(n) ? "sem dados"
+  : n<1024 ? `${n} B` : n<1024*1024 ? `${(n/1024).toFixed(1).replace(".",",")} KB`
+  : n<1024*1024*1024 ? `${(n/1024/1024).toFixed(1).replace(".",",")} MB`
+  : `${(n/1024/1024/1024).toFixed(2).replace(".",",")} GB`;
+
 // Alerta curto gerado pelo próprio navegador (3 bipes)
 function beep(){
   try{
@@ -153,6 +186,11 @@ export default function Home() {
  const [claimMapas,setClaimMapas] = useState(0); // mapas mentais locais a oferecer para a conta
  const [claimMsg,setClaimMsg] = useState("");
  const [tema,setTemaState] = useState<Tema>("automatico");
+ const [prefsAparencia,setPrefsAparencia] = useState<PrefsAparencia>(PREFS_APARENCIA_PADRAO);
+ const [contaSecao,setContaSecao] = useState<"perfil"|"acesso"|"armazenamento"|"aparencia">("perfil");
+ const [usoArmazenamento,setUsoArmazenamento] = useState<{uso:number|null;quota:number|null;local:number}|null>(null);
+ const mudarPrefsAparencia = (p:Partial<PrefsAparencia>) => setPrefsAparencia(atual=>{
+   const novo={...atual,...p}; aplicarPrefsAparencia(novo); return novo; });
  const [revisaoMsg,setRevisaoMsg] = useState("");
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{ return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1"; }catch{ return true; } });
@@ -248,6 +286,7 @@ export default function Home() {
  },[aquecerBackend,loadQuestions]);
  useEffect(()=>{ // tema deste aparelho + conta já logada neste aparelho
    const pref = temaGuardado(); setTemaState(pref); aplicarTema(pref);
+   const pa = prefsAparenciaGuardadas(); setPrefsAparencia(pa); aplicarPrefsAparencia(pa);
    const mq = window.matchMedia("(prefers-color-scheme: dark)");
    const onChange = () => { if(temaGuardado()==="automatico") aplicarTema("automatico"); };
    mq.addEventListener?.("change", onChange);
@@ -268,6 +307,27 @@ export default function Home() {
    }
    return ()=>mq.removeEventListener?.("change", onChange);
  },[]);
+ // sidebar recolhe sozinha após 20s sem o mouse nela (preferência da conta)
+ useEffect(()=>{
+   if(!prefsAparencia.recolherSidebarAuto) return;
+   const t=window.setTimeout(()=>{ setSidebarRecolhida(true);
+     try{ localStorage.setItem("bancoiq_sidebar_recolhida","1"); }catch{} },20000);
+   return ()=>window.clearTimeout(t);
+ },[prefsAparencia.recolherSidebarAuto,view,authModal]);
+ // módulo desligado não pode continuar aberto
+ useEffect(()=>{ if(prefsAparencia.modulosOcultos.includes(view)) setView("painel"); },
+   [prefsAparencia.modulosOcultos,view]);
+ // armazenamento real deste aparelho (Storage API + localStorage)
+ useEffect(()=>{
+   if(!authModal || contaSecao!=="armazenamento") return;
+   let local=0;
+   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
+     local += (k.length+(localStorage.getItem(k)||"").length)*2; } }catch{}
+   const est=(navigator as any).storage?.estimate?.();
+   if(est) est.then((e:any)=>setUsoArmazenamento({uso:e.usage??null,quota:e.quota??null,local}))
+     .catch(()=>setUsoArmazenamento({uso:null,quota:null,local}));
+   else setUsoArmazenamento({uso:null,quota:null,local});
+ },[authModal,contaSecao]);
  // trocou de conta (entrou/saiu): recarrega progresso da fonte certa
  useEffect(()=>{ if(authChecked){ loadStats(); loadHistory(); loadQuestions(); loadSources(); loadBanco(); } },[authToken,authChecked,loadStats,loadHistory,loadQuestions,loadSources,loadBanco]);
  const recarregarOffline = useCallback(async()=>{
@@ -762,80 +822,208 @@ export default function Home() {
  </div>;
 
  const modalConta = (
-  <div className="entrada-fundo fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4" onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-y-auto rounded-3xl shadow-2xl ${usuario?"max-w-2xl p-5 sm:p-8":"max-w-md p-6 sm:p-8"}`} onClick={e=>e.stopPropagation()}>
+  <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-6 sm:p-8"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <div className="mb-5 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={24}/></div><div className="mt-3 text-xl font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div><div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · tudo grátis, sem plano</div></div>}
-    {usuario ? <div className="text-left">
-     {/* topo: avatar inteiro + identidade */}
-     <div className="relative overflow-hidden rounded-2xl border border-violet-400/25 bg-gradient-to-br from-violet-600/35 via-violet-600/15 to-transparent p-5 sm:p-6">
-      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-white transition hover:bg-black/40"><X size={18}/></button>
-      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+    {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
+     {/* menu interno da conta */}
+     <aside className="shrink-0 border-b border-slate-200 p-4 sm:border-b-0 sm:border-r sm:p-5">
+      <div className="flex items-center gap-3">
        <div className="relative shrink-0">
-        <div className="grid h-24 w-24 place-items-center overflow-hidden rounded-full bg-violet-600 text-4xl font-extrabold text-white shadow-xl shadow-violet-950/50 ring-4 ring-violet-300/40" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
+        <div className="grid h-14 w-14 place-items-center overflow-hidden rounded-full bg-blue-600 text-xl font-extrabold text-white ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
         <label title={usuario.foto?"Trocar foto":"Adicionar foto de perfil"} aria-label={usuario.foto?"Trocar foto":"Adicionar foto de perfil"}
-         className={`absolute -bottom-1 -right-1 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow-lg transition hover:scale-105 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
-         <Camera size={16}/>
+         className={`absolute -bottom-1 -right-1 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow transition hover:scale-105 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+         <Camera size={14}/>
          <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
         </label>
        </div>
-       <div className="min-w-0 flex-1">
-        <h3 className="break-words text-2xl font-extrabold tracking-tight text-slate-900">{usuario.nome || "Minha conta"}</h3>
-        <p className="mt-0.5 break-all text-sm text-slate-600">{usuario.email}</p>
-        <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-         <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-700">Acesso completo · gratuito</span>
-         {usuario.criado_em && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Desde {new Date(usuario.criado_em).toLocaleDateString("pt-BR")}</span>}
-        </div>
-        <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-         <label className={`cursor-pointer rounded-full bg-white px-4 py-2 text-xs font-bold text-violet-800 shadow transition hover:-translate-y-0.5 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+       <div className="min-w-0">
+        <div className="truncate text-sm font-extrabold text-slate-900">{usuario.nome || "Minha conta"}</div>
+        <div className="truncate text-xs text-slate-500">{usuario.email}</div>
+        <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Tudo grátis</span>
+       </div>
+      </div>
+      <nav aria-label="Seções da conta" className="sem-barra-rolagem -mx-1 mt-4 flex gap-1 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-col sm:overflow-visible sm:px-0 sm:pb-0">
+       {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette]] as const).map(([id,label,Icon])=>
+        <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
+         className={`menu-item flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left sm:w-full ${contaSecao===id?"ativo":""}`}>
+         <Icon size={18}/><span className="menu-nome">{label}</span>
+        </button>)}
+      </nav>
+      <div className="mt-4 hidden space-y-2 sm:block">
+       <button onClick={sair} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"><LogOut size={18}/> Sair da conta</button>
+      </div>
+     </aside>
+
+     {/* conteúdo da seção */}
+     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-5 sm:max-h-[86vh] sm:p-7">
+      <div className="flex items-start justify-between gap-3">
+       <div>
+        <h3 className="text-xl font-extrabold tracking-tight text-slate-900">
+         {contaSecao==="perfil"?"Perfil":contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":"Aparência"}</h3>
+        <p className="mt-1 text-sm text-slate-500">
+         {contaSecao==="perfil"?"Foto, nome e seus números de estudo."
+          :contaSecao==="acesso"?"Tudo liberado, sem plano e sem compra."
+          :contaSecao==="armazenamento"?"Uso real dos seus dados, medido neste aparelho e na conta."
+          :"Tema, cor, luz azul, módulos e recolhimento automático."}</p>
+       </div>
+       <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
+      </div>
+
+      {contaSecao==="perfil" && <div className="mt-5 space-y-4">
+       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {([[apiStats?apiStats.attempts:"—","respostas registradas"],[apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","taxa de acerto"],[apiStats?`${apiStats.avg_seconds}s`:"—","tempo médio por questão"],[revisoesVencidas??"—","revisões vencidas"]] as const).map(([v,r])=>
+         <div key={r} className="conta-secao rounded-2xl p-4 text-center">
+          <div className="text-2xl font-extrabold text-slate-900">{v}</div>
+          <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{r}</div>
+         </div>)}
+       </div>
+       <section className="conta-secao rounded-2xl p-5">
+        <label className="block text-sm font-semibold text-slate-700">Nome
+         <span className="mt-1.5 flex gap-2">
+          <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm"/>
+          <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40">{salvandoNome?"Salvando…":"Salvar"}</button>
+         </span>
+        </label>
+        <dl className="mt-4 space-y-2 text-sm">
+         <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-500">E-mail</dt><dd className="break-all font-semibold text-slate-800">{usuario.email}</dd></div>
+         {usuario.criado_em && <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-500">Conta criada em</dt><dd className="font-semibold text-slate-800">{new Date(usuario.criado_em).toLocaleDateString("pt-BR")}</dd></div>}
+        </dl>
+        <div className="mt-4 flex flex-wrap gap-2">
+         <label className={`cursor-pointer rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
           {enviandoFoto ? "Enviando foto…" : usuario.foto ? "Trocar foto" : "Adicionar foto de perfil"}
           <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
          </label>
-         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="rounded-full border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">Remover foto</button>}
+         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">Remover foto</button>}
         </div>
-       </div>
-      </div>
-     </div>
+        <p className="mt-2 text-xs leading-5 text-slate-500">A foto é recortada em quadrado e reduzida no aparelho antes de salvar na conta (limite de 15 MB por imagem).</p>
+        {contaMsg && <p role="status" className="mt-2 text-sm font-medium text-emerald-700">{contaMsg}</p>}
+       </section>
+       <button onClick={sair} className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800 sm:hidden"><LogOut size={16}/> Sair da conta</button>
+      </div>}
 
-     {/* estatísticas */}
-     <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {([[apiStats?apiStats.attempts:"—","respostas registradas"],[apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","taxa de acerto"],[apiStats?`${apiStats.avg_seconds}s`:"—","tempo médio por questão"],[revisoesVencidas??"—","revisões vencidas"]] as const).map(([v,r])=>
-       <div key={r} className="conta-secao rounded-3xl p-4 text-center">
-        <div className="text-2xl font-extrabold text-slate-900">{v}</div>
-        <div className="mt-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">{r}</div>
-       </div>)}
-     </div>
+      {contaSecao==="acesso" && <div className="mt-5 space-y-4">
+       <section className="conta-secao rounded-2xl p-5">
+        <div className="flex items-center gap-3">
+         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-600 text-white"><BadgeCheck size={22}/></span>
+         <div>
+          <div className="text-base font-extrabold text-slate-900">Acesso completo · gratuito</div>
+          <p className="text-sm text-slate-500">Sem plano, sem assinatura, sem compra dentro do BancoIQ.</p>
+         </div>
+        </div>
+        <ul className="mt-4 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+         {["Questões oficiais FCC e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Flashcards e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e offline","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
+          <li key={item} className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600"/>{item}</li>)}
+        </ul>
+       </section>
+       <section className="conta-secao rounded-2xl p-5">
+        <h4 className="text-sm font-extrabold text-slate-900">Seus dados são só seus</h4>
+        <p className="mt-1 text-sm leading-6 text-slate-600">Progresso, banco pessoal, mapas e marcações ficam na sua conta. Conta nova de outra pessoa começa zerada, sem ver nada seu.</p>
+        <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
+       </section>
+      </div>}
 
-     {/* perfil */}
-     <section className="mt-4 conta-secao rounded-3xl p-5">
-      <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500">Perfil</h4>
-      <label className="mt-3 block text-sm font-semibold text-slate-700">Nome
-       <span className="mt-1.5 flex gap-2">
-        <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm"/>
-        <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40">{salvandoNome?"Salvando…":"Salvar"}</button>
-       </span>
-      </label>
-      <p className="mt-2 text-xs leading-5 text-slate-500">A foto é recortada em quadrado e reduzida no aparelho antes de salvar na conta (limite de 15 MB por imagem).</p>
-      {contaMsg && <p role="status" className="mt-2 text-sm font-medium text-emerald-700">{contaMsg}</p>}
-     </section>
+      {contaSecao==="armazenamento" && <div className="mt-5 space-y-4">
+       <section className="conta-secao rounded-2xl p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+         <div>
+          <div className="text-3xl font-extrabold text-slate-900">{fmtBytes(usoArmazenamento?.uso)}</div>
+          <p className="mt-1 text-sm text-slate-500">usados neste aparelho pelo BancoIQ{usoArmazenamento?.quota?` · espaço disponível no navegador: ${fmtBytes(usoArmazenamento.quota)}`:""}</p>
+         </div>
+         <HardDrive size={28} className="text-blue-600"/>
+        </div>
+        {usoArmazenamento?.uso!=null && usoArmazenamento?.quota ?
+         <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.min(100,Math.round(usoArmazenamento.uso/usoArmazenamento.quota*100))} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${Math.max(1,Math.min(100,usoArmazenamento.uso/usoArmazenamento.quota*100))}%`}}/>
+         </div> : <p className="mt-3 text-sm text-slate-500">Este navegador não informa o uso total; abaixo está o que dá para medir de verdade.</p>}
+       </section>
+       <section className="conta-secao rounded-2xl p-5">
+        <dl className="space-y-3 text-sm">
+         {([["Questões no seu banco", bancoStatus?bancoStatus.total.toLocaleString("pt-BR"):"sem dados"],
+            ["Questões pessoais importadas", bancoStatus?bancoStatus.questoes_pessoais.toLocaleString("pt-BR"):"sem dados"],
+            ["Arquivos importados", sources.length.toLocaleString("pt-BR")],
+            ["Respostas registradas", apiStats?apiStats.attempts.toLocaleString("pt-BR"):"sem dados"],
+            ["Pacote offline neste aparelho", pacote?`${pacote.questoes.length.toLocaleString("pt-BR")} questões`:"nenhum baixado"],
+            ["Preferências e sessão salvas", fmtBytes(usoArmazenamento?.local)]] as const).map(([rotulo,valor])=>
+          <div key={rotulo} className="flex flex-wrap justify-between gap-2 border-b border-slate-200/60 pb-2 last:border-0 last:pb-0">
+           <dt className="text-slate-500">{rotulo}</dt><dd className="font-semibold text-slate-800">{valor}</dd>
+          </div>)}
+        </dl>
+        <p className="mt-3 text-xs leading-5 text-slate-500">O uso total é medido pelo navegador (pacote offline, caches e dados locais). O tamanho dos dados no servidor não é exposto, então não inventamos um número para ele.</p>
+       </section>
+      </div>}
 
-     {/* aparência + dados */}
-     <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      <section className="conta-secao rounded-3xl p-5">
-       <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500">Aparência</h4>
-       <div className="mt-3">{temaSelector}</div>
-       <p className="mt-2 text-xs leading-5 text-slate-500">Salvo na conta, acompanha você nos outros aparelhos.</p>
-      </section>
-      <section className="conta-secao rounded-3xl p-5">
-       <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500">Seus dados</h4>
-       <p className="mt-3 text-sm leading-6 text-slate-600">Progresso, banco pessoal, mapas e marcações são só seus. Conta nova de outra pessoa começa zerada, sem ver nada seu.</p>
-       <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
-      </section>
-     </div>
+      {contaSecao==="aparencia" && <div className="mt-5 space-y-4">
+       <section className="conta-secao rounded-2xl p-5">
+        <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Palette size={16}/> Tema</h4>
+        <div className="mt-3">{temaSelector}</div>
+        <p className="mt-2 text-xs leading-5 text-slate-500">Salvo na conta, acompanha você nos outros aparelhos.</p>
+        <h4 className="mt-5 text-sm font-extrabold text-slate-900">Cor do tema</h4>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Cor do tema">
+         {(Object.keys(CORES_TEMA) as CorTema[]).map(cor=>
+          <button key={cor} onClick={()=>mudarPrefsAparencia({cor})} aria-pressed={prefsAparencia.cor===cor}
+           className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold transition ${prefsAparencia.cor===cor?"border-blue-600 bg-blue-50 text-slate-900":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+           <span className="h-4 w-4 rounded-full ring-2 ring-white" style={{background:CORES_TEMA[cor].primario}} aria-hidden/>
+           {CORES_TEMA[cor].nome}
+          </button>)}
+        </div>
+       </section>
 
-     {/* sessão */}
-     <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-      <button autoFocus onClick={()=>setAuthModal(false)} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fechar</button>
-      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800"><LogOut size={16}/> Sair da conta</button>
+       <section className="conta-secao rounded-2xl p-5">
+        <div className="flex items-center justify-between gap-3">
+         <div>
+          <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Eye size={16}/> Filtro de luz azul</h4>
+          <p className="mt-1 text-sm text-slate-500">Camada quente sobre a tela para estudar à noite.</p>
+         </div>
+         <button role="switch" aria-checked={prefsAparencia.luzAzul} aria-label="Filtro de luz azul"
+          onClick={()=>mudarPrefsAparencia({luzAzul:!prefsAparencia.luzAzul})}
+          className={`relative h-8 w-14 shrink-0 rounded-full transition ${prefsAparencia.luzAzul?"bg-blue-600":"bg-slate-300"}`}>
+          <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${prefsAparencia.luzAzul?"left-7":"left-1"}`}/>
+         </button>
+        </div>
+        {prefsAparencia.luzAzul && <label className="mt-4 block text-sm font-semibold text-slate-700">
+         Intensidade: {prefsAparencia.luzIntensidade}%
+         <input type="range" min={10} max={60} step={5} value={prefsAparencia.luzIntensidade}
+          onChange={e=>mudarPrefsAparencia({luzIntensidade:Number(e.target.value)})}
+          className="mt-2 w-full accent-violet-600" aria-label="Intensidade do filtro de luz azul"/>
+        </label>}
+       </section>
+
+       <section className="conta-secao rounded-2xl p-5">
+        <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><LayoutGrid size={16}/> Módulos no menu</h4>
+        <p className="mt-1 text-sm text-slate-500">Desligue o que não usa. Hoje e Questões ficam sempre.</p>
+        <div className="mt-3 grid gap-1 sm:grid-cols-2">
+         {navItems.filter(([id])=>id!=="painel"&&id!=="resolver").map(([id,label,Icon])=>{
+          const ligado=!prefsAparencia.modulosOcultos.includes(id);
+          return <div key={id} className="flex items-center justify-between gap-2 rounded-xl px-2 py-2 hover:bg-slate-50">
+           <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-slate-700"><Icon size={18}/><span className="truncate">{label}</span></span>
+           <button role="switch" aria-checked={ligado} aria-label={`Módulo ${label}`}
+            onClick={()=>mudarPrefsAparencia({modulosOcultos:ligado?[...prefsAparencia.modulosOcultos,id]:prefsAparencia.modulosOcultos.filter(m=>m!==id)})}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition ${ligado?"bg-blue-600":"bg-slate-300"}`}>
+            <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${ligado?"left-[22px]":"left-0.5"}`}/>
+           </button>
+          </div>;})}
+        </div>
+       </section>
+
+       <section className="conta-secao rounded-2xl p-5">
+        <h4 className="text-sm font-extrabold text-slate-900">Recolhimento automático</h4>
+        {([["recolherBarraAuto","Barra do cronômetro","Recolhe sozinha após 6 segundos; passar o mouse traz de volta.",PanelBottomClose],
+           ["recolherSidebarAuto","Menu lateral","Recolhe para só ícones após 20 segundos; passar o mouse expande.",PanelLeftClose]] as const).map(([chave,titulo,desc,Icon])=>
+         <div key={chave} className="mt-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+           <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Icon size={16}/> {titulo}</div>
+           <p className="mt-0.5 text-sm text-slate-500">{desc}</p>
+          </div>
+          <button role="switch" aria-checked={prefsAparencia[chave]} aria-label={titulo}
+           onClick={()=>mudarPrefsAparencia({[chave]:!prefsAparencia[chave]} as Partial<PrefsAparencia>)}
+           className={`relative h-8 w-14 shrink-0 rounded-full transition ${prefsAparencia[chave]?"bg-blue-600":"bg-slate-300"}`}>
+           <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${prefsAparencia[chave]?"left-7":"left-1"}`}/>
+          </button>
+         </div>)}
+        <p className="mt-3 text-xs leading-5 text-slate-500">Cor, luz azul, módulos e recolhimento ficam salvos neste aparelho.</p>
+       </section>
+      </div>}
      </div>
     </div> : <>
      <div className="rounded-xl bg-slate-50 px-3 py-2.5">{servidorAquecendo
@@ -869,9 +1057,9 @@ export default function Home() {
   </div>);
  if(mostrarLanding && !usuario) return <><Landing onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}</>;
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?76:240} silencioso={view==="simulado"} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?76:240} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
-  <aside className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[76px]":"w-60"}`}>
+  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[76px]":"w-60"}`}>
    <div className={`flex items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
     <div className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></div>
     <div className="sidebar-texto min-w-0 flex-1">
@@ -891,7 +1079,7 @@ export default function Home() {
      <div key={grupo} className="mt-4 first:mt-1">
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{grupo}</div>}
       <div className="space-y-0.5">
-       {ids.map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
+       {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left ${view===id?"ativo":""}`}>
          <span className="grid w-5 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
@@ -1174,7 +1362,7 @@ export default function Home() {
    <div role="dialog" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white p-4 pb-8 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200"/>
     <div className="grid grid-cols-3 gap-2">
-     {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id)).map(([id,label,Icon])=>
+     {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); setMenuMais(false); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
        <Icon size={20}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
@@ -1183,7 +1371,7 @@ export default function Home() {
   </div>}
   <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-cols-5">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
     <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
