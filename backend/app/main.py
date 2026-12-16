@@ -35,6 +35,11 @@ try:
                 _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN tipo VARCHAR(20) DEFAULT 'destaque'"))
             if "dados" not in _existentes:
                 _con.execute(_text("ALTER TABLE destaques_texto ADD COLUMN dados TEXT DEFAULT ''"))
+    if "users" in _insp.get_table_names():
+        _cols_user = {c["name"] for c in _insp.get_columns("users")}
+        if "foto_perfil" not in _cols_user:
+            with engine.begin() as _con:
+                _con.execute(_text("ALTER TABLE users ADD COLUMN foto_perfil TEXT DEFAULT ''"))
 except Exception:
     logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
 if settings.seed_acervo:
@@ -152,7 +157,7 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
 def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico")
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "")
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -204,10 +209,21 @@ def eu(user: User = Depends(usuario_atual)):
 
 @app.put("/auth/preferencias", response_model=UsuarioOut)
 def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
-    tema = (data.tema or "").strip().lower()
-    if tema not in auth_svc.TEMAS:
-        raise HTTPException(400, "Tema inválido: use claro, escuro ou automatico.")
-    user.tema = tema
+    if data.tema is not None:
+        tema = (data.tema or "").strip().lower()
+        if tema not in auth_svc.TEMAS:
+            raise HTTPException(400, "Tema inválido: use claro, escuro ou automatico.")
+        user.tema = tema
+    if data.nome is not None:
+        user.name = (data.nome or "").strip()[:80]
+    if data.foto is not None:
+        foto = (data.foto or "").strip()
+        if foto:
+            if not foto.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+                raise HTTPException(400, "Foto inválida: envie uma imagem JPEG, PNG ou WebP.")
+            if len(foto) > 400_000:  # ~300 KB de imagem já redimensionada
+                raise HTTPException(400, "Foto muito grande. Escolha uma imagem menor.")
+        user.foto_perfil = foto
     db.commit()
     return _usuario_out(user)
 

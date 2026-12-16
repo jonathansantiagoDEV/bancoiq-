@@ -374,3 +374,17 @@ h1 { letter-spacing: -0.02em; }
   border-color: #2c2c3a !important; border-radius: 999px !important; padding: 12px 18px !important; }
 .entrada-cartao input:focus { outline: 2px solid #7c3aed; outline-offset: 1px; }
 .entrada-aba { border-radius: 999px !important; }
+
+/* sidebar: rola sem mostrar a barra (como no vídeo de referência) */
+.sidebar-rolagem { scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior: contain; }
+.sidebar-rolagem::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.sem-barra-rolagem { scrollbar-width: none; -ms-overflow-style: none; }
+.sem-barra-rolagem::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* microinterações suaves e profissionais */
+.menu-item:hover { transform: translateX(2px); }
+.menu-item:active { transform: translateX(2px) scale(.99); }
+.menu-item:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid #8b5cf6; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-item, .menu-item:hover, .menu-item:active { transform: none; transition: none; }
+}

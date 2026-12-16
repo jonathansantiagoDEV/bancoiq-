@@ -154,6 +154,8 @@ class UsuarioOut(BaseModel):
     email: str
     nome: str = ""
     tema: str = "automatico"
+    criado_em: Optional[str] = None
+    foto: str = ""
 
 class AuthOut(BaseModel):
     token: str
@@ -164,7 +166,9 @@ class ReivindicarIn(BaseModel):
     aluno: str = ""  # id local do aparelho (sem o prefixo 'aluno:')
 
 class PreferenciasIn(BaseModel):
-    tema: str = "automatico"
+    tema: Optional[str] = None
+    nome: Optional[str] = None
+    foto: Optional[str] = None  # data URL JPEG/PNG pequena; "" remove
 
 class SimuladoIn(BaseModel):
     # Só para teste interno (cronômetro/entrega automática); a tela nunca

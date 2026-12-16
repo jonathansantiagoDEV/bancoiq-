@@ -159,6 +159,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(80), default="")
     password_hash: Mapped[str] = mapped_column(String(255))
     tema: Mapped[str] = mapped_column(String(20), default="automatico")  # claro | escuro | automatico
+    foto_perfil: Mapped[str] = mapped_column(Text, default="")  # data URL JPEG 256x256 (pequena)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class AuthSession(Base):

@@ -47,7 +47,7 @@ function alunoId(){
 const comAluno = (url:string) => `${url}${url.includes("?")?"&":"?"}aluno=${alunoId()}`;
 // Conta: com login, o progresso é da conta (qualquer dispositivo); sem login,
 // continua o id local deste aparelho. O token fica guardado no aparelho.
-type Usuario = { id:number; email:string; nome:string; tema:string };
+type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string };
 type Tema = "claro"|"escuro"|"automatico";
 const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
 function aplicarTema(pref:Tema){
@@ -143,7 +143,10 @@ export default function Home() {
  const [authBusy,setAuthBusy] = useState(false);
  const [servidorAquecendo,setServidorAquecendo] = useState(false); // cold start do plano gratuito
  const [servidorPronto,setServidorPronto] = useState(false);
- const [authSegundos,setAuthSegundos] = useState(0); // tempo esperando o login responder
+ const [authSegundos,setAuthSegundos] = useState(0);
+ const [nomeConta,setNomeConta] = useState("");
+ const [contaMsg,setContaMsg] = useState("");
+ const [salvandoNome,setSalvandoNome] = useState(false); // tempo esperando o login responder
  const aquecimentoRef = useRef<Promise<boolean>|null>(null);
  const [claimCount,setClaimCount] = useState<number|null>(null); // respostas locais a oferecer para a conta
  const [claimMapas,setClaimMapas] = useState(0); // mapas mentais locais a oferecer para a conta
@@ -507,7 +510,58 @@ export default function Home() {
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
  };
- const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setAuthModal(true); aquecerBackend(); };
+ const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
+ const salvarNomeConta = async () => {
+   if(!authToken || salvandoNome) return;
+   setSalvandoNome(true); setContaMsg("");
+   try{
+     const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({nome:nomeConta.trim()})});
+     const data = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(data.detail || "Não foi possível salvar o nome.");
+     setUsuario(data);
+     try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(data)); }catch{}
+     setContaMsg("Nome atualizado.");
+   }catch(e){ setContaMsg(e instanceof TypeError ? "Sem conexão com o servidor. Tente novamente." : (e instanceof Error ? e.message : "Não foi possível salvar o nome.")); }
+   finally{ setSalvandoNome(false); }
+ };
+ const inicialConta = (usuario?.nome || usuario?.email || "B").trim().charAt(0).toUpperCase();
+ const [enviandoFoto,setEnviandoFoto] = useState(false);
+ const salvarFotoConta = async (foto:string) => {
+   if(!authToken || enviandoFoto) return;
+   setEnviandoFoto(true); setContaMsg("");
+   try{
+     const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({foto})});
+     const data = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(data.detail || "Não foi possível salvar a foto.");
+     setUsuario(data);
+     try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(data)); }catch{}
+     setContaMsg(foto ? "Foto de perfil atualizada." : "Foto removida.");
+   }catch(e){ setContaMsg(e instanceof TypeError ? "Sem conexão com o servidor. A foto não foi salva." : (e instanceof Error ? e.message : "Não foi possível salvar a foto.")); }
+   finally{ setEnviandoFoto(false); }
+ };
+ // Recorte quadrado central + redimensiona para 256x256 JPEG no navegador:
+ // a foto salva na conta fica leve (dezenas de KB) e aparece em qualquer aparelho.
+ const escolherFoto = (arquivo:File|undefined) => {
+   if(!arquivo) return;
+   if(!arquivo.type.startsWith("image/")){ setContaMsg("Escolha um arquivo de imagem."); return; }
+   if(arquivo.size > 15*1024*1024){ setContaMsg("Imagem muito grande (limite de 15 MB). Escolha outra foto."); return; }
+   const url = URL.createObjectURL(arquivo);
+   const img = new Image();
+   img.onload = () => {
+     try{
+       const lado = Math.min(img.naturalWidth, img.naturalHeight);
+       const canvas = document.createElement("canvas");
+       canvas.width = 256; canvas.height = 256;
+       const ctx = canvas.getContext("2d");
+       if(!ctx) throw new Error("canvas");
+       ctx.drawImage(img, (img.naturalWidth-lado)/2, (img.naturalHeight-lado)/2, lado, lado, 0, 0, 256, 256);
+       void salvarFotoConta(canvas.toDataURL("image/jpeg", 0.85));
+     }catch{ setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); }
+     finally{ URL.revokeObjectURL(url); }
+   };
+   img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
+   img.src = url;
+ };
  const disciplinaDoDia = ["Direito Administrativo","Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria"][(new Date().getDay()+6)%7];
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={17}/> : tema==="escuro" ? <Moon size={17}/> : <Monitor size={17}/>;
@@ -696,7 +750,7 @@ export default function Home() {
      <div className="truncate text-xs text-slate-500">DPE-PB · Técnico da Defensoria</div>
     </div>
    </div>
-   <nav aria-label="Menu principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+   <nav aria-label="Menu principal" className="sidebar-rolagem min-h-0 flex-1 overflow-y-auto px-3 pb-3">
     {([["", ["painel","desempenho","objetivos","topicos","revisoes","vespera"]],
        ["Ferramentas",["planejamento","sessoes","mural","estante"]],
        ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar"]]] as [string,View[]][]).map(([grupo,ids])=>(
@@ -706,9 +760,9 @@ export default function Home() {
        {ids.map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-[9px] text-left ${view===id?"ativo":""}`}>
-         <Icon size={17} className="shrink-0"/><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
+         <span className="grid w-5 shrink-0 place-items-center"><Icon size={17}/></span><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
          {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-blue-700":"bg-blue-600 text-white"}`}>{revisoesVencidas}</span>}
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
       </div>
      </div>))}
@@ -717,7 +771,13 @@ export default function Home() {
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" className="flex w-full items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50"><Search size={16}/> Buscar <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Ctrl+K</span></button>
     <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} className="flex w-full items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50">{temaIcon} Tema: {temaLabel}</button>
-    <button onClick={()=>abrirConta("entrar")} className="flex w-full items-center gap-2 rounded-full bg-blue-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><CircleUserRound size={16}/><span className="min-w-0 flex-1 truncate text-left">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+    <button onClick={()=>abrirConta("entrar")} aria-label="Minha conta" className="flex w-full items-center gap-2.5 rounded-2xl bg-blue-600 px-3 py-2.5 text-left text-white transition hover:bg-blue-700">
+     <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={17}/>}</span>
+     <span className="min-w-0 flex-1">
+      <span className="block truncate text-sm font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span>
+      <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Acesso completo · gratuito" : "Minha conta"}</span>
+     </span>
+    </button>
    </div>
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
@@ -918,18 +978,46 @@ export default function Home() {
 
  {authModal&&(
   <div className="entrada-fundo fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4" onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Conta" className="entrada-cartao max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[28px] p-6 shadow-xl sm:p-8" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className="entrada-cartao sem-barra-rolagem max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[28px] p-6 shadow-xl sm:p-8" onClick={e=>e.stopPropagation()}>
     <div className="mb-5 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={24}/></div><div className="mt-3 text-xl font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div><div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · tudo grátis, sem plano</div></div>
     {usuario ? <>
-     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-50 text-blue-600"><CircleUserRound size={24}/></div>
-     <h3 className="mt-3 break-words text-center text-lg font-bold text-slate-900">{usuario.nome || "Sua conta"}</h3>
+     <div className="mx-auto grid h-20 w-20 place-items-center overflow-hidden rounded-full bg-blue-600 text-3xl font-extrabold text-white shadow-lg shadow-violet-900/40 ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
+     <div className="mt-3 flex flex-wrap justify-center gap-2">
+      <label className={`cursor-pointer rounded-full border border-violet-300 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+       {enviandoFoto ? "Enviando foto…" : usuario.foto ? "Trocar foto" : "Adicionar foto de perfil"}
+       <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
+      </label>
+      {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Remover foto</button>}
+     </div>
+     <p className="mt-2 text-center text-[11px] leading-4 text-slate-500">A foto é recortada em quadrado e reduzida no aparelho antes de salvar na conta (limite de 15 MB por imagem).</p>
+     <h3 className="mt-3 break-words text-center text-lg font-bold text-slate-900">Minha conta</h3>
      <p className="break-words text-center text-sm text-slate-600">{usuario.email}</p>
-     <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-center text-xs leading-5 text-emerald-900">Seu progresso está na conta: entre com este e-mail e senha em qualquer dispositivo para continuar de onde parou.</p>
-     <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}
+     <div className="mt-3 flex flex-wrap justify-center gap-2">
+      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Acesso completo · gratuito</span>
+      {usuario.criado_em && <span className="rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">Conta criada em {new Date(usuario.criado_em).toLocaleDateString("pt-BR")}</span>}
+     </div>
+     <div className="mt-5 text-left">
+      <label className="block text-sm font-semibold text-slate-700">Nome
+       <span className="mt-1 flex gap-2">
+        <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/>
+        <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="shrink-0 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{salvandoNome?"Salvando…":"Salvar"}</button>
+       </span>
+      </label>
+      {contaMsg && <p role="status" className="mt-2 text-sm font-medium text-emerald-700">{contaMsg}</p>}
+     </div>
+     <div className="mt-5 grid grid-cols-2 gap-2 text-center">
+      <div className="rounded-2xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{apiStats?apiStats.attempts:"—"}</div><div className="text-[11px] text-slate-500">respostas registradas</div></div>
+      <div className="rounded-2xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:"—"}</div><div className="text-[11px] text-slate-500">taxa de acerto</div></div>
+      <div className="rounded-2xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{apiStats?`${apiStats.avg_seconds}s`:"—"}</div><div className="text-[11px] text-slate-500">tempo médio por questão</div></div>
+      <div className="rounded-2xl bg-slate-50 p-3"><div className="text-lg font-bold text-slate-900">{revisoesVencidas??"—"}</div><div className="text-[11px] text-slate-500">revisões vencidas</div></div>
+     </div>
+     <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-center text-xs leading-5 text-emerald-900">Seu progresso está na conta: entre com este e-mail e senha em qualquer dispositivo para continuar de onde parou. Todas as funcionalidades são gratuitas, sem plano ou assinatura.</p>
+     <div className="mt-5 text-left"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}
       <p className="mt-2 text-xs text-slate-500">A escolha fica salva na conta e acompanha você nos outros aparelhos.</p></div>
-     <div className="mt-6 grid grid-cols-2 gap-3">
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"><Trash2 size={15}/> Excluir meu progresso</button>
+     <div className="mt-3 grid grid-cols-2 gap-3">
       <button autoFocus onClick={()=>setAuthModal(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fechar</button>
-      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><LogOut size={15}/> Sair</button>
+      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><LogOut size={15}/> Sair da conta</button>
      </div>
     </> : <>
      <div className="rounded-xl bg-slate-50 px-3 py-2.5">{servidorAquecendo
@@ -955,7 +1043,9 @@ export default function Home() {
       <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
-     <button onClick={()=>setAuthModal(false)} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Todas as funcionalidades são gratuitas, sem plano ou assinatura. Como visitante, o progresso fica apenas neste aparelho.</p>
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"><Trash2 size={15}/> Excluir progresso deste aparelho</button>
+     <button onClick={()=>setAuthModal(false)} className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>)}
