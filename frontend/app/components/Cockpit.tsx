@@ -267,7 +267,7 @@ export function TelaHoje({ api, authToken, acoes }: {
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-2.5 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
@@ -1038,7 +1038,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     </button>
                   </div>
                   {(mostrarSemClasse || buscando) &&
-                    <div className="mt-3 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+                    <div className="mt-3 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}

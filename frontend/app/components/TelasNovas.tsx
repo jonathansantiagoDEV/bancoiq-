@@ -233,7 +233,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         </dl>
       </div>
     </div>
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid items-start gap-3 lg:grid-cols-2">
       <div className={card}><div className="text-base font-bold text-slate-900">Próximo passo</div>
         <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.revisao?.vencidas??0)>0
           ? `Você tem ${p.revisao.vencidas} ${plural(p.revisao.vencidas,"revisão vencida","revisões vencidas")}. Revisão antes de matéria nova.`
@@ -569,7 +569,7 @@ function Sessoes(p:Props & {acerto:number|null}){
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {cartoesSessao.map(([r,v,d])=><Kpi key={r} rotulo={r} valor={v} dica={d}/>)}
     </div>
-    <div className="grid items-stretch gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <Pie title="Tentativas certas e erradas" unidade="tentativas" empty="Responda questões para o gráfico nascer com dado real."
         data={tentativas?[{label:"Certas",value:p.stats.correct??0,color:OK_COLOR},{label:"Erradas",value:Math.max(0,tentativas-(p.stats.correct??0)),color:ERR_COLOR}]:[]}/>
       <Pie title="Questões distintas do acervo" unidade="questões" empty="Sem questões no acervo ainda."

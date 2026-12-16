@@ -317,7 +317,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className={card}><div className="font-bold">Por disciplina (mais fracas primeiro)</div>
           <div className="mt-4 space-y-3">{r.por_disciplina.map(d => <div key={d.subject}>
             <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 break-words text-slate-700">{rotuloAssunto(d.subject)}</span>
@@ -373,7 +373,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     const enunciado = limpo.texto;
     return <div className="space-y-4">
       {/* Saída sempre visível: abandonar/entregar sem rolar até o fim. */}
-      <div className="sticky top-2 z-40 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
+      <div className="sticky top-2 z-40 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         <span className="min-w-0 truncate pl-2 text-sm font-bold text-slate-800">
           Simulado · questão {q.ordem}/{questoes.length} · <span className={`font-mono ${urgente ? "text-red-700" : "text-slate-600"}`}>{hms(restante)}</span></span>
         <span className="flex shrink-0 gap-2">

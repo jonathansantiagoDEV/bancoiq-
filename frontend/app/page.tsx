@@ -1443,7 +1443,7 @@ export default function Home() {
   </header>
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[212px]"}`}>
    <div className="conteudo-interno w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pb-10 lg:pt-6 2xl:px-6">
-   {!emProvaSimulado && <div className="barra-topo sticky top-0 z-30 -mx-1 mb-3.5 flex items-center gap-2 px-1 py-2 backdrop-blur">
+   {!emProvaSimulado && <div className="barra-topo sticky top-0 z-30 mb-3.5 hidden items-center gap-2 px-1 py-2 lg:flex">
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-full border border-slate-200 bg-white/95 px-4 text-left text-sm text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700">
      <Search size={17} className="shrink-0 text-slate-400"/>
@@ -1534,25 +1534,26 @@ export default function Home() {
       <span><b className="tabular-nums">{apiStats.avg_seconds}s</b> <span className="text-slate-500">por questão</span></span>
       <button onClick={()=>setView("desempenho")} className="ml-auto font-semibold text-blue-600 hover:underline">Ver desempenho</button>
     </div>}
-    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
      <div className={card}><h2 className="font-bold">Questões por disciplina</h2>
       <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
       {!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
-      :bySubject.length&&!isDemo?<div className="mt-3 space-y-1">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
+      :bySubject.length&&!isDemo?<div className="mt-3 grid gap-x-5 gap-y-1 xl:grid-cols-2">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
         const share=apiQuestions.length?Math.round(n/apiQuestions.length*100):0;
         return <button key={s} onClick={()=>{setSubjectFilter(s); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}}
          title={`${s}: ${plural(n,"questão","questões")} (${share}% do acervo). Toque para resolver.`}
-         className="group block w-full rounded-xl px-2 py-1.5 text-left transition hover:bg-blue-50">
+         className="group block w-full min-w-0 rounded-xl px-2 py-1 text-left transition hover:bg-blue-50">
          <span className="flex items-baseline justify-between gap-2 text-sm">
           <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s}</span>
           <b className="shrink-0 tabular-nums text-slate-900">{fmtNum(n)} <span className="text-xs font-semibold text-slate-400">· {share}%</span></b></span>
-         <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-slate-100">
+         <span className="mt-1 block h-2 overflow-hidden rounded-full bg-slate-100">
           <span className="block h-full rounded-full bg-blue-500 transition-all group-hover:bg-blue-600" style={{width:`${Math.max(2,Math.round(n/maior*100))}%`}}/></span>
         </button>; })}</div>
       :<p className="mt-3 text-sm text-slate-500">Importe um material ou adicione o acervo base para ver a distribuição.</p>}</div>
-     <div className="painel-roxo flex flex-col justify-center rounded-2xl p-4 text-white">
+     <div className="painel-roxo flex flex-col self-start rounded-2xl p-5 text-white lg:sticky lg:top-[76px]">
       <div className="flex items-center gap-2 font-semibold"><Play size={18}/> Pronto para estudar?</div>
       <p className="mt-1.5 text-sm leading-6 text-violet-100">3 minutos por questão. O cronômetro só começa ao clicar em Iniciar.</p>
+      <p className="mt-2 text-sm leading-6 text-violet-100">{fmtNum(apiQuestions.length)} {plural(apiQuestions.length,"questão","questões")} em {bySubject.length} {plural(bySubject.length,"disciplina","disciplinas")} no seu acervo.</p>
       <button onClick={()=>setView("resolver")} className="mt-3 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">Ir para as questões</button>
      </div>
     </div>
@@ -1608,7 +1609,7 @@ export default function Home() {
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
-    <div className="sticky top-0 z-30 -mx-1 flex items-center gap-3 bg-[#f4f1fa]/95 px-1 py-2 backdrop-blur dark:bg-[#0d0a18]/95">
+    <div className="sticky top-0 z-30 flex items-center gap-3 bg-[#f4f1fa] px-1 py-2 dark:bg-[#0d0a18] lg:top-[62px]">
      <button onClick={requestVoltarMaterias} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={16}/> <span className="hidden sm:inline">Voltar às matérias</span><span className="sm:hidden">Voltar</span></button>
      <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h1 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h1><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
      {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${plural(pendentesOffline,"pendente","pendentes")})`:""}</span>}
