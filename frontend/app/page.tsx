@@ -770,7 +770,7 @@ export default function Home() {
  const abs = Math.abs(seconds);
  const mmss = `${seconds<0?"+":""}${String(Math.floor(abs/60)).padStart(2,"0")}:${String(abs%60).padStart(2,"0")}`;
  const overtime = seconds<=0 && phase==="answering";
- const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm";
+ const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
  const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
  const offlineCard = <OfflineCard online={online} usandoOffline={usandoOffline} pacote={pacote}
@@ -1082,9 +1082,9 @@ export default function Home() {
   </div>);
  if(mostrarLanding && !usuario) return <><Landing onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}</>;
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:264} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:248} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
-  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[264px]"}`}>
+  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[248px]"}`}>
    <div className={`flex items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
     <div className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></div>
     <div className="sidebar-texto min-w-0 flex-1">
@@ -1141,9 +1141,9 @@ export default function Home() {
     </div>
    </div>
   </header>
-  <div className={`conteudo-app ${sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[264px]"}`}>
-   <div className="mx-auto w-full max-w-[1440px] px-3 pb-48 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pb-36">
-   <section className="min-w-0 space-y-4">
+  <div className={`conteudo-app ${sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[248px]"}`}>
+   <div className="mx-auto w-full max-w-[1180px] px-3 pb-48 pt-4 sm:px-5 sm:pt-5 lg:px-7 lg:pb-32">
+   <section className="min-w-0 space-y-3.5">
 
    {view==="painel" && <>
     {demoBanner}

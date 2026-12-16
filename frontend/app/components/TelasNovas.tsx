@@ -15,8 +15,8 @@ type Props = {
   estudarDisciplina?:(d:string)=>void;
 };
 const PROVA = new Date("2027-02-28T08:00:00-03:00");
-const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
-const titulo = "text-[26px] font-extrabold tracking-tight text-slate-900 sm:text-[32px]";
+const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
+const titulo = "text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
 const sub = "mt-1 text-sm leading-6 text-slate-500";
 function useLocal<T>(chave:string, inicial:T){
   const [valor,setValor] = useState<T>(inicial);
@@ -102,37 +102,8 @@ export default function TelasNovas(p:Props){
   },[p.questions,p.history]);
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
-  if(p.tela==="objetivos") return <div className="space-y-4">
-    <div><h1 className={titulo}>Objetivos</h1><p className={sub}>Seu alvo, com números reais do seu estudo. Sem dado, sem invenção.</p></div>
-    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-violet-800 to-violet-600 p-5 text-white shadow-sm sm:p-6">
-      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-100"><Target size={16}/> Objetivo principal</div>
-      <div className="mt-3 text-2xl font-extrabold sm:text-3xl">Técnico da Defensoria — DPE-PB</div>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-violet-100">Prova em 28/02/2027, banca FCC. Meta de trabalho: 32 a 34 acertos nas 40 de Conhecimentos Específicos.</p>
-      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {[["Dias até a prova",String(dias)],["Semanas restantes",String(Math.ceil(dias/7))],
-          ["Tópicos praticados", topicos?`${topicosPraticados}/${topicos}`:"—"],
-          ["Último simulado", ultimoSimulado?.nota!=null?`${ultimoSimulado.nota}/100`:ultimoSimulado?"em andamento":"—"]
-        ].map(([r,v])=><div key={r} className="rounded-xl bg-white/15 p-3.5"><div className="break-words text-[11px] font-semibold uppercase tracking-wider text-violet-100">{r}</div><div className="mt-1 text-2xl font-extrabold">{v}</div>{v==="—"&&<div className="text-[11px] text-violet-200">sem dados ainda</div>}</div>)}
-      </div>
-      {topicos>0 && <div className="mt-4">
-        <div className="flex justify-between text-xs font-semibold text-violet-100"><span>Cobertura dos tópicos do edital</span><span>{Math.round(topicosPraticados/topicos*100)}%</span></div>
-        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{width:`${Math.round(topicosPraticados/topicos*100)}%`}}/></div>
-      </div>}
-    </div>
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Kpi rotulo="Questões respondidas" valor={tentativas||null} dica="Responda a primeira questão para começar a contar."/>
-      <Kpi rotulo="Taxa de acerto" valor={acerto!==null?`${acerto}%`:null} dica="Aparece depois das primeiras respostas."/>
-      <Kpi rotulo="Revisões vencidas" valor={revisao?.vencidas??null} dica="Carregando a fila de revisão…"/>
-    </div>
-    <div className={card}><div className="font-bold">Próximo passo</div>
-      <p className="mt-2 text-sm leading-6 text-slate-600">{(revisao?.vencidas??0)>0
-        ? `Você tem ${revisao.vencidas} ${plural(revisao.vencidas,"revisão vencida","revisões vencidas")}. Revisão antes de matéria nova.`
-        : "Sem revisão vencida. Siga a fila de hoje e feche com a lista de erros."}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button onClick={()=>p.ir("painel")} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Ver a fila de hoje</button>
-        <button onClick={()=>p.ir("simulado")} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fazer simulado</button>
-      </div></div>
-  </div>;
+  if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
+    topicos={topicos} topicosPraticados={topicosPraticados} ultimoSimulado={ultimoSimulado} revisao={revisao}/>;
 
   if(p.tela==="planejamento") return <Planejamento {...p} dias={dias}/>;
   if(p.tela==="sessoes") return <Sessoes {...p} acerto={acerto}/>;
@@ -142,6 +113,117 @@ export default function TelasNovas(p:Props){
   if(p.tela==="vespera") return <Vespera {...p} dias={dias}/>;
   return <Revisoes {...p} revisao={revisao}/>;
 }
+
+function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number;
+  topicosPraticados:number;ultimoSimulado:any;revisao:any}){
+  const [extras,setExtras] = useLocal<{id:number;texto:string;feito:boolean}[]>(
+    `bancoiq_objetivos_${p.dono}`,[]);
+  const [novoAberto,setNovoAberto] = useState(false);
+  const [texto,setTexto] = useState("");
+  const cobertura = p.topicos ? Math.round(p.topicosPraticados/p.topicos*100) : 0;
+  const R=54, C=2*Math.PI*R;
+  const metricas:[string,string,string][] = [
+    ["Questões respondidas", p.tentativas?String(p.tentativas):"—", p.tentativas?"no seu banco":"sem dados ainda"],
+    ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"—", p.acerto!==null?"nas respondidas":"sem dados ainda"],
+    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"—", p.topicos?`${cobertura}% do edital`:"sem dados ainda"],
+    ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"—",
+      p.ultimoSimulado?"meta 80+/100":"sem dados ainda"],
+  ];
+  const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
+    setExtras([...extras,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
+  return <div className="space-y-3.5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className={titulo}>Objetivos</h1>
+      <p className={sub}>Seu alvo, com números reais do seu estudo. Sem dado, sem invenção.</p></div>
+      <button onClick={()=>setNovoAberto(v=>!v)} aria-expanded={novoAberto}
+        className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
+        <Plus size={17}/> Novo objetivo</button>
+    </div>
+    {novoAberto && <form className={`${card} flex flex-wrap items-center gap-2.5`}
+      onSubmit={e=>{e.preventDefault();adicionar();}}>
+      <input autoFocus value={texto} onChange={e=>setTexto(e.target.value)} maxLength={120}
+        placeholder="Ex.: fechar Direito Administrativo até domingo"
+        aria-label="Texto do novo objetivo"
+        className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
+      <button type="submit" disabled={!texto.trim()}
+        className="rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">Adicionar</button>
+      <button type="button" onClick={()=>setNovoAberto(false)}
+        className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+    </form>}
+    {/* card principal: grande porque o conteúdo é grande — número da
+        contagem, anel de cobertura e métricas alinhadas, sem vazio */}
+    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-violet-800 to-violet-600 p-5 text-white shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center gap-5 sm:gap-7">
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-100">
+            <Target size={16}/> Objetivo principal</div>
+          <div className="mt-2.5 text-[26px] font-extrabold leading-tight sm:text-[30px]">
+            Técnico da Defensoria — DPE-PB</div>
+          <p className="mt-2 max-w-lg text-sm leading-6 text-violet-100">
+            Prova em 28/02/2027, banca FCC. Meta de trabalho: 32 a 34 acertos
+            nas 40 de Conhecimentos Específicos.</p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button onClick={()=>p.ir("painel")}
+              className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
+              Ver a fila de hoje</button>
+            <button onClick={()=>p.ir("simulado")}
+              className="rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+              Fazer simulado</button>
+          </div>
+        </div>
+        <div className="mx-auto shrink-0 text-center">
+          <div className="relative h-[132px] w-[132px]">
+            <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90" aria-hidden>
+              <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="10"/>
+              <circle cx="66" cy="66" r={R} fill="none" stroke="#fff" strokeWidth="10"
+                strokeLinecap="round" strokeDasharray={C}
+                strokeDashoffset={C*(1-Math.max(cobertura,2)/100)}/>
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[44px] font-extrabold leading-none tabular-nums">{p.dias}</span>
+              <span className="mt-1 text-xs font-semibold text-violet-100">
+                {p.dias===1?"dia até a prova":"dias até a prova"}</span>
+            </div>
+          </div>
+          <div className="mt-2 text-xs font-semibold text-violet-100">
+            {Math.ceil(p.dias/7)} semanas · anel: {cobertura}% dos tópicos</div>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/20 pt-4 lg:grid-cols-4">
+        {metricas.map(([r,v,d])=><div key={r} className="min-w-0 rounded-xl bg-white/15 px-4 py-3">
+          <div className="break-words text-xs font-semibold uppercase tracking-wider text-violet-100">{r}</div>
+          <div className="mt-1 text-[28px] font-extrabold leading-none tabular-nums">{v}</div>
+          <div className="mt-1.5 text-xs text-violet-200">{d}</div></div>)}
+      </div>
+    </div>
+    <div className="grid gap-3 lg:grid-cols-2">
+      <div className={card}><div className="text-base font-bold text-slate-900">Próximo passo</div>
+        <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.revisao?.vencidas??0)>0
+          ? `Você tem ${p.revisao.vencidas} ${plural(p.revisao.vencidas,"revisão vencida","revisões vencidas")}. Revisão antes de matéria nova.`
+          : "Sem revisão vencida. Siga a fila de hoje e feche com a lista de erros."}</p>
+        <button onClick={()=>p.ir((p.revisao?.vencidas??0)>0?"revisoes":"painel")}
+          className="mt-3 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
+          {(p.revisao?.vencidas??0)>0?"Revisar agora":"Abrir a fila de hoje"}</button></div>
+      <div className={card}><div className="text-base font-bold text-slate-900">Meus objetivos</div>
+        {extras.length===0
+          ? <p className="mt-1.5 text-sm leading-6 text-slate-600">
+              Nenhum objetivo extra ainda. Use <b>Novo objetivo</b> para marcar
+              uma meta curta da semana.</p>
+          : <ul className="mt-2 space-y-1.5">{extras.map(o=><li key={o.id}
+              className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
+              <button onClick={()=>setExtras(extras.map(x=>x.id===o.id?{...x,feito:!x.feito}:x))}
+                aria-label={o.feito?"Desmarcar objetivo":"Marcar objetivo como feito"}
+                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${o.feito?"border-emerald-600 bg-emerald-600 text-white":"border-slate-300 text-transparent"}`}>
+                <Check size={14}/></button>
+              <span className={`min-w-0 flex-1 text-sm font-medium ${o.feito?"text-slate-400 line-through":"text-slate-800"}`}>{o.texto}</span>
+              <button onClick={()=>setExtras(extras.filter(x=>x.id!==o.id))}
+                aria-label="Excluir objetivo" className="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                <Trash2 size={16}/></button></li>)}</ul>}
+      </div>
+    </div>
+  </div>;
+}
+
 
 function Planejamento(p:Props & {dias:number}){
   const [formato,setFormato] = useLocal<"ciclo"|"semana"|"dia">(`bancoiq_plano_formato_${p.dono}`,"ciclo");

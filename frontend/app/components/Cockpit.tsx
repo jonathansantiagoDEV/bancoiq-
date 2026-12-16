@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, BookOpen, CalendarClock, CheckCircle2, ChevronRight, Clock3,
   Highlighter, Layers, ListChecks, Map as MapIcon, NotebookPen, Play,
-  RotateCcw, Scale, Search, Target, X,
+  Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
@@ -210,20 +210,20 @@ export function TelaHoje({ api, authToken, acoes }: {
       valor: ind.acerto_pct === null || ind.acerto_pct === undefined ? "—" : `${ind.acerto_pct}%` },
   ];
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-3.5 sm:space-y-4">
     <div>
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
-      <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[32px]">
+      <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
         {saudacao}, <span className="text-violet-600">rumo à aprovação.</span>
       </h1>
     </div>
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-[20px] p-3.5 shadow-sm sm:rounded-3xl sm:p-5 ${c.destaque ? "bg-violet-600 text-white" : "bg-white"}`}>
-          <div className={`break-words text-[11px] font-semibold uppercase tracking-wider sm:text-xs ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
+        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "bg-violet-600 text-white" : "bg-white"}`}>
+          <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
           <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
-            <span className={`shrink-0 font-mono text-[28px] font-extrabold leading-none sm:text-3xl ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
-            {c.valor === "—" && <span className="truncate text-[11px] text-slate-400 sm:text-xs">sem dados ainda</span>}
+            <span className={`shrink-0 font-mono text-[30px] font-extrabold leading-none ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
+            {c.valor === "—" && <span className="truncate text-xs text-slate-400">sem dados ainda</span>}
           </div>
         </div>
       ))}
@@ -234,21 +234,21 @@ export function TelaHoje({ api, authToken, acoes }: {
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:mt-3 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="w-full min-w-0 overflow-hidden rounded-[20px] bg-white p-3 text-left shadow-sm transition hover:shadow-md sm:rounded-3xl sm:p-5">
+              className="w-full min-w-0 overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md">
               <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                   <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-violet-700">{sigla(d.disciplina)}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-bold leading-snug text-slate-900 sm:text-base" title={rotuloDisciplina(d.disciplina)}>{rotuloDisciplina(d.disciplina)}</span>
-                    <span className="block break-words text-[11px] text-slate-500 sm:text-xs">{d.topicos} {plural(d.topicos,"tópico","tópicos")} · {d.questoes} {plural(d.questoes,"questão","questões")}</span>
+                    <span className="block break-words text-[15px] font-bold leading-snug text-slate-900" title={rotuloDisciplina(d.disciplina)}>{rotuloDisciplina(d.disciplina)}</span>
+                    <span className="block break-words text-xs text-slate-500">{d.topicos} {plural(d.topicos,"tópico","tópicos")} · {d.questoes} {plural(d.questoes,"questão","questões")}</span>
                   </span>
                 </div>
                 <span className="shrink-0 text-right">
-                  <span className="block font-mono text-lg font-extrabold leading-none text-slate-900 sm:text-2xl">
+                  <span className="block font-mono text-2xl font-extrabold leading-none text-slate-900">
                     {d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}
                   </span>
                   <span className="mt-0.5 block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[11px]">
@@ -256,11 +256,11 @@ export function TelaHoje({ api, authToken, acoes }: {
                   </span>
                 </span>
               </div>
-              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-slate-100 sm:mt-4 sm:h-1.5">
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div className="h-full rounded-full bg-emerald-500"
                      style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
               </div>
-              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500 sm:mt-2 sm:text-xs">
+              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
                 <span>{d.topicos_concluidos || 0} de {d.topicos} tópicos com score bom</span>
                 {d.revisao_vencidas > 0 &&
                   <span className="font-bold text-red-600">{d.revisao_vencidas} {plural(d.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>}
@@ -270,7 +270,7 @@ export function TelaHoje({ api, authToken, acoes }: {
         </div>
       </div>
     )}
-    <div className="rounded-[20px] bg-white p-3.5 shadow-sm sm:rounded-3xl sm:p-5">
+    <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-violet-600">
@@ -377,6 +377,27 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
   const [nota, setNota] = useState("");
   const [notaMsg, setNotaMsg] = useState("");
   const [grifoMsg, setGrifoMsg] = useState("");
+  const [custom, setCustom] = useState<{ disciplina: string; topico: string }[]>([]);
+  const [formAberto, setFormAberto] = useState<"" | "nova" | "lote">("");
+  const [novaDisciplina, setNovaDisciplina] = useState("");
+  const [novoTopico, setNovoTopico] = useState("");
+  const [loteTexto, setLoteTexto] = useState("");
+  const [customMsg, setCustomMsg] = useState("");
+  const chaveCustom = `bancoiq_topicos_custom_${authToken ? "conta" : alunoLocal() || "visitante"}`;
+  useEffect(() => {
+    try { const v = localStorage.getItem(chaveCustom); if (v) setCustom(JSON.parse(v)); } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveCustom]);
+  const salvarCustom = (itens: { disciplina: string; topico: string }[]) => {
+    const limpos = itens.filter((x, i) => x.disciplina.trim() && x.topico.trim() &&
+      itens.findIndex(y => y.disciplina.toLowerCase() === x.disciplina.toLowerCase() &&
+        y.topico.toLowerCase() === x.topico.toLowerCase()) === i);
+    setCustom(limpos);
+    try { localStorage.setItem(chaveCustom, JSON.stringify(limpos)); } catch {}
+    return limpos.length;
+  };
+  const ehCustom = (t: TopicoScore) => custom.some(c =>
+    c.disciplina === t.disciplina && c.topico === t.topico);
 
   useEffect(() => {
     chamar("/cockpit/topicos")
@@ -388,12 +409,23 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
 
   const abrirTopico = useCallback(async (disciplina: string, topico: string) => {
     setErro(""); setNotaMsg(""); setGrifoMsg("");
+    if (custom.some(c => c.disciplina === disciplina && c.topico === topico) &&
+        !lista.some(t => t.disciplina === disciplina && t.topico === topico)) {
+      setDetalhe({ disciplina, topico, questoes: 0, tentativas: 0, acertos: 0,
+        erros: 0, taxa_acerto: null, respondidas: 0, ultima_pratica: null,
+        revisao_ativas: 0, revisao_vencidas: 0, revisao_concluidas: 0,
+        proxima_revisao: null, score: null, status: "sem_dados", componentes: [],
+        motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar score; a nota abaixo já fica salva na sua conta.",
+        sessao_ids: [], erros_ids: [], leis: [], anotacoes: [], mapas: [],
+        erros_recentes: [], nota: "", nota_atualizada_em: null, itens_revisao: [] });
+      setNota(""); window.scrollTo({ top: 0 }); return;
+    }
     try {
       const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
       setDetalhe(j); setNota(j.nota || "");
       window.scrollTo({ top: 0 });
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
-  }, [chamar]);
+  }, [chamar, custom, lista]);
 
   useEffect(() => {
     if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaInicial.nome); }
@@ -423,11 +455,19 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     } catch (e: any) { setGrifoMsg(e.message || "Não consegui mandar para revisão."); }
   };
 
-  const visiveis = useMemo(() => lista.filter((t) =>
+  const listaEfetiva = useMemo(() => [...lista, ...custom
+    .filter(c => !lista.some(t => t.disciplina === c.disciplina && t.topico === c.topico))
+    .map(c => ({ disciplina: c.disciplina, topico: c.topico, questoes: 0,
+      tentativas: 0, acertos: 0, erros: 0, taxa_acerto: null, respondidas: 0,
+      ultima_pratica: null, revisao_ativas: 0, revisao_vencidas: 0,
+      revisao_concluidas: 0, proxima_revisao: null, score: null,
+      status: "sem_dados", componentes: [], motivo: "" } as TopicoScore))],
+    [lista, custom]);
+  const visiveis = useMemo(() => listaEfetiva.filter((t) =>
     (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina) &&
     (filtroStatus === "todos" || t.status === filtroStatus) &&
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
-      .includes(busca.trim().toLowerCase()))), [lista, filtroDisciplina, filtroStatus, busca]);
+      .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);
   // "Não classificado" não vira muro de cards repetidos: agrupa recolhido no fim.
   const classificados = visiveis.filter((t) => !ehNaoClassificado(t.topico) && !ehNaoClassificado(t.disciplina));
   const semClasse = visiveis.filter((t) => ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina));
@@ -440,7 +480,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex h-full min-h-[108px] w-full min-w-0 items-center gap-3.5 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        className="group flex h-full min-h-[92px] w-full min-w-0 items-center gap-3.5 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
         <ScoreAnel score={t.score} status={t.status} tamanho={64} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="line-clamp-3 break-words text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900">
@@ -448,7 +488,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
           </span>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
             <span className={`rounded-full px-2 py-0.5 font-bold ${st.classe}`}>{st.rotulo}</span>
-            <span>{t.questoes} {plural(t.questoes,"questão","questões")}</span>
+            <span>{t.questoes} {plural(t.questoes,"questão","questões")}</span>{ehCustom(t) && <span className="rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-800">personalizado</span>}
             {t.tentativas > 0
               ? <span>{t.acertos}/{t.tentativas} {plural(t.tentativas,"acerto","acertos")}{t.taxa_acerto !== null ? ` · ${t.taxa_acerto}%` : ""}</span>
               : <span>ainda não praticado</span>}
@@ -705,36 +745,113 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     );
   }
 
+  const disciplinasEfetivas = [...disciplinas,
+    ...[...new Set(custom.map(c => c.disciplina))]
+      .filter(d => !disciplinas.some((x: any) => x.disciplina === d))
+      .map(d => ({ disciplina: d, topicos: custom.filter(c => c.disciplina === d).length,
+        score_medio: null }))];
+  const criarNova = () => {
+    const d = novaDisciplina.trim(), t = novoTopico.trim();
+    if (!d || !t) return;
+    const n = salvarCustom([...custom, { disciplina: d, topico: t }]);
+    setCustomMsg(n > custom.length ? `“${t}” entrou em ${d}.` : "Esse tópico já existe.");
+    setNovaDisciplina(""); setNovoTopico(""); setFormAberto("");
+    setFiltroDisciplina(d);
+  };
+  const criarLote = () => {
+    const itens = loteTexto.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+      const [a, b] = l.split("|").map(x => x.trim());
+      return b ? { disciplina: a, topico: b }
+        : { disciplina: filtroDisciplina !== "todas" ? filtroDisciplina : "Meus tópicos", topico: a };
+    });
+    if (!itens.length) return;
+    const n = salvarCustom([...custom, ...itens]);
+    setCustomMsg(`${n - custom.length} ${plural(n - custom.length, "tópico criado", "tópicos criados")} em lote.`);
+    setLoteTexto(""); setFormAberto("");
+  };
   return (
-    <div className="space-y-5">
-      <div className="rounded-2xl bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Layers size={20} className="text-violet-600" />
-          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[32px]">Tópicos do edital</h1>
+    <div className="space-y-3.5">
+      <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Layers size={20} className="text-violet-600" />
+              <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h1>
+            </div>
+            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
+              As disciplinas do edital já vêm prontas, com score dos seus
+              tópicos. Fracos primeiro; sem prática, sem score inventado.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}
+              aria-expanded={formAberto === "lote"}
+              className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
+              Criar em lote</button>
+            <button onClick={() => setFormAberto(formAberto === "nova" ? "" : "nova")}
+              aria-expanded={formAberto === "nova"}
+              className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
+              <Plus size={17} /> Nova disciplina</button>
+          </div>
         </div>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          Cada tópico reúne lei seca, questões, suas notas e grifos, mapas e
-          o score calculado das suas respostas. Fracos primeiro; sem prática,
-          sem score inventado.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {formAberto === "nova" && (
+          <form className="mt-4 grid gap-2.5 rounded-2xl bg-slate-50 p-3.5 sm:grid-cols-[1fr_1fr_auto]"
+            onSubmit={e => { e.preventDefault(); criarNova(); }}>
+            <input autoFocus value={novaDisciplina} onChange={e => setNovaDisciplina(e.target.value)}
+              maxLength={80} placeholder="Nome da disciplina" aria-label="Nome da nova disciplina"
+              className="min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+            <input value={novoTopico} onChange={e => setNovoTopico(e.target.value)}
+              maxLength={100} placeholder="Primeiro tópico" aria-label="Primeiro tópico"
+              className="min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+            <button type="submit" disabled={!novaDisciplina.trim() || !novoTopico.trim()}
+              className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+              Criar</button>
+          </form>)}
+        {formAberto === "lote" && (
+          <form className="mt-4 rounded-2xl bg-slate-50 p-3.5"
+            onSubmit={e => { e.preventDefault(); criarLote(); }}>
+            <label className="block text-sm font-semibold text-slate-800">
+              Um tópico por linha
+              <span className="mt-0.5 block text-xs font-normal leading-5 text-slate-500">
+                Só o tópico entra na disciplina filtrada (ou em “Meus tópicos”).
+                Para outra disciplina, escreva: Disciplina | Tópico</span>
+              <textarea autoFocus value={loteTexto} onChange={e => setLoteTexto(e.target.value)}
+                rows={5} placeholder={"Licitação\nDireito Constitucional | Direitos fundamentais"}
+                className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+            </label>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button type="submit" disabled={!loteTexto.trim()}
+                className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+                Criar tópicos</button>
+              <button type="button" onClick={() => setFormAberto("")}
+                className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Cancelar</button>
+            </div>
+          </form>)}
+        {customMsg && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{customMsg}</p>}
+        <div className="mt-4 flex items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
+          <Search size={18} className="shrink-0 text-slate-400" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar disciplina ou tópico: licitação, crase, art. 5º…"
+            aria-label="Buscar disciplina ou tópico"
+            className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
+          {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
+            <X size={16} /></button>}
+        </div>
+        <div className="mt-3 grid gap-3 sm:max-w-md">
           <label className="block text-sm font-medium text-slate-700">Disciplina
             <select value={filtroDisciplina}
               onChange={(e) => setFiltroDisciplina(e.target.value)}
               className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
               <option value="todas">Todas</option>
-              {disciplinas.map((d) => (
+              {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
                   {rotuloDisciplina(d.disciplina)} ({d.topicos} {plural(d.topicos,"tópico","tópicos")}
-                  {d.score_medio !== null ? ` · score ${d.score_medio}` : ""})
+                  {d.score_medio !== null && d.score_medio !== undefined ? ` · score ${d.score_medio}` : ""})
                 </option>
               ))}
             </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">Buscar tópico
-            <input value={busca} onChange={(e) => setBusca(e.target.value)}
-              placeholder="Ex.: licitação, crase, art. 5º…"
-              className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
           </label>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por situação do score">
@@ -756,8 +873,23 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
             {[0, 1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />)}
           </div>
         : visiveis.length === 0
-          ? <div className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-              Nenhum tópico neste filtro.</div>
+          ? <div className="rounded-2xl bg-white px-5 py-10 text-center shadow-sm">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-100 text-violet-700">
+                <SearchX size={26} /></span>
+              <div className="mt-3.5 text-lg font-extrabold text-slate-900">
+                Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</div>
+              <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-600">
+                Confira a escrita, limpe os filtros ou crie esse tópico como
+                personalizado — grátis, sem cadeado.</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
+                  Limpar filtros</button>
+                <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
+                  <Plus size={16} /> Criar como personalizado</button>
+              </div>
+            </div>
           : <div className="space-y-4">
               {classificados.length > 0 && <>
                 <div className="space-y-6">
@@ -771,7 +903,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
-                      <div className="grid items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+                      <div className="grid items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                         {g.topicos.map((t) => cardTopico(t))}
                       </div>
                     </section>))}
@@ -797,7 +929,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     </button>
                   </div>
                   {(mostrarSemClasse || buscando) &&
-                    <div className="mt-3 grid items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+                    <div className="mt-3 grid items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}

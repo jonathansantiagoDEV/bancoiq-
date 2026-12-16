@@ -16,10 +16,10 @@ const config: Config = {
         sans: ["Inter", '"Segoe UI"', "system-ui", "-apple-system", "Arial", "sans-serif"],
       },
       fontSize: {
-        xs: ["0.78125rem", { lineHeight: "1.125rem" }],   // 12.5/18 secundário
-        sm: ["0.875rem", { lineHeight: "1.3125rem" }],    // 14/21 corpo
-        base: ["0.96875rem", { lineHeight: "1.5rem" }],   // 15.5/24 leitura
-        lg: ["1.0625rem", { lineHeight: "1.625rem" }],    // 17/26 subtítulo
+        xs: ["0.8125rem", { lineHeight: "1.1875rem" }],   // 13/19 secundário
+        sm: ["0.90625rem", { lineHeight: "1.375rem" }],   // 14.5/22 corpo
+        base: ["1rem", { lineHeight: "1.5625rem" }],      // 16/25 leitura
+        lg: ["1.09375rem", { lineHeight: "1.6875rem" }],  // 17.5/27 subtítulo
         xl: ["1.25rem", { lineHeight: "1.75rem" }],       // 20/28 seção
         "2xl": ["1.5rem", { lineHeight: "2rem" }],        // 24/32
         "3xl": ["1.875rem", { lineHeight: "2.25rem" }],   // 30/36 métrica

@@ -742,3 +742,62 @@ section .grid.md\:grid-cols-2 > button:active{transform:translateY(-1px) scale(.
 section .grid.md\:grid-cols-2 > button{gap:12px;}
 section .grid.md\:grid-cols-2 > button > div:nth-child(2)::before{content:none;}
 section .grid.md\:grid-cols-2 > button > div:last-child{margin-top:0;}
+
+/* ===== Densidade de verdade (John: card grande, letra pequena) =====
+   Padrão da referência (Sessões): card mais baixo, número grande,
+   conteúdo preenchendo o card. Conteúdo com largura máxima de
+   1180px (page.tsx) em vez de esticar a 1440px; aqui a camada global
+   compacta padding/gaps/raios e sobe a tipografia em todo o app. */
+body{font-size:15px;line-height:1.55;}
+.text-xs{font-size:13px;line-height:18px;}
+.text-\[11px\]{font-size:12px;line-height:16px;}
+.selo-origem{font-size:12px;}
+.titulo-tela{font-size:24px;}
+@media(min-width:640px){.titulo-tela{font-size:28px;}}
+.enunciado-questao{font-size:17px;}
+@media(min-width:640px){.enunciado-questao{font-size:18px;}}
+/* menu/sidebar proporcionais: 14.5px, grupo legível */
+.menu-item{font-size:14.5px;line-height:22px;}
+.menu-grupo{font-size:11.5px!important;letter-spacing:.09em;}
+.menu-badge{font-size:12px;}
+/* cards compactos: padding e raio menores em todo o app */
+.p-5{padding:1rem;}
+.p-6{padding:1.125rem;}
+.p-7{padding:1.25rem;}
+.p-8{padding:1.375rem;}
+.rounded-3xl{border-radius:1.125rem;}
+.rounded-2xl{border-radius:1rem;}
+.gap-4{gap:.875rem;}
+.gap-5{gap:1rem;}
+.space-y-5>:not([hidden])~:not([hidden]){margin-top:1rem;}
+.space-y-4>:not([hidden])~:not([hidden]){margin-top:.875rem;}
+@media(min-width:640px){
+  .sm\:p-5{padding:1.125rem;}
+  .sm\:p-6{padding:1.25rem;}
+  .sm\:p-7{padding:1.375rem;}
+  .sm\:gap-4{gap:.875rem;}
+  .sm\:space-y-5>:not([hidden])~:not([hidden]){margin-top:1rem;}
+}
+/* KPI: mais baixo, número maior, rótulo legível */
+.kpi-card{min-height:76px;padding:12px 14px;gap:3px;}
+.kpi-valor{font-size:28px;}
+.kpi-rotulo{font-size:13px;}
+section .grid.grid-cols-2.xl\:grid-cols-4 > div{min-height:84px;padding:14px 16px;gap:3px;}
+/* disciplinas (Hoje): card baixo, título/meta/score maiores */
+section .grid.md\:grid-cols-2 > button{padding:14px 16px;gap:10px;}
+section .grid.md\:grid-cols-2 > button > div:first-child{min-height:0;}
+section .grid.md\:grid-cols-2 > button > div:first-child > div:first-child > span:last-child > span:first-child{font-size:15.5px;}
+section .grid.md\:grid-cols-2 > button > div:first-child > div:first-child > span:last-child > span:last-child{font-size:13px;}
+section .grid.md\:grid-cols-2 > button > div:first-child > span:last-child > span:first-child{font-size:24px;}
+section .grid.md\:grid-cols-2 > button > div:last-child{font-size:13px;}
+/* botões/campos: fonte proporcional, altura enxuta mas tocável */
+button{font-size:inherit;}
+select{min-height:44px;font-size:14.5px;}
+@media(max-width:640px){
+  .kpi-card{min-height:72px;}
+  .kpi-valor{font-size:25px;}
+  section .grid.grid-cols-2.xl\:grid-cols-4 > div{min-height:80px;padding:12px;}
+  section .grid.md\:grid-cols-2 > button{padding:13px 14px;}
+}
+
+@media(min-width:640px){.sm\:p-8{padding:1.5rem;}}
