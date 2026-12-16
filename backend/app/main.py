@@ -437,9 +437,9 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
     db.commit()
     partes = []
     if movidas:
-        partes.append(f"{movidas} resposta(s)")
+        partes.append(f"{movidas} respostas")
     if mapas_movidos:
-        partes.append(f"{mapas_movidos} mapa(s) mental(is)")
+        partes.append(f"{mapas_movidos} mapas mentais")
     return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos, "destaques_movidos": destaques_movidos, "sessoes_movidas": sessoes_movidas,
             "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}

@@ -166,18 +166,18 @@ def _score(t: dict, agora: datetime) -> dict:
          "explicacao": f"{t['acertos']}/{tentativas} acertos "
                        f"({round(taxa * 100)}%), ajustado pelo tamanho da amostra."},
         {"nome": "Prática", "pontos": pratica, "maximo": 15,
-         "explicacao": f"{tentativas} tentativa(s) no tópico; satura em 20."},
+         "explicacao": f"{tentativas} tentativas no tópico; satura em 20."},
         {"nome": "Revisão", "pontos": revisao, "maximo": 10,
          "explicacao": (f"{t['revisao_concluidas']} de {total_fila} revisões concluídas."
                         if total_fila else
                         "Nenhuma questão deste tópico entrou na fila de revisão ainda.")},
         {"nome": "Recência", "pontos": recencia, "maximo": 15,
-         "explicacao": (f"Última prática há {max(0, int(dias))} dia(s); "
+         "explicacao": (f"Última prática há {max(0, int(dias))} dias; "
                         "o score decai com o tempo sem revisar."
                         if dias is not None else "Sem prática registrada.")},
     ]
     if t["revisao_vencidas"]:
-        motivo = (f"{t['revisao_vencidas']} revisão(ões) vencida(s) neste tópico: "
+        motivo = (f"{t['revisao_vencidas']} revisões vencidas neste tópico: "
                   "revisar hoje rende mais que questão nova.")
     elif taxa < 0.6 and tentativas >= 5:
         motivo = (f"Acerto de {round(taxa * 100)}% em {tentativas} tentativas: "
@@ -466,7 +466,7 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
         itens.append({
             "tipo": "revisao", "titulo": f"Revisar {topico}",
             "disciplina": disciplina, "topico": topico,
-            "motivo": f"{len(ids)} questão(ões) errada(s) com revisão vencida "
+            "motivo": f"{len(ids)} questões erradas com revisão vencida "
                       "(1/3/7/15 dias).",
             "minutos": min(40, max(10, len(ids) * 3)),
             "acao": {"tipo": "questoes", "ids": ids[:20],
@@ -483,7 +483,7 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
         itens.append({
             "tipo": "grifos", "titulo": "Revisar grifos marcados",
             "disciplina": grifos[0].disciplina, "topico": grifos[0].topico,
-            "motivo": f"{len(grifos)} grifo(s) que você mandou para revisão.",
+            "motivo": f"{len(grifos)} grifos que você mandou para revisão.",
             "minutos": min(20, max(5, len(grifos) * 2)),
             "acao": {"tipo": "itens", "itens": [_item_out(g) for g in grifos]},
         })

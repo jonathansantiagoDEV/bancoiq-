@@ -77,9 +77,23 @@ function alunoLocal() {
   try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; }
 }
 const comAluno = (url: string) => `${url}${url.includes("?") ? "&" : "?"}aluno=${alunoLocal()}`;
-const fmtData = (iso: string | null) => iso
-  ? new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleDateString("pt-BR")
-  : "—";
+const fmtData = (iso: string | null) => {
+  if (!iso) return "sem registro";
+  const puro = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const d = new Date(puro ? iso + "T12:00:00"
+    : /Z$|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : iso + "Z");
+  return Number.isNaN(d.getTime()) ? "sem registro" : d.toLocaleDateString("pt-BR");
+};
+const isoHoje = () => { const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const idContaLocal = () => { try {
+  const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+  return String(u?.id || u?.email || alunoLocal() || "visitante");
+} catch { return alunoLocal() || "visitante"; } };
+const COR_ROTULO: Record<string,string> = { yellow:"amarelo", amarelo:"amarelo",
+  purple:"roxo", violet:"roxo", roxo:"roxo", red:"vermelho", vermelho:"vermelho",
+  green:"verde", verde:"verde", blue:"azul", azul:"azul", pink:"rosa", rosa:"rosa",
+  orange:"laranja", laranja:"laranja" };
 
 const STATUS: Record<string, { rotulo: string; classe: string; barra: string }> = {
   sem_dados: { rotulo: "Sem dados", classe: "bg-slate-100 text-slate-600", barra: "bg-slate-300" },
@@ -202,13 +216,30 @@ export function TelaHoje({ api, authToken, acoes }: {
   const hora = new Date().getHours();
   const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const cards = [
-    { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? "—", destaque: true },
+    { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? 0, destaque: true,
+      dica: ind.revisoes_hoje ? "vencidas esperando" : "nada vencido agora" },
     { rotulo: "Tempo em questões (7 dias)",
-      valor: ind.minutos_semana ? fmtDuracao(ind.minutos_semana) : "—" },
-    { rotulo: "Questões hoje", valor: ind.questoes_hoje ?? "—" },
+      valor: fmtDuracao(ind.minutos_semana || 0),
+      dica: ind.minutos_semana ? "na última semana" : "sem tempo registrado ainda" },
+    { rotulo: "Questões hoje", valor: ind.questoes_hoje ?? 0,
+      dica: ind.questoes_hoje ? "respondidas hoje" : "nenhuma ainda hoje" },
     { rotulo: "Acerto em questões",
-      valor: ind.acerto_pct === null || ind.acerto_pct === undefined ? "—" : `${ind.acerto_pct}%` },
+      valor: ind.acerto_pct === null || ind.acerto_pct === undefined ? "sem respostas" : `${ind.acerto_pct}%`,
+      dica: ind.acerto_pct === null || ind.acerto_pct === undefined
+        ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
+  const materiaDoDia = (() => {
+    try {
+      const bruto = localStorage.getItem("bancoiq_proximo_bloco_atual")
+        || localStorage.getItem(`bancoiq_proximo_bloco_${idContaLocal()}`);
+      const v = bruto ? JSON.parse(bruto) : null;
+      // So vale o bloco gravado HOJE (grade do Planejamento); vencido nao manda.
+      if (v?.disciplina && v?.data === isoHoje()) return v.disciplina as string;
+    } catch {}
+    return dados.disciplina_do_dia as string | undefined;
+  })();
+  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
+  const totalEst = dados.total_estimado || 0;
   return (
     <div className="space-y-3.5 sm:space-y-4">
     <div>
@@ -222,8 +253,8 @@ export function TelaHoje({ api, authToken, acoes }: {
         <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "bg-violet-600 text-white" : "bg-white"}`}>
           <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
           <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
-            <span className={`shrink-0 font-mono text-[30px] font-extrabold leading-none ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
-            {c.valor === "—" && <span className="truncate text-xs text-slate-400">sem dados ainda</span>}
+            <span className={`min-w-0 break-words font-mono text-[26px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
+            <span className={`min-w-0 break-words text-xs ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.dica}</span>
           </div>
         </div>
       ))}
@@ -277,23 +308,35 @@ export function TelaHoje({ api, authToken, acoes }: {
             Rumo de hoje
           </div>
           <div className="mt-1 text-lg font-bold text-slate-900">
-            {(()=>{ try{ const k2=Object.keys(localStorage).find(x=>x.startsWith("bancoiq_proximo_bloco_")); const v=k2?JSON.parse(localStorage.getItem(k2)||"null"):null; const d=v?.disciplina||dados.disciplina_do_dia; return d?`Matéria do dia: ${d}`:"Fila do dia"; }catch{ return dados.disciplina_do_dia?`Matéria do dia: ${dados.disciplina_do_dia}`:"Fila do dia"; } })()}
+{materiaDoDia ? `Matéria do dia: ${rotuloDisciplina(materiaDoDia)}` : "Fila do dia"}
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          {dados.total_estimado} de {dados.meta_minutos} min
+          {totalEst} de {metaMin} min
         </div>
       </div>
       <div className="mt-3 h-2 rounded-full bg-slate-100">
         <div className="h-2 rounded-full bg-violet-500"
-             style={{ width: `${Math.min(100, dados.total_estimado / dados.meta_minutos * 100)}%` }} />
+             style={{ width: `${Math.min(100, totalEst / metaMin * 100)}%` }} />
       </div>
       {itens.length === 0
-        ? <p className="mt-4 text-sm leading-6 text-slate-600">
-            Nada vencido e nenhum tópico fraco medido ainda. Comece por
-            Resolver questões ou abra um tópico em Tópicos — a fila de hoje
-            nasce das suas respostas e revisões, não de chute.
-          </p>
+        ? <div className="mt-4">
+            <p className="text-sm leading-6 text-slate-600">
+              Nada vencido e nenhum tópico fraco medido ainda. A fila de hoje
+              nasce das suas respostas e revisões, não de chute.
+              {materiaDoDia && <> Comece pela matéria do dia: <b>{rotuloDisciplina(materiaDoDia)}</b>.</>}
+              {disciplinas.length > 0 && <> Seu acervo tem {disciplinas.reduce((n,d)=>n+(d.questoes||0),0)} questões em {disciplinas.length} disciplinas.</>}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {materiaDoDia && acoes.onDisciplina &&
+                <button onClick={() => acoes.onDisciplina!(materiaDoDia)}
+                  className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                  <Play size={16} /> Estudar {rotuloDisciplina(materiaDoDia)}</button>}
+              {disciplinas[0] && acoes.onDisciplina &&
+                <button onClick={() => acoes.onDisciplina!(disciplinas[0].disciplina)}
+                  className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-violet-50">
+                  Abrir {rotuloDisciplina(disciplinas[0].disciplina)}</button>}
+            </div></div>
         : <ol className="mt-4 space-y-3">
             {itens.map((item, i) => (
               <li key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3">
@@ -343,6 +386,16 @@ export function TelaHoje({ api, authToken, acoes }: {
                     <Play size={16} /> Começar
                   </button>
                 )}
+                {!["questoes","topico","itens"].includes(item.acao.tipo) &&
+                  (item.disciplina && item.topico
+                    ? <button onClick={() => acoes.onTopico(item.disciplina, item.topico)}
+                        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                        <Play size={16} /> Começar</button>
+                    : item.disciplina && acoes.onDisciplina
+                    ? <button onClick={() => acoes.onDisciplina!(item.disciplina)}
+                        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                        <Play size={16} /> Começar</button>
+                    : null)}
               </li>
             ))}
           </ol>}
@@ -376,6 +429,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
   const [erro, setErro] = useState("");
   const [nota, setNota] = useState("");
   const [notaMsg, setNotaMsg] = useState("");
+  const [notaErro, setNotaErro] = useState(false);
+  const [salvandoNota, setSalvandoNota] = useState(false);
+  const [notaSalva, setNotaSalva] = useState("");
   const [grifoMsg, setGrifoMsg] = useState("");
   const [custom, setCustom] = useState<{ disciplina: string; topico: string }[]>([]);
   const [formAberto, setFormAberto] = useState<"" | "nova" | "lote">("");
@@ -383,7 +439,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
   const [novoTopico, setNovoTopico] = useState("");
   const [loteTexto, setLoteTexto] = useState("");
   const [customMsg, setCustomMsg] = useState("");
-  const chaveCustom = `bancoiq_topicos_custom_${authToken ? "conta" : alunoLocal() || "visitante"}`;
+  const chaveCustom = `bancoiq_topicos_custom_${idContaLocal()}`;
   useEffect(() => {
     try { const v = localStorage.getItem(chaveCustom); if (v) setCustom(JSON.parse(v)); } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -413,7 +469,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     // a rede responde; o placeholder abaixo segura o lugar no topo.
     window.scrollTo({ top: 0 });
     setAbrindoTopico(`${disciplina} · ${topico}`);
-    if (custom.some(c => c.disciplina === disciplina && c.topico === topico) &&
+    const customLocal = (() => { try {
+        return JSON.parse(localStorage.getItem(chaveCustom) || "[]"); } catch { return custom; } })();
+    if ([...custom, ...customLocal].some(c => c.disciplina === disciplina && c.topico === topico) &&
         !lista.some(t => t.disciplina === disciplina && t.topico === topico)) {
       setDetalhe({ disciplina, topico, questoes: 0, tentativas: 0, acertos: 0,
         erros: 0, taxa_acerto: null, respondidas: 0, ultima_pratica: null,
@@ -422,11 +480,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
         motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar score; a nota abaixo já fica salva na sua conta.",
         sessao_ids: [], erros_ids: [], leis: [], anotacoes: [], mapas: [],
         erros_recentes: [], nota: "", nota_atualizada_em: null, itens_revisao: [] });
-      setNota(""); setAbrindoTopico(""); window.scrollTo({ top: 0 }); return;
+      setNota(""); setNotaSalva(""); setAbrindoTopico(""); window.scrollTo({ top: 0 }); return;
     }
     try {
       const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
-      setDetalhe(j); setNota(j.nota || "");
+      setDetalhe(j); setNota(j.nota || ""); setNotaSalva(j.nota || "");
       window.scrollTo({ top: 0 });
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
     finally { setAbrindoTopico(""); }
@@ -436,18 +494,34 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaInicial.nome); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disciplinaInicial?.nonce]);
+  useEffect(() => { // deep link direto para o cockpit de um topico
+    try { const m = window.location.hash.match(/^#topico=(.+)$/);
+      if (m) { const [d, t] = decodeURIComponent(m[1]).split("|");
+        if (d && t) abrirTopico(d, t); } } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (detalhe) { try { window.history.replaceState(null, "",
+      `${window.location.pathname}${window.location.search}#topico=${encodeURIComponent(`${detalhe.disciplina}|${detalhe.topico}`)}`); } catch {} }
+  }, [detalhe?.disciplina, detalhe?.topico]); // eslint-disable-line
   useEffect(() => {
     if (abrir) abrirTopico(abrir.disciplina, abrir.topico);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrir?.nonce]);
 
   const salvarNota = async () => {
-    if (!detalhe) return;
+    if (!detalhe || salvandoNota) return;
+    setSalvandoNota(true); setNotaErro(false); setNotaMsg("Salvando…");
     try {
       await chamar("/cockpit/nota", { method: "PUT", body: JSON.stringify({
         disciplina: detalhe.disciplina, topico: detalhe.topico, texto: nota }) });
-      setNotaMsg("Nota salva na sua conta.");
-    } catch (e: any) { setNotaMsg(e.message || "Não consegui salvar a nota."); }
+      setNotaSalva(nota);
+      setNotaMsg(authToken ? "Nota salva na sua conta."
+        : "Nota salva como visitante neste aparelho. Entre na conta para sincronizar.");
+    } catch (e: any) {
+      setNotaErro(true);
+      setNotaMsg(e.message || "Não consegui salvar a nota. Seu texto continua aqui — tente de novo.");
+    } finally { setSalvandoNota(false); }
   };
 
   const grifoParaRevisar = async (a: Detalhe["anotacoes"][number]) => {
@@ -547,7 +621,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     const st = STATUS[detalhe.status] || STATUS.sem_dados;
     return (
       <div className="space-y-5">
-        <button onClick={() => { setDetalhe(null); window.scrollTo({ top: 0 }); }}
+        <button onClick={() => { setDetalhe(null);
+            try { window.history.replaceState(null, "",
+              `${window.location.pathname}${window.location.search}`); } catch {}
+            window.scrollTo({ top: 0 }); }}
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
           <ArrowLeft size={18} /> Todos os tópicos
         </button>
@@ -599,8 +676,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 <Scale size={18} className="text-violet-600" /> Lei seca relacionada
               </div>
               {detalhe.leis.length === 0
-                ? <p className="mt-2 text-sm text-slate-500">
-                    Sem lei mapeada para esta disciplina no catálogo.</p>
+                ? <p className="mt-2 text-sm leading-6 text-slate-500">
+                    Sem lei mapeada para esta disciplina no catálogo. Enquanto isso,
+                    o tópico tem {detalhe.questoes} {plural(detalhe.questoes,"questão","questões")}
+                    {detalhe.erros_ids.length ? ` e ${detalhe.erros_ids.length} ${plural(detalhe.erros_ids.length,"erro seu","erros seus")} para refazer acima` : ""}.</p>
                 : <div className="mt-3 space-y-2">
                     {detalhe.leis.map((lei) => (
                       <button key={lei.key} onClick={() => acoes.onLei(lei.key)}
@@ -624,11 +703,17 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 rows={4} placeholder="Regra, exceção, prazo seco, pegadinha…"
                 className="mt-3 max-h-56 w-full resize-y rounded-xl border border-slate-300 p-3 text-base leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 sm:text-sm" />
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <button onClick={salvarNota}
-                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">
-                  Salvar nota
+                <button onClick={salvarNota} disabled={salvandoNota || nota === notaSalva}
+                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
+                  {salvandoNota ? "Salvando…" : nota === notaSalva ? "Nota salva" : "Salvar nota"}
                 </button>
-                {notaMsg && <span className="text-sm text-emerald-700">{notaMsg}</span>}
+                <span className="text-xs text-slate-400">
+                  {nota.length} caracteres{nota !== notaSalva ? " · alterações não salvas" : ""}
+                  {detalhe.nota_atualizada_em ? ` · atualizada em ${fmtData(detalhe.nota_atualizada_em)}` : ""}
+                  {!authToken ? " · visitante: fica neste aparelho" : ""}
+                </span>
+                {notaMsg && <span role="status"
+                  className={`text-sm font-medium ${notaErro ? "text-red-700" : "text-emerald-700"}`}>{notaMsg}</span>}
               </div>
             </div>
 
@@ -647,7 +732,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                         <div className="flex w-full min-w-0 items-start justify-between gap-3">
                           <p className="min-w-0 text-sm leading-6 text-slate-800">
                             <span className="mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                              {a.cor}
+                              {COR_ROTULO[String(a.cor).toLowerCase()] || a.cor}
                             </span>{a.texto}
                           </p>
                           <button onClick={() => grifoParaRevisar(a)}
@@ -666,8 +751,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 <MapIcon size={18} className="text-violet-600" /> Mapas mentais da disciplina
               </div>
               {detalhe.mapas.length === 0
-                ? <p className="mt-2 text-sm text-slate-500">
-                    Nenhum mapa desta disciplina ainda.</p>
+                ? <p className="mt-2 text-sm leading-6 text-slate-500">
+                    Nenhum mapa desta disciplina ainda. Abra a biblioteca abaixo para
+                    criar ou ver os mapas das outras disciplinas.</p>
                 : <ul className="mt-3 space-y-2">
                     {detalhe.mapas.map((m) => (
                       <li key={m.id} className="rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-800">
@@ -995,12 +1081,14 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
         <ul className="mt-2 divide-y divide-slate-100">{itens.map(render)}</ul>
       </div>
     ) : null;
-  const linha = (chave: string, titulo: string, detalhe: string, fn: () => void) => (
+  const linha = (chave: string, titulo: string, detalhe: string, fn?: () => void) => (
     <li key={chave}>
-      <button onClick={() => ir(fn)}
-        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50">
+      <button onClick={() => fn && ir(fn)} disabled={!fn}
+        title={fn ? undefined : "Este item não tem tela de destino"}
+        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-default disabled:opacity-70 disabled:hover:bg-transparent">
         <span className="block break-words text-sm font-semibold text-slate-900">{titulo}</span>
         {detalhe && <span className="mt-0.5 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{detalhe}</span>}
+        {!fn && <span className="mt-0.5 block text-xs text-slate-400">sem tela de destino para este item</span>}
       </button>
     </li>
   );
@@ -1045,11 +1133,11 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
             const ml = String(a.scope).match(/^lei:([^:]+):(\d+)?/);
             return linha(`a-${a.grupo}`, a.texto || a.nota,
               [a.rotulo, a.nota].filter(Boolean).join(" · "),
-              () => mq ? acoes.onQuestao(Number(mq[1]))
-                       : ml ? acoes.onLei(ml[1], ml[2] ? Number(ml[2]) : null) : undefined);
+              mq ? () => acoes.onQuestao(Number(mq[1]))
+                 : ml ? () => acoes.onLei(ml[1], ml[2] ? Number(ml[2]) : null) : undefined);
           })}
           {secao("Mapas mentais", resultados.mapas, (m: any) =>
-            linha(`m-${m.id}`, m.titulo, m.disciplina, () => acoes.onMapas()))}
+            linha(`m-${m.id}`, String(m.titulo || "Mapa mental").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " "), rotuloDisciplina(m.disciplina || ""), () => acoes.onMapas()))}
         </>}
         <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
           <BookOpen size={14} /> Atalho: Ctrl+K em qualquer tela.

@@ -6,10 +6,16 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 // e ao sair da conta. Textos próprios, foco no edital da DPE-PB e tudo
 // gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
+// Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
 const DISCIPLINAS = [
-  "Língua Portuguesa", "Legislação da Defensoria", "Direito Constitucional",
-  "Direito Administrativo", "Direitos Humanos", "Direito do Consumidor",
-  "Direito da Criança e do Adolescente", "Direito da Pessoa com Deficiência",
+  ["Língua Portuguesa", "Interpretação, crase, concordância e regência: 30 min todo dia."],
+  ["Legislação da Defensoria", "LC 80/1994, funções institucionais e a Defensoria da Paraíba."],
+  ["Direito Constitucional", "Art. 5º, organização do Estado e competências: lei seca diária."],
+  ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
+  ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
+  ["Direito do Consumidor", "CDC na prática da Defensoria: práticas abusivas e prazos."],
+  ["Direito da Criança e do Adolescente", "ECA: medidas de proteção, ato infracional e prazos."],
+  ["Direito da Pessoa com Deficiência", "LBI: acessibilidade, atendimento prioritário e direitos."],
 ] as const;
 
 const ROTA = [
@@ -22,10 +28,10 @@ const ROTA = [
 ] as const;
 
 const MODULOS = [
-  ["Planejamento", "Ciclo, semana ou dia, com metas e blocos de 50 minutos.", CalendarRange],
-  ["Lei seca com marcador", "Busque o artigo, grife em cores, anote e gere questões do trecho.", BookOpen],
-  ["Flashcards dos seus erros", "Cada erro vira card de revisão espaçada automaticamente.", NotebookTabs],
-  ["Objetivos e sessões", "Contagem até a prova, constância e tempo real de estudo.", Target],
+  ["Planejamento", "Ciclo, semana ou dia, com metas e blocos de 50 + 10 minutos. Ex.: hoje, 30 de Português, 75 da matéria principal, 60 de manutenção.", CalendarRange],
+  ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
+  ["Flashcards dos seus erros", "Errou um prazo? Vira card frente/verso e volta em 1, 3, 7 e 15 dias até você acertar sem pensar.", NotebookTabs],
+  ["Objetivos e sessões", "Contagem até 28/02/2027, constância da semana e tempo líquido real — cronômetro de 3h com pausas.", Target],
 ] as const;
 
 function useRevelar() {
@@ -42,7 +48,10 @@ function useRevelar() {
       entradas.forEach(e => { if (e.isIntersecting) { e.target.classList.add("visivel"); obs.unobserve(e.target); } });
     }, { threshold: 0.12 });
     alvos.forEach(el => obs.observe(el));
-    return () => obs.disconnect();
+    // Anti-flash ilegível: se o observer não disparar, revela tudo.
+    const reserva = window.setTimeout(
+      () => alvos.forEach(el => el.classList.add("visivel")), 1400);
+    return () => { obs.disconnect(); window.clearTimeout(reserva); };
   }, []);
   return ref;
 }
@@ -126,7 +135,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
               <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
             </div>
           </div>
-          {DISCIPLINAS.map((nome, i) => {
+          {DISCIPLINAS.map(([nome], i) => {
             const ang = (i / DISCIPLINAS.length) * Math.PI * 2 - Math.PI / 2;
             const x = 50 + Math.cos(ang) * 50, y = 50 + Math.sin(ang) * 50;
             return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
@@ -135,10 +144,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <div className="landing-flutua mx-auto mt-6 w-full max-w-sm rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
-            <span className="text-xs text-violet-100/60">3h no total</span>
+            <span className="text-xs text-violet-100/60">3h líquidas no total</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["Revisões vencidas", "cards do dia"], ["Matéria principal do dia", "50 min"], ["Língua Portuguesa", "30 min"]].map(([a, b]) =>
+            {[["1 · Revisões vencidas", "cards do dia"], ["2 · Matéria principal", "75 min"], ["3 · Língua Portuguesa", "30 min"], ["4 · Fechamento: lista de erros", "15 min"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}
@@ -150,10 +159,11 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <div className="landing-revela grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {DISCIPLINAS.map(nome =>
+        {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
             <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
-            <div className="mt-2 text-xs text-violet-100/60">disciplina do edital · score real no seu painel</div>
+            <div className="mt-2 text-xs leading-5 text-violet-100/60">{foco}</div>
+            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score 0–100 no seu painel</div>
           </div>)}
       </div>
     </section>
@@ -190,6 +200,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
                 <p className="text-sm leading-6 text-violet-100/70">{texto}</p></div>
             </div>)}
         </div>
+        <p className="mt-5 rounded-2xl bg-white/5 px-4 py-3 text-sm leading-6 text-violet-100/75">
+          Sem cadeado: questão, lei seca, flashcard, simulado e offline são os mesmos para todo mundo, logado ou visitante.</p>
       </div>
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
         <h2 className="text-2xl font-extrabold">Score que você entende</h2>
@@ -198,6 +210,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
             <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}
         </ul>
+        <p className="mt-4 text-sm leading-6 text-violet-100/75">
+          Exemplo: acertar muito mas não revisar há semanas derruba a recência — o painel mostra qual dos quatro pontos segurar hoje.</p>
         <button onClick={logado ? onVoltarApp : onCriar} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-950/50 ring-1 ring-violet-300/40 transition hover:-translate-y-0.5 hover:bg-violet-500">
           {logado ? "Voltar ao estudo" : "Começar agora"} <ArrowRight size={16} />
         </button>

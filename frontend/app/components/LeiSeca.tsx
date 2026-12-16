@@ -12,9 +12,33 @@ type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[]; 
 
 const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
+const fmtMilhar = (n: number) => n.toLocaleString("pt-BR");
+// Nome cru do banco (snake_case, inglês) não vai para a tela.
+const nomeExibicao = (v: string) => {
+  const limpo = (v || "").replace(/_+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/\bstate court\b/gi, "Tribunal de Justiça")
+    .replace(/\bpublic defender('s office)?\b/gi, "Defensoria Pública")
+    .replace(/\bstate\b/gi, "Estado")
+    .replace(/\bportuguese\b/gi, "Português")
+    .replace(/\bmathematics\b/gi, "Matemática")
+    .replace(/\benglish\b/gi, "Inglês")
+    .replace(/\badministrative law\b/gi, "Direito Administrativo")
+    .replace(/\bconstitutional law\b/gi, "Direito Constitucional")
+    .replace(/\bcriminal law\b/gi, "Direito Penal")
+    .replace(/\bcivil law\b/gi, "Direito Civil");
+  return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "";
+};
+// Mensagem vinda do servidor: sem "questão(ões)", sem bastidor de IA.
+const limpaCopy = (v: string) => (v || "")
+  .replace(/questão\(ões\)/gi, "questões")
+  .replace(/oficial\(is\)/gi, "oficiais")
+  .replace(/\b(gemini|chatgpt)\b/gi, "")
+  .replace(/\s{2,}/g, " ").trim();
+
 
 export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { key: string; linha?: number | null; nonce: number } | null }) {
-  const [catalog, setCatalog] = useState<Group[]>([]);
+  const [catalog, setCatalog] = useState<Group[] | null>(null);
+  const [catalogErro, setCatalogErro] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [law, setLaw] = useState<Law | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
@@ -78,7 +102,13 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
   const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
 
-  const loadCatalog = useCallback(async () => { try { const r = await fetch(`${api}/lei-seca`); if (r.ok) setCatalog(await r.json()); } catch {} }, [api]);
+  const loadCatalog = useCallback(async () => {
+    try {
+      const r = await fetch(`${api}/lei-seca`);
+      if (!r.ok) throw new Error();
+      setCatalog(await r.json()); setCatalogErro("");
+    } catch { setCatalogErro("Não consegui carregar o catálogo de leis agora. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
+  }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
   const call = async (key: string, path = "", init?: RequestInit) => {
@@ -267,12 +297,12 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     if (i === undefined) { alert(`Não encontrei "${busca.trim()}" neste texto.`); return; }
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
-  const current = catalog.flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
+  const current = (catalog ?? []).flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
 
   if (law || err) return <div className={card}>
     <button onClick={() => { setLaw(null); setErr(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
-    <div className="mt-2 flex items-center gap-2 text-lg font-bold"><Scale size={18} className="text-blue-600" /> {law?.title || current?.title}</div>
+    <div className="mt-2 flex min-w-0 items-start gap-2 text-lg font-bold"><Scale size={18} className="mt-1 shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
       {law ? "Atualizando o texto na fonte oficial…" : "Abrindo a lei…"} {carregandoSeg}s</p>
@@ -280,12 +310,12 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       {!law && <div className="mt-3 space-y-2" aria-hidden>{[0,1,2,3].map(i => <div key={i} className="h-4 animate-pulse rounded bg-blue-100" style={{ width: `${92 - i * 9}%` }}/>)}</div>}
     </div>}
     {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
-    {law?.warning && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{law.warning}</div>}
+    {law?.warning && <div className="mt-3 break-words rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{limpaCopy(law.warning)}</div>}
     {law && <>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
         <span>Fonte oficial · baixado em {fmt(law.fetched_at)}</span>
         {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={14} /> Site oficial</a>}
-        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
+        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner">
@@ -300,13 +330,13 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         </label>
         <div className="flex items-center gap-0.5 rounded-xl bg-white px-1 shadow-sm" aria-label="Tamanho da letra">
           <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
-            className="grid h-11 w-10 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-30">A−</button>
+            className="grid h-11 w-10 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
           <span className="w-11 text-center text-xs font-bold text-slate-500">{zoom}%</span>
           <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
-            className="grid h-11 w-10 place-items-center rounded-lg text-lg font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-30">A+</button>
+            className="grid h-11 w-10 place-items-center rounded-lg text-lg font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
         </div>
         <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({})} title="Gerar PDF da lei toda"
-          className="flex min-h-[48px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white shadow-sm disabled:opacity-40">
+          className="flex min-h-[48px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
           <FileDown size={16} /> <span className="hidden sm:inline">PDF da lei</span><span className="sm:hidden">PDF</span>
         </button>
       </form>
@@ -318,20 +348,20 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <button type="button" onClick={() => goArt()}
             className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700">{temPartes ? "Ir ao trecho" : `Ir ao art. ${buscaArtigos.keys[0].num}`}</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: busca.trim() })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
         </>}
         {!buscaArtigos && term && <>
-          <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${shown.length} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${ocorrencia + 1} de ${shown.length}`}</span>
+          <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
-            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↑</button>
+            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">↑</button>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
-            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↓</button>
+            className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">↓</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ term })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={16} /> PDF dos artigos com “{term}”</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF dos artigos com “{term}”</button>
         </>}
         {arts.trim() && <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: arts })}
-          className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:opacity-40">
-          <FileDown size={16} /> PDF dos marcados ({selected.size})</button>}
+          className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
+          <FileDown size={16} /> PDF dos marcados ({fmtMilhar(selected.size)})</button>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
         {selecaoGeracao && <>
@@ -342,19 +372,19 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           </span>
           <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
             title="Questões pré-geradas pelo Spider, etiquetadas por artigo: instantâneo, sem esperar IA"
-            className="flex min-h-[48px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
+            className="flex min-h-[48px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
             <Library size={16} /> Questões do banco de inéditas</button>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
             title="A IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
-            className="flex min-h-[48px] flex-1 basis-36 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
+            className="flex min-h-[48px] flex-1 basis-36 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
             <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar por IA"}</button>
         </>}
       </div>}
       {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
       {gerarMsg && !sessao && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
-        <span>{gerarMsg}</span>
+        <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
         {bancoSemQuestao && <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:opacity-50">
+          className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
           <Sparkles size={14} /> Gerar por IA</button>}
       </p>}
       {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
@@ -362,7 +392,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
           className="ml-auto min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-blue-700 shadow-sm">Ver lei toda</button>
       </p>}
-      {pdfMsg && <p className="mt-2 text-xs font-semibold text-amber-700">{pdfMsg}</p>}
+      {pdfMsg && <p className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
       {sessao ? (() => {
         const total = sessao.questions.length;
         const respondidas = Object.keys(respostasGeradas).length;
@@ -379,24 +409,24 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               {sessao.fonte === "banco" ? "BANCO DE INÉDITAS · INÉDITAS — não são oficiais FCC"
                 : sessao.fonte === "mista" ? "BANCO DE INÉDITAS + IA · INÉDITAS — não são oficiais FCC"
                 : "GERADAS POR IA · INÉDITAS — não são oficiais FCC"}</span>
-            <span className="text-xs font-semibold text-slate-500">{sessao.labels.join(" · ")}</span>
+            <span className="min-w-0 break-words text-xs font-semibold text-slate-500">{sessao.labels.map(nomeExibicao).join(" · ")}</span>
           </div>
           <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.</p>
           {gerarMsg && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
-            <span>{gerarMsg}</span>
+            <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
             {faltamGeradas > 0 && <button type="button" disabled={gerando}
               onClick={() => gerarQuestoes(true)}
-              className="min-h-[36px] rounded-full bg-amber-600 px-3 font-bold text-white disabled:opacity-50">
-              {gerando ? `Completando… ${gerandoSeg}s` : sessao.fonte === "banco" ? `Completar por IA (${faltamGeradas})` : `Completar (${faltamGeradas})`}</button>}
+              className="min-h-[36px] rounded-full bg-amber-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+              {gerando ? `Completando… ${gerandoSeg}s` : sessao.fonte === "banco" ? `Completar por IA (${fmtMilhar(faltamGeradas)})` : `Completar (${fmtMilhar(faltamGeradas)})`}</button>}
           </p>}
           {!fim && q && <>
             <div className="mt-3 flex items-center gap-3 text-sm font-bold text-slate-700">
-              <span>Questão {qAtual + 1} de {total}</span>
+              <span>Questão {fmtMilhar(qAtual + 1)} de {fmtMilhar(total)}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
                 <span className="block h-full rounded-full bg-violet-600 transition-all" style={{ width: `${(respondidas / total) * 100}%` }} /></span>
-              <span>{acertos} {acertos===1?'acerto':'acertos'}</span>
+              <span>{fmtMilhar(acertos)} {acertos===1?'acerto':'acertos'}</span>
             </div>
-            <BarraComentarios superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title} prefixoBusca={`gerada:${sessao.id}:${qAtual}:`}/>
+            <div className="relative z-30"><BarraComentarios superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title} prefixoBusca={`gerada:${sessao.id}:${qAtual}:`}/></div>
             <div className="relative mt-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <p data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:enunciado`} className="text-base font-semibold leading-7 text-slate-900">
                 <TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:enunciado`} text={q.statement} rotulo={law.title} /></p>
@@ -429,19 +459,19 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               {qAtual > 0 && <button type="button" onClick={() => setQAtual(qAtual - 1)}
                 className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">Anterior</button>}
               <button type="button" disabled={!resp} onClick={() => setQAtual(qAtual + 1)}
-                className="min-h-[44px] rounded-full bg-violet-600 px-5 text-sm font-bold text-white shadow-sm disabled:opacity-40">
+                className="min-h-[44px] rounded-full bg-violet-600 px-5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
                 {qAtual + 1 >= total ? "Ver resultado" : "Próxima"}</button>
             </div>
           </>}
           {fim && <div className="mt-4 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-center">
-            <p className="text-lg font-bold text-violet-950">Você acertou {acertos} de {total}</p>
-            <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.join(", ")}. Revise os erros no texto da lei e gere outra rodada para reforçar o conteúdo.</p>
+            <p className="text-lg font-bold text-violet-950">Você acertou {fmtMilhar(acertos)} de {fmtMilhar(total)}</p>
+            <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.map(nomeExibicao).join(", ")}. Revise os erros no texto da lei e gere outra rodada para reforçar o conteúdo.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
                 className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>
               <button type="button" disabled={gerando}
                 onClick={() => sessao.fonte === "banco" ? buscarBanco(true) : gerarQuestoes(false, true)}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-4 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
                 <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas}` : sessao.fonte === "banco" ? "Outras do banco" : "Gerar novas"}</button>
               <button type="button" onClick={() => setSessao(null)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-900 px-4 text-sm font-bold text-white">
@@ -450,10 +480,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           </div>}
         </div>;
       })() : <>
-      <BarraComentarios superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/>
+      <div className="relative z-30"><BarraComentarios superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>
       <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800">
-        <div className="relative min-h-full p-4">
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="relative z-0 mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800 [scrollbar-gutter:stable]">
+        <div className="relative min-h-full p-4 pr-7">
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
           <p id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
@@ -467,10 +497,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       <div className="text-sm font-semibold text-slate-800">Informar a fonte desta norma</div>
       {current.note && <p className="mt-1 text-xs text-slate-500">{current.note}</p>}
       <input value={link} onChange={e => setLink(e.target.value)} placeholder="https://… (site oficial)" className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" />
-      <button disabled={!link || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) })} className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Baixar do link</button>
+      <button disabled={!link || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) })} className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Baixar do link</button>
       <div className="mt-4 text-xs text-slate-500">ou cole o texto da norma:</div>
       <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none" />
-      <button disabled={paste.trim().length < 20 || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: paste }) })} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Salvar texto colado</button>
+      <button disabled={paste.trim().length < 20 || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: paste }) })} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Salvar texto colado</button>
     </div>}
   </div>;
 
@@ -478,11 +508,14 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca por assunto do edital</div>
     <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e atualizados automaticamente a cada 7 dias. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
     <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
-    {catalog.length === 0 ? <p className="mt-4 text-sm text-slate-500">Carregando catálogo…</p> :
+    {catalogErro && catalog === null
+      ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{catalogErro}</span><button onClick={loadCatalog} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>
+      : catalog === null ? <p className="mt-4 text-sm font-medium text-slate-500">Carregando catálogo de leis…</p>
+      : catalog.length === 0 ? <p className="mt-4 text-sm text-slate-500">Nenhuma norma no catálogo ainda.</p> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
-        {head && <div className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-blue-600">{g.group}</div>}
-        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="flex-1">{g.subject}</span><span className="text-xs font-normal text-slate-400">{g.topics.length} {g.topics.length===1?'norma':'normas'}</span></button>
-        {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block text-sm text-slate-800">{t.title}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : t.url ? "Será baixada ao abrir" : "Informe o link oficial"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
+        {head && <div className="mb-1 mt-4 break-words text-xs font-semibold uppercase tracking-wider text-blue-600">{nomeExibicao(g.group)}</div>}
+        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="min-w-0 flex-1 break-words">{nomeExibicao(g.subject)}</span><span className="shrink-0 text-xs font-normal text-slate-400">{fmtMilhar(g.topics.length)} {g.topics.length===1?'norma':'normas'}</span></button>
+        {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block break-words text-sm text-slate-800">{nomeExibicao(t.title)}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : t.url ? "Será baixada ao abrir" : "Informe o link oficial"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
       </div>; }); })()}</div>}
   </div>;
 }

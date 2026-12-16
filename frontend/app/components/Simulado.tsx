@@ -64,9 +64,31 @@ const tempoLegivel = (s: number | null) => s === null ? "—"
 const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais FCC"
   : f === "inedita" ? "inéditas" : f === "material_john" ? "do seu material" : "sem etiqueta";
 
-export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
+// Contexto órfão: questão importada de prova em bloco ("considere o texto
+// para as questões 12 a 15") sem o texto-base no cadastro. Sem contexto,
+// a referência a outras questões/texto ausente sai do enunciado; se não
+// sobrar enunciado aproveitável, quem chama mostra o aviso honesto.
+const limparContextoOrfao = (texto: string | undefined, temContexto: boolean) => {
+  const original = (texto || "").trim();
+  if (!original || temContexto) return { texto: original, orfao: false };
+  let t = original;
+  const padroes = [
+    /[^.!?\n]*\bquest(?:ão|ões)\s+(?:de\s+)?\d+\s*(?:a|à|e|-|–)\s*\d+\b[^.!?\n]*[.!?]?/gi,
+    /[^.!?\n]*\b(?:considere|leia|observe|analise)\b[^.!?\n]*\b(?:texto|tirinha|charge|quadro|tabela|gráfico|imagem|figura)\b[^.!?\n]*\b(?:a seguir|acima|abaixo)\b[^.!?\n]*[.!?]?/gi,
+    /[^.!?\n]*\b(?:texto|tirinha|charge|quadro|tabela|gráfico|imagem|figura)\s+(?:a seguir|acima|abaixo)\b[^.!?\n]*[.!?]?/gi,
+    /^\s*(?:quest(?:ão|ões)\s+(?:de\s+)?\d+\s*(?:a|à|e|-|–)\s*\d+)\s*[:.\-–]?\s*/i,
+  ];
+  for (const p of padroes) t = t.replace(p, " ");
+  t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim();
+  return { texto: t, orfao: t !== original };
+};
+
+export default function Simulado({ api, authToken, onRevisarErros, onEntregue, onAbandonar }:
   { api: string; authToken?: string;
-    onRevisarErros: (ids: number[], title: string) => void; onEntregue?: () => void }) {
+    onRevisarErros: (ids: number[], title: string) => void; onEntregue?: () => void;
+    /** NOVO (opcional): pai deve liberar a sidebar ao abandonar. Sem ele,
+        caímos no onEntregue existente para não prender o usuário. */
+    onAbandonar?: () => void }) {
   const [simulado, setSimulado] = useState<Simulado | null>(null);
   const [historico, setHistorico] = useState<Simulado[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -104,7 +126,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         setSimulado(atual); setVerErros(false); onEntregue?.();
       }
       setErro("");
-    } catch { setErro("Não foi possível carregar o simulado. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
+    } catch { setErro("Não foi possível carregar o simulado agora. Confira a conexão e toque em Tentar de novo em instantes."); }
     finally { setCarregando(false); }
     loadHistorico();
   }, [url, headers, loadHistorico, onEntregue]);
@@ -174,16 +196,27 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       }, 15000);
       if (r.status === 409) { entregar(true); return; } // tempo acabou no servidor
       if (!r.ok) throw new Error();
-    } catch { setErro("Uma resposta não foi salva no servidor. Confira a conexão — ela continua marcada aqui."); }
+    } catch { setErro("Uma resposta ainda não foi confirmada. Ela continua marcada aqui — confira a conexão antes de entregar."); }
   };
 
   const abandonar = async () => {
     if (!simulado || busy) return;
-    setBusy(true); setConfirmAbandonar(false);
+    setBusy(true); setErro("");
     try {
-      await fetchComTimeout(url(`/simulados/${simulado.id}/abandonar`), { method: "POST", headers: headers() }, 30000);
-      setSimulado(null); setIdx(0);
-    } catch { setErro("Não foi possível abandonar agora. Tente de novo."); }
+      const r = await fetchComTimeout(url(`/simulados/${simulado.id}/abandonar`), { method: "POST", headers: headers() }, 30000);
+      // 404 = já não existe (abandonado/entregue em outra aba): libera igual.
+      if (!r.ok && r.status !== 404) throw new Error();
+      // Volta à tela inicial do simulado e libera a sidebar no pai.
+      setSimulado(null); setIdx(0); setRestante(0);
+      setConfirmAbandonar(false); setConfirmEntregar(false);
+      setMapaAberto(false); setVerErros(false); setErro("");
+      loadHistorico();
+      (onAbandonar ?? onEntregue)?.();
+      window.scrollTo({ top: 0 });
+    } catch {
+      // Modal continua aberto com o erro: nunca fecha fingindo que saiu.
+      setErro("Não foi possível abandonar agora. Confira a conexão e toque em Abandonar de novo — ou continue a prova.");
+    }
     finally { setBusy(false); }
   };
 
@@ -200,7 +233,40 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
   if (carregando) return <div className={card} aria-label="carregando simulado">
     <div className="h-4 w-48 animate-pulse rounded bg-slate-200" />
-    <div className="mt-3 h-4 w-72 animate-pulse rounded bg-slate-200" /></div>;
+    <div className="mt-3 h-4 w-72 max-w-full animate-pulse rounded bg-slate-200" />
+    <p className="mt-4 text-sm text-slate-500">Carregando seu simulado…</p>
+    <button onClick={load} className="mt-3 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+      Demorando? Tentar de novo</button></div>;
+
+  // Em andamento mas sem questões carregadas: nunca prender sem saída.
+  if (emProva && !simulado?.questoes?.length) return <div className="space-y-4">
+    {erro && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</div>}
+    <div className={`${card} sm:p-6`}>
+      <h1 className="text-xl font-extrabold text-slate-900">Simulado em andamento</h1>
+      <p className="mt-2 text-sm leading-6 text-slate-600">
+        Há uma prova aberta ({simulado?.respondidas ?? 0} de {simulado?.total ?? 60} respondidas),
+        mas as questões não carregaram agora. Retome para continuar de onde parou — o relógio segue
+        correndo — ou abandone para voltar à tela inicial do simulado.</p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button onClick={load} disabled={busy} className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">
+          <Play size={16} /> Retomar simulado</button>
+        <button onClick={() => setConfirmAbandonar(true)} disabled={busy}
+          className="flex items-center gap-2 rounded-xl border border-red-300 px-5 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
+          <Trash2 size={16} /> Abandonar simulado</button>
+      </div>
+    </div>
+    {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
+      <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+        <h3 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
+        <p className="mt-2 text-center text-sm leading-6 text-slate-600">As respostas marcadas serão descartadas e nada fica registrado no seu estudo.</p>
+        {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Continuar prova</button>
+          <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">
+            {busy ? "Abandonando…" : "Abandonar"}</button>
+        </div>
+      </div></div>}
+  </div>;
 
   // ---------------------------------------------------------- resultado
   if (simulado?.status === "entregue" && simulado.resultado) {
@@ -235,7 +301,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} {plural(comp.total ?? (r.total_gerais + r.total_especificos),"questão","questões")}
           {fontes ? <> ({fontes})</> : ""}{typeof comp.nao_respondidas === "number" ? <>, {comp.nao_respondidas} que você ainda não tinha respondido</> : ""}.
           {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
-          {" "}As respostas já entraram no seu progresso, nas estatísticas por assunto e os erros na revisão espaçada.
+          {" "}As respostas ficam registradas no seu estudo: estatísticas por assunto e erros na revisão espaçada. Como visitante, esse registro fica neste navegador.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           {r.erros.length > 0 && <button onClick={() => onRevisarErros(r.erros.map(e => e.id), "Erros do simulado")}
@@ -277,7 +343,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             {e.contexto && <div className="mt-2 rounded-lg bg-violet-50 p-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base</div>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{e.contexto}</p></div>}
-            <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">{e.contexto && e.enunciado ? e.enunciado : e.statement}</p>
+            <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">
+              {limparContextoOrfao(e.enunciado || e.statement, !!e.contexto?.trim()).texto
+                || "Questão sem texto-base no cadastro — confira o gabarito e a fundamentação abaixo."}</p>
             <p className="mt-2 text-sm text-slate-700">Sua resposta: <b className="text-red-700">{e.resposta || "em branco"}</b>
               {" "}· Gabarito: <b className="text-emerald-700">{e.correct_option}</b>
               {e.correct_option && <> — {({ A: e.option_a, B: e.option_b, C: e.option_c, D: e.option_d, E: e.option_e } as Record<string, string>)[e.correct_option]}</>}</p>
@@ -297,7 +365,25 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     const marcadas = questoes.filter(x => x.marcada_revisar).length;
     const opcoes: Record<string, string> = { A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d, E: q.option_e };
     const urgente = restante <= 15 * 60;
+    const temContexto = !!q.contexto?.trim();
+    const bruto = q.enunciado || (temContexto && q.contexto && q.statement?.includes(q.contexto.trim().slice(0, 80))
+      ? q.statement.replace(q.contexto.trim(), "") : q.statement);
+    const limpo = limparContextoOrfao(bruto, temContexto);
+    const enunciado = limpo.texto;
     return <div className="space-y-4">
+      {/* Saída sempre visível: abandonar/entregar sem rolar até o fim. */}
+      <div className="sticky top-2 z-40 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
+        <span className="min-w-0 truncate pl-2 text-sm font-bold text-slate-800">
+          Simulado · questão {q.ordem}/{questoes.length} · <span className={`font-mono ${urgente ? "text-red-700" : "text-slate-600"}`}>{hms(restante)}</span></span>
+        <span className="flex shrink-0 gap-2">
+          <button onClick={() => setConfirmAbandonar(true)} disabled={busy}
+            className="flex items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 disabled:opacity-40">
+            <Trash2 size={15} /> Abandonar</button>
+          <button onClick={() => setConfirmEntregar(true)} disabled={busy}
+            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40">
+            <ClipboardCheck size={15} /> Entregar</button>
+        </span>
+      </div>
       {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
@@ -340,13 +426,19 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <div className="text-xs font-semibold uppercase tracking-wider text-violet-700">{blocoLabel(q.bloco)}</div>
           <div className="text-sm font-semibold text-slate-600">Questão {q.ordem} de {questoes.length}</div>
         </div>
-        {q.contexto ? <>
-          <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
+        {temContexto && <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base — considere para responder a esta questão</div>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{q.contexto}</p>
-          </div>
-          {q.enunciado && <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.enunciado}</h1>}
-        </> : <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>}
+          </div>}
+        {enunciado
+          ? <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{enunciado}</h1>
+          : <>
+            <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+              O texto-base desta questão não veio no cadastro dela. Responda pelo que as alternativas
+              permitem concluir — ou marque para revisar e siga para a próxima, sem travar a prova.</div>
+            <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">
+              Assinale a alternativa correta.</h1>
+          </>}
         <div className="mt-6 space-y-3">
           {(["A", "B", "C", "D", "E"] as const).map(letra => opcoes[letra] ? (
             <button key={letra} aria-pressed={q.resposta === letra}
@@ -378,7 +470,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
                 <Flag size={16} /> Entregar prova</button>}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-          <span className="text-xs text-slate-400">Suas respostas são salvas no servidor. Se sair, a prova continua aqui — mas o relógio não para.</span>
+          <span className="text-xs text-slate-400">Suas respostas são salvas automaticamente. Se sair, a prova continua aqui para retomar — mas o relógio não para. Como visitante, a retomada é neste navegador.</span>
           <button onClick={() => setConfirmAbandonar(true)}
             className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:underline">
             <Trash2 size={14} /> Abandonar simulado</button>
@@ -400,16 +492,17 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
               {busy ? "Corrigindo…" : "Entregar"}</button>
           </div>
         </div></div>}
-      {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmAbandonar(false)}>
+      {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
         <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
-            As {respondidas} {plural(respondidas,"resposta marcada será descartada","respostas marcadas serão descartadas")} e nada entra no seu progresso.
-            Se só precisa parar um pouco, feche a página: a prova fica salva para retomar (o relógio continua).</p>
+            As {respondidas} {plural(respondidas,"resposta marcada será descartada","respostas marcadas serão descartadas")} e nada fica registrado no seu estudo.
+            Se só precisa parar um pouco, feche a página: a prova fica salva para retomar neste aparelho (o relógio continua).</p>
+          {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
           <div className="mt-6 grid grid-cols-2 gap-3">
-            <button autoFocus onClick={() => setConfirmAbandonar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
-            <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">Abandonar</button>
+            <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Continuar prova</button>
+            <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">{busy ? "Abandonando…" : "Abandonar"}</button>
           </div>
         </div></div>}
     </div>;
@@ -433,7 +526,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         <li>Sem correção durante a prova e sem pausa no relógio — igual ao dia real. Ao zerar o tempo, entrega sozinho.</li>
         <li>Questão em branco conta como erro. Você pode marcar para revisar e trocar resposta até entregar.</li>
         <li>A montagem prioriza <b>questões oficiais FCC</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
-        <li>Ao entregar, as respostas entram no progresso e os erros vão para a revisão espaçada.</li>
+        <li>Ao entregar, as respostas ficam registradas no seu estudo e os erros vão para a revisão espaçada. Como visitante, o registro fica neste navegador — com conta, acompanha você em qualquer aparelho.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}
         className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:opacity-40">

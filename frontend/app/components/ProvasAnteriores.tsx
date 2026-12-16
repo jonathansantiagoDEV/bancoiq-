@@ -34,8 +34,31 @@ const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
   const t = window.setTimeout(() => ctrl.abort(), ms);
   return fetch(url, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
 };
-const rotuloNivel = (v: string) => v === "medio" ? "Nível médio" : v === "superior" ? "Nível superior" : "Sem nível informado";
-const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial FCC" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : "Sem fonte informada";
+const rotuloNivel = (v: string) => v === "medio" ? "Nível médio" : v === "superior" ? "Nível superior" : v ? nomeExibicao(v) : "Sem nível informado";
+const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial FCC" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : v ? nomeExibicao(v.replace(/\bofficial\b/gi, "oficial")) : "Sem fonte informada";
+const fmtMilhar = (n: number) => n.toLocaleString("pt-BR");
+// Nome cru do banco (snake_case, inglês) não vai para a tela.
+const nomeExibicao = (v: string) => {
+  const limpo = (v || "").replace(/_+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/\bstate court\b/gi, "Tribunal de Justiça")
+    .replace(/\bpublic defender('s office)?\b/gi, "Defensoria Pública")
+    .replace(/\bstate\b/gi, "Estado")
+    .replace(/\bportuguese\b/gi, "Português")
+    .replace(/\bmathematics\b/gi, "Matemática")
+    .replace(/\benglish\b/gi, "Inglês")
+    .replace(/\badministrative law\b/gi, "Direito Administrativo")
+    .replace(/\bconstitutional law\b/gi, "Direito Constitucional")
+    .replace(/\bcriminal law\b/gi, "Direito Penal")
+    .replace(/\bcivil law\b/gi, "Direito Civil");
+  return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "";
+};
+// Mensagem vinda do servidor: sem "questão(ões)", sem bastidor de IA.
+const limpaCopy = (v: string) => (v || "")
+  .replace(/questão\(ões\)/gi, "questões")
+  .replace(/oficial\(is\)/gi, "oficiais")
+  .replace(/\b(gemini|chatgpt)\b/gi, "")
+  .replace(/\s{2,}/g, " ").trim();
+
 
 export default function ProvasAnteriores({ api, authToken = "", history, onMontar }: {
   api: string; authToken?: string;
@@ -139,7 +162,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const totalNivel = facetas ? (facetas.niveis ?? []).reduce((n, i) => n + i.questoes, 0) : null;
   const totalFonte = facetas ? (facetas.fontes ?? []).reduce((n, i) => n + i.questoes, 0) : null;
   const fmtN = (n: number | null | undefined, sing: string, plur: string) =>
-    n === null || n === undefined ? "contando…" : `${n} ${plural(n, sing, plur)}`;
+    n === null || n === undefined ? "contando…" : `${fmtMilhar(n)} ${plural(n, sing, plur)}`;
 
   const ids = facetas?.ids ?? [];
   const soErros = useMemo(() => history ? ids.filter(id => history.error_ids.includes(id)).length : null, [ids, history]);
@@ -150,9 +173,9 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     const partes = ["Provas anteriores"];
     if (filtros.fonte) partes.push(rotuloFonte(filtros.fonte));
     if (filtros.nivel) partes.push(rotuloNivel(filtros.nivel).toLowerCase());
-    if (filtros.orgao) partes.push(filtros.orgao);
+    if (filtros.orgao) partes.push(nomeExibicao(filtros.orgao));
     if (filtros.ano) partes.push(filtros.ano);
-    if (filtros.disciplina) partes.push(filtros.disciplina);
+    if (filtros.disciplina) partes.push(nomeExibicao(filtros.disciplina));
     return partes.join(" · ");
   }, [filtros]);
 
@@ -164,7 +187,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     const temAtual = !atual || itens.some(i => String(i.valor) === atual);
     return <>
       {!temAtual && <option value={atual}>{rotulo(atual)} (0)</option>}
-      {itens.map(i => <option key={String(i.valor)} value={String(i.valor)}>{rotulo(String(i.valor))} ({i.questoes})</option>)}
+      {itens.map(i => <option key={String(i.valor)} value={String(i.valor)}>{rotulo(String(i.valor))} ({fmtMilhar(i.questoes)})</option>)}
     </>;
   };
 
@@ -173,7 +196,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       {opcoesSeg.map(o => {
         const ativo = filtros[campo] === o.valor;
         return <button key={o.valor || "todos"} onClick={() => mudar(campo, o.valor)} aria-pressed={ativo}
-          className={`rounded-full border px-3 py-2 text-xs font-bold sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+          className={`min-w-0 break-words rounded-full border px-3 py-2 text-left text-xs font-bold sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
           {o.rotulo} <span className={`font-normal ${ativo ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "questão", "questões")}</span>
         </button>;
       })}
@@ -187,7 +210,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="text-violet-600" /> Provas anteriores</div>
           <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
-        <button onClick={() => buscar(filtros)} className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
+        <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar filtros</button>
       </div>
       {erro && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erro}</span><button onClick={() => buscar(filtros)} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
     </div>
@@ -197,7 +220,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site busca o PDF oficial na FCC, lê as questões do seu edital com o gabarito oficial e incorpora ao acervo sozinho. Nada de baixar arquivo nem subir na mão.</p>
       {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
-        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
+        <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
           className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800" /></label>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
@@ -223,20 +246,20 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
           <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
           {[0,1,2].map(i => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}</div>}
-        {catalogo && <p className="text-xs font-semibold text-slate-500">{catalogo.provas.length} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
+        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(catalogo.provas.length)} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
         {catalogo && catalogo.provas.length === 0 && <p className="text-sm text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. Tente outro termo ou volte o nível para “Todos”.</p>}
         {(catalogo?.provas ?? []).map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-slate-900">{p.orgao} · {p.ano}</span>
-            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-900">{p.banca} oficial</span>
+            <span className="min-w-0 break-words font-bold text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
+            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-900">{nomeExibicao(p.banca)} oficial</span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{rotuloNivel(p.nivel)}</span>
-            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={14} /> Já no acervo ({p.questoes_no_acervo})</span>}
+            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={14} /> Já no acervo ({fmtMilhar(p.questoes_no_acervo)} {plural(p.questoes_no_acervo,"questão","questões")})</span>}
           </div>
-          <p className="mt-1 text-sm text-slate-600">{p.cargo}</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">{p.questoes_aproveitaveis} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${d.nome} ${d.questoes}`).join(" · ")}</p>
-          {resultadoCat[p.id] && <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{resultadoCat[p.id]}</p>}
+          <p className="mt-1 break-words text-sm text-slate-600">{nomeExibicao(p.cargo)}</p>
+          <p className="mt-1 break-words text-xs leading-5 text-slate-500" title={p.disciplinas.map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}>{fmtMilhar(p.questoes_aproveitaveis)} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}{p.disciplinas.length > 4 && <> · +{fmtMilhar(p.disciplinas.length - 4)} {plural(p.disciplinas.length - 4,"outra disciplina","outras disciplinas")}</>}</p>
+          {resultadoCat[p.id] && <p className="mt-2 break-words rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{limpaCopy(resultadoCat[p.id])}</p>}
           <button disabled={p.ja_no_acervo || importando === p.id} onClick={() => importarProva(p)}
-            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40 sm:w-auto">
+            className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold sm:w-auto ${p.ja_no_acervo ? "cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800" : importando === p.id ? "cursor-wait bg-violet-300 text-white" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
             {p.ja_no_acervo ? <><CheckCircle2 size={18} /> No acervo</>
               : importando === p.id ? <><RefreshCw size={18} className="animate-spin" /> Buscando e lendo a prova…</>
               : <><Download size={18} /> Importar prova</>}
@@ -255,7 +278,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           { valor: "medio", rotulo: "Médio", n: contagem(facetas?.niveis, "medio") },
           { valor: "superior", rotulo: "Superior", n: contagem(facetas?.niveis, "superior") },
         ])}
-        {(contagem(facetas?.niveis, "") ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{contagem(facetas?.niveis, "")} {plural(contagem(facetas?.niveis, "") ?? 0,"questão","questões")} ainda sem nível informado (importadas sem etiqueta) — só aparecem em “Todos”.</p>}
+        {(contagem(facetas?.niveis, "") ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{fmtMilhar(contagem(facetas?.niveis, "") ?? 0)} {plural(contagem(facetas?.niveis, "") ?? 0,"questão","questões")} ainda sem nível informado (importadas sem etiqueta) — só aparecem em “Todos”.</p>}
       </div>
 
       <div className="mt-4">
@@ -267,10 +290,10 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}
         {facetas?.por_fonte && <p className="mt-2 text-xs leading-5 text-slate-500">
-          Neste recorte: <b>{facetas.por_fonte.oficial_fcc}</b> oficiais FCC · <b>{facetas.por_fonte.inedita}</b> inéditas · <b>{facetas.por_fonte.material_john}</b> do seu material
-          {facetas.por_fonte.sem_fonte > 0 && <> · <b>{facetas.por_fonte.sem_fonte}</b> sem fonte informada</>}.
+          Neste recorte: <b>{fmtMilhar(facetas.por_fonte.oficial_fcc)}</b> {plural(facetas.por_fonte.oficial_fcc,"oficial FCC","oficiais FCC")} · <b>{fmtMilhar(facetas.por_fonte.inedita)}</b> {plural(facetas.por_fonte.inedita,"inédita","inéditas")} · <b>{fmtMilhar(facetas.por_fonte.material_john)}</b> do seu material
+          {facetas.por_fonte.sem_fonte > 0 && <> · <b>{fmtMilhar(facetas.por_fonte.sem_fonte)}</b> sem fonte informada</>}.
           Banca, ano e órgão abaixo só contam as oficiais FCC — inédita e material não são da banca.
-          {(facetas.oficiais_sem_ano ?? 0) > 0 && <> {facetas.oficiais_sem_ano} oficial(is) sem ano informado não entram na soma dos anos.</>}
+          {(facetas.oficiais_sem_ano ?? 0) > 0 && <> {fmtMilhar(facetas.oficiais_sem_ano ?? 0)} {plural(facetas.oficiais_sem_ano ?? 0,"oficial","oficiais")} sem ano informado não {plural(facetas.oficiais_sem_ano ?? 0,"entra","entram")} na soma dos anos.</>}
         </p>}
         {filtros.fonte === "oficial_fcc" && facetas && facetas.total === 0 && !carregando &&
           <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
@@ -279,15 +302,15 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block text-sm font-medium text-slate-700">Disciplina
           <select value={filtros.disciplina} onChange={e => mudar("disciplina", e.target.value)} className={selectCls}>
-            <option value="">Todas</option>{opcoes(facetas?.disciplinas, filtros.disciplina, v => v)}
+            <option value="">Todas</option>{opcoes(facetas?.disciplinas, filtros.disciplina, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Assunto
           <select value={filtros.assunto} onChange={e => mudar("assunto", e.target.value)} className={selectCls}>
-            <option value="">Todos</option>{opcoes(facetas?.assuntos, filtros.assunto, v => v)}
+            <option value="">Todos</option>{opcoes(facetas?.assuntos, filtros.assunto, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Banca (só oficiais)
           <select value={filtros.banca} onChange={e => mudar("banca", e.target.value)} className={selectCls}>
-            <option value="">Todas</option>{opcoes(facetas?.bancas, filtros.banca, v => v)}
+            <option value="">Todas</option>{opcoes(facetas?.bancas, filtros.banca, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Ano da prova (só oficiais)
           <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} className={selectCls}>
@@ -295,7 +318,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           </select></label>
         <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão (só oficiais)
           <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} className={selectCls}>
-            <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, v => v)}
+            <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, nomeExibicao)}
           </select></label>
       </div>
       {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-violet-600"><RotateCcw size={16} /> Limpar filtros</button>}
@@ -303,11 +326,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
     <div className={card} aria-live="polite">
       <div className="text-sm text-slate-500">Questões neste filtro</div>
-      <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : facetas.total}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
-      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{soErros}</b> {plural(soErros ?? 0,"é só dos seus erros","são só dos seus erros")} e <b>{naoRespondidas}</b> você ainda não respondeu.</p>}
+      <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : fmtMilhar(facetas.total)}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
+      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é só dos seus erros","são só dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
       <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela você escolhe o tamanho da sessão (10/20/50/todas), embaralhar questões/alternativas e o modo (todas, só meus erros ou só não respondidas) — a sessão só traz questões deste filtro.</p>
       <button disabled={!facetas || facetas.total === 0 || carregando} onClick={() => onMontar(ids, titulo)}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:opacity-40">
+        className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-semibold ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>
         <Play size={18} /> Montar sessão com este filtro
       </button>
       {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-sm text-amber-700">Nenhuma questão neste filtro. Afrouxe um dos filtros (por exemplo, volte o nível para “Todos”).</p>}

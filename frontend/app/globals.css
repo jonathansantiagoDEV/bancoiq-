@@ -966,3 +966,75 @@ section .grid.grid-cols-2.xl\:grid-cols-4>div{min-width:0;height:100%;}
 section .grid.md\:grid-cols-2>button{min-width:0;height:100%;}
 .card-interativo{min-width:0;}
 html.dark .kpi-card,html.dark .card-interativo{border-color:var(--borda);}
+
+/* ===== Correção 16/12 (2): landing nos 3 temas + hover legível =====
+   Landing era sempre escura (fundo #0a0a12 + texto branco fixo): no tema
+   claro/automático-claro ela ignorava a preferência. Agora html:not(.dark)
+   (claro ou automático seguindo sistema claro, classe aplicada antes da
+   pintura) ganha versão clara completa — sem flash ilegível, pois é CSS
+   puro, sem depender de JS. O escuro mantém o visual roxo original. */
+html:not(.dark) .landing{
+  background:
+    radial-gradient(1000px 560px at 88% -8%,rgba(124,58,237,.18),transparent 60%),
+    radial-gradient(800px 520px at -12% 32%,rgba(109,40,217,.12),transparent 60%),
+    radial-gradient(900px 600px at 50% 115%,rgba(192,38,211,.08),transparent 60%),
+    #f6f7f9;
+  color:#1c2433;}
+html:not(.dark) .landing .text-white{color:#1c2433;}
+html:not(.dark) .landing .bg-violet-600,
+html:not(.dark) .landing button.bg-violet-600{color:#fff;}
+html:not(.dark) .landing .text-violet-100,
+html:not(.dark) .landing .text-violet-100\/80{color:#3f3757;}
+html:not(.dark) .landing .text-violet-100\/75,
+html:not(.dark) .landing .text-violet-100\/70{color:#554c6e;}
+html:not(.dark) .landing .text-violet-100\/60{color:#655c7d;}
+html:not(.dark) .landing .text-violet-200,
+html:not(.dark) .landing .text-violet-200\/80{color:#5b21b6;}
+html:not(.dark) .landing .text-violet-300,
+html:not(.dark) .landing .text-violet-300\/80{color:#6d28d9;}
+html:not(.dark) .landing .text-violet-400{color:#7c3aed;}
+html:not(.dark) .landing .text-emerald-400{color:#047857;}
+html:not(.dark) .landing .border-white\/25{border-color:rgba(76,29,149,.38);}
+html:not(.dark) .landing .border-white\/10{border-color:rgba(15,23,42,.13);}
+html:not(.dark) .landing .bg-white\/5,
+html:not(.dark) .landing .bg-white\/\[\.04\]{background-color:#ffffff;}
+html:not(.dark) .landing .bg-black\/25{background-color:#f1ecfb;}
+html:not(.dark) .landing .bg-\[\#15151f\],
+html:not(.dark) .landing .bg-\[\#15151f\]\/95{background-color:#ffffff;}
+html:not(.dark) .landing .bg-violet-500\/10{background-color:rgba(124,58,237,.10);}
+html:not(.dark) .landing .hover\:bg-white\/10:hover{
+  background-color:rgba(124,58,237,.12);color:#4c1d95;}
+html:not(.dark) .landing .hover\:bg-violet-500\/10:hover{
+  background-color:rgba(124,58,237,.12);}
+html:not(.dark) .landing .from-violet-600\/25{
+  background-image:linear-gradient(135deg,rgba(124,58,237,.14),rgba(192,38,211,.07));}
+html:not(.dark) .landing-ponto{background:#7c3aed;
+  box-shadow:0 0 12px 2px rgba(124,58,237,.45);}
+/* conteúdo nunca preso invisível se o IntersectionObserver falhar */
+@keyframes landingRevelaReserva{to{opacity:1;}} /* só opacidade: não trava o hover/transform */
+.landing-revela{animation:landingRevelaReserva .01s linear 1.6s forwards;}
+@media(prefers-reduced-motion:reduce){.landing-revela{animation:none;}}
+
+/* Hover branco sobre branco (alternativas/botões): no escuro, fundos de
+   hover claros (violet-50/100, white) não eram remapeados e o texto já
+   remapeado p/ claro sumia; idem hover:text-slate-* escuro sobre fundo
+   escuro. No claro, hover:bg-white/hover:text-white sobre card branco. */
+html.dark .hover\:bg-violet-50:hover{background-color:#241d3a;color:var(--texto);}
+html.dark .hover\:bg-violet-100:hover{background-color:#31245c;color:var(--texto);}
+html.dark .hover\:bg-white:hover{background-color:#282040;color:var(--texto);}
+html.dark .hover\:bg-emerald-50:hover{background-color:#0e2b1f;}
+html.dark .hover\:bg-amber-50:hover{background-color:#33270f;}
+html.dark .hover\:bg-red-50:hover{background-color:#33151b;}
+html.dark .hover\:bg-green-50:hover{background-color:#0e2b1f;}
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover,
+html.dark .hover\:text-slate-700:hover{color:var(--texto);}
+html.dark .hover\:text-violet-700:hover,
+html.dark .hover\:text-violet-600:hover{color:#c4b5fd;}
+html.dark button.bg-white:hover,html.dark a.bg-white:hover{color:var(--texto);}
+html:not(.dark) button.bg-white:hover,html:not(.dark) a.bg-white:hover{color:#1c2433;}
+html:not(.dark) .hover\:bg-white:hover{color:#1c2433;}
+html:not(.dark) .bg-white.hover\:text-white:hover,
+html:not(.dark) .bg-slate-50.hover\:text-white:hover,
+html:not(.dark) .bg-violet-50.hover\:text-white:hover,
+html:not(.dark) .bg-violet-100.hover\:text-white:hover{color:#4c1d95;}

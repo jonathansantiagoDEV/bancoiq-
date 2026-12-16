@@ -33,13 +33,43 @@ const miniaturaOk = (m: Mapa) =>
   ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml", "image/avif", "image/x-icon"].includes(m.content_type)
   && m.tamanho <= 8 * 1024 * 1024;
 const tamanhoTexto = (n: number) => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+// Nome cru do banco (snake_case, inglês) não vai para a tela.
+const nomeExibicao = (v: string) => {
+  const limpo = (v || "").replace(/_+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/\bstate court\b/gi, "Tribunal de Justiça")
+    .replace(/\bpublic defender('s office)?\b/gi, "Defensoria Pública")
+    .replace(/\bstate\b/gi, "Estado")
+    .replace(/\bportuguese\b/gi, "Português")
+    .replace(/\bmathematics\b/gi, "Matemática")
+    .replace(/\benglish\b/gi, "Inglês")
+    .replace(/\badministrative law\b/gi, "Direito Administrativo")
+    .replace(/\bconstitutional law\b/gi, "Direito Constitucional")
+    .replace(/\bcriminal law\b/gi, "Direito Penal")
+    .replace(/\bcivil law\b/gi, "Direito Civil");
+  return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "";
+};
+// Mensagem vinda do servidor: sem "questão(ões)", sem bastidor de IA.
+const limpaCopy = (v: string) => (v || "")
+  .replace(/questão\(ões\)/gi, "questões")
+  .replace(/oficial\(is\)/gi, "oficiais")
+  .replace(/\b(gemini|chatgpt)\b/gi, "")
+  .replace(/\s{2,}/g, " ").trim();
+// Nome de arquivo cru nunca vira título: separa "_" e "-" ANTES de tirar
+// o bastidor, senão "Gemini_Generated_Image_..." escapa do \b.
 const nomeLimpo = (nome: string) => {
   const limpo = (nome || "Mapa mental").replace(/\.[a-z0-9]{2,5}$/i, "")
-    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final|v\d+)\b/gi, " ")
-    .replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/[_-]+/g, " ")
+    .replace(/\b(gemini|chatgpt|generated|image|imagem|download|copy|copia|cópia|final|v\d+)\b/gi, " ")
+    .replace(/\b(?=[a-z0-9]*\d)[a-z0-9]{12,}\b/gi, " ")
+    .replace(/\s+/g, " ").trim();
   return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "Mapa mental";
 };
-const tituloMapa = (m: Mapa) => m.titulo?.trim() ? nomeLimpo(m.titulo) : nomeLimpo(m.nome_original);
+// Título digitado pela pessoa fica como ela escreveu; só limpa se parecer arquivo.
+const tituloMapa = (m: Mapa) => {
+  const t = m.titulo?.trim();
+  if (!t) return nomeLimpo(m.nome_original);
+  return /_|\.[a-z0-9]{2,5}$|gemini|chatgpt|generated/i.test(t) ? nomeLimpo(t) : t;
+};
 const rotuloTipo = (m: Mapa) => ehPdf(m) ? "PDF" : (m.content_type.split("/")[1] || "imagem").replace("jpeg", "jpg").replace("svg+xml", "svg").replace("x-icon", "ico").toUpperCase();
 
 export default function MapasMentais({ api, authToken, logado, disciplinas, onEntrar, variante = "biblioteca", disciplinasErro = [], onIrParaMapas }: Props) {
@@ -134,7 +164,8 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     try {
       const url = await urlDoMapa(m);
       const a = document.createElement("a");
-      a.href = url; a.download = m.nome_original || `${m.titulo || "mapa"}`;
+      const ext = (m.nome_original || "").match(/\.[a-z0-9]{2,5}$/i)?.[0] || "";
+      a.href = url; a.download = `${tituloMapa(m)}${ext}`;
       document.body.appendChild(a); a.click(); a.remove();
     } catch { setAviso({ tipo: "erro", texto: "Não foi possível baixar este mapa agora." }); }
   };
@@ -164,7 +195,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
 
   const visiveis = useMemo(() => ordenados.filter(m =>
     (filtroDisc === "todas" || m.disciplina === filtroDisc) &&
-    (!busca.trim() || `${m.titulo} ${m.disciplina} ${m.nome_original}`.toLowerCase().includes(busca.trim().toLowerCase()))
+    (!busca.trim() || `${tituloMapa(m)} ${nomeExibicao(m.disciplina)} ${m.titulo} ${m.disciplina}`.toLowerCase().includes(busca.trim().toLowerCase()))
   ), [ordenados, filtroDisc, busca]);
 
   const sugeridos = variante === "revisao" ? visiveis.filter(m => disciplinasErro.includes(m.disciplina)) : [];
@@ -184,7 +215,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         </span>
         <span className="block p-3">
           <span className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800">{tituloMapa(m)}</span>
-          <span className="mt-0.5 block break-words text-xs font-semibold text-blue-600">{m.disciplina || "Sem disciplina"}</span>
+          <span className="mt-0.5 block break-words text-xs font-semibold text-blue-600">{nomeExibicao(m.disciplina) || "Sem disciplina"}</span>
           <span className="mt-1 block text-[11px] text-slate-400">{tamanhoTexto(m.tamanho)}{m.criado_em ? ` · ${new Date(m.criado_em).toLocaleDateString("pt-BR")}` : ""}</span>
         </span>
       </button>
@@ -208,7 +239,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       {onIrParaMapas && <button onClick={onIrParaMapas}
         className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
         Adicionar mapa</button>}
-      {aviso && <p role="status" className="w-full text-sm text-slate-600">{aviso.texto}</p>}
+      {aviso && <p role="status" className="w-full break-words text-sm text-slate-600">{limpaCopy(aviso.texto)}</p>}
     </div>);
 
   return <>
@@ -246,21 +277,21 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             <select value={disciplina} onChange={e => setDisciplina(e.target.value)} aria-label="Disciplina do mapa"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
               <option value="">Disciplina (opcional)</option>
-              {disciplinas.filter(d => d !== "A classificar").map(d => <option key={d} value={d}>{d}</option>)}
+              {disciplinas.filter(d => d !== "A classificar").map(d => <option key={d} value={d}>{nomeExibicao(d)}</option>)}
             </select>
           </div>}
           <button disabled={!arquivo || enviando} onClick={enviar}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
             {enviando ? <><Loader2 size={16} className="animate-spin" /> Guardando mapa…</> : "Guardar mapa"}
           </button>
         </div>}
 
         {aviso && <div role="status" className={`flex items-start gap-3 rounded-2xl border p-4 ${aviso.tipo === "ok" ? "border-emerald-200 bg-emerald-50" : aviso.tipo === "dup" ? "border-amber-200 bg-amber-50" : "border-red-200 bg-red-50"}`}>
           <CheckCircle2 size={20} className={`mt-0.5 shrink-0 ${aviso.tipo === "ok" ? "text-emerald-600" : aviso.tipo === "dup" ? "text-amber-600" : "text-red-600"}`} />
-          <p className={`text-sm leading-6 ${aviso.tipo === "ok" ? "text-emerald-900" : aviso.tipo === "dup" ? "text-amber-900" : "text-red-800"}`}>{aviso.texto}</p>
+          <p className={`min-w-0 break-words text-sm leading-6 ${aviso.tipo === "ok" ? "text-emerald-900" : aviso.tipo === "dup" ? "text-amber-900" : "text-red-800"}`}>{limpaCopy(aviso.texto)}</p>
         </div>}
 
-        {erro && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{erro}</div>}
+        {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={carregar} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
         {mapas === null && !erro && <p className="py-6 text-center text-sm text-slate-500">Carregando seus mapas…</p>}
 
         {mapas !== null && mapas.length === 0 && <div className="rounded-2xl bg-slate-50 px-4 py-10 text-center">
@@ -284,7 +315,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             <select value={filtroDisc} onChange={e => setFiltroDisc(e.target.value)} aria-label="Filtrar por disciplina"
               className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
               <option value="todas">Todas as disciplinas</option>
-              {disciplinas.filter(d => d !== "A classificar").map(d => <option key={d} value={d}>{d}</option>)}
+              {disciplinas.filter(d => d !== "A classificar").map(d => <option key={d} value={d}>{nomeExibicao(d)}</option>)}
             </select>
           </div>}
 
@@ -304,8 +335,8 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     {aberto && <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/95" role="dialog" aria-modal="true" aria-label={tituloMapa(aberto)}>
       <div className="flex items-center gap-2 px-3 py-3 text-white sm:px-5">
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 break-words font-bold leading-snug">{tituloMapa(aberto)}</div>
-          <div className="truncate text-xs text-slate-300">{aberto.disciplina || "Sem disciplina"} · {rotuloTipo(aberto)} · {tamanhoTexto(aberto.tamanho)}</div>
+          <div className="line-clamp-2 break-words font-bold leading-snug" title={tituloMapa(aberto)}>{tituloMapa(aberto)}</div>
+          <div className="break-words text-xs text-slate-300">{nomeExibicao(aberto.disciplina) || "Sem disciplina"} · {rotuloTipo(aberto)} · {tamanhoTexto(aberto.tamanho)}</div>
         </div>
         {!ehPdf(aberto) && <>
           <button onClick={() => setZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)))} aria-label="Diminuir zoom" className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Minus size={18} /></button>
@@ -346,7 +377,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{tituloMapa(confirmarExcluir)}” sai dos seus mapas para sempre. As questões e o progresso não são afetados.</p>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button onClick={() => setConfirmarExcluir(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
-          <button disabled={excluindo} onClick={() => excluir(confirmarExcluir)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">{excluindo ? "Excluindo…" : "Sim, excluir"}</button>
+          <button disabled={excluindo} onClick={() => excluir(confirmarExcluir)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{excluindo ? "Excluindo…" : "Sim, excluir"}</button>
         </div>
       </div>
     </div>}

@@ -17,6 +17,7 @@ import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import Landing from "./components/Landing";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, isoLocal } from "./lib/cronograma";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -134,13 +135,16 @@ const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",
    backend e o ciclo do Planejamento usa a fila de feitos). */
 const GRADE_PADRAO = ["Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito Administrativo","Direito da Criança e do Adolescente","Legislação da Defensoria","Língua Portuguesa"];
 const DIAS_SEMANA = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"];
-type ProximoBloco = { disciplina:string; dia:string; indice:number };
+type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?: import("./lib/cronograma").DiaCronograma };
 function lerProximoBloco(dono:string):ProximoBloco{
+  // Fonte única: cronograma oficial dia a dia (PDF do John). Dia perdido
+  // empurra para hoje, sem dobrar. Grade manual antiga não manda mais.
+  const dia = diaVigente(isoLocal(), concluidosCronograma(dono));
   const indice = (new Date().getDay()+6)%7;
-  let grade:string[] = GRADE_PADRAO;
-  try{ const g = JSON.parse(localStorage.getItem(`bancoiq_plano_grade_${dono}`)||"null");
-    if(Array.isArray(g) && g.length) grade = GRADE_PADRAO.map((d,i)=> typeof g[i]==="string" && g[i] ? g[i] : d); }catch{}
-  return { disciplina: grade[indice] || GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice };
+  if(dia) return { disciplina: dia.disciplinaPrincipal || dia.principal.split(" — ")[0],
+    dia: dia.data===isoLocal() ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
+    indice, cronograma: dia } as ProximoBloco;
+  return { disciplina: GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice };
 }
 /* ===== Rotas compartilháveis por hash: #/hoje, #/questoes, #/inicio…
    Voltar/avançar do navegador funciona via hashchange. */
@@ -475,6 +479,7 @@ export default function Home() {
    window.addEventListener("hashchange",aplicar);
    return ()=>window.removeEventListener("hashchange",aplicar);
  },[]);
+ useEffect(()=>{ window.scrollTo({top:0,behavior:"instant" as ScrollBehavior}); },[view]);
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -981,6 +986,7 @@ export default function Home() {
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
   <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, TXT ou foto com questões. O BancoIQ separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
+  <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo vai para o servidor do BancoIQ e fica no seu banco pessoal{usuario?"":" de visitante, vinculado a este navegador"}. Quando a leitura por IA está ativa, trechos do arquivo podem ser enviados ao provedor de IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word, TXT ou foto. Gabarito em arquivo separado? Envie junto, com “gabarito” no nome.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
   <div className="mt-4 rounded-xl border border-slate-200 p-3">
@@ -1265,6 +1271,7 @@ export default function Home() {
         <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
           className="text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
           {recuperando ? "Pedindo…" : "Esqueci minha senha"}</button>
+        <p className="mt-1 text-left text-[11px] leading-4 text-slate-400">O link só chega se o envio de e-mail estiver configurado no servidor; se não estiver, avisamos aqui na hora, sem fingir envio.</p>
         {recuperacaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 p-3 text-left text-xs leading-5 text-slate-600">{recuperacaoMsg}</p>}
       </div>}
       {authMode==="criar" && <div className="rounded-xl bg-slate-50 p-3">
@@ -1290,7 +1297,7 @@ export default function Home() {
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano e sem cadeado.</p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
-     <button onClick={()=>setAuthModal(false)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>);
@@ -1308,7 +1315,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
-      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">DPE-PB · Técnico da Defensoria</span>
+      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">Técnico da Defensoria · DPE-PB</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1333,7 +1340,6 @@ export default function Home() {
         </button>); })}
       </div>
      </div>))}
-    <div className="sidebar-extra mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><b>Regra de estudo</b> · 3 min por questão, correção após 2 s, avanço manual.</div>
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>setBuscaAberta(true)} data-rotulo="Buscar (Ctrl+K)" title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
@@ -1389,7 +1395,7 @@ export default function Home() {
         <div className="min-w-0 flex-1 basis-56">
          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco · {proximoBloco.dia}</div>
          <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{proximoBloco.disciplina}</div>
-         <p className="mt-0.5 text-xs leading-5 text-slate-500">Mesma matéria na Hoje, na barra do cronômetro e no Planejamento (grade por dia).</p>
+         <p className="mt-0.5 text-xs leading-5 text-slate-500">{proximoBloco.cronograma ? `${proximoBloco.cronograma.fase} · dia ${CRONOGRAMA.findIndex(r=>r.data===proximoBloco.cronograma!.data)+1} de 76 do cronograma` : "Mesma matéria na Hoje, na barra do cronômetro e no Planejamento."}</p>
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
@@ -1411,6 +1417,13 @@ export default function Home() {
        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.min(100,Math.round(hojeMin/180*100))} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de 3 horas de hoje">
         <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100,hojeMin/180*100)}%`}}/></div>
        <p className="mt-1.5 text-xs text-slate-500">{hojeMin>=180?"Meta de 3h de hoje batida.":`Faltam ${fmtMinutos(180-hojeMin)} para as 3h de hoje.`} O tempo líquido do cronômetro grava sozinho neste aparelho{usuario?"":" (visitante: sem sincronizar entre aparelhos)"}.</p>
+       {proximoBloco.cronograma && <div className="mt-3 grid gap-2 text-sm leading-6 sm:grid-cols-2">
+        <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>30min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
+        <button onClick={()=>{marcarDiaCronograma(donoOffline,proximoBloco.cronograma!.data,true); setProximoBloco(lerProximoBloco(donoOffline));}} className="mt-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Concluir o dia do cronograma</button></div>
+       </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit}/>
@@ -1525,7 +1538,7 @@ export default function Home() {
     </div></>}
    </>}
 
-   {view==="simulado" && <Simulado key={authToken||"visitante"} api={API} authToken={authToken} onRevisarErros={redoQuestions} onEntregue={()=>{loadStats();loadHistory();}}/>}
+   {view==="simulado" && <Simulado key={authToken||"visitante"} api={API} authToken={authToken} onRevisarErros={redoQuestions} onEntregue={()=>{setEmProvaSimulado(false);loadStats();loadHistory();}} onAbandonar={()=>setEmProvaSimulado(false)}/>}
 
    {view==="provas" && <ProvasAnteriores api={API} authToken={authToken} history={history} onMontar={montarSessaoProvas}/>}
 

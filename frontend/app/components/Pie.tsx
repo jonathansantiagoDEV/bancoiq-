@@ -3,9 +3,10 @@ import { useState } from "react";
 
 export type Slice = { label: string; value: number; color: string };
 
-// Paleta roxa do BancoIQ em tons distinguíveis — legenda sem arco-íris.
-// Ordem fixa, nunca reciclada; "Outras" em cinza neutro.
-export const CAT = ["#6d28d9", "#a78bfa", "#4c1d95", "#c4b5fd", "#8b5cf6", "#ddd6fe", "#7c3aed", "#5b21b6"];
+// Paleta distinguível fatia a fatia (inclusive fatias iguais/lado a lado):
+// matizes diferentes em vez de 8 tons de roxo quase idênticos. Ordem fixa,
+// nunca reciclada; "Outras" em cinza neutro. Legenda traz número, valor e %.
+export const CAT = ["#7c3aed", "#0284c7", "#d97706", "#059669", "#db2777", "#4f46e5", "#ea580c", "#0f766e"];
 export const OK_COLOR = "#16a34a";
 export const ERR_COLOR = "#dc2626";
 
@@ -19,6 +20,12 @@ export function toSlices(items: { label: string; value: number }[]): Slice[] {
   else if (restSum > 0) out.push({ label: "Outras", value: restSum, color: "#94a3b8" });
   return out;
 }
+
+const textoNaFatia = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? "#1c2433" : "#ffffff";
+};
 
 function arc(cx: number, cy: number, r: number, a0: number, a1: number) {
   const p = (a: number) => [cx + r * Math.sin(a), cy - r * Math.cos(a)];
@@ -59,32 +66,48 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
           <div className="relative shrink-0">
             <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
               {visible.length === 1
-                ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="#fff" strokeWidth={2}><title>{`${visible[0].label}: ${visible[0].value} (100%)`}</title></circle>
+                ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="var(--superficie,#fff)" strokeWidth={2.5}
+                    onMouseEnter={() => setHover(data.indexOf(visible[0]))} onMouseLeave={() => setHover(null)}>
+                    <title>{`${visible[0].label}: ${visible[0].value} (100%)`}</title></circle>
                 : data.map((d, i) => d.value <= 0 ? null : (() => {
                     const a0 = acc / total * Math.PI * 2; acc += d.value; const a1 = acc / total * Math.PI * 2;
-                    return <path key={d.label} d={arc(C, C, hover === i ? R + 3 : R, a0, a1)} fill={d.color} stroke="#fff" strokeWidth={2}
-                      onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}><title>{`${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>;
+                    const meio = (a0 + a1) / 2, rn = R * 0.8;
+                    return <g key={`${d.label}-${i}`}>
+                      <path d={arc(C, C, hover === i ? R + 3 : R, a0, a1)} fill={d.color}
+                        stroke="var(--superficie,#fff)" strokeWidth={2.5}
+                        onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                        <title>{`${i + 1}. ${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>
+                      {d.value / total >= 0.07 && <text x={C + rn * Math.sin(meio)} y={C - rn * Math.cos(meio)}
+                        textAnchor="middle" dominantBaseline="central" pointerEvents="none"
+                        fontSize="11" fontWeight="800" fill={textoNaFatia(d.color)}>{i + 1}</text>}
+                    </g>;
                   })())}
-              <circle cx={C} cy={C} r={R * 0.58} fill="#fff" pointerEvents="none" />
+              {/* centro na cor do card (claro/escuro): texto nunca branco sobre branco */}
+              <circle cx={C} cy={C} r={R * 0.58} fill="var(--superficie,#fff)" pointerEvents="none" />
             </svg>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
                 <div className="text-xl font-extrabold leading-none tabular-nums text-slate-900">
                   {shown ? `${Math.round(shown.value / total * 100)}%` : fmt(total)}</div>
-                <div className="mx-auto mt-1 line-clamp-2 max-w-[72px] break-words text-[11px] font-semibold leading-tight text-slate-600">
+                <div title={shown ? shown.label : unidadeReal}
+                  className="mx-auto mt-1 line-clamp-2 max-w-[68px] break-words text-[11px] font-semibold leading-tight text-slate-600">
                   {shown ? shown.label : unidadeReal}</div>
               </div>
             </div>
           </div>
           <ul className="w-full min-w-0 flex-1 space-y-1 text-sm">
             {data.map((d, i) => (
-              <li key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-                onClick={() => setHover(h => h === i ? null : i)}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "opacity-55" : ""}`}>
-                <span className="h-3 w-3 shrink-0 rounded" style={{ background: d.color }} />
-                <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
-                <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>
-                <span className="w-10 shrink-0 text-right tabular-nums text-slate-500">{Math.round(d.value / total * 100)}%</span>
+              <li key={`${d.label}-${i}`}>
+                <button type="button" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+                  onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+                  onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "opacity-55" : ""}`}>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded text-[11px] font-extrabold"
+                    style={{ background: d.color, color: textoNaFatia(d.color), boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }}>{i + 1}</span>
+                  <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
+                  <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>
+                  <span className="w-10 shrink-0 text-right tabular-nums text-slate-500">{Math.round(d.value / total * 100)}%</span>
+                </button>
               </li>
             ))}
           </ul>

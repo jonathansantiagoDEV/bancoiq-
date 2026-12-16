@@ -24,13 +24,33 @@ const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
   const t = window.setTimeout(() => ctrl.abort(), ms);
   return fetch(url, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
 };
+const fmtMilhar = (n: number) => n.toLocaleString("pt-BR");
+// Nome cru do banco (snake_case, inglês) não vai para a tela.
+const nomeExibicao = (v: string) => {
+  const limpo = (v || "").replace(/_+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/\bstate court\b/gi, "Tribunal de Justiça")
+    .replace(/\bpublic defender('s office)?\b/gi, "Defensoria Pública")
+    .replace(/\bstate\b/gi, "Estado")
+    .replace(/\bportuguese\b/gi, "Português")
+    .replace(/\bmathematics\b/gi, "Matemática")
+    .replace(/\benglish\b/gi, "Inglês")
+    .replace(/\badministrative law\b/gi, "Direito Administrativo")
+    .replace(/\bconstitutional law\b/gi, "Direito Constitucional")
+    .replace(/\bcriminal law\b/gi, "Direito Penal")
+    .replace(/\bcivil law\b/gi, "Direito Civil");
+  return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "";
+};
+const fmtPct = (n: number) => {
+  const v = Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0));
+  return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+};
 const rotuloAssunto = (v: string) =>
-  /não classificado|a classificar|sem classifica/i.test(v || "") ? "Assuntos a classificar" : v;
+  /não classificado|a classificar|sem classifica/i.test(v || "") ? "Assuntos a classificar" : nomeExibicao(v);
 const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
 const dataBR = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("pt-BR") : "";
 
-export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
-  { api: string; authToken?: string; onRevisar: (ids: number[], title: string) => void; compacto?: boolean }) {
+export function RevisaoHoje({ api, authToken, onRevisar, compacto = false, ocultarAtualizar = false }:
+  { api: string; authToken?: string; onRevisar: (ids: number[], title: string) => void; compacto?: boolean; ocultarAtualizar?: boolean }) {
   const [fila, setFila] = useState<Fila | null>(null);
   const [erro, setErro] = useState("");
   const load = useCallback(async () => {
@@ -45,28 +65,29 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
 
   if (erro) return <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>;
   if (!fila) return <div className="rounded-2xl bg-white p-5 shadow-sm" aria-label="carregando revisão">
-    <div className="h-4 w-44 animate-pulse rounded bg-slate-200" /><div className="mt-3 h-4 w-64 animate-pulse rounded bg-slate-200" /></div>;
+    <p className="text-sm font-medium text-slate-600">Carregando a revisão de hoje…</p>
+    <div className="mt-3 h-4 w-44 animate-pulse rounded bg-slate-200" /><div className="mt-3 h-4 w-64 animate-pulse rounded bg-slate-200" /></div>;
 
   const vencidas = fila.questoes;
   return <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 shadow-sm sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2 font-bold text-violet-950">
         <CalendarClock size={18} className="text-violet-700" /> Revisão de hoje
-        {fila.vencidas > 0 && <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">{fila.vencidas} {plural(fila.vencidas,"vencida","vencidas")}</span>}
+        {fila.vencidas > 0 && <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">{fmtMilhar(fila.vencidas)} {plural(fila.vencidas,"vencida","vencidas")}</span>}
       </div>
-      <button onClick={load} className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>
+      {!ocultarAtualizar && <button onClick={load} aria-label="Atualizar revisão" className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>}
     </div>
     {fila.vencidas === 0
       ? <p className="mt-2 text-sm leading-6 text-violet-900">
           {fila.total_fila === 0
             ? <>Nenhuma questão na fila. Quando você errar, ela volta em <b>1, 3, 7 e 15 dias</b> até fixar.</>
-            : <>Nada vencido hoje. {fila.total_fila} {plural(fila.total_fila,"questão","questões")} na fila{fila.proxima ? <>, próxima em <b>{dataBR(fila.proxima)}</b></> : ""}.</>}
-          {fila.concluidas > 0 && <> Você já concluiu <b>{fila.concluidas}</b> {plural(fila.concluidas,"revisão","revisões")}.</>}
+            : <>Nada vencido hoje. {fmtMilhar(fila.total_fila)} {plural(fila.total_fila,"questão","questões")} na fila{fila.proxima ? <>, próxima em <b>{dataBR(fila.proxima)}</b></> : ""}.</>}
+          {fila.concluidas > 0 && <> Você já concluiu <b>{fmtMilhar(fila.concluidas)}</b> {plural(fila.concluidas,"revisão","revisões")}.</>}
         </p>
       : <>
         <p className="mt-2 text-sm leading-6 text-violet-900">
-          {fila.vencidas} {plural(fila.vencidas,"questão que você errou voltou","questões que você errou voltaram")} para revisar hoje
-          {fila.total_fila > fila.vencidas ? <> (fila total: {fila.total_fila})</> : ""}.
+          {fmtMilhar(fila.vencidas)} {plural(fila.vencidas,"questão que você errou voltou","questões que você errou voltaram")} para revisar hoje
+          {fila.total_fila > fila.vencidas ? <> (fila total: {fmtMilhar(fila.total_fila)})</> : ""}.
           Acertar avança o intervalo (3 → 7 → 15 dias); errar reinicia para amanhã.
         </p>
         {!compacto && <div className="mt-3 space-y-2">
@@ -76,13 +97,13 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
               <SeloOrigem questao={x} className="normal-case" />
               <span className="rounded-full bg-violet-100 px-2 py-0.5 normal-case">intervalo de {x.intervalo_dias} {plural(x.intervalo_dias,"dia","dias")}</span>
             </div>
-            <div className="mt-1 line-clamp-2 text-sm text-slate-800">{x.statement}</div>
+            <div className="mt-1 line-clamp-2 break-words text-sm text-slate-800" title={x.statement}>{x.statement}</div>
           </div>)}
-          {vencidas.length > 5 && <p className="text-xs text-violet-800">…e mais {vencidas.length - 5} na sessão.</p>}
+          {vencidas.length > 5 && <p className="text-xs text-violet-800">…e mais {fmtMilhar(vencidas.length - 5)} na sessão.</p>}
         </div>}
         <button onClick={() => onRevisar(vencidas.map(x => x.id), "Revisão de hoje")}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-violet-800 sm:w-auto">
-          <Play size={16} /> Revisar agora ({fila.vencidas})
+          <Play size={16} /> Revisar agora ({fmtMilhar(fila.vencidas)})
         </button>
       </>}
   </div>;
@@ -115,7 +136,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
 
   return <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
     <div className="flex items-center gap-2 font-bold"><TrendingDown size={18} className="text-red-600" /> Assuntos mais fracos primeiro</div>
-    <p className="mt-1 text-sm leading-6 text-slate-500">Toque num assunto para montar uma sessão só dele. Assuntos com menos de {dados?.min_tentativas ?? 5} tentativas ficam marcados como “poucos dados” e vão para o fim da lista.</p>
+    <p className="mt-1 text-sm leading-6 text-slate-500">Toque num assunto para montar uma sessão só dele. Assuntos com menos de {fmtMilhar(dados?.min_tentativas ?? 5)} tentativas ficam marcados como “poucos dados” e vão para o fim da lista.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Fonte das questões">
       {([["", "Todas as fontes"], ["oficial_fcc", "Só oficiais FCC"], ["inedita", "Só inéditas"], ["material_john", "Meu material"]] as const)
         .map(([v, label]) => <button key={v || "todas"} onClick={() => setFonte(v)} aria-pressed={fonte === v} className={filtroBtn(fonte === v)}>{label}</button>)}
@@ -123,16 +144,16 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
     <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Nível das questões">
       {([["", "Todos os níveis"], ["medio", "Nível médio"], ["superior", "Nível superior"]] as const)
         .map(([v, label]) => <button key={v || "todos"} onClick={() => setNivel(v)} aria-pressed={nivel === v} className={filtroBtn(nivel === v)}>{label}</button>)}
-      <button onClick={load} className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
+      <button onClick={load} aria-label="Atualizar assuntos" className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar assuntos</button>
     </div>
     {erro && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-    {!dados && !erro && <div className="mt-4 space-y-3" aria-label="carregando">{[0, 1, 2].map(i => <div key={i} className="h-4 animate-pulse rounded bg-slate-200" />)}</div>}
+    {!dados && !erro && <div className="mt-4 space-y-3" aria-label="carregando estatísticas"><p className="text-sm font-medium text-slate-600">Carregando as estatísticas por assunto…</p>{[0, 1, 2].map(i => <div key={i} className="h-4 animate-pulse rounded bg-slate-200" />)}</div>}
     {dados && assuntos.length === 0 && <p className="mt-4 text-sm text-slate-500">Nenhuma resposta neste filtro ainda. Responda questões para ver seus assuntos fortes e fracos.</p>}
     {dados && assuntos.length > 0 && <>
-      <p className="mt-3 text-xs text-slate-500">{dados.attempts} {plural(dados.attempts,"resposta","respostas")} neste recorte · {dados.accuracy}% de acerto</p>
+      <p className="mt-3 text-xs text-slate-500">{fmtMilhar(dados.attempts)} {plural(dados.attempts,"resposta","respostas")} neste recorte · {fmtPct(dados.accuracy)} de acerto</p>
       <div className="mt-3 space-y-2">
         {visiveis.map(a => <button key={a.subject + "||" + a.topic}
-          onClick={() => onAssunto(a.question_ids, `${a.subject} · ${a.topic}`)}
+          onClick={() => onAssunto(a.question_ids, `${rotuloAssunto(a.subject)} · ${rotuloAssunto(a.topic)}`)}
           className="block w-full rounded-xl border border-slate-200 p-3 text-left transition hover:border-violet-400 hover:bg-violet-50">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -140,21 +161,21 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
               <div className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={rotuloAssunto(a.topic)}>{rotuloAssunto(a.topic)}</div>
             </div>
             <div className="shrink-0 text-right">
-              <div className={`text-base font-extrabold ${a.poucos_dados ? "text-slate-400" : a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>{a.accuracy}%</div>
-              <div className="text-[11px] text-slate-500">{a.correct}/{a.attempts} {plural(a.attempts,"acerto","acertos")}</div>
+              <div className={`text-base font-extrabold ${a.poucos_dados ? "text-slate-400" : a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>{fmtPct(a.accuracy)}</div>
+              <div className="text-[11px] tabular-nums text-slate-500">{fmtMilhar(a.correct)}/{fmtMilhar(a.attempts)} {plural(a.attempts,"acerto","acertos")}</div>
             </div>
           </div>
-          <div className="mt-2 h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: `${a.accuracy}%` }} /></div>
+          <div className="mt-2 h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy) }} /></div>
           <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
             {a.poucos_dados && <span className="font-semibold text-slate-400">poucos dados</span>}
             {a.last_at && <span>última vez em {dataBR(a.last_at)}</span>}
-            <span>{a.question_ids.length} {plural(a.question_ids.length,"questão","questões")} para treinar · toque para montar sessão</span>
+            <span>{fmtMilhar(a.question_ids.length)} {plural(a.question_ids.length,"questão","questões")} para treinar · toque para montar sessão</span>
           </div>
         </button>)}
       </div>
       {assuntos.length > 12 && <button onClick={() => setMostrarTodos(v => !v)}
         className="mt-3 w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-        {mostrarTodos ? "Mostrar só os 12 mais fracos" : `Ver todos os ${assuntos.length} assuntos`}</button>}
+        {mostrarTodos ? "Mostrar só os 12 mais fracos" : `Ver todos os ${fmtMilhar(assuntos.length)} assuntos`}</button>}
     </>}
   </div>;
 }
