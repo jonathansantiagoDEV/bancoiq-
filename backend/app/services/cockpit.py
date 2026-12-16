@@ -188,7 +188,10 @@ def _score(t: dict, agora: datetime) -> dict:
         motivo = "Poucos dados ainda: mais questões deixam o score confiável."
     else:
         motivo = "Tópico em dia: mantenha com revisão espaçada."
-    return {"score": score, "status": _status(score),
+    # Amostra pequena não é "crítico": 1/1 acerto com score baixo por
+    # falta de prática vira "poucos dados", nunca alarme vermelho.
+    status = "poucos_dados" if tentativas < 5 else _status(score)
+    return {"score": score, "status": status,
             "componentes": componentes, "motivo": motivo}
 
 

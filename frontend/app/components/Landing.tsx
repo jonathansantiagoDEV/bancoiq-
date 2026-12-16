@@ -50,7 +50,7 @@ function useRevelar() {
     alvos.forEach(el => obs.observe(el));
     // Anti-flash ilegível: se o observer não disparar, revela tudo.
     const reserva = window.setTimeout(
-      () => alvos.forEach(el => el.classList.add("visivel")), 1400);
+      () => alvos.forEach(el => el.classList.add("visivel")), 500);
     return () => { obs.disconnect(); window.clearTimeout(reserva); };
   }, []);
   return ref;
@@ -61,11 +61,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
-  const [dias, setDias] = useState<number | null>(null);
-  useEffect(() => {
-    const prova = new Date("2027-02-28T08:00:00-03:00").getTime();
-    setDias(Math.max(0, Math.ceil((prova - Date.now()) / 86400000)));
-  }, []);
+  const [dias] = useState(() => Math.max(0, Math.ceil(
+    (new Date("2027-02-28T08:00:00-03:00").getTime() - Date.now()) / 86400000)));
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
   return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
@@ -89,7 +86,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* hero */}
     <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-14 lg:pb-20 lg:pt-10">
-      <div className="landing-revela min-w-0">
+      <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
           <Sparkles size={14} /> Tudo grátis, sem plano e sem cadeado
         </p>
@@ -118,7 +115,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       </div>
 
       {/* bússola de score + card flutuante */}
-      <div className="landing-revela relative mx-auto w-full max-w-md min-w-0" aria-hidden>
+      <div className="relative mx-auto w-full max-w-md min-w-0" aria-hidden>
         <div className="landing-bussola relative mx-auto aspect-square w-[min(62vw,248px)] sm:w-[264px]">
           <svg viewBox="0 0 200 200" className="h-full w-full">
             <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(167,139,250,.18)" strokeWidth="10" />
@@ -130,7 +127,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias ?? "—"}</div>
+              <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">dias até a prova</div>
               <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
             </div>
@@ -147,7 +144,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <span className="text-xs text-violet-100/60">3h líquidas no total</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["1 · Revisões vencidas", "cards do dia"], ["2 · Matéria principal", "75 min"], ["3 · Língua Portuguesa", "30 min"], ["4 · Fechamento: lista de erros", "15 min"]].map(([a, b]) =>
+            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "75 min"], ["3 · Língua Portuguesa", "30 min"], ["4 · Fechamento: lista de erros", "15 min"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}

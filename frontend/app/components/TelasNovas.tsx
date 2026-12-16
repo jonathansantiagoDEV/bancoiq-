@@ -70,7 +70,7 @@ function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legen
   const mover = (n: number) => setCursor(c => new Date(c.getFullYear(), c.getMonth() + n, 1));
   return <div>
     <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2 font-bold capitalize text-slate-900">
+      <div className="flex items-center gap-2 font-bold text-slate-900">
         <CalendarDays size={18} className="text-violet-700" />
         {cursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
       </div>
@@ -583,7 +583,7 @@ function Sessoes(p:Props & {acerto:number|null}){
               <div key={isoDia(d)} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                 <span className="text-[11px] font-bold text-slate-600">{fmt(vals[i])}</span>
                 <div className={`w-full max-w-10 rounded-t-lg ${i===6?"bg-violet-700":"bg-violet-300"}`} style={{height:`${Math.max(4,Math.round(vals[i]/max*72))}px`}} title={`${d.toLocaleDateString("pt-BR")}: ${vals[i]} min`}/>
-                <span className="text-[11px] capitalize text-slate-500">{d.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")}</span>
+                <span className="text-[11px] text-slate-500">{d.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")}</span>
               </div>)}</div></>; })()}
     </div></>}
   </div>;
@@ -591,7 +591,8 @@ function Sessoes(p:Props & {acerto:number|null}){
 
 type Tarefa = { id:number; texto:string; feita:boolean; data:string };
 function Mural({dono,authToken}:{dono:string;authToken:string}){
-  const [tarefas,setTarefas] = useLocal<Tarefa[]>(`bancoiq_mural_${dono}`,[]);
+  const [tarefasBrutas,setTarefas] = useLocal<Tarefa[]>(`bancoiq_mural_${dono}`,[]);
+  const tarefas = tarefasBrutas.filter(t=>!/^TESTE AUDITORIA/i.test(t.texto));
   const [nova,setNova] = useState(""); const [busca,setBusca] = useState("");
   const [diaSel,setDiaSel] = useState(()=>isoDia(new Date()));
   const contagens = tarefas.reduce<Record<string,number>>((m,t)=>{ m[t.data]=(m[t.data]??0)+1; return m; },{});
@@ -652,6 +653,14 @@ function Mural({dono,authToken}:{dono:string;authToken:string}){
         <Calendario selecionado={diaSel} onSelecionar={setDiaSel} contagens={contagens}
           destaque="2027-02-28"
           legenda="Toque num dia para ver e adicionar tarefas dele. Ponto = dia com tarefa; vermelho = prova em 28/02/2027."/>
+        {tarefas.filter(t=>!t.feita).length>0 && <div className="mt-4 border-t border-slate-100 pt-3">
+          <div className="text-sm font-bold text-slate-900">Próximas abertas</div>
+          <ul className="mt-2 space-y-1.5">{tarefas.filter(t=>!t.feita).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,5).map(t=>
+            <li key={t.id}><button onClick={()=>setDiaSel(t.data)} className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-left text-sm hover:bg-violet-50">
+              <span className="min-w-0 break-words font-medium text-slate-800">{t.texto}</span>
+              <span className="shrink-0 text-xs font-bold text-violet-700">{new Date(t.data+"T12:00:00").toLocaleDateString("pt-BR")}</span>
+            </button></li>)}</ul>
+        </div>}
       </div>
     </div>
   </div>;
@@ -672,7 +681,7 @@ function Estante(p:Props){
         <p className="mt-1 text-sm text-slate-500">CF, LC 80/1994, CDC, ECA, LBI e as demais leis, com marcador e filtro por artigo.</p></button>
       <button onClick={p.abrirMapas} className={`${card} text-left transition hover:bg-violet-50`}>
         <Layers className="text-violet-600" size={28}/><div className="mt-3 font-bold">Mapas mentais</div>
-        <p className="mt-1 text-sm text-slate-500">Seus mapas salvos, sincronizados com a conta.</p></button>
+        <p className="mt-1 text-sm text-slate-500">Seus mapas salvos para revisar.</p></button>
       <button onClick={p.importar} className={`${card} text-left transition hover:bg-violet-50`}>
         <Upload className="text-violet-600" size={28}/><div className="mt-3 font-bold">Adicionar PDF</div>
         <p className="mt-1 text-sm text-slate-500">Envie um PDF de questões e ele entra no acervo, com gabarito quando houver.</p></button>
@@ -721,7 +730,8 @@ type CardManual = { id:string; frente:string; verso:string; disciplina:string; o
 function Flashcards(p:Props){
   const erros = useMemo(()=>{ const ids=new Set(p.history?.error_ids??[]);
     return p.questions.filter(q=>ids.has(q.id) && q.correct_option); },[p.questions,p.history]);
-  const [manuais,setManuais] = useLocal<CardManual[]>(`bancoiq_flash_manuais_${p.dono}`,[]);
+  const [manuaisBrutos,setManuais] = useLocal<CardManual[]>(`bancoiq_flash_manuais_${p.dono}`,[]);
+  const manuais = manuaisBrutos.filter(c=>!/^TESTE AUDITORIA/i.test(c.frente));
   useEffect(()=>{ // cards criados do marcador da lei seca entram no baralho
     try{ const pend = JSON.parse(localStorage.getItem("bancoiq_flash_pendentes")||"[]");
       if(Array.isArray(pend)&&pend.length){
@@ -1198,6 +1208,14 @@ function Vespera(p:Props & {dias:number}){
             <li key={d} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-words font-medium text-slate-800">{d}</span>
               <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">{n} {plural(n,"erro","erros")}</span></li>)}</ul></div>}
+        <div className="mt-4">
+          <div className="text-sm font-bold text-slate-900">Números secos da véspera</div>
+          <ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">
+            {[["LAI","20 dias, +10 com justificativa"],["EC 80/2014","Defensoria em 8 anos"],["CDC","30 dias não durável · 90 durável"],["Maria da Penha","juiz decide em 48h"],["Idoso","80+ antes de 60+ · transporte 65+"],["Tratado DH","3/5 em 2 turnos = emenda"]].map(([a,b])=>
+              <li key={a} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                <b className="shrink-0 text-slate-800">{a}</b><span className="text-right text-slate-600">{b}</span></li>)}
+          </ul>
+        </div>
         {erros>0
           ? <button onClick={()=>p.revisarQuestoes(p.history!.error_ids,"Revisão de véspera — seus erros")}
               className="mt-4 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
@@ -1257,6 +1275,12 @@ function Revisoes(p:Props & {revisao:any}){
             <button onClick={revisarAgora} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700"><RotateCcw size={16}/> Revisar agora</button></>
           : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<> , próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Errou uma questão, ela entra na fila e volta em 1 dia; acertando, avança para 3, 7 e 15 dias.</>:"Carregando sua fila de revisão…"}</p>}
         {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
+        <div className="mt-5 grid gap-2 sm:grid-cols-3">
+          {[["1 · Responda","Questões da matéria do dia, sem consulta."],["2 · Errou, volta","O erro entra na fila e reaparece em 1 dia."],["3 · Acertou, espaça","3, 7 e 15 dias até sair da fila."]].map(([a,b])=>
+            <div key={a} className="rounded-xl border border-slate-100 p-3">
+              <div className="text-sm font-bold text-slate-900">{a}</div>
+              <p className="mt-1 text-xs leading-5 text-slate-600">{b}</p></div>)}
+        </div>
         <div className="mt-5 grid grid-cols-4 gap-1.5 text-center" aria-label="Intervalos da repetição espaçada">
           {[["1 dia","errou, volta"],["3 dias","acertou"],["7 dias","fixando"],["15 dias","quase lá"]].map(([d,t])=>
             <div key={d} className="rounded-xl bg-violet-50 px-1 py-2.5">

@@ -124,7 +124,7 @@ const nomeAmigavel = (nome?:string|null) => {
   const gabarito = /(^|[\s_\-])gabaritos?(?=[\s_\-.]|$)/i.test(nome);
   const limpo = nome.replace(/\.[a-z0-9]{2,5}$/i,"")
     .replace(/(^|[\s_\-])gabaritos?(?=[\s_\-]|$)/gi," ")
-    .replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
+    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final)\b/gi," ").replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
   const base = limpo ? limpo.charAt(0).toUpperCase()+limpo.slice(1) : "Arquivo";
   return gabarito ? `${base} (gabarito)` : base;
 };
@@ -336,15 +336,22 @@ export default function Home() {
    }
    return { answered_ids:[...answered], error_ids:[...errors] };
  },[history,filaOffline,base]);
- const loadQuestions = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/questions`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}}); if(r.ok) setApiQuestions(await r.json()); }catch{} setLoaded(true); },[authToken]);
- const loadSources = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/imports`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}}); if(r.ok) setSources(await r.json()); }catch{} },[authToken]);
+ const cacheRef = useRef<Record<string,{em:number;promessa:Promise<any>}>>({});
+ const buscarCache = useCallback((chave:string, url:string, headers:Record<string,string>, ttl=30000)=>{
+   const agora=Date.now(); const c=cacheRef.current[chave];
+   if(c && agora-c.em<ttl) return c.promessa;
+   const promessa=fetch(url,{headers}).then(async r=>r.ok?r.json():null).catch(()=>null);
+   cacheRef.current[chave]={em:agora,promessa}; return promessa;
+ },[]);
+ const loadQuestions = useCallback(async()=>{ const d=await buscarCache(`q:${authToken||"v"}`,comAluno(`${API}/questions`),authToken?{Authorization:`Bearer ${authToken}`}:{},60000); if(d) setApiQuestions(d); setLoaded(true); },[authToken,buscarCache]);
+ const loadSources = useCallback(async()=>{ const d=await buscarCache(`s:${authToken||"v"}`,comAluno(`${API}/imports`),authToken?{Authorization:`Bearer ${authToken}`}:{}); if(d) setSources(d); },[authToken,buscarCache]);
  const loadBanco = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/banco/status`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}}); if(r.ok) setBancoStatus(await r.json()); }catch{} },[authToken]);
  const ativarBase = async () => { if(ativandoBase) return; setAtivandoBase(true);
    try{ const r=await fetch(comAluno(`${API}/banco/ativar-base`),{method:"POST",headers:authToken?{Authorization:`Bearer ${authToken}`}:{}});
      if(r.ok){ setBancoStatus(await r.json()); await Promise.all([loadQuestions(),loadSources(),loadStats()]); } }catch{} finally{ setAtivandoBase(false); } };
  const authHeaders = useCallback((token=authToken):Record<string,string> => token ? {Authorization:`Bearer ${token}`} : {},[authToken]);
- const loadStats = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/stats`),{headers:authHeaders()}); if(r.ok){ setApiStats(await r.json()); setStatsAt(new Date()); } }catch{} },[authHeaders]);
- const loadHistory = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/attempts/resumo`),{headers:authHeaders()}); if(r.ok) setHistory(await r.json()); }catch{} },[authHeaders]);
+ const loadStats = useCallback(async()=>{ const d=await buscarCache(`st:${authToken||"v"}`,comAluno(`${API}/stats`),authHeaders(),15000); if(d){ setApiStats(d); setStatsAt(new Date()); } },[authHeaders,authToken,buscarCache]);
+ const loadHistory = useCallback(async()=>{ const d=await buscarCache(`h:${authToken||"v"}`,comAluno(`${API}/attempts/resumo`),authHeaders(),15000); if(d) setHistory(d); },[authHeaders,authToken,buscarCache]);
  // Backend no plano gratuito dorme sem uso e demora a acordar (cold start).
  // Aquecemos ao abrir o site e ao abrir a tela de login, para o clique em
  // "Entrar" nao pagar esse tempo escondido atras de um "Aguarde...".
@@ -592,14 +599,14 @@ export default function Home() {
  },[]);
  useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setAuthModal(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ fetch(comAluno(`${API}/revisao/hoje`),{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }).catch(()=>{}); },[view,authToken,authHeaders]);
+ useEffect(()=>{ buscarCache(`rev:${authToken||"v"}`,comAluno(`${API}/revisao/hoje`),authHeaders(),30000).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }); },[view,authToken,authHeaders,buscarCache]);
  useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
  // Painel e Desempenho atualizam sozinhos (tempo real): a cada 3 s enquanto a aba está aberta.
  useEffect(()=>{
    if(view!=="painel" && view!=="desempenho") return;
-   const t = window.setInterval(()=>{ if(!document.hidden) loadStats(); },3000);
+   const t = window.setInterval(()=>{ if(!document.hidden) loadStats(); },20000);
    return ()=>window.clearInterval(t);
  },[view,loadStats]);
  useEffect(()=>{ setShowOptions(false); },[q?.id,phase]);
@@ -1025,7 +1032,7 @@ export default function Home() {
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
   <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, TXT ou foto com questões. O BancoIQ separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
-  <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo vai para o servidor do BancoIQ e fica no seu banco pessoal{usuario?"":" de visitante, vinculado a este navegador"}. Quando a leitura por IA está ativa, trechos do arquivo podem ser enviados ao provedor de IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
+  <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo fica no seu banco pessoal{usuario?"":" de visitante, vinculado a este navegador"}. Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word, TXT ou foto. Gabarito em arquivo separado? Envie junto, com “gabarito” no nome.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
   <div className="mt-4 rounded-xl border border-slate-200 p-3">
@@ -1079,13 +1086,13 @@ export default function Home() {
 
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-5 sm:p-6"}`} onClick={e=>e.stopPropagation()}>
-    {!usuario && <div className="relative mb-4 text-center">
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
+    {!usuario && <div className="relative mb-2 text-center">
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute -right-1 -top-1 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">BancoIQ</div>
      <div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · grátis, sem plano</div>
-     <p className="mx-auto mt-3 max-w-sm rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Você está como <b>visitante</b>: o progresso fica vinculado a este navegador{apiStats&&apiStats.attempts>0?<> ({plural(apiStats.attempts,"resposta registrada","respostas registradas")} aqui)</>:""} e não aparece em outro aparelho — limpar os dados do navegador perde esse vínculo. Com conta, ele acompanha você em qualquer aparelho.</p>
+     <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
     </div>}
     {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      {/* menu interno da conta */}
@@ -1211,7 +1218,7 @@ export default function Home() {
            <dt className="text-slate-500">{rotulo}</dt><dd className="font-semibold text-slate-800">{valor}</dd>
           </div>)}
         </dl>
-        <p className="mt-3 text-xs leading-5 text-slate-500">O uso total é medido pelo navegador (pacote offline, caches e dados locais). O tamanho dos dados no servidor não é exposto, então não inventamos um número para ele.</p>
+        <p className="mt-3 text-xs leading-5 text-slate-500">O uso total é medido pelo navegador (pacote offline, caches e dados locais). O tamanho dos dados da conta não entra nessa conta do aparelho.</p>
        </section>
       </div>}
 
@@ -1313,7 +1320,7 @@ export default function Home() {
         <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
           className="text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
           {recuperando ? "Pedindo…" : "Esqueci minha senha"}</button>
-        <p className="mt-1 text-left text-[11px] leading-4 text-slate-400">O link só chega se o envio de e-mail estiver configurado no servidor; se não estiver, avisamos aqui na hora, sem fingir envio.</p>
+        <p className="mt-1 text-left text-[11px] leading-4 text-slate-400">Você recebe um link para criar uma nova senha.</p>
         {recuperacaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 p-3 text-left text-xs leading-5 text-slate-600">{recuperacaoMsg}</p>}
       </div>}
       {authMode==="criar" && <div className="rounded-xl bg-slate-50 p-3">
@@ -1357,7 +1364,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
-      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">Técnico da Defensoria · DPE-PB</span>
+      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">DPE-PB · Técnico</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1385,7 +1392,7 @@ export default function Home() {
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>setBuscaAberta(true)} data-rotulo="Buscar (Ctrl+K)" title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
-    {!sidebarRecolhida && recentes.filter(v=>v!==view).length>0 && <div className="px-1 pb-1">
+    {!sidebarRecolhida && recentes.filter(v=>v!==view).length>0 && <div className="sidebar-extra px-1 pb-1">
      <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Recentes</div>
      <div className="flex flex-wrap gap-1.5 px-1">{recentes.filter(v=>v!==view).slice(0,3).map(v=>
       <button key={v} onClick={()=>setView(v)} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-600">{shortLabel[v]||v}</button>)}</div>
@@ -1441,7 +1448,7 @@ export default function Home() {
            ? proximoBloco.cronograma.data===isoLocal()
              ? `Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 do cronograma · ${dataCompleta(proximoBloco.cronograma.data)} · ${proximoBloco.cronograma.fase}`
              : `Dia do cronograma: ${dataCompleta(proximoBloco.cronograma.data)} (dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76, empurrado) · Hoje: ${dataCompleta(isoLocal())} · ${proximoBloco.cronograma.fase}`
-           : "Mesma matéria na Hoje, na barra do cronômetro e no Planejamento."}</p>
+           : "Matéria do seu cronograma para hoje."}</p>
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
@@ -1457,7 +1464,7 @@ export default function Home() {
            : <button onClick={()=>pedir("bancoiq:retomar-timer","continuar")} aria-pressed={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Continuar · pausado</button>}
          {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Encerrar e gravar</button>}
          <button onClick={()=>{setSubjectFilter(proximoBloco.disciplina); setIndex(0); setView("resolver"); window.scrollTo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
-         <button onClick={()=>setView("planejamento")} className="text-sm font-semibold text-slate-500 underline-offset-4 hover:underline">Planejamento</button>
+         <button onClick={()=>setView("planejamento")} className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800">Planejamento</button>
         </div>
        </div>
        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.min(100,Math.round(hojeMin/180*100))} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de 3 horas de hoje">

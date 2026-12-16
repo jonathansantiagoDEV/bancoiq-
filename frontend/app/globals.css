@@ -1038,3 +1038,46 @@ html:not(.dark) .bg-white.hover\:text-white:hover,
 html:not(.dark) .bg-slate-50.hover\:text-white:hover,
 html:not(.dark) .bg-violet-50.hover\:text-white:hover,
 html:not(.dark) .bg-violet-100.hover\:text-white:hover{color:#4c1d95;}
+
+/* ===== Profissional 16/12: velocidade percebida + acabamento ===== */
+/* Landing: hero visível na primeira pintura, resto revela rápido */
+.landing-revela{transition:opacity .35s ease,transform .35s cubic-bezier(.22,1,.36,1);
+  animation:landingRevelaReserva .01s linear .5s forwards;}
+.landing-anel{animation-duration:1.1s;}
+.landing-barra{animation-duration:.7s;}
+/* contraste do hero no tema claro */
+html:not(.dark) .landing h1{color:#17122a;}
+html:not(.dark) .landing .text-violet-100\/80{color:#3d3358;}
+/* sidebar: todos os itens cabem, pílula nunca cortada */
+.sidebar-app{overflow:hidden;}
+.sidebar-app>nav{overflow-x:hidden;overflow-y:auto;padding-bottom:6px;
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent);}
+.sidebar-app .menu-item{padding-top:5.5px;padding-bottom:5.5px;font-size:13.5px;
+  border-radius:999px;margin-right:2px;}
+.sidebar-app .menu-grupo{padding-top:2px;padding-bottom:3px;}
+.sidebar-app nav>div{margin-top:10px;}
+.sidebar-app nav>div:first-child{margin-top:2px;}
+.sidebar-app>div:first-child{padding-top:14px;padding-bottom:10px;}
+.sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
+.sidebar-app>div:last-child>button{padding-top:8px;padding-bottom:8px;}
+@media(max-height:900px){.sidebar-app .sidebar-extra{display:none;}}
+@media(max-height:760px){.sidebar-app .menu-item{padding-top:4px;padding-bottom:4px;}}
+/* barra inferior e bolinha nunca cobrem o fim do conteúdo */
+.conteudo-app{padding-bottom:0;}
+html{scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){html{scroll-padding-bottom:170px;}}
+.cronometro-circulo{margin-bottom:0;}
+/* inputs sem tom oliva/cinza estranho, nos dois temas */
+input,select,textarea{background-color:#fff;color:#1c2433;border-color:rgba(15,23,42,.16);}
+input::placeholder,textarea::placeholder{color:#8a93a6;}
+html.dark input,html.dark select,html.dark textarea{
+  background-color:#17122a;color:var(--texto);border-color:var(--borda);}
+/* modal de conta cabe na tela do celular */
+.entrada-cartao{max-height:calc(100dvh - 24px);}
+@media(max-height:700px){.entrada-cartao{padding-top:14px;padding-bottom:14px;}}
+/* telas com vazio: cards ocupam a largura útil sem meia tela morta */
+@media(min-width:1280px){
+  section .grid.xl\:grid-cols-\[1fr_340px\]{grid-template-columns:minmax(0,1fr) 380px;}
+}
+/* um estado ativo só: recentes e atalhos sem cara de selecionado */
+.sidebar-extra button[aria-current]{background:#f1f5f9;color:#475569;}
