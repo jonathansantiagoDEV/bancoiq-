@@ -893,3 +893,76 @@ body{background:var(--fundo);color:var(--texto);}
 html{scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){html{scroll-padding-bottom:150px;}}
 nav[aria-label="Menu"]{padding-bottom:env(safe-area-inset-bottom);}
+
+/* ===== Correção 16/12: tema escuro de raiz + posicionamento =====
+   Causa do bug: blocos :root claros no fim do arquivo tinham a mesma
+   especificidade de .dark e sobrescreviam --fundo/--superficie/--texto,
+   deixando superfícies claras com textos claros (invisíveis). Este bloco
+   final usa html.dark (especificidade maior) e é a fonte única das
+   variáveis e superfícies dos três temas. Cor do tema (--primario*) e
+   filtro de luz azul continuam intactos. */
+html:not(.dark){
+  color-scheme:light;
+  --fundo:#f6f7f9; --superficie:#ffffff; --superficie-2:#eef0f4;
+  --borda:rgba(15,23,42,.10); --texto:#1c2433; --texto-2:#5b6577;
+}
+html.dark{
+  color-scheme:dark;
+  --fundo:#0d0a18; --superficie:#1d1830; --superficie-2:#282040;
+  --borda:rgba(167,139,250,.16); --texto:#f1edfb; --texto-2:#b6aed0;
+  --sombra:0 1px 2px rgba(0,0,0,.55),0 10px 24px -14px rgba(0,0,0,.85),inset 0 1px 0 rgba(196,181,253,.09);
+  --sombra-hover:0 2px 6px rgba(0,0,0,.6),0 18px 38px -16px rgba(124,58,237,.55),inset 0 1px 0 rgba(196,181,253,.14);
+}
+html.dark body{
+  background:
+    radial-gradient(1100px 540px at 88% -12%,rgba(124,58,237,.30),transparent 60%),
+    radial-gradient(840px 540px at -14% 108%,rgba(88,28,135,.26),transparent 60%),
+    var(--fundo);
+  color:var(--texto);
+}
+html:not(.dark) body{background:var(--fundo);color:var(--texto);}
+/* superfícies e textos no escuro: nenhuma classe clara vaza */
+html.dark .bg-white{background-color:var(--superficie);}
+html.dark .bg-white\/95{background-color:rgba(20,16,33,.94);}
+html.dark .bg-white\/80{background-color:rgba(40,32,64,.85);}
+html.dark .bg-slate-50{background-color:#241d3a;}
+html.dark .bg-slate-100{background-color:var(--superficie-2);}
+html.dark .bg-slate-200{background-color:#332a4f;}
+html.dark .bg-slate-900{background-color:#2a2145;}
+html.dark .text-slate-900{color:var(--texto);}
+html.dark .text-slate-800{color:#e7e1f7;}
+html.dark .text-slate-700{color:#d5cdea;}
+html.dark .text-slate-600{color:#bcb3d4;}
+html.dark .text-slate-500{color:var(--texto-2);}
+html.dark .text-slate-400{color:#a79dc2;}
+html.dark .border-slate-100,html.dark .border-slate-200,
+html.dark .border-slate-300{border-color:var(--borda);}
+html.dark .divide-slate-100>:not([hidden])~:not([hidden]){border-color:var(--borda);}
+html.dark .hover\:bg-slate-50:hover{background-color:#241d3a;}
+html.dark .hover\:bg-slate-100:hover{background-color:var(--superficie-2);}
+html.dark .hover\:bg-slate-200:hover{background-color:#332a4f;}
+html.dark select,html.dark input[type="text"],html.dark input[type="number"],
+html.dark input[type="email"],html.dark input[type="password"],
+html.dark input[type="search"],html.dark textarea{
+  background-color:#17122a;color:var(--texto);border-color:var(--borda);}
+html.dark select option{background-color:#17122a;color:var(--texto);}
+html.dark input::placeholder,html.dark textarea::placeholder{color:#9d94ba;}
+html.dark aside.sidebar-app,html.dark header{background-color:rgba(20,16,33,.97);}
+html.dark nav[aria-label="Menu"]{background-color:rgba(20,16,33,.96);}
+html.dark .menu-item{color:#c9c2e0;}
+html.dark .menu-item:hover{background-color:#2a2145;color:#fff;}
+html.dark .menu-item.ativo{background-color:rgba(139,92,246,.24);color:#fff;}
+html.dark .conta-secao{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);}
+html.dark .entrada-cartao{background:rgba(29,24,48,.96);border-color:rgba(167,139,250,.28);color:var(--texto);}
+html.dark .cronometro-painel{background:var(--superficie);color:var(--texto);}
+/* posicionamento: sidebar, KPIs, disciplinas, próximo bloco, barras */
+.sidebar-app{min-width:0;}
+.sidebar-app .menu-item{position:relative;min-width:0;}
+.sidebar-app .menu-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sidebar-recolhida .menu-badge{position:absolute;top:2px;right:2px;}
+.conteudo-app{min-width:0;}
+section .grid.grid-cols-2.xl\:grid-cols-4{align-items:stretch;}
+section .grid.grid-cols-2.xl\:grid-cols-4>div{min-width:0;height:100%;}
+section .grid.md\:grid-cols-2>button{min-width:0;height:100%;}
+.card-interativo{min-width:0;}
+html.dark .kpi-card,html.dark .card-interativo{border-color:var(--borda);}

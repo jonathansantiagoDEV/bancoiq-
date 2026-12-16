@@ -234,11 +234,11 @@ export function TelaHoje({ api, authToken, acoes }: {
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-2.5 flex flex-wrap gap-2.5">
+        <div className="mt-2.5 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="min-w-0 grow basis-full overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md md:basis-[300px]">
+              className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md">
               <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                   <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-violet-700">{sigla(d.disciplina)}</span>
@@ -485,7 +485,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex min-h-[92px] min-w-0 grow basis-full items-center gap-3 md:basis-[320px] rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        className="group flex h-full min-h-[92px] min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
         <ScoreAnel score={t.score} status={t.status} tamanho={56} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="line-clamp-3 break-words text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900">
@@ -950,7 +950,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     </button>
                   </div>
                   {(mostrarSemClasse || buscando) &&
-                    <div className="mt-3 flex flex-wrap items-stretch gap-2.5">
+                    <div className="mt-3 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}

@@ -1308,7 +1308,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
-      <span className="block text-[11px] leading-tight text-slate-500">DPE-PB · Técnico da Defensoria</span>
+      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">DPE-PB · Técnico da Defensoria</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1327,7 +1327,7 @@ export default function Home() {
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
-         <span className="grid w-5 shrink-0 place-items-center"><Icon size={19}/></span><span className="menu-nome min-w-0 flex-1">{item[1]}</span>
+         <span className="grid w-5 shrink-0 place-items-center"><Icon size={19}/></span><span className="menu-nome min-w-0 flex-1 truncate whitespace-nowrap">{item[1]}</span>
          {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
