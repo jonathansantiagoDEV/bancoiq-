@@ -1130,3 +1130,17 @@ html.dark input,html.dark select,html.dark textarea{
   .sidebar-app .menu-item{font-size:16.5px;}
   body{font-size:17px;}
 }
+
+/* Sem linha divisória menu x conteúdo (John, como a referência):
+   fundo contínuo, sem borda nem sombra na lateral da sidebar.
+   Letra do menu um pouco maior. Todas as telas já usam o mesmo
+   contêiner encostado no menu (questões inclusive). */
+aside.sidebar-app{border-right:none!important;box-shadow:none!important;background:transparent;}
+html.dark aside.sidebar-app{background:transparent;}
+@media(min-width:1024px){
+  .sidebar-app .menu-item{font-size:17px;line-height:24px;}
+  .enunciado-questao{font-size:20px;line-height:1.65;}
+}
+@media(min-width:1600px){
+  .sidebar-app .menu-item{font-size:17.5px;}
+}
