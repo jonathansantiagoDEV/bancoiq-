@@ -5,13 +5,14 @@
 // força, a bolinha segue com inércia quicando nas bordas até parar
 // (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
+import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair } from "lucide-react";
 import {
-  FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
+  FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase, fasesDe, metaDe,
+  CONFIG_TIMER_PADRAO, configTimerValida, fasesDaConfig, metaDaConfig,
   EXPLOSAO_MS, calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
   faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
-  restanteMs, retomar, type EstadoCronometro, type FaseTipo,
+  restanteMs, retomar, type EstadoCronometro, type FaseTipo, type ConfigTimer, type SomAmbiente,
 } from "../lib/cronometro";
 import {
   LARGURA_SIDEBAR, VELOCIDADE_MIN_INERCIA, limitarPosicao, limitesAreaUtil, passoFisica,
@@ -71,6 +72,67 @@ function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
     }
   } catch {}
   try { navigator.vibrate?.(tipo === "fim" ? [250, 100, 250, 100, 400] : [200, 90, 200, 90, 200]); } catch {}
+}
+
+// Voz do aviso (navegador, pt-BR, neutra): só quando o John liga.
+function falarAviso(texto: string) {
+  try {
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = "pt-BR"; u.rate = 1; u.pitch = 1;
+    const voz = window.speechSynthesis.getVoices()
+      .find(v => v.lang.toLowerCase().startsWith("pt"));
+    if (voz) u.voice = voz;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+// Som ambiente enquanto estuda, 100% sintetizado (ruído filtrado):
+// chuva, ondas, ventilador, ruído branco e marrom. Sem arquivo,
+// sem custo, volume controlado; para na pausa e ao pausar.
+interface SomAmbienteAtivo { parar: () => void; ganho: GainNode }
+function iniciarSomAmbiente(tipo: SomAmbiente, volume: number): SomAmbienteAtivo | null {
+  try {
+    desbloquearSom();
+    if (!ctxAlerta || tipo === "nenhum") return null;
+    const ctx = ctxAlerta;
+    const dur = 4, buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+    const d = buffer.getChannelData(0);
+    let ultimo = 0;
+    for (let i = 0; i < d.length; i++) {
+      const branco = Math.random() * 2 - 1;
+      ultimo = (ultimo + 0.02 * branco) / 1.02;
+      d[i] = (tipo === "branco" || tipo === "chuva") ? branco * 0.55 : ultimo * 3.2;
+    }
+    const fonte = ctx.createBufferSource(); fonte.buffer = buffer; fonte.loop = true;
+    const filtro = ctx.createBiquadFilter();
+    const ganho = ctx.createGain();
+    const base = Math.max(0, Math.min(1, volume / 100)) * 0.22;
+    ganho.gain.setValueAtTime(0.0001, ctx.currentTime);
+    ganho.gain.exponentialRampToValueAtTime(Math.max(0.0002, base), ctx.currentTime + 1.2);
+    const extras: AudioNode[] = [];
+    if (tipo === "chuva") { filtro.type = "lowpass"; filtro.frequency.value = 1400; }
+    else if (tipo === "ondas") {
+      filtro.type = "lowpass"; filtro.frequency.value = 520;
+      const lfo = ctx.createOscillator(), lfoGanho = ctx.createGain();
+      lfo.frequency.value = 0.09; lfoGanho.gain.value = base * 0.75;
+      lfo.connect(lfoGanho); lfoGanho.connect(ganho.gain); lfo.start(); extras.push(lfo);
+    } else if (tipo === "ventilador") {
+      filtro.type = "bandpass"; filtro.frequency.value = 320; filtro.Q.value = 0.6;
+      const lfo = ctx.createOscillator(), lfoGanho = ctx.createGain();
+      lfo.frequency.value = 11; lfoGanho.gain.value = base * 0.28;
+      lfo.connect(lfoGanho); lfoGanho.connect(ganho.gain); lfo.start(); extras.push(lfo);
+    } else if (tipo === "marrom") { filtro.type = "lowpass"; filtro.frequency.value = 420; }
+    else { filtro.type = "highpass"; filtro.frequency.value = 120; }
+    fonte.connect(filtro); filtro.connect(ganho); ganho.connect(ctx.destination);
+    fonte.start();
+    return { ganho, parar: () => {
+      try { ganho.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+        window.setTimeout(() => { try { fonte.stop(); } catch {}
+          extras.forEach(n => { try { (n as OscillatorNode).stop(); } catch {} }); }, 700);
+      } catch {}
+    } };
+  } catch { return null; }
 }
 
 // Explosão profissional sintetizada (~3s, sem arquivo): impacto
@@ -203,11 +265,12 @@ function somExplosao() {
 }
 
 const duracaoFaseAtual = (e: EstadoCronometro | null) =>
-  e && !concluido(e) ? duracaoFase(e.faseIdx) : 0;
+  e && !concluido(e) ? duracaoFase(e.faseIdx, fasesDe(e)) : 0;
 
-export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false }: {
-  silencioso?: boolean; disciplinaAtual?: string; recolherBarraAuto?: boolean;
-  onQuestao?: () => void; onRevisao?: () => void;
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", disciplinas = [], onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false }: {
+  silencioso?: boolean; disciplinaAtual?: string; disciplinas?: string[];
+  recolherBarraAuto?: boolean;
+  onQuestao?: (disciplina: string) => void; onRevisao?: () => void;
   larguraSidebar?: number; dono?: string;
 }) {
   const [estado, setEstado] = useState<EstadoCronometro | null>(null);
@@ -230,7 +293,23 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [editFalta, setEditFalta] = useState("");
   const [editEstudado, setEditEstudado] = useState("");
   const [erroEdicao, setErroEdicao] = useState("");
-  const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas">("principal");
+  const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas" | "ajustes">("principal");
+  const [config, setConfig] = useState<ConfigTimer>(CONFIG_TIMER_PADRAO);
+  const configRef = useRef(config); configRef.current = config;
+  const [disciplinaSel, setDisciplinaSel] = useState("");
+  const [telaCheia, setTelaCheia] = useState(false);
+  const [saidasFoco, setSaidasFoco] = useState(0);
+  const ambienteRef = useRef<SomAmbienteAtivo | null>(null);
+  const ambienteTipoRef = useRef<SomAmbiente>("nenhum");
+  const tituloOriginalRef = useRef<string | null>(null);
+  const mudarConfig = useCallback((p: Partial<ConfigTimer>) => {
+    setConfig(atual => {
+      const novo = configTimerValida({ ...atual, ...p });
+      try { localStorage.setItem(`bancoiq_timer_config_${dono}`, JSON.stringify(novo)); } catch {}
+      return novo;
+    });
+  }, [dono]);
+  const disciplinaTimer = disciplinaSel || estado?.disciplina || disciplinaAtual || "Sessão de estudos";
   const [barraRecolhida, setBarraRecolhida] = useState(false);
   const [modalExterno, setModalExterno] = useState(false);
   // Modal de outra tela aberto (Minha conta/login, confirmações):
@@ -253,11 +332,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "aria-modal", "role"] });
     return () => obs.disconnect();
   }, []);
-  useEffect(()=>{ // barra recolhe sozinha após 6s (preferência da conta)
-    if(!recolherBarraAuto){ setBarraRecolhida(false); return; }
+  const recolherEfetivo = recolherBarraAuto || config.recolherBarraAuto;
+  useEffect(()=>{ // barra recolhe sozinha após 6s (preferência da conta/timer)
+    if(!recolherEfetivo){ setBarraRecolhida(false); return; }
     const t=window.setTimeout(()=>setBarraRecolhida(true),6000);
     return ()=>window.clearTimeout(t);
-  },[recolherBarraAuto,barraRecolhida]);
+  },[recolherEfetivo,barraRecolhida]);
   // Explosão ao zerar o bloco: id único por disparo (não repete), centro
   // capturado no momento (bolinha ou bola gigante) e some sozinha.
   const [explosao, setExplosao] = useState<{ id: number; cx: number; cy: number; raio: number } | null>(null);
@@ -300,10 +380,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // o som acompanha a animação de fim de bloco.
   const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", explodir = false) => {
     if (silenciosoRef.current) return; // simulado: só aviso visual
-    const p = prefsRef.current;
+    const p = prefsRef.current, c = configRef.current;
     if (explodir) dispararExplosaoVisual();
-    if (p.som) { if (explodir) somExplosao(); else alertaSonoro(tipo); }
+    // Som ao completar pode ser desligado sem matar o aviso antecipado.
+    const podeSom = p.som && (tipo === "aviso" || c.somCompletar);
+    if (podeSom) { if (explodir) somExplosao(); else alertaSonoro(tipo); }
     else { try { navigator.vibrate?.([200, 90, 200]); } catch {} }
+    if (tipo === "aviso" && c.vozAviso)
+      falarAviso(fraseAvisoAntecipado(5));
+    if (tipo === "fim" && c.vozAviso) falarAviso("Sessão de estudo concluída.");
   }, [dispararExplosaoVisual]);
   // Registro da sessão: minutos líquidos de estudo vão para
   // bancoiq_sessoes_log_<dono> (data local -> minutos), que Sessões e
@@ -382,8 +467,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const { estado: atual, entrouEm } = avancar(bruto, Date.now());
         salvar(atual);
         if (entrouEm.length && !concluido(atual)) {
-          setAviso(`Você voltou na fase: ${FASES[atual.faseIdx].rotulo}.`);
-        } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < FASES.length)) {
+          setAviso(`Você voltou na fase: ${fasesDe(atual)[atual.faseIdx].rotulo}.`);
+        } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < fasesDe(bruto).length)) {
           setAviso("Sessão de 3h concluída enquanto você estava fora.");
         }
       }
@@ -399,6 +484,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           try { localStorage.setItem(CHAVE_POS, JSON.stringify(resgatada)); } catch {}
         }
       } } catch {}
+    try { setConfig(configTimerValida(JSON.parse(
+      localStorage.getItem(`bancoiq_timer_config_${dono}`) || "null"))); } catch {}
+    try { setDisciplinaSel(localStorage.getItem(`bancoiq_timer_disciplina_${dono}`) || ""); } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
@@ -419,12 +507,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       // próxima fase ganha os ~3s da sequência: o descanso só começa
       // a contar depois da explosão, sem roubar pausa do John.
       const explodir = !silenciosoRef.current
-        && FASES[e.faseIdx].tipo !== "pausa"
+        && fasesDe(e)[e.faseIdx].tipo !== "pausa"
         && e.terminaEm != null && n >= e.terminaEm && n - e.terminaEm < 4000;
       const { estado: novo, entrouEm } = avancar(e, n, explodir ? EXPLOSAO_MS : 0);
       if (novo !== e) {
         salvar(novo);
-        const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : FASES[novo.faseIdx].tipo;
+        const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : fasesDe(novo)[novo.faseIdx].tipo;
         dispararAlerta(tipo, explodir);
         setAviso(concluido(novo)
           ? "Meta de 3h de estudo concluída."
@@ -437,15 +525,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       // Aviso antecipado: X min antes do fim do bloco de estudo,
       // uma vez por bloco (chave salva no estado; editar o tempo limpa).
       const p = prefsRef.current;
-      if (p.avisoMin > 0 && FASES[e.faseIdx].tipo !== "pausa") {
+      const avisoEfetivo = configRef.current.vozAviso ? 5 : p.avisoMin;
+      if (avisoEfetivo > 0 && fasesDe(e)[e.faseIdx].tipo !== "pausa") {
         const restante = restanteMs(e, n);
-        const chave = `antes:${e.faseIdx}:${p.avisoMin}`;
-        if (restante > 0 && restante <= p.avisoMin * 60 * 1000 && !(e.avisos || []).includes(chave)) {
+        const chave = `antes:${e.faseIdx}:${avisoEfetivo}`;
+        if (restante > 0 && restante <= avisoEfetivo * 60 * 1000 && !(e.avisos || []).includes(chave)) {
           salvar({ ...e, avisos: [...(e.avisos || []), chave] });
           dispararAlerta("aviso");
-          setAviso(p.avisoMin === 1
+          setAviso(avisoEfetivo === 1
             ? "Falta 1 minuto para o fim do bloco de estudo."
-            : `Faltam ${p.avisoMin} minutos para o fim do bloco de estudo.`);
+            : `Faltam ${avisoEfetivo} minutos para o fim do bloco de estudo.`);
           window.setTimeout(() => setAviso(""), 15000);
         }
       }
@@ -559,14 +648,35 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     }
   };
 
-  const iniciar = () => { desbloquearSom(); creditoRef.current = null;
-    salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
+  const guardarOndeParei = useCallback((e: EstadoCronometro | null) => {
+    if (!e || concluido(e)) return;
+    try { localStorage.setItem(`bancoiq_timer_onde_parei_${dono}`, JSON.stringify({
+      disciplina: e.disciplina || disciplinaSel || disciplinaAtual,
+      fase: fasesDe(e)[e.faseIdx]?.rotulo || "",
+      estudadoMin: Math.floor(estudadoMs(e, Date.now()) / 60000),
+      restanteMin: Math.ceil(restanteMs(e, Date.now()) / 60000),
+      quando: Date.now(),
+    })); } catch {}
+  }, [dono, disciplinaSel, disciplinaAtual]);
+  const iniciar = (cfg: ConfigTimer = configRef.current) => {
+    desbloquearSom(); creditoRef.current = null;
+    salvar(novoCronometro(Date.now(), posClamp, cfg, disciplinaTimer));
+    if (cfg.mostrarOndeParei) {
+      try { const onde = JSON.parse(localStorage.getItem(
+          `bancoiq_timer_onde_parei_${dono}`) || "null");
+        if (onde?.disciplina) setAviso(
+          `Onde você parou: ${onde.disciplina}${onde.fase ? ` · ${onde.fase}` : ""}` +
+          `${onde.estudadoMin ? ` · ${onde.estudadoMin} min estudados` : ""}. Nova sessão contando.`);
+        else setAviso("");
+      } catch { setAviso(""); }
+    } else setAviso("");
+  };
   // Botão "Iniciar timer" de outras telas (Sessões): inicia de verdade.
   const anunciarEstado = useCallback(() => {
     const e = estadoRef.current;
     window.dispatchEvent(new CustomEvent("bancoiq:timer-estado", { detail: {
       temSessao: !!e && !concluido(e), rodando: !!e?.rodando && !concluido(e),
-      fase: e && !concluido(e) ? FASES[e.faseIdx].tipo : null,
+      fase: e && !concluido(e) ? fasesDe(e)[e.faseIdx].tipo : null,
       estudadoMin: e ? Math.floor(estudadoMs(e, Date.now()) / 60000) : 0,
     } }));
   }, []);
@@ -580,7 +690,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     window.addEventListener("bancoiq:iniciar-timer", aoIniciar);
     window.addEventListener("bancoiq:pausar-timer", aoPausar);
     window.addEventListener("bancoiq:retomar-timer", aoRetomar);
-    const aoEncerrar = ()=>{ const e=estadoRef.current; if(e) creditarEstudo(e,Date.now()); salvar(null); fecharPainel(); setAviso(""); };
+    const aoEncerrar = ()=>{ const e=estadoRef.current; if(e){ creditarEstudo(e,Date.now()); guardarOndeParei(e); } salvar(null); fecharPainel(); setAviso(""); };
     window.addEventListener("bancoiq:encerrar-timer", aoEncerrar);
     window.addEventListener("bancoiq:consultar-timer", anunciarEstado);
     return ()=>{
@@ -591,7 +701,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       window.removeEventListener("bancoiq:consultar-timer", anunciarEstado);
     };
   });
-  const encerrar = () => { salvar(null); fecharPainel(); setAviso(""); };
+  const encerrar = () => { guardarOndeParei(estadoRef.current); salvar(null); fecharPainel(); setAviso(""); };
 
   // Testar o alerta agora: animação e som, sem esperar
   // o bloco acabar. Editar para faltar 0:10 testa o caminho real.
@@ -610,9 +720,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (ms == null) { setErroEdicao("Tempo inválido. Use mm:ss (ex. 0:10) ou minutos (ex. 5)."); return; }
     desbloquearSom(); naoCreditarRef.current = true;
     // sem sessão: inicia já contando do tempo editado (testar o alerta)
-    salvar(retomar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
+    salvar(retomar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp, configRef.current, disciplinaTimer), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditFalta("");
-    setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, duracaoFase(estado?.faseIdx ?? 0)))} neste bloco. Contando daí.`);
+    setAviso(`Tempo editado: faltam ${fmtRelogio(Math.min(ms, estado ? duracaoFase(estado.faseIdx, fasesDe(estado)) : duracaoFase(0, fasesDaConfig(configRef.current))))} neste bloco. Contando daí.`);
   };
   const aplicarEstudado = () => {
     // aqui "1:35" é 1h35 (h:mm), não mm:ss
@@ -620,20 +730,82 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const ms = m ? (Number(m[1]) * 60 + Number(m[2])) * 60 * 1000 : parseTempo(editEstudado);
     if (ms == null) { setErroEdicao("Tempo inválido. Use minutos (ex. 95) ou h:mm (ex. 1:35)."); return; }
     desbloquearSom(); naoCreditarRef.current = true;
-    salvar(retomar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
+    salvar(retomar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp, configRef.current, disciplinaTimer), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditEstudado("");
-    setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, META_MS))}. Contando daí.`);
+    setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, estado ? metaDe(estado) : metaDaConfig(configRef.current)))}. Contando daí.`);
+  };
+
+  // Som ambiente: só enquanto estuda (rodando, fora da pausa).
+  useEffect(() => {
+    const faseAgora = estado && !concluido(estado) ? fasesDe(estado)[estado.faseIdx] : null;
+    const deveTocar = !silencioso && !!estado?.rodando && !!faseAgora && faseAgora.tipo !== "pausa"
+      && config.somAmbiente !== "nenhum";
+    if (deveTocar && ambienteRef.current && ambienteTipoRef.current !== config.somAmbiente) {
+      ambienteRef.current.parar(); ambienteRef.current = null;
+    }
+    if (deveTocar && !ambienteRef.current) {
+      ambienteRef.current = iniciarSomAmbiente(config.somAmbiente, config.volumeAmbiente);
+      ambienteTipoRef.current = config.somAmbiente;
+    }
+    if (!deveTocar && ambienteRef.current) {
+      ambienteRef.current.parar(); ambienteRef.current = null;
+      ambienteTipoRef.current = "nenhum";
+    }
+    if (ambienteRef.current)
+      ambienteRef.current.ganho.gain.value =
+        Math.max(0.0002, (config.volumeAmbiente / 100) * 0.22);
+  });
+  useEffect(() => () => { ambienteRef.current?.parar(); ambienteRef.current = null; }, []);
+  // Timer no título da guia do navegador.
+  useEffect(() => {
+    if (!config.tituloGuia || !estado || concluido(estado)) {
+      if (tituloOriginalRef.current) { document.title = tituloOriginalRef.current;
+        tituloOriginalRef.current = null; }
+      return;
+    }
+    if (!tituloOriginalRef.current) tituloOriginalRef.current = document.title;
+    const tempo = estado.modo === "progressiva" ? fmtRelogio(estudadoMs(estado, agora))
+      : fmtRelogio(restanteMs(estado, agora));
+    document.title = `${tempo} · ${disciplinaTimer} · BancoIQ`;
+  });
+  // Modo foco: sem extensão não dá para bloquear outros sites; o que
+  // dá é registrar as saídas da aba durante o foco e avisar na volta.
+  useEffect(() => {
+    if (!config.focoAtivo || !estado?.rodando) return;
+    const aoMudar = () => {
+      if (document.visibilityState === "hidden") setSaidasFoco(n => n + 1);
+      else setAviso("Você saiu da aba durante o modo foco. Volte para a sessão.");
+    };
+    document.addEventListener("visibilitychange", aoMudar);
+    return () => document.removeEventListener("visibilitychange", aoMudar);
+  }, [config.focoAtivo, estado?.rodando]);
+
+  // Timer dinâmico: a atividade define a duração do bloco atual.
+  const aplicarAtividade = (atividade: string) => {
+    const c = configRef.current;
+    if (!c.dinamico) return;
+    const e = estadoRef.current;
+    if (!e || concluido(e) || fasesDe(e)[e.faseIdx].tipo === "pausa") return;
+    const alvoMin = atividade === "flashcards" || atividade === "revisao"
+      ? c.revisaoMin : c.focoMin;
+    const decorrido = duracaoFase(e.faseIdx, fasesDe(e)) - restanteMs(e, Date.now());
+    const novoRestante = Math.max(60 * 1000, alvoMin * 60 * 1000 - decorrido);
+    naoCreditarRef.current = true;
+    salvar({ ...editarRestanteBloco(e, Date.now(), novoRestante), atividade });
+    setAviso(`Timer dinâmico: ${atividade} = bloco de ${alvoMin} min.`);
   };
 
   // ---- valores exibidos
   const semSessao = !estado;
   const fim = !!estado && concluido(estado) && estado.estudadoBaseMs > 0;
-  const fase = estado && !concluido(estado) ? FASES[estado.faseIdx] : null;
+  const fasesAtuais = estado ? fasesDe(estado) : fasesDaConfig(config);
+  const metaAtual = estado ? metaDe(estado) : metaDaConfig(config);
+  const fase = estado && !concluido(estado) ? fasesAtuais[estado.faseIdx] : null;
   const restanteBruto = estado ? restanteMs(estado, agora) : 0;
   const restante = duracaoFaseAtual(estado) > 0
     ? Math.min(restanteBruto, duracaoFaseAtual(estado)) : restanteBruto;
   const estudado = estado ? estudadoMs(estado, agora) : 0;
-  const faltando = estado ? faltandoMs(estado, agora) : META_MS;
+  const faltando = estado ? faltandoMs(estado, agora) : metaAtual;
   const corBase = CORES[fim ? "fim" : !fase ? "parado" : estado && !estado.rodando ? "parado" : fase.tipo];
   // Últimos 10min do bloco: cor esquenta âmbar→laranja→vermelho e pulsa.
   const alerta10 = emAlerta10Min(fase?.tipo ?? null, !!estado?.rodando, restante);
@@ -642,9 +814,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // Esfera esquentando: corpo inteiro muda de cor ao longo do bloco
   // (rodando ou pausado; editar p/ 0:10 já mostra bola de fogo).
   const calor = calorEsfera(fim ? null : fase?.tipo ?? null, restante,
-    fase && estado ? duracaoFase(estado.faseIdx) : 0);
-  const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx) : fim ? 1 : 0;
-  const fracaoMeta = estudado / META_MS;
+    fase && estado ? duracaoFase(estado.faseIdx, fasesAtuais) : 0);
+  const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx, fasesAtuais) : fim ? 1 : 0;
+  const fracaoMeta = metaAtual ? estudado / metaAtual : 0;
 
   // anel de progresso (SVG)
   const R = 36, CIRC = 2 * Math.PI * R;
@@ -743,6 +915,115 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     </div>
   ) : null;
 
+  const numeroAjuste = (rotulo: string, valor: number, campo: keyof ConfigTimer,
+    min: number, max: number) => (
+    <label className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
+      {rotulo}
+      <input type="number" min={min} max={max} value={valor} aria-label={rotulo}
+        onChange={e => mudarConfig({ [campo]: Number(e.target.value) } as Partial<ConfigTimer>)}
+        className="w-16 rounded-full border border-slate-200 px-2 py-1 text-center text-xs font-semibold text-slate-800"/>
+    </label>
+  );
+  const secaoAjustes = (
+    <div className="flex w-full flex-col gap-2.5 text-left">
+      <label className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+        Disciplina
+        <select aria-label="Disciplina para estudar" value={disciplinaTimer}
+          onChange={e => { setDisciplinaSel(e.target.value);
+            try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
+            if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
+          className="max-w-[190px] truncate rounded-full border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800">
+          {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
+            .map(d => <option key={d} value={d}>{d}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+        Modo do timer
+        <select aria-label="Modo do timer" value={config.modo}
+          onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
+          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800">
+          <option value="cronograma">Cronograma 3h (50+10)</option>
+          <option value="progressiva">Contagem progressiva</option>
+          <option value="regressiva">Contagem regressiva</option>
+          <option value="pomodoro">Pomodoro</option>
+          <option value="revisao">Tempo de revisão</option>
+        </select>
+      </label>
+      {config.modo === "pomodoro" && <>
+        {numeroAjuste("Foco (min)", config.focoMin, "focoMin", 1, 240)}
+        {numeroAjuste("Pausa curta (min)", config.pausaMin, "pausaMin", 1, 60)}
+        {numeroAjuste("Pausa longa (min)", config.pausaLongaMin, "pausaLongaMin", 1, 120)}
+        {numeroAjuste("Ciclos", config.ciclos, "ciclos", 1, 12)}
+      </>}
+      {config.modo === "regressiva" &&
+        numeroAjuste("Regressiva (min)", config.regressivaMin, "regressivaMin", 1, 600)}
+      {config.modo === "revisao" &&
+        numeroAjuste("Revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
+      {config.modo !== "pomodoro" && config.modo !== "revisao" &&
+        numeroAjuste("Tempo de revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
+      <div className="grid grid-cols-1 gap-1.5">
+        {interruptor("Timer dinâmico (questões/flashcards)", config.dinamico,
+          () => mudarConfig({ dinamico: !config.dinamico }))}
+        {interruptor("Voz avisa faltando 5 min", config.vozAviso,
+          () => mudarConfig({ vozAviso: !config.vozAviso }))}
+        {interruptor("Som ao completar", config.somCompletar,
+          () => mudarConfig({ somCompletar: !config.somCompletar }))}
+        {interruptor("Recolher barra automaticamente", config.recolherBarraAuto,
+          () => mudarConfig({ recolherBarraAuto: !config.recolherBarraAuto }))}
+        {interruptor("Tempo no título da guia", config.tituloGuia,
+          () => mudarConfig({ tituloGuia: !config.tituloGuia }))}
+        {interruptor("Mostrar onde parei ao iniciar", config.mostrarOndeParei,
+          () => mudarConfig({ mostrarOndeParei: !config.mostrarOndeParei }))}
+      </div>
+      <label className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+        Som enquanto estuda
+        <select aria-label="Som ambiente enquanto estuda" value={config.somAmbiente}
+          onChange={e => { desbloquearSom();
+            mudarConfig({ somAmbiente: e.target.value as SomAmbiente }); }}
+          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800">
+          <option value="nenhum">Nenhum</option>
+          <option value="chuva">Chuva</option>
+          <option value="ondas">Ondas do mar</option>
+          <option value="ventilador">Ventilador</option>
+          <option value="branco">Ruído branco</option>
+          <option value="marrom">Ruído marrom</option>
+        </select>
+      </label>
+      {config.somAmbiente !== "nenhum" && (
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+          Volume
+          <input type="range" min={0} max={100} value={config.volumeAmbiente}
+            aria-label="Volume do som ambiente"
+            onChange={e => mudarConfig({ volumeAmbiente: Number(e.target.value) })}
+            className="flex-1 accent-violet-600"/>
+          <span className="w-9 text-right font-semibold">{config.volumeAmbiente}%</span>
+        </label>)}
+      <div className="rounded-2xl bg-slate-100/80 p-2.5">
+        {interruptor("Modo foco", config.focoAtivo,
+          () => mudarConfig({ focoAtivo: !config.focoAtivo }))}
+        <textarea value={config.focoSites.join("\n")} rows={2}
+          aria-label="Sites para evitar durante o foco, um por linha"
+          placeholder={"Sites para evitar, um por linha\nex.: youtube.com"}
+          onChange={e => mudarConfig({ focoSites: e.target.value.split("\n")
+            .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
+          className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"/>
+        <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
+          Sem extensão no navegador, o BancoIQ não bloqueia outros sites.
+          O modo foco registra as saídas da aba e avisa na volta
+          {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
+        </p>
+      </div>
+      <button onClick={() => iniciar(config)}
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+        <Play size={16}/> Iniciar com estes ajustes
+      </button>
+      <p className="text-center text-[11px] text-slate-500">
+        Ajustes valem para a próxima sessão e ficam salvos neste aparelho.
+      </p>
+    </div>
+  );
+
+
   return <>
     {/* barra inferior persistente da sessão: disciplina do planejamento,
         relógio da sessão, total estudado e ações rápidas. O círculo
@@ -751,31 +1032,59 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     <div onMouseEnter={()=>setBarraRecolhida(false)} onFocus={()=>setBarraRecolhida(false)}
          className="barra-rodape fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur transition-all duration-500 lg:block"
          style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar,
-           transform: recolherBarraAuto && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
-      {recolherBarraAuto && barraRecolhida &&
+           transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
+      {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-4 px-5 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="flex items-center gap-3 px-4 py-2">
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Para estudar
           </div>
-          <div className="truncate text-sm font-bold text-slate-900">
-            {disciplinaAtual || "Sessão de estudos"}
-          </div>
+          <select aria-label="Disciplina para estudar" value={disciplinaTimer}
+            onChange={e => { setDisciplinaSel(e.target.value);
+              try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
+              if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
+            className="max-w-[220px] truncate rounded-lg bg-transparent text-sm font-bold text-slate-900 outline-none hover:bg-slate-100">
+            {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
+              .map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
         </div>
+        <button aria-label={estado?.rodando ? "Pausar cronômetro" : "Iniciar cronômetro"}
+          onClick={() => { desbloquearSom();
+            if (!estado || fim) iniciar();
+            else if (estado.rodando) { creditarEstudo(estado, Date.now());
+              guardarOndeParei(estado); salvar(pausar(estado, Date.now())); }
+            else salvar(retomar(estado, Date.now())); }}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white shadow hover:bg-violet-700">
+          {estado?.rodando && !fim ? <Pause size={17}/> : <Play size={17}/>}
+        </button>
         <button onClick={alternarPainel}
           aria-label="Abrir painel do cronômetro de estudos"
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
-          <Timer size={16}/> Cronômetro
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-sm font-bold text-slate-800 hover:bg-slate-200">
+          <Timer size={16}/> {fim ? "concluído" : fase
+            ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
+            : fmtHoras(metaAtual)}
         </button>
+        <button aria-label="Cronômetro em tela cheia" onClick={() => setTelaCheia(true)}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-violet-50">
+          <Maximize2 size={16}/></button>
+        <button aria-label="Configurações do timer"
+          onClick={() => { setVistaBola("ajustes"); if (!painel) alternarPainel(); }}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-violet-50">
+          <Settings2 size={16}/></button>
         <div className="shrink-0 text-sm text-slate-500">
           Hoje: <b className="text-slate-900">{fmtHoras(estudado)}</b>
-          <span className="text-slate-400"> / 3h</span>
+          <span className="text-slate-400"> / {fmtHoras(metaAtual)}</span>
         </div>
-        {onQuestao && <button onClick={onQuestao}
+        {config.focoAtivo && estado?.rodando && (
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">
+            <Crosshair size={12}/> Foco{saidasFoco ? ` · ${saidasFoco} saída(s)` : ""}
+          </span>)}
+        <span className="flex-1"/>
+        {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
           className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-violet-50">
           <ListChecks size={16}/> Questão</button>}
-        {onRevisao && <button onClick={onRevisao}
+        {onRevisao && <button onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
           className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-violet-50">
           <RotateCcw size={16}/> Flashcard</button>}
       </div>
@@ -850,20 +1159,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           style={{ fontSize: Math.max(13, Math.min(16, diametro * 0.038)) }}>
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
           <div className="mt-0.5 max-w-full text-balance text-sm font-bold leading-snug text-slate-900">
-            {fim ? "Sessão concluída" : fase ? fase.rotulo : "Meta: 3h líquido"}
+            {fim ? "Sessão concluída" : fase ? fase.rotulo : `Meta: ${fmtHoras(metaAtual)} de estudo`}
           </div>
           <div className={`mt-1 font-mono font-bold leading-none ${cor.texto}`}
             style={{ fontSize: Math.max(30, Math.min(44, diametro * 0.105)), ...(corAlerta ? { color: corAlerta } : {}) }}>
-            {fim ? "3h00" : fase ? fmtRelogio(restante) : "3h00"}
+            {fim ? fmtHoras(metaAtual) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : fmtHoras(metaAtual)}
           </div>
           <div className="mt-1 text-[11px] font-medium text-slate-500">
-            {semSessao && !fim ? "50 + 10 + 50 + 10 + 50 + 30"
+            {semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ")
               : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
           </div>
-          {disciplinaAtual && <div className="mt-0.5 max-w-full truncate text-[11px] font-semibold text-slate-600">
-            {disciplinaAtual}</div>}
+          <div className="mt-0.5 max-w-full truncate text-[11px] font-semibold text-slate-600">{disciplinaTimer}</div>
           <div className="mt-2 flex flex-wrap justify-center gap-1" aria-label="Fases da sessão">
-            {FASES.map((f, i) => (
+            {fasesAtuais.map((f, i) => (
               <span key={i} className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 estado && !fim && i === estado.faseIdx ? "bg-violet-600 text-white"
                 : estado && (fim || i < estado.faseIdx) ? "bg-emerald-100 text-emerald-800"
@@ -880,9 +1188,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
           {vistaBola === "principal" && <>
             {semSessao && !fim && (
-              <button onClick={iniciar}
+              <button onClick={() => iniciar()}
                 className="mt-3 flex w-[92%] items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
-                <Play size={16}/> Iniciar sessão de 3h
+                <Play size={16}/> Iniciar sessão
               </button>
             )}
             {!semSessao && !fim && estado && (
@@ -899,14 +1207,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               </div>
             )}
             {fim && (
-              <button onClick={iniciar}
+              <button onClick={() => iniciar()}
                 className="mt-3 flex w-[92%] items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-                <Play size={16}/> Nova sessão de 3h
+                <Play size={16}/> Nova sessão
               </button>
             )}
           </>}
           {vistaBola === "editar" && <div className="mt-3 w-full">{secaoEditar}</div>}
           {vistaBola === "alertas" && <div className="mt-3 w-full">{secaoAlertas}</div>}
+          {vistaBola === "ajustes" && <div className="mt-3 w-full">{secaoAjustes}</div>}
 
           {!semSessao && !fim && estado && (
             estado.rodando
@@ -916,8 +1225,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               : <button onClick={() => salvar(retomar(estado, Date.now()))}
                   className="mt-3 flex shrink-0 items-center gap-1.5 rounded-full bg-violet-600 px-5 py-2 text-xs font-bold text-white hover:bg-violet-700">
                   <Play size={14}/> Retomar</button>)}
-          <div className="mt-2.5 flex shrink-0 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Seções do cronômetro">
-            {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"]] as const).map(([v, rotulo]) => (
+          <button onClick={() => { fecharPainel(); setTelaCheia(true); }}
+            className="mt-2.5 flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50">
+            <Maximize2 size={13}/> Tela cheia
+          </button>
+          <div className="mt-2 flex shrink-0 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Seções do cronômetro">
+            {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"], ["ajustes", "Ajustes"]] as const).map(([v, rotulo]) => (
               <button key={v} role="tab" aria-selected={vistaBola === v}
                 onClick={() => setVistaBola(v)}
                 className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${vistaBola === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
@@ -928,6 +1241,85 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </div>
       </div>
     </>}
+
+
+    {/* cronômetro grande em tela cheia (janela do app; o botão de
+        expandir pede também a tela cheia do navegador) */}
+    {telaCheia && (
+      <div role="dialog" aria-modal="true" aria-label="Cronômetro em tela cheia"
+        data-cronometro-painel
+        className="fixed inset-0 z-[85] flex flex-col items-center justify-center gap-4 overflow-y-auto px-4 py-8 text-center text-white"
+        style={{ background: fundoBolaGigante }}>
+        <button aria-label="Sair da tela cheia do cronômetro"
+          onClick={() => { setTelaCheia(false);
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }}
+          className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20">
+          <X size={18}/></button>
+        <div className="text-xs font-bold uppercase tracking-[0.22em] text-white/70">
+          {disciplinaTimer}</div>
+        <div className="text-lg font-bold">
+          {fim ? "Sessão concluída" : fase ? fase.rotulo : "Pronto para estudar"}</div>
+        <div className="font-mono font-bold leading-none tabular-nums"
+          style={{ fontSize: "clamp(72px, 18vw, 190px)" }}>
+          {fim ? fmtHoras(metaAtual) : fase
+            ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
+            : fmtHoras(metaAtual)}
+        </div>
+        <div className="h-2.5 w-[min(560px,86vw)] overflow-hidden rounded-full bg-white/15" aria-hidden>
+          <div className="h-full rounded-full bg-white transition-all duration-500"
+            style={{ width: `${Math.round(fracaoMeta * 100)}%` }}/>
+        </div>
+        <div className="text-sm font-medium text-white/80">
+          Feito {fmtHoras(estudado)} · falta {fmtHoras(faltando)}
+          {config.focoAtivo && estado?.rodando
+            ? ` · modo foco${saidasFoco ? ` · ${saidasFoco} saída(s) da aba` : ""}` : ""}
+        </div>
+        {aviso && <p role="status" className="max-w-md rounded-full bg-white/10 px-4 py-2 text-sm">{aviso}</p>}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {!estado || fim
+            ? <button onClick={() => iniciar()}
+                className="flex items-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-violet-900 hover:bg-violet-100">
+                <Play size={18}/> Iniciar</button>
+            : estado.rodando
+              ? <button onClick={() => { creditarEstudo(estado, Date.now());
+                    guardarOndeParei(estado); salvar(pausar(estado, Date.now())); }}
+                  className="flex items-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-violet-900 hover:bg-violet-100">
+                  <Pause size={18}/> Pausar</button>
+              : <button onClick={() => salvar(retomar(estado, Date.now()))}
+                  className="flex items-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-violet-900 hover:bg-violet-100">
+                  <Play size={18}/> Retomar</button>}
+          {estado && !fim && fase?.tipo === "pausa" && (
+            <button onClick={() => salvar(pularPausa(estado, Date.now()))}
+              className="flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-3 font-bold text-white hover:bg-emerald-600">
+              <SkipForward size={17}/> Pular pausa</button>)}
+          {estado && !fim && (
+            <button onClick={() => { encerrar(); setTelaCheia(false); }}
+              className="flex items-center gap-2 rounded-full border border-white/40 px-5 py-3 font-bold hover:bg-white/10">
+              <Square size={16}/> Encerrar</button>)}
+          <button aria-label="Alternar tela cheia do navegador"
+            onClick={() => { try {
+              if (document.fullscreenElement) void document.exitFullscreen();
+              else void document.documentElement.requestFullscreen();
+            } catch {} }}
+            className="grid h-11 w-11 place-items-center rounded-full border border-white/40 hover:bg-white/10">
+            <Maximize2 size={17}/></button>
+          <button aria-label="Configurações do timer"
+            onClick={() => { setTelaCheia(false); setVistaBola("ajustes");
+              if (!painel) alternarPainel(); }}
+            className="grid h-11 w-11 place-items-center rounded-full border border-white/40 hover:bg-white/10">
+            <Settings2 size={17}/></button>
+        </div>
+        <div className="flex flex-wrap justify-center gap-1.5" aria-label="Fases da sessão">
+          {fasesAtuais.map((f, i) => (
+            <span key={i} className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              estado && !fim && i === estado.faseIdx ? "bg-white text-violet-900"
+              : estado && (fim || i < estado.faseIdx) ? "bg-emerald-400/80 text-emerald-950"
+              : "bg-white/10 text-white/75"}`}>
+              {f.minutos}{f.tipo === "pausa" ? " pausa" : ""}
+            </span>))}
+        </div>
+      </div>
+    )}
 
     {/* explosão ao zerar o bloco (~3s): clarão, bola de fogo
         expandindo, ondas, partículas/faíscas e fumaça subindo;

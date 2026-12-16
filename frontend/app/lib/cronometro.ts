@@ -20,6 +20,72 @@ export const FASES: Fase[] = [
 
 export const META_MS = 180 * 60 * 1000; // 3h líquidas
 
+// ---- Configuração do timer (modos além da sessão do cronograma) ----
+export type ModoTimer = "cronograma" | "progressiva" | "regressiva" | "pomodoro" | "revisao";
+export type SomAmbiente = "nenhum" | "chuva" | "ondas" | "ventilador" | "branco" | "marrom";
+export interface ConfigTimer {
+  modo: ModoTimer;
+  focoMin: number; pausaMin: number; pausaLongaMin: number; ciclos: number;
+  regressivaMin: number; revisaoMin: number;
+  dinamico: boolean;        // ajusta o bloco pela atividade (questões/flashcards/revisão)
+  vozAviso: boolean;        // voz avisa faltando 5 minutos
+  somCompletar: boolean;    // som ao completar bloco/sessão
+  somAmbiente: SomAmbiente; volumeAmbiente: number; // 0..100
+  recolherBarraAuto: boolean;
+  tituloGuia: boolean;      // tempo no título da guia do navegador
+  mostrarOndeParei: boolean;
+  focoAtivo: boolean; focoSites: string[];
+}
+export const CONFIG_TIMER_PADRAO: ConfigTimer = {
+  modo: "cronograma", focoMin: 25, pausaMin: 5, pausaLongaMin: 15, ciclos: 4,
+  regressivaMin: 50, revisaoMin: 15, dinamico: false, vozAviso: false,
+  somCompletar: true, somAmbiente: "nenhum", volumeAmbiente: 35,
+  recolherBarraAuto: false, tituloGuia: false, mostrarOndeParei: true,
+  focoAtivo: false, focoSites: [],
+};
+const clampMin = (n: number, min: number, max: number, padrao: number) =>
+  Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : padrao;
+export function configTimerValida(x: any): ConfigTimer {
+  const c = { ...CONFIG_TIMER_PADRAO, ...(x && typeof x === "object" ? x : {}) };
+  if (!["cronograma","progressiva","regressiva","pomodoro","revisao"].includes(c.modo)) c.modo = "cronograma";
+  if (!["nenhum","chuva","ondas","ventilador","branco","marrom"].includes(c.somAmbiente)) c.somAmbiente = "nenhum";
+  c.focoMin = clampMin(c.focoMin, 1, 240, 25);
+  c.pausaMin = clampMin(c.pausaMin, 1, 60, 5);
+  c.pausaLongaMin = clampMin(c.pausaLongaMin, 1, 120, 15);
+  c.ciclos = clampMin(c.ciclos, 1, 12, 4);
+  c.regressivaMin = clampMin(c.regressivaMin, 1, 600, 50);
+  c.revisaoMin = clampMin(c.revisaoMin, 1, 240, 15);
+  c.volumeAmbiente = clampMin(c.volumeAmbiente, 0, 100, 35);
+  c.focoSites = Array.isArray(c.focoSites)
+    ? c.focoSites.filter((v: any) => typeof v === "string").slice(0, 30) : [];
+  return c;
+}
+/** Fases geradas pela configuração. "cronograma" é a sessão oficial
+ *  50+10+50+10+50+30 = 3h líquidas, intacta. */
+export function fasesDaConfig(c: ConfigTimer): Fase[] {
+  switch (c.modo) {
+    case "progressiva":
+      return [{ tipo: "estudo", minutos: 180, rotulo: "Contagem progressiva" }];
+    case "regressiva":
+      return [{ tipo: "estudo", minutos: c.regressivaMin, rotulo: "Contagem regressiva" }];
+    case "revisao":
+      return [{ tipo: "estudo", minutos: c.revisaoMin, rotulo: "Revisão" }];
+    case "pomodoro": {
+      const fases: Fase[] = [];
+      for (let i = 1; i <= c.ciclos; i++) {
+        fases.push({ tipo: "estudo", minutos: c.focoMin, rotulo: `Foco ${i} de ${c.ciclos}` });
+        if (i < c.ciclos) fases.push({ tipo: "pausa", minutos: c.pausaMin, rotulo: "Pausa curta" });
+      }
+      fases.push({ tipo: "pausa", minutos: c.pausaLongaMin, rotulo: "Pausa longa" });
+      return fases;
+    }
+    default: return FASES;
+  }
+}
+export const metaDaConfig = (c: ConfigTimer) =>
+  fasesDaConfig(c).filter(f => f.tipo !== "pausa")
+    .reduce((t, f) => t + f.minutos, 0) * 60 * 1000;
+
 export interface EstadoCronometro {
   v: 1;
   faseIdx: number;              // >= FASES.length = sessão concluída
@@ -30,15 +96,30 @@ export interface EstadoCronometro {
   pos: { x: number; y: number } | null; // posição do flutuante (px)
   iniciadoEm: number;
   avisos?: string[];            // avisos antecipados já disparados (chaves)
+  fases?: Fase[];               // fases da sessão (ausente = cronograma 3h)
+  modo?: ModoTimer;
+  disciplina?: string;          // disciplina escolhida no rodapé
+  atividade?: string;           // questões/flashcards/revisão (timer dinâmico)
 }
 
-export const duracaoFase = (idx: number) => (FASES[idx]?.minutos ?? 0) * 60 * 1000;
-export const ehEstudo = (idx: number) => FASES[idx] && FASES[idx].tipo !== "pausa";
-export const concluido = (e: EstadoCronometro) => e.faseIdx >= FASES.length;
+export const fasesDe = (e: EstadoCronometro): Fase[] =>
+  e.fases && e.fases.length ? e.fases : FASES;
+export const metaDe = (e: EstadoCronometro): number =>
+  fasesDe(e).filter(f => f.tipo !== "pausa")
+    .reduce((t, f) => t + f.minutos, 0) * 60 * 1000;
+export const duracaoFase = (idx: number, fases: Fase[] = FASES) =>
+  (fases[idx]?.minutos ?? 0) * 60 * 1000;
+export const ehEstudo = (idx: number, fases: Fase[] = FASES) =>
+  !!fases[idx] && fases[idx].tipo !== "pausa";
+export const concluido = (e: EstadoCronometro) => e.faseIdx >= fasesDe(e).length;
 
-export function novoCronometro(agora: number, pos: EstadoCronometro["pos"] = null): EstadoCronometro {
-  return { v: 1, faseIdx: 0, rodando: true, terminaEm: agora + duracaoFase(0),
-           restanteMs: duracaoFase(0), estudadoBaseMs: 0, pos, iniciadoEm: agora };
+export function novoCronometro(agora: number, pos: EstadoCronometro["pos"] = null,
+  config?: ConfigTimer, disciplina = ""): EstadoCronometro {
+  const fases = config ? fasesDaConfig(config) : FASES;
+  return { v: 1, faseIdx: 0, rodando: true, terminaEm: agora + duracaoFase(0, fases),
+           restanteMs: duracaoFase(0, fases), estudadoBaseMs: 0, pos, iniciadoEm: agora,
+           fases: config && config.modo !== "cronograma" ? fases : undefined,
+           modo: config?.modo ?? "cronograma", disciplina: disciplina || undefined };
 }
 
 export function restanteMs(e: EstadoCronometro, agora: number): number {
@@ -49,14 +130,14 @@ export function restanteMs(e: EstadoCronometro, agora: number): number {
 
 export function estudadoMs(e: EstadoCronometro, agora: number): number {
   let total = e.estudadoBaseMs;
-  if (!concluido(e) && ehEstudo(e.faseIdx)) {
-    total += Math.max(0, duracaoFase(e.faseIdx) - restanteMs(e, agora));
+  if (!concluido(e) && ehEstudo(e.faseIdx, fasesDe(e))) {
+    total += Math.max(0, duracaoFase(e.faseIdx, fasesDe(e)) - restanteMs(e, agora));
   }
-  return Math.min(META_MS, total);
+  return Math.min(metaDe(e), total);
 }
 
 export const faltandoMs = (e: EstadoCronometro, agora: number) =>
-  Math.max(0, META_MS - estudadoMs(e, agora));
+  Math.max(0, metaDe(e) - estudadoMs(e, agora));
 
 // Explosão ao zerar o bloco: ~3s de sequência (clarão, bola de fogo,
 // fumaça) e SÓ DEPOIS a próxima fase (descanso) começa a contar — o
@@ -74,22 +155,23 @@ export function avancar(e: EstadoCronometro, agora: number,
   if (!e.rodando || e.terminaEm == null || concluido(e) || agora < e.terminaEm) {
     return { estado: e, entrouEm: [] };
   }
+  const fases = fasesDe(e);
   let { faseIdx, estudadoBaseMs } = e;
   let terminaEm: number | null = e.terminaEm;
   const entrouEm: FaseTipo[] = [];
   let primeira = true;
-  while (faseIdx < FASES.length && terminaEm != null && agora >= terminaEm) {
-    if (ehEstudo(faseIdx)) estudadoBaseMs += duracaoFase(faseIdx);
+  while (faseIdx < fases.length && terminaEm != null && agora >= terminaEm) {
+    if (ehEstudo(faseIdx, fases)) estudadoBaseMs += duracaoFase(faseIdx, fases);
     faseIdx += 1;
-    if (faseIdx >= FASES.length) { terminaEm = null; break; }
-    entrouEm.push(FASES[faseIdx].tipo);
+    if (faseIdx >= fases.length) { terminaEm = null; break; }
+    entrouEm.push(fases[faseIdx].tipo);
     terminaEm = terminaEm + (primeira ? atrasoPrimeiraTransicaoMs : 0)
-      + duracaoFase(faseIdx);
+      + duracaoFase(faseIdx, fases);
     primeira = false;
   }
-  const fim = faseIdx >= FASES.length;
+  const fim = faseIdx >= fases.length;
   return {
-    estado: { ...e, faseIdx, estudadoBaseMs: Math.min(META_MS, estudadoBaseMs),
+    estado: { ...e, faseIdx, estudadoBaseMs: Math.min(metaDe(e), estudadoBaseMs),
               rodando: !fim, terminaEm,
               restanteMs: fim ? 0 : Math.max(0, (terminaEm ?? agora) - agora) },
     entrouEm,
@@ -108,11 +190,12 @@ export function retomar(e: EstadoCronometro, agora: number): EstadoCronometro {
 
 /** Pula a pausa atual e entra direto no próximo bloco de estudo. */
 export function pularPausa(e: EstadoCronometro, agora: number): EstadoCronometro {
-  if (concluido(e) || FASES[e.faseIdx].tipo !== "pausa") return e;
+  const fases = fasesDe(e);
+  if (concluido(e) || fases[e.faseIdx].tipo !== "pausa") return e;
   const idx = e.faseIdx + 1;
-  if (idx >= FASES.length) return { ...e, faseIdx: idx, rodando: false, terminaEm: null, restanteMs: 0 };
+  if (idx >= fases.length) return { ...e, faseIdx: idx, rodando: false, terminaEm: null, restanteMs: 0 };
   return { ...e, faseIdx: idx, rodando: true,
-           terminaEm: agora + duracaoFase(idx), restanteMs: duracaoFase(idx) };
+           terminaEm: agora + duracaoFase(idx, fases), restanteMs: duracaoFase(idx, fases) };
 }
 
 /** Edição manual do tempo (só quando o John quer, ex. adiantar para
@@ -121,7 +204,7 @@ export function pularPausa(e: EstadoCronometro, agora: number): EstadoCronometro
  *  o aviso antecipado poder tocar de novo no novo tempo. */
 export function editarRestanteBloco(e: EstadoCronometro, agora: number, novoRestanteMs: number): EstadoCronometro {
   if (concluido(e)) return e;
-  const restante = Math.min(duracaoFase(e.faseIdx), Math.max(0, Math.round(novoRestanteMs)));
+  const restante = Math.min(duracaoFase(e.faseIdx, fasesDe(e)), Math.max(0, Math.round(novoRestanteMs)));
   return { ...e, restanteMs: restante, avisos: [],
            terminaEm: e.rodando ? agora + restante : null };
 }
@@ -130,24 +213,26 @@ export function editarRestanteBloco(e: EstadoCronometro, agora: number, novoRest
  *  na fase coerente com esse total e continua contando dali. Pausas
  *  anteriores ao ponto editado são consideradas já feitas. */
 export function editarEstudado(e: EstadoCronometro, agora: number, novoEstudadoMs: number): EstadoCronometro {
-  const alvo = Math.min(META_MS, Math.max(0, Math.round(novoEstudadoMs)));
-  if (alvo >= META_MS) {
-    return { ...e, faseIdx: FASES.length, rodando: false, terminaEm: null,
-             restanteMs: 0, estudadoBaseMs: META_MS, avisos: [] };
+  const fases = fasesDe(e), meta = metaDe(e);
+  const alvo = Math.min(meta, Math.max(0, Math.round(novoEstudadoMs)));
+  if (alvo >= meta) {
+    return { ...e, faseIdx: fases.length, rodando: false, terminaEm: null,
+             restanteMs: 0, estudadoBaseMs: meta, avisos: [] };
   }
-  // segmentos de estudo: [faseIdx, base líquida antes dela]
-  const segmentos: Array<[number, number]> = [[0, 0], [2, 50], [4, 100], [5, 150]];
-  for (const [idx, baseMin] of segmentos) {
-    const base = baseMin * 60 * 1000;
-    if (alvo < base + duracaoFase(idx)) {
-      const restante = base + duracaoFase(idx) - alvo;
+  let base = 0;
+  for (let idx = 0; idx < fases.length; idx++) {
+    if (fases[idx].tipo === "pausa") continue;
+    const dur = duracaoFase(idx, fases);
+    if (alvo < base + dur) {
+      const restante = base + dur - alvo;
       const rodando = e.rodando || concluido(e);
       return { ...e, faseIdx: idx, rodando, estudadoBaseMs: base,
                restanteMs: restante, avisos: [],
                terminaEm: rodando ? agora + restante : null };
     }
+    base += dur;
   }
-  return e; // inalcançável: alvo < META sempre cai num segmento
+  return e;
 }
 
 /** Aceita "mm:ss", "h:mm:ss" ou minutos puros ("5", "1.5"). null se inválido. */
