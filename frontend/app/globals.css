@@ -1097,3 +1097,20 @@ html.dark input,html.dark select,html.dark textarea{
   html{font-size:18.5px;}
   .titulo-tela{font-size:37px;}
 }
+
+/* Lacuna menu x conteúdo (John): no PC o conteúdo encosta no menu
+   lateral com respiro pequeno e fixo em px — sem faixa morta.
+   O padding em rem crescia com a fonte maior do desktop (17,5/18,5px)
+   e virava 44–65px de cada lado; aqui fica 20px (24px em telas
+   muito largas), proporcional e sem espaço morto. Tablet/celular
+   intactos (regra só a partir de 1024px, quando a sidebar aparece). */
+@media(min-width:1024px){
+  .conteudo-app{max-width:none;margin-left:0;margin-right:0;}
+  .conteudo-app>.conteudo-interno{
+    max-width:none;margin-left:0;margin-right:0;
+    padding-left:20px;padding-right:20px;
+  }
+}
+@media(min-width:1600px){
+  .conteudo-app>.conteudo-interno{padding-left:24px;padding-right:24px;}
+}

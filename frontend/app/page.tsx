@@ -1438,7 +1438,7 @@ export default function Home() {
    </div>
   </header>
   <div className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[248px]"}`}>
-   <div className={`w-full px-3 pt-4 sm:px-5 sm:pt-5 lg:px-10 lg:pt-7 2xl:px-14 ${emProvaSimulado?"pb-10 lg:pb-10":"pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-32"}`}>
+   <div className={`conteudo-interno w-full px-3 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pt-6 2xl:px-6 ${emProvaSimulado?"pb-10 lg:pb-10":"pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-32"}`}>
    <section className="min-w-0 space-y-3.5">
 
    {view==="painel" && <>
