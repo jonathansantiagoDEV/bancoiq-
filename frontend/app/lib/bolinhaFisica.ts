@@ -11,22 +11,17 @@ export const VELOCIDADE_MAX = 2800;   // px/s: arremesso forte, sem teleporte
 export const VELOCIDADE_MIN_INERCIA = 90;  // abaixo disso, só pousa onde soltou
 export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 
-// Área útil da bolinha: no desktop (lg, >=1024px) a sidebar esquerda
-// ocupa 240px (w-60) e a barra inferior de sessão fica embaixo — a
-// bolinha arrasta/quica só na área de conteúdo, nunca atrás do menu.
-// No celular não há sidebar: limites são a tela menos o menu inferior.
+// Área útil da bolinha: a tela inteira, desktop e celular. Ela pode
+// percorrer qualquer canto, inclusive por cima do menu lateral e do
+// rodapé (o z-index dela fica acima dos dois, nunca atrás).
 export const LARGURA_SIDEBAR = 240;
 export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
-  const desktop = vw >= 1024;
-  // Reserva só o bastante para pousar logo acima da barra inferior
-  // (sessão ~62px no desktop; menu ~62px + safe-area no celular).
-  const reservaInferior = desktop ? 84 : 92;
-  const minX = desktop ? larguraSidebar + 8 : 4;
+  void larguraSidebar;
   return {
-    minX,
+    minX: 4,
     minY: 4,
-    maxX: Math.max(minX, vw - tam - 4),
-    maxY: Math.max(4, vh - tam - reservaInferior),
+    maxX: Math.max(4, vw - tam - 4),
+    maxY: Math.max(4, vh - tam - 4),
   };
 }
 
@@ -88,32 +83,22 @@ export function passoFisica(
   return { pos: p, vel: movendo ? { x: vx, y: vy } : { x: 0, y: 0 }, movendo };
 }
 
-// Dock padrão: canto inferior direito da área útil, logo acima da
-// barra inferior (mobile) / barra de sessão (desktop) — nunca sobre
-// o centro nem sobre o conteúdo focal da tela.
+// Dock padrão: canto inferior direito, logo acima da barra inferior
+// (mobile) / barra de sessão (desktop). É só o pouso inicial: depois
+// o arrasto/quique é livre pela tela inteira.
 export function posicaoDock(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
   const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
-  return { x: Math.max(l.minX, l.maxX - 12), y: Math.max(l.minY, l.maxY - 4) };
+  const reservaInferior = vw >= 1024 ? 84 : 92;
+  return { x: Math.max(l.minX, l.maxX - 12),
+    y: Math.max(l.minY, Math.min(l.maxY - 4, vh - tam - reservaInferior)) };
 }
 
-// Resgate de posição salva: fora da área útil (atrás da sidebar,
-// abaixo da barra inferior, fora da tela) ou pousada na zona central
-// (legado de versões antigas, tampando o texto) volta para o dock.
-// Posição salva nas bordas — escolha do usuário — é respeitada.
+// Resgate de posição salva: só corrige o que ficou fora da tela
+// (ex.: aparelho menor que o da sessão anterior). Qualquer canto
+// dentro da tela — inclusive sobre o menu lateral — é escolha do
+// usuário e é respeitado ao reabrir.
 export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
   const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
-  const fora = p.x < l.minX || p.x > l.maxX || p.y < l.minY || p.y > l.maxY;
-  const cx = p.x + tam / 2, cy = p.y + tam / 2;
-  const larguraUtil = Math.max(1, l.maxX + tam - l.minX);
-  const alturaUtil = Math.max(1, l.maxY + tam - l.minY);
-  const noCentro =
-    cx > l.minX + larguraUtil * 0.28 && cx < l.minX + larguraUtil * 0.72 &&
-    cy > l.minY + alturaUtil * 0.22 && cy < l.minY + alturaUtil * 0.78;
-  // No celular a tela é estreita: bolinha salva no meio da altura
-  // (mesmo encostada na borda) tampa o conteúdo do card — volta
-  // para o dock inferior, acima do menu. Arrastar continua livre
-  // durante o uso; só a posição salva ao reabrir é resgatada.
-  const meioMobile = vw < 1024 &&
-    cy > l.minY + alturaUtil * 0.22 && cy < l.minY + alturaUtil * 0.82;
-  return fora || noCentro || meioMobile ? posicaoDock(vw, vh, tam, larguraSidebar) : p;
+  const fora = p.x < l.minX - tam || p.x > l.maxX + tam || p.y < l.minY - tam || p.y > l.maxY + tam;
+  return fora ? posicaoDock(vw, vh, tam, larguraSidebar) : limitarPosicao(p, l);
 }
