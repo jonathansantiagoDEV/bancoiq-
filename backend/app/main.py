@@ -112,6 +112,24 @@ else:
     import threading as _threading
     _threading.Thread(target=_manutencao_boot, name="boot-manutencao", daemon=True).start()
 
+# Keep-alive: o Render gratuito dorme após ~15 min sem tráfego e o login
+# paga o cold start. O próprio servidor se visita a cada 10 min pela URL
+# pública para não dormir (750h/mês grátis cobrem um serviço o mês todo).
+def _keepalive():
+    import time as _time
+    import urllib.request as _urlreq
+    url = os.environ.get("KEEPALIVE_URL", "https://bancoiq.onrender.com/health")
+    while True:
+        _time.sleep(600)
+        try:
+            _urlreq.urlopen(url, timeout=30).read()
+        except Exception:
+            pass
+
+if os.environ.get("BANCOIQ_KEEPALIVE", "1") == "1":
+    import threading as _threading2
+    _threading2.Thread(target=_keepalive, name="keepalive", daemon=True).start()
+
 # Registrado ANTES do CORS para o erro 500 sair com os cabeçalhos CORS;
 # sem isso o navegador só mostra "não foi possível conectar".
 @app.middleware("http")
