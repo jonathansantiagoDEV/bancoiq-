@@ -353,7 +353,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <span className="text-xs text-slate-400">Suas respostas são salvas no servidor. Se sair, a prova continua aqui — mas o relógio não para.</span>
           <button onClick={() => setConfirmAbandonar(true)}
             className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:underline">
-            <Trash2 size={13} /> Abandonar simulado</button>
+            <Trash2 size={14} /> Abandonar simulado</button>
         </div>
       </div>
 
@@ -394,7 +394,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     <div className={`${card} sm:p-8`}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600">
         <AlarmClock size={16} /> Simulado estilo prova · DPE-PB Técnico (FCC)</div>
-      <h1 className="mt-2 text-2xl font-bold">60 questões, 3 horas, nota de 0 a 100</h1>
+      <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h1>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Gerais · 20 questões · peso 1</div>
           <p className="mt-1 text-sm leading-6 text-slate-600">Língua Portuguesa, Legislação da Defensoria e Conhecimentos Jurídicos e Institucionais. Vale até 20 pontos.</p></div>
@@ -417,7 +417,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       <div className="flex items-center justify-between gap-2">
         <div className="font-bold">Histórico de simulados</div>
         <button onClick={loadHistorico} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600">
-          <RefreshCw size={13} /> Atualizar</button>
+          <RefreshCw size={14} /> Atualizar</button>
       </div>
       {historico.length === 0
         ? <p className="mt-3 text-sm text-slate-500">Nenhum simulado entregue ainda. O primeiro vira seu termômetro: a meta é subir semana a semana.</p>

@@ -104,7 +104,7 @@ export function ScoreAnel({ score, status, tamanho = 84 }: {
           <div className="text-xl font-extrabold leading-none text-slate-900">
             {score === null ? "—" : score}
           </div>
-          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
             {score === null ? "sem dados" : "score"}
           </div>
         </div>
@@ -198,7 +198,7 @@ export function TelaHoje({ api, authToken, acoes }: {
     <div className="space-y-4 sm:space-y-5">
     <div>
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
-      <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+      <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[32px]">
         {saudacao}, <span className="text-blue-600">rumo à aprovação.</span>
       </h1>
     </div>
@@ -226,9 +226,9 @@ export function TelaHoje({ api, authToken, acoes }: {
               className="w-full min-w-0 overflow-hidden rounded-[20px] bg-white p-3 text-left shadow-sm transition hover:shadow-md sm:rounded-3xl sm:p-5">
               <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                  <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
+                  <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-blue-700">{sigla(d.disciplina)}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-bold leading-snug text-slate-900 sm:text-base">{d.disciplina}</span>
+                    <span className="block truncate text-sm font-bold leading-snug text-slate-900 sm:text-base">{d.disciplina}</span>
                     <span className="block truncate text-[11px] text-slate-500 sm:text-xs">{d.topicos} {d.topicos === 1 ? "tópico" : "tópicos"} · {d.questoes} questões</span>
                   </span>
                 </div>
@@ -236,7 +236,7 @@ export function TelaHoje({ api, authToken, acoes }: {
                   <span className="block font-mono text-lg font-extrabold leading-none text-slate-900 sm:text-2xl">
                     {d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}
                   </span>
-                  <span className="mt-0.5 block whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[10px]">
+                  <span className="mt-0.5 block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[11px]">
                     {d.score_medio === null || d.score_medio === undefined ? "sem dados" : "score"}
                   </span>
                 </span>
@@ -294,7 +294,7 @@ export function TelaHoje({ api, authToken, acoes }: {
                         score {item.score}
                       </span>}
                     <span className="flex items-center gap-1 text-xs text-slate-500">
-                      <Clock3 size={13} /> ~{item.minutos} min
+                      <Clock3 size={14} /> ~{item.minutos} min
                     </span>
                   </div>
                   <p className="mt-1 text-sm leading-5 text-slate-600">{item.motivo}</p>
@@ -320,13 +320,13 @@ export function TelaHoje({ api, authToken, acoes }: {
                   <button onClick={() => acoes.onQuestoes(item.acao.ids || [],
                                     item.acao.rotulo || item.titulo)}
                     className="flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                    <Play size={15} /> Começar
+                    <Play size={16} /> Começar
                   </button>
                 )}
                 {item.acao.tipo === "topico" && (
                   <button onClick={() => acoes.onTopico(item.disciplina, item.topico)}
                     className="flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                    <Play size={15} /> Começar
+                    <Play size={16} /> Começar
                   </button>
                 )}
               </li>
@@ -416,7 +416,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <div className="space-y-5">
         <button onClick={() => setDetalhe(null)}
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
-          <ArrowLeft size={17} /> Todos os tópicos
+          <ArrowLeft size={18} /> Todos os tópicos
         </button>
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-5">
@@ -424,7 +424,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
               <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
                 {detalhe.disciplina}
               </div>
-              <h1 className="mt-1 break-words text-2xl font-bold text-slate-900">
+              <h1 className="mt-1 break-words text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
                 {detalhe.topico}
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600">{detalhe.motivo}</p>
@@ -577,7 +577,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     {st.rotulo}
                   </span>
                   <div className="mt-2 flex items-center gap-1.5 text-sm text-slate-600">
-                    <CalendarClock size={15} />
+                    <CalendarClock size={16} />
                     Próxima revisão: {fmtData(detalhe.proxima_revisao)}
                   </div>
                   <div className="mt-1 text-sm text-slate-600">
@@ -609,7 +609,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
             {detalhe.itens_revisao.length > 0 && (
               <div className="rounded-2xl bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <RotateCcw size={17} className="text-blue-600" /> Cards de revisão
+                  <RotateCcw size={18} className="text-blue-600" /> Cards de revisão
                 </div>
                 <ul className="mt-3 space-y-2 text-sm">
                   {detalhe.itens_revisao.slice(0, 10).map((i) => (
@@ -637,7 +637,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2">
           <Layers size={20} className="text-blue-600" />
-          <h1 className="text-xl font-bold text-slate-900">Tópicos do edital</h1>
+          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[32px]">Tópicos do edital</h1>
         </div>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Cada tópico reúne lei seca, questões, suas notas e grifos, mapas e
@@ -802,9 +802,9 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
             linha(`m-${m.id}`, m.titulo, m.disciplina, () => acoes.onMapas()))}
         </>}
         <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
-          <BookOpen size={13} /> Atalho: Ctrl+K em qualquer tela.
-          <ListChecks size={13} className="ml-2" /> Questão abre no gabarito comentado.
-          <CheckCircle2 size={13} className="ml-2" /> Grifo leva à lei ou à questão.
+          <BookOpen size={14} /> Atalho: Ctrl+K em qualquer tela.
+          <ListChecks size={14} className="ml-2" /> Questão abre no gabarito comentado.
+          <CheckCircle2 size={14} className="ml-2" /> Grifo leva à lei ou à questão.
         </p>
       </div>
     </div>

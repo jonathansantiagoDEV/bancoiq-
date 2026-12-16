@@ -199,16 +199,16 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
             <span className="font-bold text-slate-900">{p.orgao} · {p.ano}</span>
             <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-900">{p.banca} oficial</span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{rotuloNivel(p.nivel)}</span>
-            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={13} /> Já no acervo ({p.questoes_no_acervo})</span>}
+            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={14} /> Já no acervo ({p.questoes_no_acervo})</span>}
           </div>
           <p className="mt-1 text-sm text-slate-600">{p.cargo}</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">{p.questoes_aproveitaveis} questões do seu edital · {p.disciplinas.slice(0, 4).map(d => `${d.nome} ${d.questoes}`).join(" · ")}</p>
           {resultadoCat[p.id] && <p className="mt-2 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-900">{resultadoCat[p.id]}</p>}
           <button disabled={p.ja_no_acervo || importando === p.id} onClick={() => importarProva(p)}
             className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-40 sm:w-auto">
-            {p.ja_no_acervo ? <><CheckCircle2 size={17} /> No acervo</>
-              : importando === p.id ? <><RefreshCw size={17} className="animate-spin" /> Buscando e lendo a prova…</>
-              : <><Download size={17} /> Importar prova</>}
+            {p.ja_no_acervo ? <><CheckCircle2 size={18} /> No acervo</>
+              : importando === p.id ? <><RefreshCw size={18} className="animate-spin" /> Buscando e lendo a prova…</>
+              : <><Download size={18} /> Importar prova</>}
           </button>
         </div>)}
       </div>
@@ -261,7 +261,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
             <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, v => v)}
           </select></label>
       </div>
-      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-blue-600"><RotateCcw size={15} /> Limpar filtros</button>}
+      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-blue-600"><RotateCcw size={16} /> Limpar filtros</button>}
     </div>
 
     <div className={card} aria-live="polite">

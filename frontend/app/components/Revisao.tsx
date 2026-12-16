@@ -43,10 +43,10 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
   return <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 shadow-sm sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2 font-bold text-violet-950">
-        <CalendarClock size={19} className="text-violet-700" /> Revisão de hoje
+        <CalendarClock size={18} className="text-violet-700" /> Revisão de hoje
         {fila.vencidas > 0 && <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">{fila.vencidas} vencida(s)</span>}
       </div>
-      <button onClick={load} className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={13} /> Atualizar</button>
+      <button onClick={load} className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>
     </div>
     {fila.vencidas === 0
       ? <p className="mt-2 text-sm leading-6 text-violet-900">
@@ -115,7 +115,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
     <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Nível das questões">
       {([["", "Todos os níveis"], ["medio", "Nível médio"], ["superior", "Nível superior"]] as const)
         .map(([v, label]) => <button key={v || "todos"} onClick={() => setNivel(v)} aria-pressed={nivel === v} className={filtroBtn(nivel === v)}>{label}</button>)}
-      <button onClick={load} className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={13} /> Atualizar</button>
+      <button onClick={load} className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14} /> Atualizar</button>
     </div>
     {erro && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{erro}</p>}
     {!dados && !erro && <div className="mt-4 space-y-3" aria-label="carregando">{[0, 1, 2].map(i => <div key={i} className="h-4 animate-pulse rounded bg-slate-200" />)}</div>}

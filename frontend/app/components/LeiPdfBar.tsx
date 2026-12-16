@@ -25,12 +25,12 @@ export default function LeiPdfBar({ title, text, url, fetchedAt, arts, setArts, 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input value={arts} onChange={e => setArts(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && arts.trim()) go({ articles: arts }); }}
           placeholder="Artigos: 5, 37, 144…" className="min-w-0 flex-1 basis-[200px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400" />
-        <button disabled={busy || !arts.trim()} onClick={() => go({ articles: arts })} className={`${btn} bg-blue-600`}><FileDown size={15} /> PDF dos artigos</button>
+        <button disabled={busy || !arts.trim()} onClick={() => go({ articles: arts })} className={`${btn} bg-blue-600`}><FileDown size={16} /> PDF dos artigos</button>
         {arts && <button onClick={() => setArts("")} className="text-xs font-semibold text-slate-500 hover:text-blue-600">Limpar</button>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {term.trim() && <button disabled={busy} onClick={() => go({ term })} className={`${btn} bg-emerald-600`}><FileDown size={15} /> PDF dos artigos que contêm “{term.trim()}”</button>}
-        <button disabled={busy || !text} onClick={() => go({})} className={`${btn} bg-slate-900`}><FileDown size={15} /> PDF da lei toda</button>
+        {term.trim() && <button disabled={busy} onClick={() => go({ term })} className={`${btn} bg-emerald-600`}><FileDown size={16} /> PDF dos artigos que contêm “{term.trim()}”</button>}
+        <button disabled={busy || !text} onClick={() => go({})} className={`${btn} bg-slate-900`}><FileDown size={16} /> PDF da lei toda</button>
       </div>
       {msg && <div className="mt-2 text-xs text-amber-700">{msg}</div>}
     </div>

@@ -47,7 +47,7 @@ export default function OfflineCard(p: Props) {
           <CloudOff size={18} className="text-blue-600" /> Estudar offline
         </div>
         <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${p.online ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
-          {p.online ? <Wifi size={13} /> : <WifiOff size={13} />}
+          {p.online ? <Wifi size={14} /> : <WifiOff size={14} />}
           {p.online ? "Com internet" : "Sem internet"}
         </span>
       </div>

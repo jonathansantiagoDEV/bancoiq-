@@ -171,8 +171,8 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             : <span className="grid h-full w-full place-items-center text-slate-400">
                 {ehPdf(m) ? <FileText size={44} /> : <FileImage size={44} />}
               </span>}
-          <span className="absolute left-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-bold text-white">{rotuloTipo(m)}</span>
-          {destaque && <span className="absolute right-2 top-2 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">dos seus erros</span>}
+          <span className="absolute left-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">{rotuloTipo(m)}</span>
+          {destaque && <span className="absolute right-2 top-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">dos seus erros</span>}
         </span>
         <span className="block p-3">
           <span className="block truncate text-sm font-bold text-slate-800">{m.titulo || m.nome_original}</span>
@@ -194,7 +194,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
   return <>
     <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
       <div className="bg-blue-600 px-4 py-4 text-white sm:px-5">
-        <div className="flex items-center gap-2 text-base font-bold sm:text-lg"><Brain size={21} /> {variante === "revisao" ? "Mapas para revisar" : "Mapas mentais"}</div>
+        <div className="flex items-center gap-2 text-base font-bold sm:text-lg"><Brain size={20} /> {variante === "revisao" ? "Mapas para revisar" : "Mapas mentais"}</div>
         <p className="mt-1 text-sm leading-6 text-blue-50">
           {variante === "revisao"
             ? "Abra o mapa da matéria que você está revisando, sem sair do quadro de erros. Os das disciplinas em que você mais erra aparecem primeiro."

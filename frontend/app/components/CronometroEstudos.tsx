@@ -608,7 +608,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
          style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar }}>
       <div className="flex items-center gap-4 px-5 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Para estudar
           </div>
           <div className="truncate text-sm font-bold text-slate-900">
@@ -618,7 +618,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <button onClick={alternarPainel}
           aria-label="Abrir painel do cronômetro de estudos"
           className="flex shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
-          <Timer size={15}/> Cronômetro
+          <Timer size={16}/> Cronômetro
         </button>
         <div className="shrink-0 text-sm text-slate-500">
           Hoje: <b className="text-slate-900">{fmtHoras(estudado)}</b>
@@ -656,10 +656,10 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </svg>
       <span className="cronometro-miolo absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
         <span className="text-white drop-shadow">{icone}</span>
-        <span className="font-mono text-[15px] font-bold leading-none text-white drop-shadow">
+        <span className="font-mono text-sm font-bold leading-none text-white drop-shadow">
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
-        <span className="text-[9px] font-semibold uppercase tracking-wide text-white/85">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
           {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
         </span>
       </span>
@@ -691,11 +691,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
         </svg>
         <button aria-label="Fechar painel" onClick={fecharPainel}
-          className="absolute left-1/2 top-[5%] z-10 grid h-8 w-8 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 shadow hover:bg-slate-200"><X size={15}/></button>
+          className="absolute left-1/2 top-[5%] z-10 grid h-8 w-8 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 shadow hover:bg-slate-200"><X size={16}/></button>
         {/* conteúdo inscrito no quadrado central do círculo (64%):
             nada encosta na curvatura, topo/base mais estreitos */}
         <div className="bola-conteudo absolute left-1/2 top-1/2 flex max-h-[66%] w-[64%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-y-auto overscroll-contain py-1 text-center">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
           <div className="mt-0.5 max-w-full truncate text-sm font-bold text-slate-900">
             {fim ? "Sessão concluída" : fase ? fase.rotulo : "Meta: 3h líquido"}
           </div>
@@ -736,7 +736,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
                       <SkipForward size={14}/> Pular pausa</button>
                   : <button onClick={encerrar}
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-red-200 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
-                      <Square size={13}/> Encerrar</button>}
+                      <Square size={14}/> Encerrar</button>}
               </div>
             )}
             {fim && (

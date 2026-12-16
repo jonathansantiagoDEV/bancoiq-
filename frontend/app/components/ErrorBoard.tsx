@@ -55,7 +55,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
       </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{totalErrQ} questões com erro, {totalOpen} ainda erradas na última tentativa.</b>}</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-3">
-        {(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(k => <div key={k} className={`rounded-xl border p-3 text-xs ${LEVELS[k].card} ${LEVELS[k].text}`}><span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${LEVELS[k].badge}`}>{k === "red" ? "VERMELHO" : k === "yellow" ? "AMARELO" : "VERDE"}</span><b>{LEVELS[k].label}</b><div className="mt-1 opacity-80">{LEVELS[k].rule}</div></div>)}
+        {(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(k => <div key={k} className={`rounded-xl border p-3 text-xs ${LEVELS[k].card} ${LEVELS[k].text}`}><span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVELS[k].badge}`}>{k === "red" ? "VERMELHO" : k === "yellow" ? "AMARELO" : "VERDE"}</span><b>{LEVELS[k].label}</b><div className="mt-1 opacity-80">{LEVELS[k].rule}</div></div>)}
       </div>
     </div>
 
@@ -102,7 +102,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
           {topicFilter && <div className="mt-1 text-xs text-slate-600">Assunto: <b>{topicFilter}</b> <button className="ml-2 underline" onClick={() => setTopicFilter(null)}>ver todos</button></div>}</div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Só as que ainda erro</label>
-          <button disabled={!items.length} onClick={() => onRedo(items.map(i => i.id), `Caderno de erros · ${notebook.subject}`)} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40"><RotateCcw size={15} /> Refazer ({items.length})</button>
+          <button disabled={!items.length} onClick={() => onRedo(items.map(i => i.id), `Caderno de erros · ${notebook.subject}`)} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40"><RotateCcw size={16} /> Refazer ({items.length})</button>
         </div>
       </div>
       <div className="mt-4 divide-y divide-slate-100">
@@ -111,7 +111,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
           <div key={q.id} className="flex flex-wrap items-start gap-3 py-3">
             <span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{q.source_question_number || q.id}</span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${L.badge}`}>{L.label}</span><SeloOrigem questao={q} /><span className="truncate text-xs font-semibold text-slate-600">{q.topic}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${L.badge}`}>{L.label}</span><SeloOrigem questao={q} /><span className="truncate text-xs font-semibold text-slate-600">{q.topic}</span></div>
               <div className="mt-1 line-clamp-2 text-sm text-slate-800">{q.statement}</div>
               <div className="mt-1 text-xs text-slate-500">Errou {q.wrong_count}x em {q.attempts} tentativa(s) · {q.last_correct ? <b className="text-emerald-700">acertou na última</b> : <b className="text-red-700">errou na última</b>}</div>
             </div>

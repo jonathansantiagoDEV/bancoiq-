@@ -284,13 +284,13 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     {law && <>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
         <span>Fonte oficial · baixado em {fmt(law.fetched_at)}</span>
-        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={12} /> Site oficial</a>}
-        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={12} /> Atualizar</button>}
+        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={14} /> Site oficial</a>}
+        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner">
         <label className="flex min-h-[48px] min-w-0 flex-1 basis-[220px] items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
-          <Search size={17} className="shrink-0 text-slate-400" />
+          <Search size={18} className="shrink-0 text-slate-400" />
           <input value={busca} onChange={e => setBusca(e.target.value)}
             placeholder="Buscar texto ou trecho: 5 XXIII, 37 §6, 5-10…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
@@ -318,7 +318,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <button type="button" onClick={() => goArt()}
             className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700">{temPartes ? "Ir ao trecho" : `Ir ao art. ${buscaArtigos.keys[0].num}`}</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: busca.trim() })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={15} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
         </>}
         {!buscaArtigos && term && <>
           <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${shown.length} trecho(s)`}{shown.length > 0 && ` · ${ocorrencia + 1} de ${shown.length}`}</span>
@@ -327,11 +327,11 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
             className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↓</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ term })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={15} /> PDF dos artigos com “{term}”</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={16} /> PDF dos artigos com “{term}”</button>
         </>}
         {arts.trim() && <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: arts })}
           className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:opacity-40">
-          <FileDown size={15} /> PDF dos marcados ({selected.size})</button>}
+          <FileDown size={16} /> PDF dos marcados ({selected.size})</button>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
         {selecaoGeracao && <>

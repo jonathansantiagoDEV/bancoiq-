@@ -473,3 +473,43 @@ h1 { letter-spacing: -0.02em; }
   .cronometro-circulo:hover .ponteiro-minuto,
   .cronometro-circulo:hover .ponteiro-hora { animation:none; }
 }
+
+/* ===== Design system: proporcionalidade (tipografia, ícones, grade) =====
+   Auditoria: ícones em 13 tamanhos e fontes de 9–32px sem escala davam
+   o ar amador. Escala única nos tokens do Tailwind + regras abaixo. */
+html { -webkit-text-size-adjust: 100%; }
+body { font-size: 14.5px; line-height: 1.55; letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+h1, h2, h3 { letter-spacing: -0.018em; text-wrap: balance; }
+p { text-wrap: pretty; }
+/* ícones: mesmo peso óptico em qualquer tamanho, nunca espremidos */
+svg.lucide { stroke-width: 1.8; flex-shrink: 0; }
+.menu-item svg.lucide { stroke-width: 1.9; }
+/* menu: 13.5/20, ícone 18 num trilho fixo de 20px — alinhamento óptico */
+.menu-item { font-size: 13.5px; line-height: 20px; font-weight: 500; }
+.menu-item .menu-nome { letter-spacing: -0.01em; }
+.menu-badge { font-size: 11px; line-height: 16px; min-width: 20px; text-align: center; }
+/* botões e campos: altura e transição consistentes, toque confortável */
+button { transition: background-color .16s ease, color .16s ease,
+  border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+button:active:not(:disabled) { transform: scale(.985); }
+button:disabled { cursor: not-allowed; }
+input, select, textarea { letter-spacing: -0.006em; }
+select { min-height: 42px; }
+label { letter-spacing: -0.006em; }
+/* legenda mínima legível (badges, selos, microtexto) */
+.text-\[11px\] { font-size: 11.5px; line-height: 16px; }
+.selo-origem { font-size: 11.5px; padding: 3px 10px; }
+/* cards: borda sutil no claro para não flutuar sem definição */
+.bg-white.rounded-2xl, .bg-white.rounded-xl { border: 1px solid rgba(76,29,149,.07); }
+.dark .bg-white.rounded-2xl, .dark .bg-white.rounded-xl { border-color: rgba(167,139,250,.10); }
+/* contraste: secundário nunca abaixo do legível nos dois temas */
+.text-slate-400 { color: #7c8499; }
+.dark .text-slate-400 { color: #a19db4; }
+.dark .text-slate-500 { color: #aaa7bc; }
+/* barra inferior mobile: rótulo 11.5, ícone 20, alvo de toque cheio */
+nav[aria-label="Menu"] button { min-height: 56px; }
+nav[aria-label="Menu"] button span { font-size: 11.5px; line-height: 15px; font-weight: 600; }
+/* números tabulares em métricas, timers e placares */
+.font-mono, .tabular-nums { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }

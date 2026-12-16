@@ -111,7 +111,7 @@ function Planejamento(p:Props & {dias:number}){
             <button aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`}
               onClick={()=>setFeitos(f=>feito?f.filter(x=>x!==i):[...f,i])}
               className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-blue-600 text-white":"bg-slate-100 text-slate-500"}`}>
-              {feito?<Check size={17}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
+              {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
             <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{d}</div>
             <div className="text-xs text-slate-500">{feito?"Concluído":ehAtual?"Agora":"Pendente"} · 50 min</div></div>
             {ehAtual&&<button onClick={()=>p.ir("resolver")} className="shrink-0 rounded-full bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Estudar</button>}

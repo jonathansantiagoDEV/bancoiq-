@@ -62,7 +62,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
     {/* topo */}
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-5 sm:px-6">
       <div className="flex items-center gap-2.5">
-        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={21} /></span>
+        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Banco<span className="text-violet-400">IQ</span></span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">DPE-PB · Técnico da Defensoria</span>
       </div>
@@ -94,7 +94,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
         </div>
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
           {["Conta nova começa zerada", "Seu banco é só seu", "Funciona offline"].map(t =>
-            <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={15} className="text-emerald-400" />{t}</li>)}
+            <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
       </div>
 
@@ -160,7 +160,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
         <ol className="relative space-y-5">
           {ROTA.map(([titulo, texto, Icon], i) =>
             <li key={titulo} className="landing-revela flex gap-4" style={{ transitionDelay: `${i * 60}ms` }}>
-              <span className="z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-400/50 bg-[#15151f] text-violet-300 shadow-lg shadow-violet-950/60"><Icon size={19} /></span>
+              <span className="z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-400/50 bg-[#15151f] text-violet-300 shadow-lg shadow-violet-950/60"><Icon size={18} /></span>
               <div className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5">
                 <div className="font-bold">{titulo}</div>
                 <p className="mt-1 text-sm leading-6 text-violet-100/70">{texto}</p>

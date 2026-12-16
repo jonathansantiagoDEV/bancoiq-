@@ -579,11 +579,11 @@ export default function Home() {
  };
  const disciplinaDoDia = ["Direito Administrativo","Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria"][(new Date().getDay()+6)%7];
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
- const temaIcon = tema==="claro" ? <Sun size={17}/> : tema==="escuro" ? <Moon size={17}/> : <Monitor size={17}/>;
+ const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
  const temaSelector = <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tema">
    {([["claro","Claro",Sun],["escuro","Escuro",Moon],["automatico","Automático",Monitor]] as const).map(([id,label,Icon])=>
-     <button key={id} onClick={()=>mudarTema(id)} aria-pressed={tema===id} className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold ${tema===id?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}><Icon size={15}/>{label}</button>)}
+     <button key={id} onClick={()=>mudarTema(id)} aria-pressed={tema===id} className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold ${tema===id?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}><Icon size={16}/>{label}</button>)}
  </div>;
 
  const baixarPacoteOffline = async (disciplina:string, nivel:string) => {
@@ -763,12 +763,12 @@ export default function Home() {
 
  const modalConta = (
   <div className="entrada-fundo fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4" onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-y-auto rounded-[32px] shadow-2xl ${usuario?"max-w-2xl p-5 sm:p-8":"max-w-md p-6 sm:p-8"}`} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-y-auto rounded-3xl shadow-2xl ${usuario?"max-w-2xl p-5 sm:p-8":"max-w-md p-6 sm:p-8"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <div className="mb-5 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={24}/></div><div className="mt-3 text-xl font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div><div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · tudo grátis, sem plano</div></div>}
     {usuario ? <div className="text-left">
      {/* topo: avatar inteiro + identidade */}
-     <div className="relative overflow-hidden rounded-[28px] border border-violet-400/25 bg-gradient-to-br from-violet-600/35 via-violet-600/15 to-transparent p-5 sm:p-6">
-      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-white transition hover:bg-black/40"><X size={17}/></button>
+     <div className="relative overflow-hidden rounded-2xl border border-violet-400/25 bg-gradient-to-br from-violet-600/35 via-violet-600/15 to-transparent p-5 sm:p-6">
+      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-white transition hover:bg-black/40"><X size={18}/></button>
       <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
        <div className="relative shrink-0">
         <div className="grid h-24 w-24 place-items-center overflow-hidden rounded-full bg-violet-600 text-4xl font-extrabold text-white shadow-xl shadow-violet-950/50 ring-4 ring-violet-300/40" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
@@ -835,7 +835,7 @@ export default function Home() {
      {/* sessão */}
      <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
       <button autoFocus onClick={()=>setAuthModal(false)} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fechar</button>
-      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800"><LogOut size={15}/> Sair da conta</button>
+      <button onClick={sair} className="flex items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800"><LogOut size={16}/> Sair da conta</button>
      </div>
     </div> : <>
      <div className="rounded-xl bg-slate-50 px-3 py-2.5">{servidorAquecendo
@@ -862,7 +862,7 @@ export default function Home() {
      </form>
      <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Todas as funcionalidades são gratuitas, sem plano ou assinatura. Como visitante, o progresso fica apenas neste aparelho.</p>
-     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"><Trash2 size={15}/> Excluir progresso deste aparelho</button>
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"><Trash2 size={16}/> Excluir progresso deste aparelho</button>
      <button onClick={()=>setAuthModal(false)} className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
@@ -889,12 +889,12 @@ export default function Home() {
        ["Ferramentas",["planejamento","sessoes","mural","estante"]],
        ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar"]]] as [string,View[]][]).map(([grupo,ids])=>(
      <div key={grupo} className="mt-4 first:mt-1">
-      {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-medium text-slate-400">{grupo}</div>}
+      {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{grupo}</div>}
       <div className="space-y-0.5">
        {ids.map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
-         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-[9px] text-left ${view===id?"ativo":""}`}>
-         <span className="grid w-5 shrink-0 place-items-center"><Icon size={17}/></span><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
+         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left ${view===id?"ativo":""}`}>
+         <span className="grid w-5 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
          {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
@@ -903,10 +903,10 @@ export default function Home() {
     <div className="sidebar-extra mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-900"><b>Regra de estudo</b><br/>3 minutos por questão. Correção após 2 segundos. Avanço manual.</div>
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
-    <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Ctrl+K</span></button>
+    <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
     <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}`} className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto">Tema: {temaLabel}</span></button>
     <button onClick={()=>abrirConta("entrar")} aria-label="Minha conta" title={sidebarRecolhida?"Minha conta":undefined} className={`flex w-full items-center gap-2.5 rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-3"}`}>
-     <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={17}/>}</span>
+     <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block truncate text-sm font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span>
       <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Acesso completo · gratuito" : "Minha conta"}</span>
@@ -922,7 +922,7 @@ export default function Home() {
      <div className="truncate font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div>
     </div>
     <div className="flex shrink-0 items-center gap-2">
-     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={17}/></button>
+     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={18}/></button>
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
      <button onClick={()=>abrirConta("entrar")} className="flex max-w-[130px] items-center gap-1.5 rounded-full bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
     </div>
@@ -968,7 +968,7 @@ export default function Home() {
     {loaded && !started && <div className={`${card} sm:p-8`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questões</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
-     <h1 className="mt-2 text-2xl font-bold">Pronto para começar?</h1>
+     <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">Pronto para começar?</h1>
      <p className="mt-2 text-sm leading-6 text-slate-600">{availableCount} questões disponíveis{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${sessionSize}`:""}. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
      <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
       <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
@@ -998,7 +998,7 @@ export default function Home() {
     </div>}
     {loaded && started && finished && <div className={`${card} sm:p-8`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
-     <h1 className="mt-2 text-2xl font-bold">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
+     <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
      {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {pendentesOffline} respostas guardadas neste aparelho, sincronizam quando a internet voltar.</p>}
      <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questões não respondidas`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
@@ -1035,7 +1035,7 @@ export default function Home() {
      </div>
      <div className="space-y-4">
       <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-4 text-3xl font-bold">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><div className="mt-4 border-t border-white/10 pt-4 text-sm text-slate-200">Ao passar de 3 min, toca um alerta e o tempo pisca em vermelho, mas você ainda pode responder. Use o botão de pausa se precisar parar. Após responder, o sistema aguarda 2 segundos e apresenta o gabarito comentado. Você avança manualmente.</div></div>
-      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={15}/> Encerrar sessão</button><button onClick={requestVoltarMaterias} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15}/> Voltar às matérias</button></div>
+      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button><button onClick={requestVoltarMaterias} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
      </div>
     </div></>}
    </>}
@@ -1066,7 +1066,7 @@ export default function Home() {
   </div>}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
-    <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
+    <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
     </>}
    </>}
 
@@ -1177,7 +1177,7 @@ export default function Home() {
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); setMenuMais(false); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
-       <Icon size={21}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+       <Icon size={20}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}
