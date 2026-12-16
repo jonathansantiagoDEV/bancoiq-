@@ -1081,3 +1081,19 @@ html.dark input,html.dark select,html.dark textarea{
 }
 /* um estado ativo só: recentes e atalhos sem cara de selecionado */
 .sidebar-extra button[aria-current]{background:#f1f5f9;color:#475569;}
+
+/* Desktop largo (pedido John): conteúdo toma todo o espaço ao lado do
+   menu, sem faixa morta lateral, e a letra cresce proporcional.
+   Mobile intacto. */
+@media(min-width:1280px){
+  html{font-size:17.5px;}
+  body{font-size:16px;line-height:1.6;}
+  .menu-item,.sidebar-app .menu-item{font-size:15px;line-height:22px;}
+  .titulo-tela{font-size:34px;}
+  .text-xs{font-size:13.5px;line-height:18px;}
+  .enunciado-questao{font-size:19px;}
+}
+@media(min-width:1600px){
+  html{font-size:18.5px;}
+  .titulo-tela{font-size:37px;}
+}
