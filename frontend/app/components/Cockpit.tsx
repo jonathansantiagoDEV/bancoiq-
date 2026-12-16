@@ -5,6 +5,7 @@ import {
   Highlighter, Layers, ListChecks, Map as MapIcon, NotebookPen, Play,
   Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
+import { rolarParaTopo } from "../lib/rolagem";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
 // Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
@@ -468,7 +469,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     setErro(""); setNotaMsg(""); setGrifoMsg("");
     // Sobe já no toque: o cockpit nunca "abre" abaixo da dobra enquanto
     // a rede responde; o placeholder abaixo segura o lugar no topo.
-    window.scrollTo({ top: 0 });
+    rolarParaTopo({ top: 0 });
     setAbrindoTopico(`${disciplina} · ${topico}`);
     const customLocal = (() => { try {
         return JSON.parse(localStorage.getItem(chaveCustom) || "[]"); } catch { return custom; } })();
@@ -481,12 +482,12 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
         motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar score; a nota abaixo já fica salva na sua conta.",
         sessao_ids: [], erros_ids: [], leis: [], anotacoes: [], mapas: [],
         erros_recentes: [], nota: "", nota_atualizada_em: null, itens_revisao: [] });
-      setNota(""); setNotaSalva(""); setAbrindoTopico(""); window.scrollTo({ top: 0 }); return;
+      setNota(""); setNotaSalva(""); setAbrindoTopico(""); rolarParaTopo({ top: 0 }); return;
     }
     try {
       const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
       setDetalhe(j); setNota(j.nota || ""); setNotaSalva(j.nota || "");
-      window.scrollTo({ top: 0 });
+      rolarParaTopo({ top: 0 });
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
     finally { setAbrindoTopico(""); }
   }, [chamar, custom, lista]);
@@ -625,7 +626,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
         <button onClick={() => { setDetalhe(null);
             try { window.history.replaceState(null, "",
               `${window.location.pathname}${window.location.search}`); } catch {}
-            window.scrollTo({ top: 0 }); }}
+            rolarParaTopo({ top: 0 }); }}
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
           <ArrowLeft size={18} /> Todos os tópicos
         </button>
@@ -993,7 +994,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 Confira a escrita, limpe os filtros ou crie esse tópico como
                 personalizado — grátis, sem cadeado.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); rolarParaTopo({ top: 0, behavior: "smooth" }); }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
                   <Plus size={16} /> Criar como personalizado</button>
               </div>

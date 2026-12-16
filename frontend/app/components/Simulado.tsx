@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { rolarParaTopo } from "../lib/rolagem";
 import SeloOrigem from "./SeloOrigem";
 import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
@@ -157,7 +158,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
       setSimulado(data); setVerErros(false); setIdx(0);
       loadHistorico(); onEntregue?.();
-      window.scrollTo({ top: 0 });
+      rolarParaTopo({ top: 0 });
     } catch (e) {
       if (!automatico) setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
     } finally { setBusy(false); entregandoRef.current = false; }
@@ -180,7 +181,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
       setSimulado(data); setIdx(0); setVerErros(false);
-      window.scrollTo({ top: 0 });
+      rolarParaTopo({ top: 0 });
     } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível montar o simulado."); }
     finally { setBusy(false); }
   };
@@ -212,7 +213,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       setMapaAberto(false); setVerErros(false); setErro("");
       loadHistorico();
       (onAbandonar ?? onEntregue)?.();
-      window.scrollTo({ top: 0 });
+      rolarParaTopo({ top: 0 });
     } catch {
       // Modal continua aberto com o erro: nunca fecha fingindo que saiu.
       setErro("Não foi possível abandonar agora. Confira a conexão e toque em Abandonar de novo — ou continue a prova.");
@@ -225,7 +226,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     try {
       const r = await fetchComTimeout(url(`/simulados/${id}`), { headers: headers() }, 30000);
       if (!r.ok) throw new Error();
-      setSimulado(await r.json()); setVerErros(false); window.scrollTo({ top: 0 });
+      setSimulado(await r.json()); setVerErros(false); rolarParaTopo({ top: 0 });
     } catch { setErro("Não foi possível abrir esse simulado do histórico."); }
     finally { setBusy(false); }
   };

@@ -1144,3 +1144,34 @@ html.dark aside.sidebar-app{background:transparent;}
 @media(min-width:1600px){
   .sidebar-app .menu-item{font-size:17.5px;}
 }
+
+/* Rodapé fixo, só o conteúdo rola (John, como a referência):
+   shell do app em altura total da tela — sidebar fixa à esquerda,
+   barra inferior fixa embaixo e a área de conteúdo com rolagem
+   própria, terminando ACIMA do rodapé (nada passa atrás dele).
+   Vale desktop, tablet e celular; a landing (fora do shell)
+   continua rolando a página normalmente. */
+:root{--rodape-h:60px;}
+.barra-rodape{height:var(--rodape-h);}
+.barra-rodape>div:last-child{height:100%;}
+main.app-shell{
+  display:flex;flex-direction:column;
+  height:100vh;height:100dvh;overflow:hidden;
+}
+main.app-shell>header{flex-shrink:0;}
+main.app-shell>.conteudo-app{
+  flex:1 1 auto;min-height:0;min-width:0;
+  overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  /* reserva o espaço do menu inferior do celular/tablet */
+  margin-bottom:calc(57px + env(safe-area-inset-bottom));
+}
+main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{
+    /* reserva exatamente a altura da barra-rodape fixa */
+    margin-bottom:var(--rodape-h);
+  }
+  main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
+}

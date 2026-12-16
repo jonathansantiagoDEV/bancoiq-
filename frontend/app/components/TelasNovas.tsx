@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { rolarParaTopo } from "../lib/rolagem";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight } from "lucide-react";
@@ -815,7 +816,7 @@ function Flashcards(p:Props){
     if(!criarOutro || editando){ setDisciplina(""); setTags(""); setForm(""); } };
   const editarCard = (c:CardManual)=>{ setEditando(c.id); setFrente(c.frente);
     setVerso(c.verso); setDisciplina(c.disciplina); setTipo(c.tipo||"conceito"); setTags(c.tags||""); setAbaEditor("um");
-    setForm("manual"); window.scrollTo({top:0,behavior:"smooth"}); };
+    setForm("manual"); rolarParaTopo({top:0,behavior:"smooth"}); };
   const baixar = (nome:string, texto:string)=>{
     const url = URL.createObjectURL(new Blob([texto],{type:"text/plain;charset=utf-8"}));
     const a = document.createElement("a"); a.href=url; a.download=nome; a.click();

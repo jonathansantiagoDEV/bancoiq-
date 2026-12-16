@@ -18,6 +18,7 @@ import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./compone
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import Landing from "./components/Landing";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
+import { rolarParaTopo } from "./lib/rolagem";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -516,7 +517,7 @@ export default function Home() {
    window.addEventListener("hashchange",aplicar);
    return ()=>window.removeEventListener("hashchange",aplicar);
  },[]);
- useEffect(()=>{ window.scrollTo({top:0,behavior:"instant" as ScrollBehavior}); },[view]);
+ useEffect(()=>{ rolarParaTopo({top:0,behavior:"instant" as ScrollBehavior}); },[view]);
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -677,7 +678,7 @@ export default function Home() {
  // (disciplina, nível, tamanho, modo) não são tocados: a tela de
  // configuração reabre do jeito que estava.
  const naoRespondidas = sessionQuestions.filter(x=>!(x.id in answersMap)).length;
- const voltarMaterias = () => { setConfirmVoltar(false); setConfirmEnd(false); endSession(); setView("resolver"); window.scrollTo({top:0}); };
+ const voltarMaterias = () => { setConfirmVoltar(false); setConfirmEnd(false); endSession(); setView("resolver"); rolarParaTopo({top:0}); };
  const requestVoltarMaterias = () => { if(reviewMode || naoRespondidas===0){ voltarMaterias(); return; } if(phase==="answering") setPaused(true); setConfirmVoltar(true); };
  const cancelarVoltarMaterias = () => { setConfirmVoltar(false); if(phase==="answering") setPaused(false); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
@@ -699,12 +700,12 @@ export default function Home() {
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const acoesCockpit: AcoesCockpit = {
-   onDisciplina: (disciplina)=>{ setAbrirDisciplina({nome:disciplina,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
+   onDisciplina: (disciplina)=>{ setAbrirDisciplina({nome:disciplina,nonce:Date.now()}); setView("topicos"); rolarParaTopo({top:0}); },
    onQuestoes: (ids,titulo)=>redoQuestions(ids,titulo),
-   onLei: (key,linha)=>{ setAcervoTab("lei"); setAbrirLei({key,linha:linha??null,nonce:Date.now()}); setView("acervo"); window.scrollTo({top:0}); },
+   onLei: (key,linha)=>{ setAcervoTab("lei"); setAbrirLei({key,linha:linha??null,nonce:Date.now()}); setView("acervo"); rolarParaTopo({top:0}); },
    onQuestao: (id)=>reviewQuestion(id),
-   onMapas: ()=>{ setAcervoTab("mapas"); setView("acervo"); window.scrollTo({top:0}); },
-   onTopico: (disciplina,topico)=>{ setAbrirTopico({disciplina,topico,nonce:Date.now()}); setView("topicos"); window.scrollTo({top:0}); },
+   onMapas: ()=>{ setAcervoTab("mapas"); setView("acervo"); rolarParaTopo({top:0}); },
+   onTopico: (disciplina,topico)=>{ setAbrirTopico({disciplina,topico,nonce:Date.now()}); setView("topicos"); rolarParaTopo({top:0}); },
  };
  // Provas anteriores -> Resolver: a sessão só traz os ids do filtro, e os
  // controles existentes (tamanho/embaralhar/modo) valem sobre essa seleção.
@@ -712,7 +713,7 @@ export default function Home() {
    setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true); setNivelFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
-   loadHistory(); setView("resolver"); window.scrollTo({top:0});
+   loadHistory(); setView("resolver"); rolarParaTopo({top:0});
  };
  const answer = (letter:string) => {
    if(phase!=="answering" || !q) return;
@@ -850,7 +851,7 @@ export default function Home() {
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante"); }catch{}
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
-   setMostrarLanding(true); window.scrollTo({top:0});
+   setMostrarLanding(true); rolarParaTopo({top:0});
  };
  const entrarComoVisitante = () => { try{ localStorage.setItem("bancoiq_visitante","1"); }catch{} setMostrarLanding(false); };
  const trazerProgresso = async () => {
@@ -1369,9 +1370,9 @@ export default function Home() {
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}</>;
- return <main className="min-h-screen"><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:212} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:212} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
-  {emProvaSimulado && <div className="sticky top-0 z-40 flex items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
+  {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
   <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[212px]"}`}>
    <div className={`flex shrink-0 items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do BancoIQ" aria-label="Página inicial do BancoIQ"
@@ -1437,8 +1438,8 @@ export default function Home() {
     </div>
    </div>
   </header>
-  <div className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[212px]"}`}>
-   <div className={`conteudo-interno w-full px-3 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pt-6 2xl:px-6 ${emProvaSimulado?"pb-10 lg:pb-10":"pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-32"}`}>
+  <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[212px]"}`}>
+   <div className="conteudo-interno w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pb-10 lg:pt-6 2xl:px-6">
    <section className="min-w-0 space-y-3.5">
 
    {view==="painel" && <>
@@ -1478,7 +1479,7 @@ export default function Home() {
            ? <button onClick={()=>pedir("bancoiq:pausar-timer","pausar")} aria-pressed={true} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600"><Pause size={16}/> Pausar · rodando</button>
            : <button onClick={()=>pedir("bancoiq:retomar-timer","continuar")} aria-pressed={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Continuar · pausado</button>}
          {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Encerrar e gravar</button>}
-         <button onClick={()=>{setSubjectFilter(proximoBloco.disciplina); setIndex(0); setView("resolver"); window.scrollTo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
+         <button onClick={()=>{setSubjectFilter(proximoBloco.disciplina); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
          <button onClick={()=>setView("planejamento")} className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800">Planejamento</button>
         </div>
        </div>
@@ -1524,7 +1525,7 @@ export default function Home() {
       {!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
       :bySubject.length&&!isDemo?<div className="mt-3 space-y-1">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
         const share=apiQuestions.length?Math.round(n/apiQuestions.length*100):0;
-        return <button key={s} onClick={()=>{setSubjectFilter(s); setIndex(0); setView("resolver"); window.scrollTo({top:0});}}
+        return <button key={s} onClick={()=>{setSubjectFilter(s); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}}
          title={`${s}: ${plural(n,"questão","questões")} (${share}% do acervo). Toque para resolver.`}
          className="group block w-full rounded-xl px-2 py-1.5 text-left transition hover:bg-blue-50">
          <span className="flex items-baseline justify-between gap-2 text-sm">
@@ -1701,11 +1702,11 @@ export default function Home() {
    {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
     <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
       urlComAluno={comAluno} stats={apiStats} questions={base} sources={sources} history={historyEfetivo}
-      disciplinas={EDITAL} ir={(v)=>{setView(v as View); window.scrollTo({top:0});}}
+      disciplinas={EDITAL} ir={(v)=>{setView(v as View); rolarParaTopo({top:0});}}
       revisarQuestoes={redoQuestions}
       abrirLei={()=>{setAcervoTab("lei"); setView("acervo");}}
       abrirMapas={()=>{setAcervoTab("mapas"); setView("acervo");}}
-      importar={()=>setView("importar")} estudarDisciplina={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver"); window.scrollTo({top:0});}}/>}
+      importar={()=>setView("importar")} estudarDisciplina={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}}/>}
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-start justify-between gap-3">
      <div><h1 className="titulo-tela">Estatísticas</h1>
@@ -1814,7 +1815,7 @@ export default function Home() {
     <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200"/>
     <div className="grid grid-cols-3 gap-2">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
-      <button key={id} onClick={()=>{setView(id); setMenuMais(false); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined}
+      <button key={id} onClick={()=>{setView(id); setMenuMais(false); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
        <Icon size={20}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
@@ -1822,7 +1823,7 @@ export default function Home() {
   </div>}
   <nav aria-label="Menu" className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-cols-5">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
     <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
