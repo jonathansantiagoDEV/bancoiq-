@@ -53,7 +53,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         <div className="flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="text-red-600" /> Quadro de erros</div>
         <button onClick={load} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14} /> Atualizar</button>
       </div>
-      <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{totalErrQ} questão(ões) com erro, {totalOpen} ainda errada(s) na última tentativa.</b>}</p>
+      <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{totalErrQ} questões com erro, {totalOpen} ainda erradas na última tentativa.</b>}</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-3">
         {(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(k => <div key={k} className={`rounded-xl border p-3 text-xs ${LEVELS[k].card} ${LEVELS[k].text}`}><span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${LEVELS[k].badge}`}>{k === "red" ? "VERMELHO" : k === "yellow" ? "AMARELO" : "VERDE"}</span><b>{LEVELS[k].label}</b><div className="mt-1 opacity-80">{LEVELS[k].rule}</div></div>)}
       </div>
@@ -82,7 +82,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
               <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${L.badge}`}>{L.label}</span>
             </div>
             <div className="mt-3 flex items-center gap-3"><div className="h-2 flex-1 rounded-full bg-white/80"><div className={`h-2 rounded-full ${L.bar}`} style={{ width: `${t.error_rate}%` }} /></div><div className={`text-sm font-bold ${L.text}`}>{t.error_rate}% de erro</div></div>
-            <div className="mt-1 text-xs text-slate-600">{t.errors} erro(s) em {t.attempts} resposta(s){t.errors > 0 ? " · clique para abrir o caderno" : ""}</div>
+            <div className="mt-1 text-xs text-slate-600">{t.errors} erros em {t.attempts} respostas{t.errors > 0 ? " · clique para abrir o caderno" : ""}</div>
           </button>); })}</div>}
     </div>}
 
@@ -90,7 +90,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
       {data.notebooks.length === 0 ? <p className="text-sm text-slate-500">Nenhum erro registrado ainda. Quando você errar uma questão, ela entra automaticamente no caderno da disciplina.</p> :
         <div className="grid gap-3 sm:grid-cols-2">{data.notebooks.map(n => <button key={n.subject} onClick={() => { setOpenSubject(n.subject); setTopicFilter(null); }} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-blue-400 hover:bg-blue-50">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><NotebookPen size={16} className="text-blue-600" /> {n.subject}</div>
-          <div className="mt-2 text-xs text-slate-600">{n.total_questions} questão(ões) errada(s)</div>
+          <div className="mt-2 text-xs text-slate-600">{n.total_questions} questões erradas</div>
           <div className="text-xs font-semibold text-red-700">{n.open_questions} ainda errada(s) na última tentativa</div>
         </button>)}</div>}
     </div>}

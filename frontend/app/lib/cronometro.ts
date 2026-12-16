@@ -164,16 +164,10 @@ export function parseTempo(texto: string): number | null {
   return seg * 1000;
 }
 
-// Frases faladas pela voz do servidor (Comandante) nos alertas.
+// Texto do aviso antecipado exibido na tela.
 export const fraseAvisoAntecipado = (min: number) =>
-  min === 1 ? "Atenção, soldado! Falta um minuto para o fim do bloco de estudo."
-            : `Atenção, soldado! Faltam ${min} minutos para o fim do bloco de estudo.`;
-export const FRASES_TRANSICAO: Record<FaseTipo | "fim", string> = {
-  pausa: "Tempo de estudo encerrado, soldado. Hora da pausa de dez minutos. Levanta, bebe água e sai da tela.",
-  estudo: "Pausa encerrada, soldado. De volta aos estudos!",
-  "reta-final": "Reta final, soldado! Faltam trinta minutos para fechar as três horas de estudo.",
-  fim: "Meta de três horas de estudo concluída. Missão cumprida, soldado!",
-};
+  min === 1 ? "Falta 1 minuto para o fim do bloco de estudo."
+            : `Faltam ${min} minutos para o fim do bloco de estudo.`;
 
 export function fmtRelogio(ms: number): string {
   const s = Math.ceil(Math.max(0, ms) / 1000);

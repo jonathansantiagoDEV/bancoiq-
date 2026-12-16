@@ -67,8 +67,8 @@ export default function OfflineCard(p: Props) {
           {" · "}{formatarTamanho(p.pacote.tamanhoBytes)}
           <span className="block text-xs text-slate-500">
             Baixado em {new Date(p.pacote.baixadoEm).toLocaleString("pt-BR")}.
-            Gabarito e comentário vão junto; a leitura do enunciado e a
-            correção falada do Comandante precisam de internet.
+            Gabarito e comentário vão junto. A leitura em áudio das
+            questões precisa de internet.
           </span>
         </div>
       ) : (
@@ -111,7 +111,7 @@ export default function OfflineCard(p: Props) {
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {estimativa.total > 0
-          ? <>Estimativa: <b>{estimativa.total} questões</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no aparelho, mais as frases gravadas do Comandante.</>
+          ? <>Estimativa: <b>{estimativa.total} questões</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no aparelho.</>
           : "Nenhuma questão com gabarito neste filtro no acervo carregado."}
         {acimaDoLimite && <span className="block font-semibold text-amber-800">Acima do limite seguro do aparelho: escolha uma disciplina para baixar por partes.</span>}
       </p>

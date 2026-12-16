@@ -228,7 +228,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       if (!r.ok) throw new Error(j.detail || "Falha ao buscar no banco");
       if (!j.questions?.length) {
         setSessao(null); setFaltamGeradas(qtdGeradas); setBancoSemQuestao(true);
-        setGerarMsg(j.aviso || "O banco do Spider ainda não tem questão desta seleção.");
+        setGerarMsg(j.aviso || "O banco de inéditas ainda não tem questão desta seleção.");
         return;
       }
       setSessao({ id: `${law.key}-banco-${Date.now()}`, labels: j.labels || [],
@@ -343,7 +343,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
             title="Questões pré-geradas pelo Spider, etiquetadas por artigo: instantâneo, sem esperar IA"
             className="flex min-h-[48px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
-            <Library size={16} /> Questões do banco do Spider</button>
+            <Library size={16} /> Questões do banco de inéditas</button>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
             title="A IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
             className="flex min-h-[48px] flex-1 basis-36 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:opacity-50">
@@ -376,8 +376,8 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">
               <ArrowLeft size={16} /> Voltar à lei</button>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${sessao.fonte === "banco" ? "bg-emerald-100 text-emerald-800" : "bg-violet-100 text-violet-800"}`}>
-              {sessao.fonte === "banco" ? "BANCO DO SPIDER · INÉDITAS — não são oficiais FCC"
-                : sessao.fonte === "mista" ? "BANCO DO SPIDER + IA · INÉDITAS — não são oficiais FCC"
+              {sessao.fonte === "banco" ? "BANCO DE INÉDITAS · INÉDITAS — não são oficiais FCC"
+                : sessao.fonte === "mista" ? "BANCO DE INÉDITAS + IA · INÉDITAS — não são oficiais FCC"
                 : "GERADAS POR IA · INÉDITAS — não são oficiais FCC"}</span>
             <span className="text-xs font-semibold text-slate-500">{sessao.labels.join(" · ")}</span>
           </div>
@@ -435,7 +435,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           </>}
           {fim && <div className="mt-4 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-center">
             <p className="text-lg font-bold text-violet-950">Você acertou {acertos} de {total}</p>
-            <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.join(", ")}. Revise os erros no texto da lei e gere outra rodada para massificar.</p>
+            <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.join(", ")}. Revise os erros no texto da lei e gere outra rodada para reforçar o conteúdo.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
                 className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>

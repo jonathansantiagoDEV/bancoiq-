@@ -3,13 +3,11 @@
 // Estratégia para NUNCA servir versão velha para sempre:
 // - Navegação (HTML): rede primeiro; só usa o cache se estiver offline.
 //   Online, o aluno sempre recebe a página nova do deploy.
-// - Assets com hash (/_next/static/) e frases gravadas do Comandante:
-//   cache primeiro (são imutáveis / pré-baixados no pacote offline).
+// - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v1";
-const CACHE_VOZ = "bancoiq-voz-v1";
-const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg", "/comandante.webp"];
+const CACHE_APP = "bancoiq-app-v2";
+const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -23,7 +21,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((nomes) => Promise.all(
-        nomes.filter((n) => n !== CACHE_APP && n !== CACHE_VOZ)
+        nomes.filter((n) => n !== CACHE_APP)
           .map((n) => caches.delete(n))))
       .then(() => self.clients.claim())
   );
@@ -64,14 +62,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const imutavel = url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/comandante-voz/");
+  const imutavel = url.pathname.startsWith("/_next/static/");
   if (imutavel) {
     event.respondWith(
       caches.match(req).then((emCache) => emCache || fetch(req).then((resposta) => {
         if (resposta.ok) {
           const copia = resposta.clone();
-          caches.open(url.pathname.startsWith("/comandante-voz/") ? CACHE_VOZ : CACHE_APP)
+          caches.open(CACHE_APP)
             .then((cache) => cache.put(req, copia)).catch(() => {});
         }
         return resposta;

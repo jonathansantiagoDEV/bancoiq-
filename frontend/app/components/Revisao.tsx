@@ -53,7 +53,7 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false }:
           {fila.total_fila === 0
             ? <>Nenhuma questão na fila. Quando você errar, ela volta em <b>1, 3, 7 e 15 dias</b> até fixar.</>
             : <>Nada vencido hoje. {fila.total_fila} questão(ões) na fila{fila.proxima ? <>, próxima em <b>{dataBR(fila.proxima)}</b></> : ""}.</>}
-          {fila.concluidas > 0 && <> Você já concluiu <b>{fila.concluidas}</b> revisão(ões). 🎉</>}
+          {fila.concluidas > 0 && <> Você já concluiu <b>{fila.concluidas}</b> revisões.</>}
         </p>
       : <>
         <p className="mt-2 text-sm leading-6 text-violet-900">

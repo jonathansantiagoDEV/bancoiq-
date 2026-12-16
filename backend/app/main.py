@@ -17,7 +17,7 @@ from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, comandante_voz, comentarios_oficiais, offline as offline_svc
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc
 
 Base.metadata.create_all(bind=engine)
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
@@ -85,95 +85,24 @@ def health():
     return {"status": "ok", "service": "dpe-pb-questoes"}
 
 
-# ------------------------------------------------- leitura do Comandante Zero
-# Áudio gerado no servidor (voz masculina grave pt-BR), igual em qualquer
-# aparelho. A voz do aparelho (speechSynthesis) é proibida: saía outra voz.
+# ------------------------------------------------- leitura em áudio
+# Narrador neutro gerado no servidor (voz neural pt-BR), igual em
+# qualquer aparelho. Opcional: só sintetiza quando o aluno pede.
 from pydantic import BaseModel as _BaseModel
 
 class _LerIn(_BaseModel):
     texto: str
 
-@app.get("/comandante/aquecer")
-async def comandante_aquecer():
-    # Acorda o servidor gratuito e valida o caminho de síntese já na tela
-    # de configuração, para a 1ª leitura não pagar cold start + síntese.
-    # Não bloqueia: sintetiza em segundo plano e responde na hora.
-    import asyncio as _asyncio
-    async def _aquecer():
-        try:
-            await comandante_voz.ler_questao("Atenção, soldado.")
-        except Exception:
-            logging.warning("Aquecimento da voz do comandante falhou", exc_info=True)
-    _asyncio.create_task(_aquecer())
-    return {"status": "aquecendo"}
-
-@app.post("/comandante/ler")
-async def comandante_ler(data: _LerIn):
+@app.post("/leitura/ler")
+async def leitura_ler(data: _LerIn):
     try:
-        audio, media = await comandante_voz.ler_questao(data.texto)
+        audio, media = await leitura_voz.ler_texto(data.texto)
     except ValueError:
         raise HTTPException(400, "Texto vazio para leitura.")
     except RuntimeError:
-        raise HTTPException(503, "O comandante não conseguiu ler agora. Tenta de novo, SOLDADO!")
+        raise HTTPException(503, "Leitura em áudio indisponível agora. Tente novamente em instantes.")
     return Response(content=audio, media_type=media,
                     headers={"Cache-Control": "public, max-age=86400"})
-
-class _CorrigirIn(_BaseModel):
-    questao_id: int
-    alternativa: str  # alternativa que o John assinalou (A-E)
-    # Reserva para questão fora do banco (demonstração): usados só se a
-    # questão não existir no Supabase. A correção só é pedida DEPOIS de
-    # assinalar; nunca revela gabarito antes da resposta.
-    alternativa_correta: str = ""
-    texto_correta: str = ""
-    texto_escolhida: str = ""
-    explicacao: str = ""
-    fundamento: str = ""
-    disciplina: str = ""
-    topico: str = ""
-
-@app.post("/comandante/corrigir")
-async def comandante_corrigir(data: _CorrigirIn):
-    """Esculacho que ensina: bronca + regra certa falada (erro) ou
-    elogio curto confirmando a regra (acerto), na voz grave do
-    comandante, com cache no Supabase por questão+alternativa+versão."""
-    import base64 as _base64
-    from .database import SessionLocal as _SessionLocal
-    dados = {
-        "alternativa_correta": data.alternativa_correta,
-        "texto_correta": data.texto_correta,
-        "texto_escolhida": data.texto_escolhida,
-        "explicacao": data.explicacao,
-        "fundamento": data.fundamento,
-        "disciplina": data.disciplina,
-        "topico": data.topico,
-    }
-    try:
-        with _SessionLocal() as db:
-            q = db.get(Question, data.questao_id)
-            if q is not None and q.correct_option:
-                opcoes = {"A": q.option_a, "B": q.option_b, "C": q.option_c,
-                          "D": q.option_d, "E": q.option_e}
-                dados = {
-                    "alternativa_correta": q.correct_option,
-                    "texto_correta": opcoes.get(q.correct_option, ""),
-                    "texto_escolhida": opcoes.get((data.alternativa or "").upper(), ""),
-                    "explicacao": q.explanation or "",
-                    "fundamento": q.legal_basis or "",
-                    "disciplina": q.subject or "",
-                    "topico": q.topic or "",
-                }
-    except Exception:
-        logging.exception("Não consegui ler a questão para a correção do comandante")
-    try:
-        texto, acertou, audio, media = await comandante_voz.corrigir_questao(
-            questao_id=data.questao_id, alternativa_escolhida=data.alternativa, dados=dados)
-    except ValueError:
-        raise HTTPException(422, "Questão sem gabarito para o comandante corrigir.")
-    except RuntimeError:
-        raise HTTPException(503, "O comandante não conseguiu corrigir agora. Tenta de novo, SOLDADO!")
-    return {"texto": texto, "acertou": acertou, "media_type": media,
-            "audio_base64": _base64.b64encode(audio).decode("ascii")}
 
 OWNER = "local-dev"
 

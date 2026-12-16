@@ -110,10 +110,10 @@ def buscar(law_key: str, selection: str, quantidade: int,
     labels = [_label(k) for k in chaves]
     faltam = quantidade - len(questions)
     if not questions:
-        aviso = (f"O banco do Spider ainda não tem questão de {', '.join(labels)} "
+        aviso = (f"O banco de inéditas ainda não tem questão de {', '.join(labels)} "
                  "nesta lei. Gere por IA ou escolha outro artigo.")
     elif faltam > 0:
-        aviso = (f"O banco do Spider tem {len(candidatas)} questão(ões) de "
+        aviso = (f"O banco de inéditas tem {len(candidatas)} questões de "
                  f"{', '.join(labels)}; entreguei {len(questions)} e faltam {faltam}. "
                  "Complete por IA se quiser fechar a quantidade.")
     else:

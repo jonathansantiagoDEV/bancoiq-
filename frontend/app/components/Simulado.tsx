@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ComandanteSimulado } from "./Comandante";
 import SeloOrigem from "./SeloOrigem";
 import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
@@ -200,7 +199,6 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <span className="text-5xl font-extrabold text-slate-900">{r.nota}</span>
           <span className="pb-1.5 text-lg font-semibold text-slate-500">de {r.nota_maxima} pontos</span>
         </div>
-        <div className="mt-4"><ComandanteSimulado nota={r.nota} /></div>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Gerais (peso 1)</div>
             <div className="mt-1 text-lg font-bold">{r.acertos_gerais}/{r.total_gerais} <span className="text-sm font-semibold text-slate-500">= {r.acertos_gerais} pts</span></div></div>
@@ -248,7 +246,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       </div>
 
       {verErros && <div className={card}><div className="font-bold">Erros com gabarito comentado ({r.erros.length})</div>
-        {r.erros.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nenhum erro. 🎉</p>
+        {r.erros.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nenhum erro nesta prova.</p>
         : <div className="mt-4 space-y-4">{r.erros.map(e => <div key={e.ordem} className="rounded-xl border border-slate-200 p-4">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-blue-600">
               <span>Questão {e.ordem} · {e.subject}</span>

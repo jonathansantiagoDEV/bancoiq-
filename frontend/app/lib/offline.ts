@@ -168,21 +168,3 @@ export async function marcarRecusadas(
   }));
 }
 
-// Frases gravadas do Comandante: baixa os MP3 para o cache do aparelho
-// (o service worker serve daí offline). Melhor esforço: falha de um
-// áudio não impede o pacote de questões.
-export async function cachearVozComandante(urls: string[]): Promise<number> {
-  if (typeof caches === "undefined") return 0;
-  try {
-    const cache = await caches.open("bancoiq-voz-v1");
-    let ok = 0;
-    for (const url of urls) {
-      try {
-        if (await cache.match(url)) { ok++; continue; }
-        const r = await fetch(url);
-        if (r.ok) { await cache.put(url, r.clone()); ok++; }
-      } catch {}
-    }
-    return ok;
-  } catch { return 0; }
-}

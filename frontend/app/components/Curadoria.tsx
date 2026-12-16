@@ -87,7 +87,7 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
 
     {aguardando.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Aguardando gabarito ({aguardando.length})</div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões foram lidas do arquivo, mas o gabarito não estava nele — e o site não inventa resposta. Toque na alternativa correta e a questão entra no acervo na hora. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões foram lidas do arquivo, mas o gabarito não estava nele — e o sistema não inventa resposta. Selecione a alternativa correta para a questão entrar no acervo. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
       {aviso && <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">{aviso}</p>}
       <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{aguardando.map(p =>
         <div key={p.id} className="py-3 text-xs">

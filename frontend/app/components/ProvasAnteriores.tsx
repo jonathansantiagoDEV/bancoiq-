@@ -154,7 +154,7 @@ export default function ProvasAnteriores({ api, history, onMontar }: {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="text-blue-600" /> Provas anteriores</div>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino só com questões de prova que já caiu, ou separe o que é oficial do que é inédito. Seu cargo é <b>nível médio</b>: questão de nível superior costuma ser mais difícil que a sua prova — use o filtro de nível para não se medir pela régua errada.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
         <button onClick={() => buscar(filtros)} className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14} /> Atualizar</button>
       </div>

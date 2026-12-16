@@ -1,0 +1,150 @@
+"""Leitura em áudio das questões (narrador neutro, server-side).
+
+O áudio é gerado no servidor com voz neural pt-BR clara e profissional
+(edge-tts, gratuito, sem chave), igual em qualquer aparelho. A voz do
+aparelho (speechSynthesis) não é usada: a qualidade varia demais entre
+celulares. Se a síntese falhar, a interface mostra aviso honesto e o
+estudo segue normalmente pela leitura na tela.
+
+Cache no Supabase (tabela existente, via DATABASE_URL): revisitar a
+questão não sintetiza de novo, nem depois de redeploy. Tamanho total
+limitado, com limpeza dos áudios menos usados recentemente.
+"""
+import asyncio
+import hashlib
+import logging
+import os
+import re
+from datetime import datetime
+
+VOZ_EDGE = "pt-BR-FranciscaNeural"  # narradora pt-BR clara e neutra
+VERSAO_VOZ = "leitura-1"            # entra na chave do cache
+RITMO_EDGE = "-2%"                  # leitura pausada e inteligível
+MAX_CHARS = 6000
+TIMEOUT_S = 30
+CACHE_MAX_BYTES = int(os.environ.get("LEITURA_CACHE_MAX_MB", "60")) * 1024 * 1024
+
+_ABREVIATURAS = [
+    (r"\bart\.\s*", "artigo "),
+    (r"\barts\.\s*", "artigos "),
+    (r"§\s*(\d+)\s*[ºo]?", r"parágrafo \1"),
+    (r"\bn(?:º|o\.)\s*", "número "),
+    (r"\bCF/88\b", "Constituição Federal de 1988"),
+    (r"\bCF\b", "Constituição Federal"),
+    (r"\bLC\s*(\d)", r"Lei Complementar \1"),
+    (r"\bEC\s*(\d)", r"Emenda Constitucional \1"),
+    (r"\bCDC\b", "Código de Defesa do Consumidor"),
+    (r"\bECA\b", "Estatuto da Criança e do Adolescente"),
+    (r"\bLBI\b", "Lei Brasileira de Inclusão"),
+    (r"\bDPE-PB\b", "Defensoria Pública da Paraíba"),
+]
+
+
+def preparar_texto(texto: str) -> str:
+    """Texto falável: sem markdown, abreviaturas expandidas."""
+    t = re.sub(r"[*_`#>]+\s*", " ", texto or "")
+    t = re.sub(r"\s+", " ", t).strip()
+    for padrao, troca in _ABREVIATURAS:
+        t = re.sub(padrao, troca, t)
+    return re.sub(r"\s+", " ", t).strip()[:MAX_CHARS]
+
+
+def _hash(chave: str) -> str:
+    return hashlib.sha256(f"{VERSAO_VOZ}:{VOZ_EDGE}:{chave}".encode("utf-8")).hexdigest()
+
+
+def _cache_buscar(chave: str) -> tuple[bytes, str] | None:
+    from ..database import SessionLocal
+    from ..models import LeituraAudioCache
+
+    with SessionLocal() as db:
+        linha = db.get(LeituraAudioCache, _hash(chave))
+        if linha is None or not linha.dados or len(linha.dados) < 1000:
+            return None
+        audio, media = bytes(linha.dados), linha.media_type or "audio/mpeg"
+        linha.ultimo_uso = datetime.utcnow()
+        db.commit()
+        return audio, media
+
+
+def _cache_guardar(chave: str, audio: bytes, media: str) -> None:
+    from sqlalchemy import func
+    from ..database import SessionLocal
+    from ..models import LeituraAudioCache
+
+    with SessionLocal() as db:
+        h = _hash(chave)
+        linha = db.get(LeituraAudioCache, h)
+        if linha is None:
+            linha = LeituraAudioCache(hash=h)
+            db.add(linha)
+        linha.media_type, linha.tamanho, linha.dados = media, len(audio), audio
+        linha.ultimo_uso = datetime.utcnow()
+        db.commit()
+        total = db.query(func.coalesce(func.sum(LeituraAudioCache.tamanho), 0)).scalar() or 0
+        if total > CACHE_MAX_BYTES:
+            antigos = (db.query(LeituraAudioCache.hash, LeituraAudioCache.tamanho)
+                       .filter(LeituraAudioCache.hash != h)
+                       .order_by(LeituraAudioCache.ultimo_uso.asc()).all())
+            for hash_antigo, tamanho in antigos:
+                if total <= CACHE_MAX_BYTES:
+                    break
+                db.query(LeituraAudioCache).filter_by(hash=hash_antigo).delete()
+                total -= tamanho or 0
+            db.commit()
+
+
+async def _sintetizar_edge(texto: str) -> bytes:
+    import edge_tts  # import tardio: só quando a leitura é pedida
+
+    partes = [p.strip() for p in re.split(r"(?<=[.!?])\s+", texto) if p.strip()]
+    blocos, atual = [], ""
+    for parte in partes:
+        if len(atual) + len(parte) + 1 > 1200 and atual:
+            blocos.append(atual)
+            atual = parte
+        else:
+            atual = f"{atual} {parte}".strip()
+    if atual:
+        blocos.append(atual)
+
+    pedacos: list[bytes] = []
+    for bloco in blocos:
+        comunicador = edge_tts.Communicate(
+            bloco, VOZ_EDGE, rate=RITMO_EDGE,
+            proxy=os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or None,
+        )
+        async for trecho in comunicador.stream():
+            if trecho["type"] == "audio":
+                pedacos.append(trecho["data"])
+    audio = b"".join(pedacos)
+    if len(audio) < 1000:
+        raise RuntimeError("síntese devolveu áudio vazio")
+    return audio
+
+
+async def ler_texto(texto_bruto: str) -> tuple[bytes, str]:
+    """Lê o texto informado. Devolve (áudio, media_type)."""
+    texto = preparar_texto(texto_bruto)
+    if not texto:
+        raise ValueError("texto vazio")
+    try:
+        em_cache = await asyncio.to_thread(_cache_buscar, texto)
+    except Exception:
+        logging.exception("Cache de áudio indisponível; sintetizando")
+        em_cache = None
+    if em_cache:
+        return em_cache
+    ultimo_erro: Exception | None = None
+    for _tentativa in range(2):
+        try:
+            audio = await asyncio.wait_for(_sintetizar_edge(texto), timeout=TIMEOUT_S)
+            try:
+                await asyncio.to_thread(_cache_guardar, texto, audio, "audio/mpeg")
+            except Exception:
+                logging.exception("Não consegui guardar o áudio no cache")
+            return audio, "audio/mpeg"
+        except Exception as exc:
+            ultimo_erro = exc
+            logging.warning("Síntese de leitura falhou: %s", exc)
+    raise RuntimeError("não foi possível gerar o áudio de leitura") from ultimo_erro

@@ -7,13 +7,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw } from "lucide-react";
 import {
-  FASES, FRASES_TRANSICAO, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
+  FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase,
   EXPLOSAO_MS, calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
   faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo,
 } from "../lib/cronometro";
-import { aquecerComandante, desbloquearComandante, falarTextoComandante, preCarregarLeitura } from "./Comandante";
 import {
   LARGURA_SIDEBAR, VELOCIDADE_MIN_INERCIA, limitarPosicao, limitesAreaUtil, passoFisica, velocidadeDoArrasto,
   type Limites, type Ponto,
@@ -23,8 +22,8 @@ const CHAVE = "bancoiq_cronometro_estudos";
 const CHAVE_POS = "bancoiq_cronometro_pos";
 const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 
-interface PrefsAlerta { som: boolean; voz: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
-const PREFS_PADRAO: PrefsAlerta = { som: true, voz: true, avisoMin: 5 };
+interface PrefsAlerta { som: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
+const PREFS_PADRAO: PrefsAlerta = { som: true, avisoMin: 5 };
 const TAM = 84;          // diâmetro no desktop
 const TAM_MOBILE = 64;   // diâmetro real no celular (sem scale: arrasto 1:1)
 const tamAtual = () => (typeof window !== "undefined" && window.innerWidth < 640 ? TAM_MOBILE : TAM);
@@ -49,7 +48,6 @@ function desbloquearSom() {
     if (!ctxAlerta) ctxAlerta = new Ctx();
     void ctxAlerta?.resume();
   } catch {}
-  desbloquearComandante(); // elemento de áudio da voz, idem
 }
 function alertaSonoro(tipo: FaseTipo | "fim" | "aviso") {
   try {
@@ -269,24 +267,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     explosaoTimer.current = window.setTimeout(() => setExplosao(null), EXPLOSAO_MS + 250);
   }, []);
 
-  // Dispara som + voz do alerta (respeita simulado e os interruptores).
-  // Com `explodir`, o som vira explosão e a animação dispara junto;
-  // a voz entra depois do estrondo, sem falar por cima dele.
-  const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", frase: string, explodir = false) => {
+  // Alerta sonoro discreto e profissional (sem voz). Com `explodir`,
+  // o som acompanha a animação de fim de bloco.
+  const dispararAlerta = useCallback((tipo: FaseTipo | "fim" | "aviso", explodir = false) => {
     if (silenciosoRef.current) return; // simulado: só aviso visual
     const p = prefsRef.current;
     if (explodir) dispararExplosaoVisual();
     if (p.som) { if (explodir) somExplosao(); else alertaSonoro(tipo); }
     else { try { navigator.vibrate?.([200, 90, 200]); } catch {} }
-    if (p.voz) {
-      window.setTimeout(() => {
-        if (silenciosoRef.current) return;
-        falarTextoComandante(frase, {
-          aoBloqueado: () => setAviso(`${frase} (o navegador bloqueou a voz: toque no cronômetro e em Testar alerta)`),
-          aoFalhar: () => setAviso(`${frase} (voz indisponível agora: servidor sem responder)`),
-        });
-      }, explodir ? EXPLOSAO_MS + 250 : p.som ? 1400 : 0);
-    }
   }, [dispararExplosaoVisual]);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
     moveu: boolean; amostras: { x: number; y: number; t: number }[] } | null>(null);
@@ -311,7 +299,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         if (entrouEm.length && !concluido(atual)) {
           setAviso(`Você voltou na fase: ${FASES[atual.faseIdx].rotulo}.`);
         } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < FASES.length)) {
-          setAviso("Sessão de 3h concluída enquanto você estava fora. 🎉");
+          setAviso("Sessão de 3h concluída enquanto você estava fora.");
         }
       }
     } catch {}
@@ -326,18 +314,10 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         }
       } } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
-      if (p) setPrefs({ som: p.som !== false, voz: p.voz !== false,
+      if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
   }, [salvar]);
 
-  // Pré-busca as frases da voz da sessão ativa: no fim do bloco o
-  // áudio já está pronto, sem esperar o servidor acordar/sintetizar.
-  useEffect(() => {
-    if (!estado || concluido(estado) || !prefs.voz) return;
-    aquecerComandante();
-    if (prefs.avisoMin > 0) preCarregarLeitura(fraseAvisoAntecipado(prefs.avisoMin));
-    Object.values(FRASES_TRANSICAO).forEach(f => preCarregarLeitura(f));
-  }, [estado?.faseIdx, prefs.voz, prefs.avisoMin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tick: atualiza o relógio e dispara a transição de fase com aviso.
   useEffect(() => {
@@ -358,12 +338,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       if (novo !== e) {
         salvar(novo);
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : FASES[novo.faseIdx].tipo;
-        dispararAlerta(tipo, FRASES_TRANSICAO[tipo], explodir);
+        dispararAlerta(tipo, explodir);
         setAviso(concluido(novo)
-          ? "3h de estudo líquido fechadas. Missão cumprida! 🎉"
-          : tipo === "pausa" ? "Bloco fechado. Pausa de 10min — levanta, água, longe da tela."
-          : tipo === "reta-final" ? "Reta final: 30min e você fecha as 3h."
-          : "Pausa acabou. Bora pro próximo bloco.");
+          ? "Meta de 3h de estudo concluída."
+          : tipo === "pausa" ? "Bloco concluído. Pausa de 10 minutos: levante-se, hidrate-se e afaste-se da tela."
+          : tipo === "reta-final" ? "Reta final: 30 minutos para concluir as 3h."
+          : "Pausa encerrada. Início do próximo bloco de estudo.");
         window.setTimeout(() => setAviso(""), 15000);
         return;
       }
@@ -375,7 +355,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const chave = `antes:${e.faseIdx}:${p.avisoMin}`;
         if (restante > 0 && restante <= p.avisoMin * 60 * 1000 && !(e.avisos || []).includes(chave)) {
           salvar({ ...e, avisos: [...(e.avisos || []), chave] });
-          dispararAlerta("aviso", fraseAvisoAntecipado(p.avisoMin));
+          dispararAlerta("aviso");
           setAviso(p.avisoMin === 1
             ? "Falta 1 minuto para o fim do bloco de estudo."
             : `Faltam ${p.avisoMin} minutos para o fim do bloco de estudo.`);
@@ -450,7 +430,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // ---- gesto: toque curto = painel; arrastar move na hora e soltar
   // com força joga a bolinha (inércia + quique nas bordas)
   const aoPressionar = (ev: React.PointerEvent) => {
-    desbloquearSom(); // gesto do John libera som/voz dos alertas futuros
+    desbloquearSom(); // gesto libera o som dos alertas futuros
     pararInercia();   // pegar a bolinha no voo para ela na mão
     try { (ev.target as HTMLElement).setPointerCapture?.(ev.pointerId); } catch {}
     gesto.current = { x0: ev.clientX, y0: ev.clientY,
@@ -484,12 +464,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const iniciar = () => { desbloquearSom(); salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
   const encerrar = () => { salvar(null); fecharPainel(); setAviso(""); };
 
-  // Testar o alerta agora: explosão (visual + som) e voz, sem esperar
+  // Testar o alerta agora: animação e som, sem esperar
   // o bloco acabar. Editar para faltar 0:10 testa o caminho real.
   const testarAlerta = () => {
     desbloquearSom();
     const min = prefs.avisoMin > 0 ? prefs.avisoMin : 5;
-    dispararAlerta("aviso", fraseAvisoAntecipado(min), true);
+    dispararAlerta("aviso", true);
     setAviso(`Teste de alerta: ${fraseAvisoAntecipado(min)}`);
   };
 
@@ -577,7 +557,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </button>
       <div className="flex items-center justify-center gap-4">
         {interruptor("Som", prefs.som, () => mudarPrefs({ som: !prefs.som }))}
-        {interruptor("Voz", prefs.voz, () => mudarPrefs({ voz: !prefs.voz }))}
       </div>
       <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
         Avisar antes
@@ -653,8 +632,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     </div>
     {/* círculo flutuante */}
     <button type="button" aria-label={fase
-        ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover e jogue para ela quicar.`
-        : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover e jogue para ela quicar."}
+        ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover.`
+        : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover."}
       onPointerDown={aoPressionar} onPointerMove={aoMover}
       onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
       onContextMenu={e => e.preventDefault()}
@@ -713,7 +692,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <div className="bola-conteudo absolute left-1/2 top-1/2 flex max-h-[66%] w-[64%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-y-auto overscroll-contain py-1 text-center">
           <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
           <div className="mt-0.5 max-w-full truncate text-sm font-bold text-slate-900">
-            {fim ? "Sessão concluída 🎉" : fase ? fase.rotulo : "Meta: 3h líquido"}
+            {fim ? "Sessão concluída" : fase ? fase.rotulo : "Meta: 3h líquido"}
           </div>
           <div className={`mt-1 font-mono text-4xl font-bold leading-none ${cor.texto}`}
             style={corAlerta ? { color: corAlerta } : undefined}>

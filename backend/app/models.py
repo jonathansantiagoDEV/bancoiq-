@@ -268,12 +268,12 @@ class ItemRevisao(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-class ComandanteAudioCache(Base):
-    """Cache das leituras do Comandante Zero guardado NO SUPABASE (Postgres),
-    não no disco/memória do Render (plano gratuito: 512 MB de RAM e disco
-    efêmero). Chave = SHA-256 do enunciado limpo; revisitar a questão não
-    sintetiza de novo, nem depois de redeploy. Tamanho total limitado com
-    limpeza dos menos usados (ver services/comandante_voz.py)."""
+class LeituraAudioCache(Base):
+    """Cache dos áudios de leitura das questões, guardado no banco
+    (não no disco/memória do servidor). Chave = SHA-256 do texto;
+    revisitar a questão não sintetiza de novo. Tamanho total limitado
+    com limpeza dos menos usados (ver services/leitura_voz.py).
+    Nome da tabela mantido para preservar o cache já existente."""
     __tablename__ = "comandante_audio_cache"
     hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     media_type: Mapped[str] = mapped_column(String(40), default="audio/mpeg")

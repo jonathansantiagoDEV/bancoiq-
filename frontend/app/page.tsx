@@ -10,14 +10,13 @@ import MapasMentais from "./components/MapasMentais";
 import ProvasAnteriores from "./components/ProvasAnteriores";
 import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
+import LeituraQuestao from "./components/LeituraQuestao";
 import SeloOrigem from "./components/SeloOrigem";
-import { ComandanteToggle, ComandantePanel, ComandanteEncerramento, desbloquearComandante, aquecerComandante, pararVoz, preCarregarLeitura, useComandantePrefs, type Reacao } from "./components/Comandante";
-import { ESTADO_ZERO_INICIAL, falaAberturaZero, falaRespostaZero, FALAS_ZERO, audioFalaZero, type EstadoZero, type CategoriaZero } from "./lib/comandanteZeroFalas";
 import OfflineCard from "./components/Offline";
 import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
-import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, cachearVozComandante, type PacoteOffline, type RespostaFila } from "./lib/offline";
+import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
 const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
@@ -156,9 +155,6 @@ export default function Home() {
  const [abrirDisciplina,setAbrirDisciplina] = useState<{nome:string;nonce:number}|null>(null);
  const [revisoesVencidas,setRevisoesVencidas] = useState<number|null>(null);
  const [abrirLei,setAbrirLei] = useState<{key:string;linha?:number|null;nonce:number}|null>(null);
- const [reacao,setReacao] = useState<Reacao>(null);
- const [comandantePrefs] = useComandantePrefs(); // Modo Comandante Zero: fala da última interação
- const comandanteEstado = useRef<EstadoZero>(ESTADO_ZERO_INICIAL); // sequências + anti-repetição
  // Modo offline: pacote baixado + fila de respostas deste dono neste aparelho
  const [online,setOnline] = useState(true);
  const [pacote,setPacote] = useState<PacoteOffline|null>(null);
@@ -290,8 +286,8 @@ export default function Home() {
        enviadas += okIds.length; recusadas += rec.length;
      }
      setOfflineMsg(recusadas
-       ? `${enviadas} resposta(s) sincronizada(s). ${recusadas} não foi(ram) aceita(s) pelo servidor e continua(m) guardada(s) neste aparelho.`
-       : `${enviadas} resposta(s) offline sincronizada(s). Progresso, estatísticas e revisão espaçada atualizados.`);
+       ? `${enviadas} respostas sincronizadas. ${recusadas} não foram aceitas pelo servidor e continuam guardadas neste aparelho.`
+       : `${enviadas} respostas offline sincronizadas. Progresso, estatísticas e revisão espaçada atualizados.`);
      loadStats(); loadHistory();
    }catch{
      setOfflineMsg("Não consegui sincronizar agora. Suas respostas continuam guardadas neste aparelho e sobem na próxima conexão.");
@@ -337,7 +333,7 @@ export default function Home() {
 
  const enter = (i:number, list:Question[]) => {
    const t = list[i]; if(!t) return;
-   setIndex(i); setReviewMode(false); setPaused(false); setReacao(null);
+   setIndex(i); setReviewMode(false); setPaused(false);
    if(t.id in answersMap){ setSelected(answersMap[t.id]); setPhase("comment"); }
    else { setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
  };
@@ -345,7 +341,7 @@ export default function Home() {
  const next = () => { if(reviewMode){ endSession(); setView("erros"); return; } if(index < activePool.length-1) goTo(index+1); else { setPartial(false); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); } };
  const prev = () => { if(index>0) goTo(index-1); };
  // Refazer: reabre a questão atual para responder de novo (a resposta anterior continua no histórico)
- const redo = () => { if(!q) return; setReacao(null); setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
+ const redo = () => { if(!q) return; setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
@@ -363,17 +359,7 @@ export default function Home() {
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(historyEfetivo?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(historyEfetivo?.answered_ids??[]).includes(x.id)).length : pool.length;
- const startSession = () => { if(comandantePrefs.ligado) { desbloquearComandante(); aquecerComandante(); } const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); if(comandantePrefs.ligado && list.length) preCarregarLeitura(list[0].statement); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true);
-   // Comandante Zero: abertura do treinamento (ou retorno, se ficou 2+ dias sem treinar)
-   comandanteEstado.current = ESTADO_ZERO_INICIAL;
-   if(comandantePrefs.ligado && list.length){
-     let retorno = false;
-     try{ const ultima = Number(localStorage.getItem("bancoiq_comandante_ultima_sessao")||0); retorno = ultima>0 && Date.now()-ultima > 2*24*60*60*1000; localStorage.setItem("bancoiq_comandante_ultima_sessao", String(Date.now())); }catch{}
-     const fala = falaAberturaZero(comandanteEstado.current,{retornoAposAusencia:retorno});
-     comandanteEstado.current = fala.estado;
-     setReacao({tipo:"neutro", id:Date.now(), frase:fala.frase, audio:fala.audio});
-   } else setReacao(null);
- };
+ const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
  const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setConfirmVoltar(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
  // Voltar às matérias: sai da sessão e retorna à tela de escolha de
@@ -382,7 +368,7 @@ export default function Home() {
  // (disciplina, nível, tamanho, modo) não são tocados: a tela de
  // configuração reabre do jeito que estava.
  const naoRespondidas = sessionQuestions.filter(x=>!(x.id in answersMap)).length;
- const voltarMaterias = () => { pararVoz(); setConfirmVoltar(false); setConfirmEnd(false); setReacao(null); endSession(); setView("resolver"); window.scrollTo({top:0}); };
+ const voltarMaterias = () => { setConfirmVoltar(false); setConfirmEnd(false); endSession(); setView("resolver"); window.scrollTo({top:0}); };
  const requestVoltarMaterias = () => { if(reviewMode || naoRespondidas===0){ voltarMaterias(); return; } if(phase==="answering") setPaused(true); setConfirmVoltar(true); };
  const cancelarVoltarMaterias = () => { setConfirmVoltar(false); if(phase==="answering") setPaused(false); };
  const finishPartial = () => { setConfirmEnd(false); setPartial(true); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); };
@@ -426,17 +412,6 @@ export default function Home() {
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
    const ok = !!q.correct_option && letter===q.correct_option;
-   // Comandante Zero: intensidade pela sequência de acertos/erros
-   const fala=falaRespostaZero(ok, comandanteEstado.current);
-   comandanteEstado.current = fala.estado;
-   // Esculacho que ensina: após o MP3 gravado, o comandante fala a
-   // regra certa (erro) ou confirma a regra (acerto). Só existe depois
-   // de assinalar; sem gabarito, sem correção inventada.
-   const opcoesQ: Record<string,string> = {A:q.option_a,B:q.option_b,C:q.option_c,D:q.option_d,E:q.option_e};
-   setReacao({tipo:ok?"elogio":"esculacho", id:Date.now(), frase:fala.frase, audio:fala.audio,
-     correcao: q.correct_option ? { questaoId:q.id, alternativa:letter, alternativaCorreta:q.correct_option,
-       textoCorreta:opcoesQ[q.correct_option]||"", textoEscolhida:opcoesQ[letter]||"",
-       explicacao:q.explanation||"", fundamento:q.legal_basis||"", disciplina:q.subject||"", topico:q.topic||"" } : undefined});
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used),fonte:q.fonte,exam_board:q.exam_board,year:q.year,orgao:q.orgao,nivel:q.nivel}]);
    setRevisaoMsg("");
    if(!isDemo){
@@ -555,12 +530,8 @@ export default function Home() {
      if(!dados.questoes?.length) throw new Error("Nenhuma questão com gabarito neste filtro para baixar.");
      await salvarPacote({ dono:donoOffline, disciplina:dados.disciplina||"", nivel:dados.nivel||"",
        total:dados.total, tamanhoBytes:dados.tamanho_bytes, baixadoEm:dados.baixado_em, questoes:dados.questoes });
-     // Frases gravadas do Comandante junto, para a bronca tocar offline
-     const urls = ["/comandante-voz/comandante-zero.mp3",
-       ...(Object.keys(FALAS_ZERO) as CategoriaZero[]).flatMap(cat=>FALAS_ZERO[cat].map((_,i)=>audioFalaZero(cat,i)))];
-     const audios = await cachearVozComandante(urls);
      await recarregarOffline();
-     setOfflineMsg(`Pacote baixado: ${dados.total} questões neste aparelho${audios?` e ${audios} frases do Comandante`:""}. Pode desligar a internet e estudar. A leitura do enunciado e a correção falada continuam precisando de internet.`);
+     setOfflineMsg(`Pacote baixado: ${dados.total} questões neste aparelho, com gabarito comentado. Você pode estudar sem internet; as respostas serão sincronizadas quando a conexão voltar.`);
    }catch(e){
      setOfflineMsg(e instanceof TypeError
        ? "Sem conexão com o servidor para baixar o pacote. Conecte e tente de novo."
@@ -663,7 +634,7 @@ export default function Home() {
 
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">Jogue qualquer arquivo com questões — PDF, Word, TXT ou foto — que o site lê, separa enunciado e alternativas (com ou sem letras A–E, com ou sem numeração) e absorve para o acervo, sem duplicar o que já existe. Se o gabarito estiver no arquivo (tabela no fim, “Gabarito: C” ou alternativa destacada), ele é vinculado sozinho. Se não estiver, a questão fica <b>aguardando gabarito na Curadoria</b> (Meu acervo) para você marcar a correta com 1 toque — o site nunca inventa gabarito.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">Envie qualquer arquivo com questões — PDF, Word, TXT ou foto. O sistema lê o material, separa enunciado e alternativas (com ou sem letras A–E, com ou sem numeração) e incorpora ao acervo, sem duplicar o que já existe. Se o gabarito estiver no arquivo (tabela no fim, “Gabarito: C” ou alternativa destacada), ele é vinculado sozinho. Se não estiver, a questão fica <b>aguardando gabarito na Curadoria</b> (Meu acervo) para você marcar a alternativa correta — o sistema nunca inventa gabarito.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-200 p-5 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
   <div className="mt-4 rounded-xl border border-slate-200 p-3">
@@ -801,10 +772,10 @@ export default function Home() {
     {demoBanner}
     {!loaded && <div className={card}>Carregando questões…</div>}
     {loaded && !started && <div className={`${card} sm:p-8`}>
-     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questão(ões)</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
+     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questões</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
      <h1 className="mt-2 text-2xl font-bold">Pronto para começar?</h1>
-     <p className="mt-2 text-sm leading-6 text-slate-600">{availableCount} questão(ões) disponíveis{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${sessionSize}`:""}. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
+     <p className="mt-2 text-sm leading-6 text-slate-600">{availableCount} questões disponíveis{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${sessionSize}`:""}. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
      <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
       <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos os arquivos misturados ({base.length})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{f.original_name} ({f.n})</option>)}</select>
@@ -828,16 +799,14 @@ export default function Home() {
       <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
      <div className="mt-5">{offlineCard}</div>
-     <div className="mt-5 max-w-md"><ComandanteToggle/></div>
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
      <button onClick={startSession} disabled={!availableCount} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
     </div>}
     {loaded && started && finished && <div className={`${card} sm:p-8`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
      <h1 className="mt-2 text-2xl font-bold">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
-     <ComandanteEncerramento percentual={pct(session.correct,session.total)} total={session.total}/>
-     {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {pendentesOffline} resposta(s) guardada(s) neste aparelho, sincronizam quando a internet voltar.</p>}
-     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questão(ões) não respondida(s)`:""}</p>
+     {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {pendentesOffline} respostas guardadas neste aparelho, sincronizam quando a internet voltar.</p>}
+     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questões não respondidas`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</span><SeloOrigem questao={a}/></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
@@ -845,10 +814,9 @@ export default function Home() {
     {loaded && started && !finished && q && <>
     <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0a0a12]/95">
      <button onClick={requestVoltarMaterias} className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={18}/> Voltar às matérias</button>
-     <span className="hidden text-xs font-medium text-slate-500 sm:block">{reviewMode?"Revisão":`${session.total} de ${activePool.length} respondida(s)`}</span>
-     {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${pendentesOffline} pendente(s))`:""}</span>}
+     <span className="hidden text-xs font-medium text-slate-500 sm:block">{reviewMode?"Revisão":`${session.total} de ${activePool.length} respondidas`}</span>
+     {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${pendentesOffline} pendentes)`:""}</span>}
     </div>
-    {!comandantePrefs.ligado && <div className="max-w-md"><ComandanteToggle/></div>}
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      <div className={card}><div className="flex items-center justify-between text-sm text-slate-500">Questões no treino <BookOpen size={18}/></div><div className="mt-2 text-xl font-bold sm:text-2xl">{activePool.length}</div></div>
      <div className={card}><div className="flex items-center justify-between text-sm text-slate-500">Respondidas <ListChecks size={18}/></div><div className="mt-2 text-xl font-bold sm:text-2xl">{session.total}</div></div>
@@ -857,15 +825,14 @@ export default function Home() {
     <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4"><div className="min-w-0 flex-1"><div className="text-xs font-semibold uppercase tracking-wider text-blue-600 break-words">{q.subject}</div><div className="mt-1 text-sm text-slate-500 break-words">{q.topic}</div></div><div className="flex shrink-0 items-center gap-2">{phase==="answering"&&!reviewMode&&<button onClick={()=>setPaused(p=>!p)} title={paused?"Continuar":"Pausar"} aria-label={paused?"Continuar o tempo":"Pausar o tempo"} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">{paused?<Play size={18}/>:<Pause size={18}/>}</button>}<div title={overtime?"Tempo de 3 min ultrapassado":undefined} className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 font-mono text-base font-bold sm:gap-2 sm:px-3 sm:text-lg ${overtime?"timer-blink bg-red-600 text-white":paused?"bg-amber-50 text-amber-700":seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18} className="hidden sm:block"/>{paused&&<span className="hidden font-sans text-xs sm:inline">Pausado</span>}{mmss}</div></div></div>
-      <ComandantePanel questaoId={q.id} respondendo={phase==="answering"} reacao={reacao}
-        textoQuestao={q.statement}
-        textoProximaQuestao={activePool[index+1]?.statement}/>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500"><span>Questão {index+1} de {activePool.length}</span><SeloOrigem questao={q}/></div>
       <BarraComentarios superficie={`q:${q.id}:superficie`} rotulo={q.subject} prefixoBusca={`q:${q.id}:`}/>
+      <LeituraQuestao api={API} questaoId={q.id} enunciado={q.statement}
+        alternativas={displayLetters.map(letra=>({letra, texto:optionsByLetter[letra]||""}))}/>
       <div className="relative">
       <h1 data-anotacao-ancora={`q:${q.id}:enunciado`} className="mt-5 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8"><TextoDestaque scope={`q:${q.id}:enunciado`} text={q.statement} rotulo={q.subject} /></h1>
       {phase==="comment" && showOptions ? <div className="mt-6 space-y-3">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-6 space-y-3">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
-       <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">🔁 {revisaoMsg}</p>}</div></div>}
+       <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">{revisaoMsg}</p>}</div></div>}
       {phase==="feedback"&&<div className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
       <CamadaAnotacoes superficie={`q:${q.id}:superficie`} rotulo={q.subject}/>
       </div>
@@ -997,7 +964,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
-    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} resposta(s)</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} mapa(s) mental(is)</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} respostas</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} mapa(s) mental(is)</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
      <button autoFocus onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
@@ -1008,7 +975,7 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h3 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h3>
-    <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} acerto(s)</b> em {session.total} respondida(s) de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
+    <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} acerto(s)</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmEnd(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
      <button onClick={finishPartial} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Encerrar e ver resultado</button>
@@ -1020,7 +987,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h3>
-    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{naoRespondidas} questão(ões)</b> ainda sem responder nesta sessão</>}.</p>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{naoRespondidas} questões</b> ainda sem responder nesta sessão</>}.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={cancelarVoltarMaterias} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
      <button onClick={voltarMaterias} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Voltar às matérias</button>
