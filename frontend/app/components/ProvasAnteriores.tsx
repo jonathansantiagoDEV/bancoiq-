@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Download, Landmark, Play, RefreshCw, RotateCcw, Search } from "lucide-react";
 
 // Fase 1 "Provas anteriores FCC": filtra o acervo por disciplina, assunto,
@@ -12,6 +12,8 @@ import { CheckCircle2, Download, Landmark, Play, RefreshCw, RotateCcw, Search } 
 type Faceta = { valor: string | number; questoes: number };
 type Facetas = {
   total: number; ids: number[];
+  por_fonte?: { oficial_fcc: number; inedita: number; material_john: number; sem_fonte: number };
+  oficiais_fcc?: number; oficiais_sem_ano?: number;
   disciplinas: Faceta[]; assuntos: Faceta[]; bancas: Faceta[]; anos: Faceta[];
   orgaos: Faceta[]; cargos: Faceta[]; niveis: Faceta[]; fontes: Faceta[];
 };
@@ -54,8 +56,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const [erroCat, setErroCat] = useState("");
   const [importando, setImportando] = useState("");
   const [resultadoCat, setResultadoCat] = useState<Record<string, string>>({});
+  const seqCatalogo = useRef(0);
+  const seqFacetas = useRef(0);
 
   const buscarCatalogo = useCallback(async () => {
+    const seq = ++seqCatalogo.current;
     setCarregandoCat(true);
     try {
       const params = new URLSearchParams();
@@ -63,13 +68,18 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       if (nivelCat) params.set("nivel", nivelCat);
       if (anoCat) params.set("ano", anoCat);
       params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
-      const r = await fetchComTimeout(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const r = await fetchComTimeout(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }, 30000);
       if (!r.ok) throw new Error();
-      setCatalogo(await r.json());
+      const dados = await r.json();
+      if (seq !== seqCatalogo.current) return; // resposta velha: ignora
+      setCatalogo(dados);
       setErroCat("");
-    } catch {
-      setErroCat("Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
-    } finally { setCarregandoCat(false); }
+    } catch (e) {
+      if (seq !== seqCatalogo.current) return;
+      setErroCat(e instanceof DOMException && e.name === "AbortError"
+        ? "O catálogo demorou mais de 30 segundos e a espera foi encerrada. Toque em Tentar de novo."
+        : "Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
+    } finally { if (seq === seqCatalogo.current) setCarregandoCat(false); }
   }, [api, authToken, busca, nivelCat, anoCat]);
 
   useEffect(() => {
@@ -82,30 +92,38 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     setResultadoCat(r => ({ ...r, [prova.id]: "Buscando o PDF oficial na FCC e lendo as questões…" }));
     try {
       const aluno = (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })();
-      const r = await fetch(`${api}/provas/catalogo/${encodeURIComponent(prova.id)}/importar?aluno=${aluno}`, { method: "POST", headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const r = await fetchComTimeout(`${api}/provas/catalogo/${encodeURIComponent(prova.id)}/importar?aluno=${aluno}`, { method: "POST", headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }, 90000);
       const dados = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(dados?.detail || "Não consegui importar esta prova agora.");
       setResultadoCat(x => ({ ...x, [prova.id]: dados.message || "Prova incorporada ao acervo." }));
       await Promise.all([buscarCatalogo(), buscar(filtros)]);
     } catch (e) {
-      setResultadoCat(x => ({ ...x, [prova.id]: e instanceof Error ? e.message : "Não consegui importar esta prova agora." }));
+      setResultadoCat(x => ({ ...x, [prova.id]: e instanceof DOMException && e.name === "AbortError"
+        ? "A importação demorou mais de 90 segundos e foi interrompida aqui. Confira se a prova já entrou no acervo antes de tentar de novo."
+        : e instanceof Error ? e.message : "Não consegui importar esta prova agora." }));
       buscarCatalogo();
     } finally { setImportando(""); }
   };
 
   const buscar = useCallback(async (f: Filtros) => {
+    const seq = ++seqFacetas.current;
     setCarregando(true);
     try {
       const params = new URLSearchParams();
       (Object.keys(f) as (keyof Filtros)[]).forEach(k => { if (f[k]) params.set(k, f[k]); });
       params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
-      const r = await fetchComTimeout(`${api}/questions/facetas?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const r = await fetchComTimeout(`${api}/questions/facetas?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }, 30000);
       if (!r.ok) throw new Error();
-      setFacetas(await r.json());
+      const dados = await r.json();
+      if (seq !== seqFacetas.current) return;
+      setFacetas(dados);
       setErro("");
-    } catch {
-      setErro("Não consegui carregar os filtros agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
-    } finally { setCarregando(false); }
+    } catch (e) {
+      if (seq !== seqFacetas.current) return;
+      setErro(e instanceof DOMException && e.name === "AbortError"
+        ? "Os filtros demoraram mais de 30 segundos e a espera foi encerrada. Toque em Tentar de novo."
+        : "Não consegui carregar os filtros agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
+    } finally { if (seq === seqFacetas.current) setCarregando(false); }
   }, [api, authToken]);
 
   useEffect(() => {
@@ -203,7 +221,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
       <div className="mt-4 space-y-2.5" aria-live="polite">
         {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
-          <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 25 segundos, mostro o erro com botão para tentar de novo.</p>
+          <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
           {[0,1,2].map(i => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}</div>}
         {catalogo && <p className="text-xs font-semibold text-slate-500">{catalogo.provas.length} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
         {catalogo && catalogo.provas.length === 0 && <p className="text-sm text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. Tente outro termo ou volte o nível para “Todos”.</p>}
@@ -248,6 +266,12 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           { valor: "inedita", rotulo: "Só inéditas", n: contagem(facetas?.fontes, "inedita") },
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}
+        {facetas?.por_fonte && <p className="mt-2 text-xs leading-5 text-slate-500">
+          Neste recorte: <b>{facetas.por_fonte.oficial_fcc}</b> oficiais FCC · <b>{facetas.por_fonte.inedita}</b> inéditas · <b>{facetas.por_fonte.material_john}</b> do seu material
+          {facetas.por_fonte.sem_fonte > 0 && <> · <b>{facetas.por_fonte.sem_fonte}</b> sem fonte informada</>}.
+          Banca, ano e órgão abaixo só contam as oficiais FCC — inédita e material não são da banca.
+          {(facetas.oficiais_sem_ano ?? 0) > 0 && <> {facetas.oficiais_sem_ano} oficial(is) sem ano informado não entram na soma dos anos.</>}
+        </p>}
         {filtros.fonte === "oficial_fcc" && facetas && facetas.total === 0 && !carregando &&
           <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
       </div>
@@ -261,15 +285,15 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <select value={filtros.assunto} onChange={e => mudar("assunto", e.target.value)} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.assuntos, filtros.assunto, v => v)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700">Banca
+        <label className="block text-sm font-medium text-slate-700">Banca (só oficiais)
           <select value={filtros.banca} onChange={e => mudar("banca", e.target.value)} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.bancas, filtros.banca, v => v)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700">Ano da prova
+        <label className="block text-sm font-medium text-slate-700">Ano da prova (só oficiais)
           <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.anos, filtros.ano, v => v)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão
+        <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão (só oficiais)
           <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, v => v)}
           </select></label>

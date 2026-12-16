@@ -74,9 +74,6 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
 
     <RevisaoHoje api={api} authToken={authToken} onRevisar={onRedo} />
 
-    <MapasMentais api={api} authToken={authToken} logado={logado} disciplinas={disciplinas}
-      onEntrar={onEntrar} variante="revisao" disciplinasErro={disciplinasErro} onIrParaMapas={onIrParaMapas} />
-
     {data && <div className="flex gap-2">
       {([["assuntos", "Assuntos que mais errei"], ["cadernos", "Cadernos de erros"]] as const).map(([id, label]) =>
         <button key={id} onClick={() => { setTab(id); setOpenSubject(null); setTopicFilter(null); }} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === id ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}
@@ -96,7 +93,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
           <button key={t.subject + t.topic} onClick={() => { setTab("cadernos"); setOpenSubject(t.subject); setTopicFilter(t.topic); }} disabled={t.errors === 0}
             className={`block w-full rounded-xl border p-3.5 text-left transition hover:shadow-sm disabled:cursor-default ${L.card}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0"><div className="break-words text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotuloAssunto(t.subject)}</div><div className={`line-clamp-2 break-words text-sm font-bold leading-snug ${L.text}`} title={rotuloAssunto(t.topic)}>{rotuloAssunto(t.topic)}</div></div>
+              <div className="min-w-0"><div className="break-words text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotuloAssunto(t.subject)}</div><div className={`line-clamp-3 break-words text-sm font-bold leading-snug ${L.text}`} title={rotuloAssunto(t.topic)}>{rotuloAssunto(t.topic)}</div></div>
               <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${L.badge}`}>{L.label}</span>
             </div>
             <div className="mt-3 flex items-center gap-3"><div className="h-2 flex-1 rounded-full bg-white/80"><div className={`h-2 rounded-full ${L.bar}`} style={{ width: `${t.error_rate}%` }} /></div><div className={`text-sm font-bold ${L.text}`}>{t.error_rate}% de erro</div></div>
@@ -135,7 +132,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
             <span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{q.source_question_number || q.id}</span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${L.badge}`}>{L.label}</span><SeloOrigem questao={q} /><span className="min-w-0 break-words text-xs font-semibold text-slate-600">{rotuloAssunto(q.topic)}</span></div>
-              <div className="mt-1 line-clamp-2 text-sm text-slate-800">{q.statement}</div>
+              <div className="mt-1 line-clamp-3 break-words text-sm leading-6 text-slate-800" title={q.statement}>{q.statement}</div>
               <div className="mt-1 text-xs text-slate-500">Errou {q.wrong_count}x em {q.attempts} {plural(q.attempts,"tentativa","tentativas")} · {q.last_correct ? <b className="text-emerald-700">acertou na última</b> : <b className="text-red-700">errou na última</b>}</div>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -145,5 +142,8 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
           </div>); })}
       </div>
     </div>}
+  
+    <MapasMentais api={api} authToken={authToken} logado={logado} disciplinas={disciplinas}
+      onEntrar={onEntrar} variante="revisao" disciplinasErro={disciplinasErro} onIrParaMapas={onIrParaMapas} />
   </>;
 }

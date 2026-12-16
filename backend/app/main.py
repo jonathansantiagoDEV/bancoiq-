@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
 
 Base.metadata.create_all(bind=engine)
 try:
@@ -46,6 +46,12 @@ try:
         if "foto_perfil" not in _cols_user:
             with engine.begin() as _con:
                 _con.execute(_text("ALTER TABLE users ADD COLUMN foto_perfil TEXT DEFAULT ''"))
+        # Aceite de termos (idempotente, sem apagar conta existente)
+        with engine.begin() as _con:
+            if "termos_versao" not in _cols_user:
+                _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
+            if "termos_aceitos_em" not in _cols_user:
+                _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
 except Exception:
     logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
 if settings.seed_acervo:
@@ -192,7 +198,7 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
 def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "")
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -213,7 +219,9 @@ def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
         raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
     if db.query(User).filter_by(email=email).first():
         raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
-    user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha))
+    user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha),
+                termos_versao=auth_svc.TERMOS_VERSAO if data.aceitou_termos else "",
+                termos_aceitos_em=datetime.utcnow() if data.aceitou_termos else None)
     db.add(user); db.commit(); db.refresh(user)
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
@@ -237,6 +245,56 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
 def sair(authorization: str = Header(""), db: Session = Depends(get_db)):
     auth_svc.revogar_token(db, _token_do_header(authorization))
     return {"ok": True}
+
+@app.post("/auth/recuperar-senha")
+def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depends(get_db)):
+    """Pede o link de redefinição. Resposta SEMPRE genérica (não revela
+    se o e-mail tem conta) e o token nunca volta nesta resposta — só
+    por e-mail, quando o SMTP está configurado no servidor. Sem SMTP,
+    "entrega": "indisponivel" (igual para qualquer e-mail) diz a
+    verdade em vez de fingir envio."""
+    email = auth_svc.normalizar_email(data.email)
+    ip = request.client.host if request.client else "?"
+    chave = f"{email}|{ip}"
+    configurado = auth_svc.email_configurado()
+    if not auth_svc.reset_bloqueado(chave):
+        auth_svc.registrar_pedido_reset(chave)
+        user = db.query(User).filter_by(email=email).first() \
+            if auth_svc.email_valido(email) else None
+        if user is not None and configurado:
+            token = auth_svc.criar_token_reset(db, user)
+            auth_svc.enviar_email_reset(user, token)
+    return {"ok": True,
+            "entrega": "email" if configurado else "indisponivel",
+            "message": ("Se este e-mail tiver conta, enviamos um link para "
+                        "redefinir a senha (vale por 1 hora)."
+                        if configurado else
+                        "A recuperação por e-mail ainda não está configurada "
+                        "neste servidor. Fale com o responsável pelo BancoIQ "
+                        "para recuperar o acesso.")}
+
+@app.post("/auth/redefinir-senha")
+def redefinir_senha(data: RedefinirSenhaIn, db: Session = Depends(get_db)):
+    """Consome o token do e-mail (uso único, 1h) e troca a senha,
+    revogando as sessões abertas. Erro genérico para token inválido,
+    expirado ou já usado."""
+    if len(data.nova_senha or "") < 8:
+        raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
+    if not auth_svc.redefinir_senha(db, data.token or "", data.nova_senha):
+        raise HTTPException(400, "Link inválido ou expirado. Peça um novo link de recuperação.")
+    return {"ok": True, "message": "Senha redefinida. Entre com a nova senha."}
+
+@app.get("/auth/termos")
+def termos():
+    return {"versao": auth_svc.TERMOS_VERSAO, "texto": auth_svc.TERMOS_TEXTO}
+
+@app.post("/auth/termos/aceitar", response_model=UsuarioOut)
+def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
+                   db: Session = Depends(get_db)):
+    user.termos_versao = auth_svc.TERMOS_VERSAO
+    user.termos_aceitos_em = datetime.utcnow()
+    db.commit()
+    return _usuario_out(user)
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
@@ -360,6 +418,20 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
                                 ativado_em=datetime.utcnow()))
         else:
             banco_conta.base_ativada = True
+    # Sessões de estudo do aparelho acompanham a conta (sem duplicar
+    # client_id já presente na conta).
+    sessoes_conta = {c for (c,) in db.query(SessaoEstudo.client_id)
+                     .filter(SessaoEstudo.owner_id == f"user:{user.id}",
+                             SessaoEstudo.client_id.isnot(None)).all()}
+    sessoes_movidas = 0
+    for sessao in db.query(SessaoEstudo).filter(SessaoEstudo.owner_id == local).all():
+        if sessao.client_id and sessao.client_id in sessoes_conta:
+            db.delete(sessao)
+        else:
+            sessao.owner_id = f"user:{user.id}"
+            if sessao.client_id:
+                sessoes_conta.add(sessao.client_id)
+            sessoes_movidas += 1
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -368,7 +440,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         partes.append(f"{movidas} resposta(s)")
     if mapas_movidos:
         partes.append(f"{mapas_movidos} mapa(s) mental(is)")
-    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos, "destaques_movidos": destaques_movidos,
+    return {"movidas": movidas, "mapas_movidos": mapas_movidos, "revisoes_movidas": revisoes_movidas, "simulados_movidos": simulados_movidos, "destaques_movidos": destaques_movidos, "sessoes_movidas": sessoes_movidas,
             "message": (" e ".join(partes) + " deste aparelho agora fazem parte da sua conta."
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
@@ -1214,6 +1286,50 @@ def busca_global(q: str = Query("", max_length=120),
     return cockpit_svc.busca(db, aluno, q)
 
 
+# ------------------------------------------- sessões de estudo (cronômetro)
+# O cronômetro avisa iniciar/encerrar e o servidor grava a sessão com a
+# duração calculada aqui (não aceita duração pronta do aparelho).
+# Idempotente por client_id. Ver services/sessoes_estudo.py p/ o contrato.
+@app.post("/sessoes-estudo/iniciar")
+def iniciar_sessao_estudo(data: SessaoEstudoIniciarIn,
+                          aluno: str = Depends(aluno_id),
+                          db: Session = Depends(get_db)):
+    sessao, retomada = sessoes_svc.iniciar(
+        db, aluno, client_id=data.client_id or "", tipo=data.tipo,
+        disciplina=data.disciplina, topico=data.topico,
+        meta_segundos=data.meta_segundos, iniciado_em=data.iniciado_em or "")
+    return {**sessoes_svc.sessao_out(sessao), "retomada": retomada}
+
+@app.post("/sessoes-estudo/{sessao_id}/encerrar")
+def encerrar_sessao_estudo(sessao_id: int, data: SessaoEstudoEncerrarIn,
+                           aluno: str = Depends(aluno_id),
+                           db: Session = Depends(get_db)):
+    sessao = sessoes_svc.encerrar(
+        db, aluno, sessao_id, pausas_segundos=data.pausas_segundos,
+        encerrado_em=data.encerrado_em or "", abandonada=data.abandonada)
+    if sessao is None:
+        raise HTTPException(404, "Sessão de estudo não encontrada.")
+    return sessoes_svc.sessao_out(sessao)
+
+@app.get("/sessoes-estudo/atual")
+def sessao_estudo_atual(aluno: str = Depends(aluno_id),
+                        db: Session = Depends(get_db)):
+    sessao = sessoes_svc.atual(db, aluno)
+    return {"sessao": sessoes_svc.sessao_out(sessao) if sessao else None}
+
+@app.get("/sessoes-estudo/resumo")
+def sessao_estudo_resumo(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
+                         aluno: str = Depends(aluno_id),
+                         db: Session = Depends(get_db)):
+    return sessoes_svc.resumo(db, aluno, tz_offset_minutos=tz_offset_minutos)
+
+@app.get("/sessoes-estudo/historico")
+def sessao_estudo_historico(limite: int = Query(30, ge=1, le=200),
+                            aluno: str = Depends(aluno_id),
+                            db: Session = Depends(get_db)):
+    return {"sessoes": sessoes_svc.historico(db, aluno, limite)}
+
+
 # ------------------------------------------------------------ simulado (Fase 4)
 # Prova estilo edital: 20 Gerais peso 1 + 40 Específicos peso 2 = 100,
 # 3 horas, sem feedback durante e sem gabarito na tela antes de entregar.
@@ -1224,7 +1340,7 @@ def _simulado_do_dono(db: Session, simulado_id: int, aluno: str) -> Simulado:
     simulado = db.query(Simulado).filter_by(id=simulado_id, owner_id=aluno).first()
     if not simulado:
         raise HTTPException(404, "Simulado não encontrado.")
-    return simulado
+    return simulado_svc.reparar_prazo(db, simulado)
 
 
 @app.post("/simulados")
@@ -1262,8 +1378,9 @@ def simulados_historico(aluno: str = Depends(aluno_id), db: Session = Depends(ge
 def obter_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     simulado = _simulado_do_dono(db, simulado_id, aluno)
-    if simulado.status == "em_andamento" and simulado.prazo_em \
-            and datetime.utcnow() >= simulado.prazo_em:
+    prazo = simulado_svc.prazo_efetivo(simulado)
+    if simulado.status == "em_andamento" and prazo \
+            and datetime.utcnow() >= prazo:
         simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=True)
     return simulado_svc.detalhe(db, simulado)
 
@@ -1276,7 +1393,8 @@ def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
     simulado = _simulado_do_dono(db, simulado_id, aluno)
     if simulado.status != "em_andamento":
         raise HTTPException(409, "Este simulado já foi encerrado.")
-    if simulado.prazo_em and datetime.utcnow() >= simulado.prazo_em:
+    prazo = simulado_svc.prazo_efetivo(simulado)
+    if prazo and datetime.utcnow() >= prazo:
         simulado_svc.entregar(db, simulado, tempo_esgotado=True)
         raise HTTPException(409, "O tempo do simulado acabou e ele foi entregue automaticamente.")
     item = (db.query(SimuladoQuestao)
@@ -1303,8 +1421,9 @@ def entregar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
     simulado = _simulado_do_dono(db, simulado_id, aluno)
     if simulado.status == "abandonado":
         raise HTTPException(409, "Este simulado foi abandonado e não pode ser entregue.")
-    esgotado = bool(simulado.status == "em_andamento" and simulado.prazo_em
-                    and datetime.utcnow() >= simulado.prazo_em)
+    prazo = simulado_svc.prazo_efetivo(simulado)
+    esgotado = bool(simulado.status == "em_andamento" and prazo
+                    and datetime.utcnow() >= prazo)
     simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=esgotado)
     return simulado_svc.detalhe(db, simulado)
 
@@ -1329,7 +1448,15 @@ def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
             .join(Attempt, Attempt.question_id == Question.id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
             .group_by(Question.subject).all())
-    by = [SubjectStat(subject=r[0], total=r[1], correct=int(r[2] or 0), wrong=r[1] - int(r[2] or 0)) for r in rows]
+    # apelidos antigos da mesma disciplina somam juntos ("Português" +
+    # "Língua Portuguesa"), como nas outras telas
+    agrupado: dict[str, list[int]] = {}
+    for r in rows:
+        chave = curadoria.disciplina_canonica(r[0])
+        atual = agrupado.setdefault(chave, [0, 0])
+        atual[0] += r[1]; atual[1] += int(r[2] or 0)
+    by = [SubjectStat(subject=k, total=v[0], correct=v[1], wrong=v[0] - v[1])
+          for k, v in sorted(agrupado.items())]
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
            .filter(Attempt.owner_id == aluno, Question.needs_review.isnot(True)).scalar() or 0)
     attempts = sum(b.total for b in by); correct = sum(b.correct for b in by)
@@ -1348,6 +1475,8 @@ def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
     for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
+        subject = curadoria.disciplina_canonica(subject)
+        topic = curadoria.topico_canonico(subject, topic)
         t = topics.setdefault((subject, topic), [0, 0]); t[0] += 1; t[1] += 0 if ok else 1
         d = qs.setdefault(qid, dict(id=qid, subject=subject, topic=topic, statement=statement, source_question_number=num, wrong_count=0, attempts=0, last_correct=False, exam_board=exam_board or "", year=year, orgao=orgao or "", nivel=nivel or "", fonte=fonte or ""))
         d["attempts"] += 1; d["wrong_count"] += 0 if ok else 1; d["last_correct"] = bool(ok)

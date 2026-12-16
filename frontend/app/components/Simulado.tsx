@@ -12,6 +12,7 @@ import { AlarmClock, Bookmark, ChevronLeft, ChevronRight, ClipboardCheck, Flag, 
 type Questao = { ordem: number; id: number; bloco: string; peso: number;
   subject: string; topic: string; statement: string;
   option_a: string; option_b: string; option_c: string; option_d: string; option_e: string;
+  contexto?: string; enunciado?: string;
   resposta: string | null; marcada_revisar: boolean;
   exam_board?: string; year?: number | null; orgao?: string; nivel?: string; fonte?: string;
   correct_option?: string; acertou?: boolean; explanation?: string; legal_basis?: string };
@@ -27,7 +28,7 @@ type Resultado = { nota: number; nota_maxima: number;
   por_assunto: { subject: string; topic: string; total: number; correct: number; accuracy: number }[];
   erros: Questao[]; composicao: Composicao };
 type Simulado = { id: number; status: string; prazo_em: string | null;
-  restante_segundos: number; total: number; respondidas: number; em_branco: number;
+  restante_segundos: number; duracao_segundos?: number; total: number; respondidas: number; em_branco: number;
   marcadas_revisar: number; total_gerais: number; total_especificos: number;
   nota: number | null; nota_maxima: number; acertos_gerais: number | null;
   acertos_especificos: number | null; tempo_usado_segundos: number | null;
@@ -43,6 +44,15 @@ const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
 const rotuloAssunto = (v: string) =>
   /não classificado|a classificar|sem classifica/i.test(v || "") ? "Assuntos a classificar" : v;
 const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
+// O servidor guarda UTC. Sem o "Z", o navegador lia o prazo como hora
+// local (UTC-3) e o cronômetro de 3h abria com 6h. Aceita com e sem Z
+// (servidor antigo) e nunca mostra mais que a duração da prova.
+const DURACAO_MAX_SEGUNDOS = 3 * 60 * 60;
+const parseDataServidor = (v: string | null | undefined): number => {
+  if (!v) return NaN;
+  const comFuso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(v.trim()) ? v.trim() : `${v.trim()}Z`;
+  return new Date(comFuso).getTime();
+};
 const blocoLabel = (b: string) => b === "gerais" ? "Conhecimentos Gerais · peso 1" : "Conhecimentos Específicos · peso 2";
 const hms = (s: number) => {
   s = Math.max(0, Math.floor(s));
@@ -67,6 +77,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   const [confirmEntregar, setConfirmEntregar] = useState(false);
   const [confirmAbandonar, setConfirmAbandonar] = useState(false);
   const [verErros, setVerErros] = useState(false);
+  const [mapaAberto, setMapaAberto] = useState(false);
   const entregandoRef = useRef(false);
 
   const headers = useCallback((): Record<string, string> =>
@@ -103,19 +114,22 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   // Cronômetro regressivo pelo prazo gravado no servidor.
   useEffect(() => {
     if (!emProva || !simulado?.prazo_em) return;
-    const prazo = new Date(simulado.prazo_em).getTime();
-    const tick = () => setRestante(Math.max(0, Math.round((prazo - Date.now()) / 1000)));
+    const prazo = parseDataServidor(simulado.prazo_em);
+    const teto = Math.min(simulado.duracao_segundos || DURACAO_MAX_SEGUNDOS, DURACAO_MAX_SEGUNDOS);
+    if (typeof simulado.restante_segundos === "number")
+      setRestante(Math.max(0, Math.min(teto, simulado.restante_segundos)));
+    const tick = () => setRestante(Math.max(0, Math.min(teto, Math.round((prazo - Date.now()) / 1000))));
     tick();
     const t = window.setInterval(tick, 1000);
     return () => window.clearInterval(t);
-  }, [emProva, simulado?.prazo_em]);
+  }, [emProva, simulado?.prazo_em, simulado?.duracao_segundos, simulado?.restante_segundos]);
 
   const entregar = useCallback(async (automatico = false) => {
     if (!simulado || entregandoRef.current) return;
     entregandoRef.current = true;
     setBusy(true); setConfirmEntregar(false);
     try {
-      const r = await fetch(url(`/simulados/${simulado.id}/entregar`),
+      const r = await fetchComTimeout(url(`/simulados/${simulado.id}/entregar`),
         { method: "POST", headers: headers() });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
@@ -130,17 +144,17 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   // Entrega automática ao zerar o tempo.
   useEffect(() => {
     if (emProva && restante === 0 && simulado?.prazo_em
-        && Date.now() >= new Date(simulado.prazo_em).getTime()) entregar(true);
+        && Date.now() >= parseDataServidor(simulado.prazo_em)) entregar(true);
   }, [emProva, restante, simulado?.prazo_em, entregar]);
 
   const iniciar = async () => {
     if (busy) return;
     setBusy(true); setErro("");
     try {
-      const r = await fetch(url("/simulados"), {
+      const r = await fetchComTimeout(url("/simulados"), {
         method: "POST", headers: { "Content-Type": "application/json", ...headers() },
         body: JSON.stringify({}),
-      });
+      }, 60000);
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
       setSimulado(data); setIdx(0); setVerErros(false);
@@ -154,10 +168,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     setSimulado(s => s ? { ...s, questoes: (s.questoes || []).map(x =>
       x.ordem === questao.ordem ? { ...x, ...mudanca } : x) } : s);
     try {
-      const r = await fetch(url(`/simulados/${simulado.id}/questoes/${questao.ordem}`), {
+      const r = await fetchComTimeout(url(`/simulados/${simulado.id}/questoes/${questao.ordem}`), {
         method: "PUT", headers: { "Content-Type": "application/json", ...headers() },
         body: JSON.stringify(mudanca),
-      });
+      }, 15000);
       if (r.status === 409) { entregar(true); return; } // tempo acabou no servidor
       if (!r.ok) throw new Error();
     } catch { setErro("Uma resposta não foi salva no servidor. Confira a conexão — ela continua marcada aqui."); }
@@ -167,7 +181,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     if (!simulado || busy) return;
     setBusy(true); setConfirmAbandonar(false);
     try {
-      await fetch(url(`/simulados/${simulado.id}/abandonar`), { method: "POST", headers: headers() });
+      await fetchComTimeout(url(`/simulados/${simulado.id}/abandonar`), { method: "POST", headers: headers() }, 30000);
       setSimulado(null); setIdx(0);
     } catch { setErro("Não foi possível abandonar agora. Tente de novo."); }
     finally { setBusy(false); }
@@ -176,7 +190,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   const abrirHistorico = async (id: number) => {
     setBusy(true); setErro("");
     try {
-      const r = await fetch(url(`/simulados/${id}`), { headers: headers() });
+      const r = await fetchComTimeout(url(`/simulados/${id}`), { headers: headers() }, 30000);
       if (!r.ok) throw new Error();
       setSimulado(await r.json()); setVerErros(false); window.scrollTo({ top: 0 });
     } catch { setErro("Não foi possível abrir esse simulado do histórico."); }
@@ -260,7 +274,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
               <span>Questão {e.ordem} · {e.subject}</span>
               <SeloOrigem questao={e} className="normal-case" />
             </div>
-            <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">{e.statement}</p>
+            {e.contexto && <div className="mt-2 rounded-lg bg-violet-50 p-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base</div>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{e.contexto}</p></div>}
+            <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">{e.contexto && e.enunciado ? e.enunciado : e.statement}</p>
             <p className="mt-2 text-sm text-slate-700">Sua resposta: <b className="text-red-700">{e.resposta || "em branco"}</b>
               {" "}· Gabarito: <b className="text-emerald-700">{e.correct_option}</b>
               {e.correct_option && <> — {({ A: e.option_a, B: e.option_b, C: e.option_c, D: e.option_d, E: e.option_e } as Record<string, string>)[e.correct_option]}</>}</p>
@@ -297,14 +314,16 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
 
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-bold">Mapa de questões</div>
+          <button onClick={() => setMapaAberto(v => !v)} aria-expanded={mapaAberto}
+            className="font-bold text-slate-900 hover:text-violet-700">
+            Mapa de questões {mapaAberto ? "▾" : "▸"}</button>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-violet-600" />respondida</span>
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-slate-200" />em branco</span>
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-amber-500" />marcada p/ revisar</span>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-6 gap-1.5 min-[430px]:grid-cols-8 sm:grid-cols-12 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
+        {mapaAberto && <div className="mt-3 grid grid-cols-6 gap-1.5 min-[430px]:grid-cols-8 sm:grid-cols-12 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
           {questoes.map((x, i) => <button key={x.ordem} onClick={() => setIdx(i)}
             aria-label={`Questão ${x.ordem}${x.resposta ? ", respondida" : ", em branco"}${x.marcada_revisar ? ", marcada para revisar" : ""}`}
             aria-current={i === idx ? "true" : undefined}
@@ -312,31 +331,32 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
               x.marcada_revisar ? "bg-amber-500 text-white"
               : x.resposta ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
               i === idx ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>{x.ordem}</button>)}
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Questões 1–{simulado.total_gerais}: Gerais (peso 1) · {simulado.total_gerais + 1}–{questoes.length}: Específicos (peso 2).</p>
+        </div>}
+        {mapaAberto && <p className="mt-2 text-xs text-slate-500">Questões 1–{simulado.total_gerais}: Gerais (peso 1) · {simulado.total_gerais + 1}–{questoes.length}: Específicos (peso 2).</p>}
       </div>
 
       <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold uppercase tracking-wider text-violet-600">{blocoLabel(q.bloco)}</div>
-            <div className="mt-1 break-words font-bold text-slate-900">{rotuloAssunto(q.subject)}</div>
-            <div className="break-words text-sm text-slate-500">{rotuloAssunto(q.topic)}</div>
-          </div>
-          <SeloOrigem questao={q} className="shrink-0" />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="text-xs font-semibold uppercase tracking-wider text-violet-700">{blocoLabel(q.bloco)}</div>
+          <div className="text-sm font-semibold text-slate-600">Questão {q.ordem} de {questoes.length}</div>
         </div>
-        <div className="mt-4 text-sm text-slate-500">Questão {q.ordem} de {questoes.length}</div>
-        <h1 className="mt-3 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>
+        {q.contexto ? <>
+          <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base — considere para responder a esta questão</div>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{q.contexto}</p>
+          </div>
+          {q.enunciado && <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.enunciado}</h1>}
+        </> : <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{q.statement}</h1>}
         <div className="mt-6 space-y-3">
           {(["A", "B", "C", "D", "E"] as const).map(letra => opcoes[letra] ? (
             <button key={letra} aria-pressed={q.resposta === letra}
               onClick={() => salvar(q, { resposta: q.resposta === letra ? null : letra })}
-              className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${
-                q.resposta === letra ? "border-violet-600 bg-violet-50 text-slate-900"
-                : "border-slate-200 bg-white hover:border-violet-300 hover:bg-violet-50"}`}>
+              className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left text-slate-900 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
+                q.resposta === letra ? "border-violet-600 bg-violet-100 text-slate-900 hover:bg-violet-100 hover:text-slate-900"
+                : "border-slate-200 bg-white text-slate-900 hover:border-violet-400 hover:bg-violet-100 hover:text-slate-900"}`}>
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
-                q.resposta === letra ? "bg-violet-600 text-white" : "border border-slate-200"}`}>{letra}</span>
-              <span className="pt-1 text-sm leading-6">{opcoes[letra]}</span>
+                q.resposta === letra ? "bg-violet-600 text-white" : "border border-slate-300 bg-white text-slate-800"}`}>{letra}</span>
+              <span className="pt-1 text-sm leading-6 text-slate-900">{opcoes[letra]}</span>
             </button>) : null)}
         </div>
         <p className="mt-3 text-xs text-slate-400">Toque de novo na alternativa marcada para desmarcar. Sem correção durante a prova, como no dia real.</p>

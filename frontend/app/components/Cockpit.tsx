@@ -89,7 +89,7 @@ const STATUS: Record<string, { rotulo: string; classe: string; barra: string }> 
   forte: { rotulo: "Forte", classe: "bg-emerald-50 text-emerald-700", barra: "bg-emerald-500" },
 };
 
-export function ScoreAnel({ score, status, tamanho = 84 }: {
+export function ScoreAnel({ score, status, tamanho = 72 }: {
   score: number | null; status: string; tamanho?: number;
 }) {
   const traco = Math.max(5, Math.round(tamanho * 0.09));
@@ -234,11 +234,11 @@ export function TelaHoje({ api, authToken, acoes }: {
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
           <span className="text-sm text-slate-400">{disciplinas.length}</span>
         </div>
-        <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-2.5 flex flex-wrap gap-2.5">
           {disciplinas.map((d) => (
             <button key={d.disciplina}
               onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="w-full min-w-0 overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md">
+              className="min-w-0 grow basis-full overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md md:basis-[300px]">
               <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                   <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-violet-700">{sigla(d.disciplina)}</span>
@@ -277,8 +277,7 @@ export function TelaHoje({ api, authToken, acoes }: {
             Rumo de hoje
           </div>
           <div className="mt-1 text-lg font-bold text-slate-900">
-            {dados.disciplina_do_dia
-              ? `Matéria do dia: ${dados.disciplina_do_dia}` : "Fila do dia"}
+            {(()=>{ try{ const k2=Object.keys(localStorage).find(x=>x.startsWith("bancoiq_proximo_bloco_")); const v=k2?JSON.parse(localStorage.getItem(k2)||"null"):null; const d=v?.disciplina||dados.disciplina_do_dia; return d?`Matéria do dia: ${d}`:"Fila do dia"; }catch{ return dados.disciplina_do_dia?`Matéria do dia: ${dados.disciplina_do_dia}`:"Fila do dia"; } })()}
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
@@ -372,6 +371,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
   const [mostrarSemClasse, setMostrarSemClasse] = useState(false);
   const [limite, setLimite] = useState(60);
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
+  const [abrindoTopico, setAbrindoTopico] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [nota, setNota] = useState("");
@@ -409,6 +409,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
 
   const abrirTopico = useCallback(async (disciplina: string, topico: string) => {
     setErro(""); setNotaMsg(""); setGrifoMsg("");
+    // Sobe já no toque: o cockpit nunca "abre" abaixo da dobra enquanto
+    // a rede responde; o placeholder abaixo segura o lugar no topo.
+    window.scrollTo({ top: 0 });
+    setAbrindoTopico(`${disciplina} · ${topico}`);
     if (custom.some(c => c.disciplina === disciplina && c.topico === topico) &&
         !lista.some(t => t.disciplina === disciplina && t.topico === topico)) {
       setDetalhe({ disciplina, topico, questoes: 0, tentativas: 0, acertos: 0,
@@ -418,13 +422,14 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
         motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar score; a nota abaixo já fica salva na sua conta.",
         sessao_ids: [], erros_ids: [], leis: [], anotacoes: [], mapas: [],
         erros_recentes: [], nota: "", nota_atualizada_em: null, itens_revisao: [] });
-      setNota(""); window.scrollTo({ top: 0 }); return;
+      setNota(""); setAbrindoTopico(""); window.scrollTo({ top: 0 }); return;
     }
     try {
       const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
       setDetalhe(j); setNota(j.nota || "");
       window.scrollTo({ top: 0 });
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
+    finally { setAbrindoTopico(""); }
   }, [chamar, custom, lista]);
 
   useEffect(() => {
@@ -480,8 +485,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex h-full min-h-[92px] w-full min-w-0 items-center gap-3.5 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
-        <ScoreAnel score={t.score} status={t.status} tamanho={64} />
+        className="group flex min-h-[92px] min-w-0 grow basis-full items-center gap-3 md:basis-[320px] rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        <ScoreAnel score={t.score} status={t.status} tamanho={56} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="line-clamp-3 break-words text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900">
             {titulo}
@@ -492,6 +497,15 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
             {t.tentativas > 0
               ? <span>{t.acertos}/{t.tentativas} {plural(t.tentativas,"acerto","acertos")}{t.taxa_acerto !== null ? ` · ${t.taxa_acerto}%` : ""}</span>
               : <span>ainda não praticado</span>}
+          </span>
+          <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+            <span className={`block h-full rounded-full ${st.barra}`}
+              style={{ width: `${t.taxa_acerto !== null ? Math.min(100, Math.max(0, t.taxa_acerto)) : t.questoes ? Math.round(t.respondidas / t.questoes * 100) : 0}%` }} />
+          </span>
+          <span className="mt-1 block text-[11px] text-slate-400">
+            {t.taxa_acerto !== null ? `${t.taxa_acerto}% de acerto nas tentativas`
+              : t.questoes ? `${t.respondidas} de ${t.questoes} ${plural(t.questoes,"questão respondida","questões respondidas")}`
+              : "sem questões neste tópico ainda"}
           </span>
           {(t.revisao_vencidas > 0 || t.ultima_pratica) &&
             <span className="mt-1 text-xs">
@@ -519,11 +533,21 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     }));
   })();
 
+  if (abrindoTopico && !detalhe) return (
+    <div className="rounded-2xl bg-white p-5 shadow-sm" role="status">
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+        <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600" />
+        Abrindo {abrindoTopico}…</p>
+      <div className="mt-4 space-y-3" aria-hidden="true">
+        {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}
+      </div>
+    </div>);
+
   if (detalhe) {
     const st = STATUS[detalhe.status] || STATUS.sem_dados;
     return (
       <div className="space-y-5">
-        <button onClick={() => setDetalhe(null)}
+        <button onClick={() => { setDetalhe(null); window.scrollTo({ top: 0 }); }}
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
           <ArrowLeft size={18} /> Todos os tópicos
         </button>
@@ -667,7 +691,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     <li key={i} className="py-3">
                       <button onClick={() => acoes.onQuestao(e.question_id)}
                         className="block w-full text-left">
-                        <span className="line-clamp-2 text-sm leading-6 text-slate-800">
+                        <span className="line-clamp-3 break-words text-sm leading-6 text-slate-800">
                           {e.statement}
                         </span>
                         <span className="mt-1 block text-xs text-slate-500">
@@ -733,7 +757,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                       <span className="ml-2 text-xs text-slate-500">
                         vence {fmtData(i.vencimento)}
                       </span>
-                      <p className="mt-1 line-clamp-2 leading-5 text-slate-700">{i.titulo}</p>
+                      <p className="mt-1 line-clamp-3 break-words leading-5 text-slate-700">{i.titulo}</p>
                     </li>
                   ))}
                 </ul>
@@ -882,9 +906,6 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 Confira a escrita, limpe os filtros ou crie esse tópico como
                 personalizado — grátis, sem cadeado.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
-                  className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
-                  Limpar filtros</button>
                 <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
                   <Plus size={16} /> Criar como personalizado</button>
@@ -903,7 +924,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
-                      <div className="grid items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      <div className="flex flex-wrap items-stretch gap-2.5">
                         {g.topicos.map((t) => cardTopico(t))}
                       </div>
                     </section>))}
@@ -929,7 +950,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                     </button>
                   </div>
                   {(mostrarSemClasse || buscando) &&
-                    <div className="mt-3 grid items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="mt-3 flex flex-wrap items-stretch gap-2.5">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}
@@ -979,7 +1000,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
       <button onClick={() => ir(fn)}
         className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50">
         <span className="block break-words text-sm font-semibold text-slate-900">{titulo}</span>
-        {detalhe && <span className="mt-0.5 line-clamp-2 block text-sm leading-5 text-slate-600">{detalhe}</span>}
+        {detalhe && <span className="mt-0.5 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{detalhe}</span>}
       </button>
     </li>
   );

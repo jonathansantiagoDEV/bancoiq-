@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question, RevisaoEspacada
+from . import curadoria
 
 INTERVALOS = [1, 3, 7, 15]  # dias, por etapa
 MIN_TENTATIVAS_ASSUNTO = 5  # abaixo disso o assunto é "poucos dados"
@@ -118,7 +119,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
     vencidas, proximas = [], []
     for linha, q in linhas:
         item = {
-            "id": q.id, "subject": q.subject, "topic": q.topic,
+            "id": q.id, "subject": curadoria.disciplina_canonica(q.subject),
+            "topic": curadoria.topico_canonico(q.subject, q.topic),
             "statement": q.statement,
             "etapa": linha.etapa,
             "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
@@ -165,7 +167,8 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     assuntos: dict[tuple[str, str], dict] = {}
     disciplinas: dict[str, dict] = {}
     for tentativa, questao in q.all():
-        chave = (questao.subject or "Não classificada", questao.topic or "Não classificado")
+        chave = (curadoria.disciplina_canonica(questao.subject),
+                 curadoria.topico_canonico(questao.subject, questao.topic))
         a = assuntos.setdefault(chave, {"subject": chave[0], "topic": chave[1],
                                         "attempts": 0, "correct": 0, "wrong": 0,
                                         "last_at": None, "question_ids": set()})

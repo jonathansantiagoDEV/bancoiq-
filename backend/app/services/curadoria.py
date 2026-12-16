@@ -27,6 +27,116 @@ EDITAL = [
 GRUPOS_VULNERAVEIS = EDITAL[8:]
 TODAS = EDITAL + [A_CLASSIFICAR]
 
+# Apelidos gravados por importações diferentes para a MESMA disciplina do
+# edital (ex.: oficiais entram como "Português", o material como "Língua
+# Portuguesa"). Sem canonicalizar, cada tela contava um número: a mesma
+# matéria aparecia duas vezes e os totais de tópicos não batiam entre si.
+_APELIDOS_DISCIPLINA = {
+    "portugues": "Língua Portuguesa",
+    "lingua portuguesa": "Língua Portuguesa",
+    "legislacao da defensoria": "Legislação da Defensoria",
+    "legislacao": "Legislação da Defensoria",
+    "conhecimentos juridicos e institucionais": "Conhecimentos Jurídicos e Institucionais",
+    "conhecimentos juridicos": "Conhecimentos Jurídicos e Institucionais",
+    "administracao publica aplicada as defensorias": "Administração Pública Aplicada às Defensorias",
+    "administracao publica aplicada a defensoria": "Administração Pública Aplicada às Defensorias",
+    "administracao publica": "Administração Pública Aplicada às Defensorias",
+    "administracao": "Administração Pública Aplicada às Defensorias",
+    "direito do consumidor": "Direito do Consumidor",
+    "consumidor": "Direito do Consumidor",
+    "direito constitucional": "Direito Constitucional",
+    "constitucional": "Direito Constitucional",
+    "direito administrativo": "Direito Administrativo",
+    "administrativo": "Direito Administrativo",
+    "direitos humanos": "Direitos Humanos",
+    "direito da crianca e do adolescente": "Direito da Criança e do Adolescente",
+    "crianca e adolescente": "Direito da Criança e do Adolescente",
+    "crianca e do adolescente": "Direito da Criança e do Adolescente",
+    "eca": "Direito da Criança e do Adolescente",
+    "direito do idoso": "Direito do Idoso",
+    "idoso": "Direito do Idoso",
+    "direito da pessoa com deficiencia": "Direito da Pessoa com Deficiência",
+    "pessoa com deficiencia": "Direito da Pessoa com Deficiência",
+    "direito da mulher": "Direito da Mulher",
+    "mulher": "Direito da Mulher",
+    "direito da pessoa em situacao de rua": "Direito da Pessoa em Situação de Rua",
+    "pessoa em situacao de rua": "Direito da Pessoa em Situação de Rua",
+    "situacao de rua": "Direito da Pessoa em Situação de Rua",
+}
+# Rótulos que significam "sem classificação" (disciplina ou tópico).
+_SEM_CLASSIFICACAO = {
+    "", "a classificar", "nao classificado", "nao classificada",
+    "sem classificacao", "sem assunto", "sem topico", "geral", "outros",
+    "outras", "diversos",
+}
+
+
+def eh_sem_classificacao(rotulo: str | None) -> bool:
+    return norm(rotulo) in _SEM_CLASSIFICACAO
+
+
+def disciplina_canonica(subject: str | None) -> str:
+    """Nome único da disciplina para contagem/exibição. Apelido conhecido
+    vira o nome do edital; sem classificação vira 'A classificar'; rótulo
+    desconhecido é mantido como está (nunca inventa disciplina)."""
+    if eh_sem_classificacao(subject):
+        return A_CLASSIFICAR
+    return _APELIDOS_DISCIPLINA.get(norm(subject), (subject or "").strip())
+
+
+# Formas com acento como os rótulos foram gravados de fato (o SQL compara
+# minúsculas, mas não ignora acento).
+_FORMAS_DISCIPLINA = {
+    "Língua Portuguesa": ["Português", "Língua Portuguesa", "Portugues"],
+    "Legislação da Defensoria": ["Legislação", "Legislacao"],
+    "Administração Pública Aplicada às Defensorias":
+        ["Administração Pública", "Administração", "Administracao Publica"],
+    "Direito Constitucional": ["Constitucional"],
+    "Direito Administrativo": ["Administrativo"],
+    "Direito da Criança e do Adolescente":
+        ["Criança e Adolescente", "Criança e do Adolescente"],
+    "Direito do Idoso": ["Idoso"],
+    "Direito da Pessoa com Deficiência": ["Pessoa com Deficiência"],
+    "Direito da Mulher": ["Mulher"],
+    "Direito da Pessoa em Situação de Rua":
+        ["Pessoa em Situação de Rua", "Situação de Rua"],
+    "Direito do Consumidor": ["Consumidor"],
+    "Conhecimentos Jurídicos e Institucionais": ["Conhecimentos Jurídicos"],
+}
+
+
+def apelidos_da_disciplina(canonica: str) -> list[str]:
+    """Todos os rótulos crus que representam a disciplina canônica
+    (para filtrar no banco sem perder as importações antigas)."""
+    alvo = disciplina_canonica(canonica)
+    rotulos = {alvo}
+    rotulos.update(a for a, c in _APELIDOS_DISCIPLINA.items() if c == alvo)
+    rotulos.update(_FORMAS_DISCIPLINA.get(alvo, []))
+    if alvo == A_CLASSIFICAR:
+        rotulos.update(_SEM_CLASSIFICACAO)
+        rotulos.update({"Não classificado", "Não classificada",
+                        "Sem classificação"})
+    return sorted(rotulos)
+
+
+def topico_canonico(subject: str | None, topic: str | None) -> str:
+    """Tópico único para contagem. 'Não classificado', vazio e tópico igual
+    ao nome da disciplina (importador gravava topic=subject) são o mesmo
+    balde honesto: 'A classificar' — não são tópicos de verdade."""
+    if eh_sem_classificacao(topic):
+        return A_CLASSIFICAR
+    if norm(topic) in _APELIDOS_DISCIPLINA or norm(topic) == norm(subject):
+        return A_CLASSIFICAR
+    if disciplina_canonica(topic) == disciplina_canonica(subject) \
+            and norm(topic) in _APELIDOS_DISCIPLINA:
+        return A_CLASSIFICAR
+    return (topic or "").strip()
+
+
+def rotulos_sem_topico() -> list[str]:
+    """Rótulos crus que contam como 'sem tópico' num filtro SQL."""
+    return sorted(_SEM_CLASSIFICACAO | set(_APELIDOS_DISCIPLINA))
+
 
 def norm(text: str | None) -> str:
     """minúsculas, sem acento, sem pontuação e sem espaços extras."""

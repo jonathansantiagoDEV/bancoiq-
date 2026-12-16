@@ -30,14 +30,16 @@ e alimenta estatísticas e revisão espaçada como o treino, sem duplicar:
 entregar de novo devolve o mesmo resultado sem gerar tentativa nova.
 Abandonar (com confirmação na tela) não registra tentativa nenhuma.
 """
+import hashlib
 import json
 import random
+import re
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question, Simulado, SimuladoQuestao
-from . import revisao as revisao_svc
+from . import curadoria, revisao as revisao_svc
 
 DURACAO_PADRAO = 3 * 60 * 60  # 3 horas, como no edital
 
@@ -71,6 +73,111 @@ def _agora(agora: datetime | None) -> datetime:
     return agora or datetime.utcnow()
 
 
+def _iso_z(dt: datetime | None) -> str | None:
+    """ISO com sufixo Z: o banco guarda UTC ingênuo e, sem o Z, o
+    navegador lia o prazo como hora local (UTC-3) e o cronômetro de 3h
+    abria com 6h. Este era o bug das '6 horas'."""
+    return dt.isoformat() + "Z" if dt else None
+
+
+def prazo_efetivo(simulado: Simulado) -> datetime | None:
+    """Prazo real da prova: nunca além de iniciado + duração (3h).
+    Corrige também simulado antigo gravado com prazo maior."""
+    if not simulado.prazo_em:
+        return None
+    if simulado.iniciado_em and simulado.duracao_segundos:
+        teto = simulado.iniciado_em + timedelta(
+            seconds=min(simulado.duracao_segundos, DURACAO_PADRAO))
+        return min(simulado.prazo_em, teto)
+    return simulado.prazo_em
+
+
+def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
+    """Persiste o prazo corrigido se o gravado passar de 3h da largada."""
+    efetivo = prazo_efetivo(simulado)
+    if efetivo and simulado.prazo_em and efetivo < simulado.prazo_em:
+        simulado.prazo_em = efetivo
+        if (simulado.duracao_segundos or 0) > DURACAO_PADRAO:
+            simulado.duracao_segundos = DURACAO_PADRAO
+        db.commit()
+        db.refresh(simulado)
+    return simulado
+
+
+# ---------------------------------------------- texto-base compartilhado
+# Questão oficial de Português costuma vir com a instrução da prova
+# original ("Para responder às questões de números 13 a 16, considere o
+# texto abaixo.") + o texto embutido no enunciado. No simulado a
+# numeração é outra: a instrução vira "considere o texto abaixo para
+# responder a esta questão", o texto-base vai separado (campo contexto)
+# e questões do mesmo texto ficam juntas na ordem da prova. Se a
+# instrução existe mas o texto-base NÃO veio junto (contexto órfão:
+# só a ordem e o comando, sem o texto), a questão fica fora do
+# simulado — responder sem o texto seria chute, não treino.
+_INSTRUCAO_CONTEXTO = re.compile(
+    r"^\s*(?:aten[cç][aã]o\s*[:\-–—]?\s*)?"
+    r"(?:para responder [aà]s quest[õo]es[^.]{0,80}\.|"
+    r"considere o texto abaixo[^.]{0,80}\.|"
+    r"leia o texto[^.]{0,80}\.|"
+    r"baseie-se no texto abaixo[^.]{0,80}\.)\s*",
+    re.IGNORECASE)
+_REF_FAIXA = re.compile(
+    r"quest[õo]es\s+(?:de\s+n[úu]meros\s+)?\d+\s*(?:a|e|-|–)\s*\d+",
+    re.IGNORECASE)
+
+
+def separar_contexto(statement: str) -> tuple[str, str, bool]:
+    """(contexto, enunciado, orfao). Sem instrução de texto-base,
+    contexto vazio e enunciado = statement original."""
+    texto = (statement or "").strip()
+    m = _INSTRUCAO_CONTEXTO.match(texto)
+    if not m:
+        return "", texto, False
+    resto = texto[m.end():].strip()
+    # texto-base embutido é longo; só o comando (curto) = órfão
+    if len(resto) < 350:
+        return "", texto, True
+    partes = [p.strip() for p in re.split(r"\n\s*\n", resto) if p.strip()]
+    if len(partes) >= 2 and len(partes[-1]) <= 700 \
+            and len("\n\n".join(partes[:-1])) >= 300:
+        return "\n\n".join(partes[:-1]), partes[-1], False
+    return resto, "", False
+
+
+def contexto_orfao(statement: str) -> bool:
+    return separar_contexto(statement)[2]
+
+
+def _chave_contexto(statement: str) -> str:
+    contexto, _, _ = separar_contexto(statement)
+    if not contexto:
+        return ""
+    return hashlib.sha256(
+        curadoria.norm(contexto)[:400].encode("utf-8")).hexdigest()[:16]
+
+
+def _agrupar_contextos(escolhidas: list[tuple[Question, str]]
+                       ) -> list[tuple[Question, str]]:
+    """Questões do mesmo texto-base ficam consecutivas dentro do bloco,
+    na posição da primeira delas (como na prova original)."""
+    saida: list[tuple[Question, str]] = []
+    posicao_grupo: dict[tuple[str, str], int] = {}
+    for q, bloco in escolhidas:
+        chave = _chave_contexto(q.statement)
+        grupo = (bloco, chave)
+        if chave and grupo in posicao_grupo:
+            saida.insert(posicao_grupo[grupo] + 1, (q, bloco))
+            for g in posicao_grupo:
+                if posicao_grupo[g] > posicao_grupo[grupo]:
+                    posicao_grupo[g] += 1
+            posicao_grupo[grupo] += 1
+        else:
+            if chave:
+                posicao_grupo[grupo] = len(saida)
+            saida.append((q, bloco))
+    return saida
+
+
 def _ordenar_pool(questoes: list[Question], respondidas: set[int],
                   rng: random.Random) -> list[Question]:
     """Não respondida antes; dentro do grupo, oficial primeiro. Sorteio
@@ -89,18 +196,27 @@ def montar(db: Session, dono: str, owner_acervo: str,
     completada com outras do mesmo bloco (registrado em 'completado_com')."""
     rng = rng or random.Random()
     disciplinas = [d for bloco in COTAS.values() for d in bloco]
-    pool = (db.query(Question)
+    # Sem filtro de disciplina no SQL: importações antigas gravaram
+    # apelidos ("Português" x "Língua Portuguesa") e o agrupamento é
+    # pela disciplina canônica — senão as oficiais de Português ficavam
+    # fora do simulado. Contexto órfão (instrução sem texto-base) fora.
+    pool_bruto = (db.query(Question)
             .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
                     Question.needs_review.isnot(True),
-                    Question.correct_option.isnot(None),
-                    Question.subject.in_(disciplinas))
+                    Question.correct_option.isnot(None))
             .all())
+    pool = [q for q in pool_bruto
+            if curadoria.disciplina_canonica(q.subject) in disciplinas
+            and not contexto_orfao(q.statement)]
+    excluidas_orfao = sum(1 for q in pool_bruto
+                          if curadoria.disciplina_canonica(q.subject) in disciplinas
+                          and contexto_orfao(q.statement))
     respondidas = {qid for (qid,) in db.query(Attempt.question_id)
                    .filter(Attempt.owner_id == dono,
                            Attempt.is_correct.isnot(None)).distinct().all()}
     por_disciplina: dict[str, list[Question]] = {d: [] for d in disciplinas}
     for q in pool:
-        por_disciplina[q.subject].append(q)
+        por_disciplina[curadoria.disciplina_canonica(q.subject)].append(q)
     for d in disciplinas:
         por_disciplina[d] = _ordenar_pool(por_disciplina[d], respondidas, rng)
 
@@ -127,8 +243,9 @@ def montar(db: Session, dono: str, owner_acervo: str,
             for q in resto[:falta]:
                 usadas.add(q.id)
                 selecionadas_bloco.append(q)
-                completado[q.subject] = completado.get(q.subject, 0) + 1
-                detalhe[q.subject]["montadas"] += 1
+                canonica = curadoria.disciplina_canonica(q.subject)
+                completado[canonica] = completado.get(canonica, 0) + 1
+                detalhe[canonica]["montadas"] += 1
         for q in selecionadas_bloco:
             escolhidas.append((q, bloco))
             fonte = q.fonte or "sem_etiqueta"
@@ -141,7 +258,8 @@ def montar(db: Session, dono: str, owner_acervo: str,
             "disciplinas": detalhe, "completado_com": completado,
         }
     composicao["total"] = len(escolhidas)
-    return escolhidas, composicao
+    composicao["excluidas_contexto_orfao"] = excluidas_orfao
+    return _agrupar_contextos(escolhidas), composicao
 
 
 def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Question]]:
@@ -153,9 +271,19 @@ def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Quest
 
 def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
     """Questão do simulado. Sem revelar: NADA de gabarito/comentário."""
+    contexto, enunciado, _orfao = separar_contexto(q.statement)
+    # statement continua completo (compatibilidade), mas sem a faixa de
+    # números da prova original; contexto/enunciado vão separados para
+    # a tela mostrar o texto-base agrupado, uma vez, acima do comando.
+    statement = (f"Considere o texto abaixo para responder a esta questão.\n\n"
+                 f"{contexto}" + (f"\n\n{enunciado}" if enunciado else "")
+                 ) if contexto else q.statement
     out = {
         "ordem": item.ordem, "id": q.id, "bloco": item.bloco, "peso": item.peso,
-        "subject": q.subject, "topic": q.topic, "statement": q.statement,
+        "subject": curadoria.disciplina_canonica(q.subject),
+        "topic": curadoria.topico_canonico(q.subject, q.topic),
+        "statement": statement, "contexto": contexto,
+        "enunciado": enunciado or ("" if contexto else q.statement),
         "option_a": q.option_a, "option_b": q.option_b, "option_c": q.option_c,
         "option_d": q.option_d, "option_e": q.option_e,
         "resposta": item.resposta, "marcada_revisar": bool(item.marcada_revisar),
@@ -174,12 +302,15 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
     respondidas = sum(1 for item, _ in itens if item.resposta)
     return {
         "id": simulado.id, "status": simulado.status,
-        "iniciado_em": simulado.iniciado_em.isoformat() if simulado.iniciado_em else None,
-        "prazo_em": simulado.prazo_em.isoformat() if simulado.prazo_em else None,
-        "entregue_em": simulado.entregue_em.isoformat() if simulado.entregue_em else None,
-        "duracao_segundos": simulado.duracao_segundos,
-        "restante_segundos": max(0, int((simulado.prazo_em - agora).total_seconds()))
-        if simulado.status == "em_andamento" and simulado.prazo_em else 0,
+        "iniciado_em": _iso_z(simulado.iniciado_em),
+        "prazo_em": _iso_z(prazo_efetivo(simulado)),
+        "entregue_em": _iso_z(simulado.entregue_em),
+        "duracao_segundos": min(simulado.duracao_segundos or DURACAO_PADRAO,
+                                DURACAO_PADRAO),
+        "restante_segundos": max(0, min(
+            DURACAO_PADRAO,
+            int((prazo_efetivo(simulado) - agora).total_seconds())))
+        if simulado.status == "em_andamento" and prazo_efetivo(simulado) else 0,
         "tempo_usado_segundos": simulado.tempo_usado_segundos,
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "total": len(itens), "respondidas": respondidas,
@@ -210,11 +341,13 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
     por_assunto: dict[tuple[str, str], dict] = {}
     erros = []
     for item, q in itens:
+        disciplina = curadoria.disciplina_canonica(q.subject)
+        topico = curadoria.topico_canonico(q.subject, q.topic)
         for alvo in (por_disciplina.setdefault(
-                q.subject, {"subject": q.subject, "total": 0, "correct": 0, "bloco": item.bloco}),
+                disciplina, {"subject": disciplina, "total": 0, "correct": 0, "bloco": item.bloco}),
                      por_assunto.setdefault(
-                (q.subject, q.topic or "Não classificado"),
-                {"subject": q.subject, "topic": q.topic or "Não classificado",
+                (disciplina, topico),
+                {"subject": disciplina, "topic": topico,
                  "total": 0, "correct": 0})):
             alvo["total"] += 1
             alvo["correct"] += 1 if item.acertou else 0
@@ -291,8 +424,11 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
     simulado = (db.query(Simulado)
                 .filter(Simulado.owner_id == dono, Simulado.status == "em_andamento")
                 .order_by(Simulado.id.desc()).first())
-    if simulado and simulado.prazo_em and agora >= simulado.prazo_em:
-        return entregar(db, simulado, agora, tempo_esgotado=True)
+    if simulado:
+        simulado = reparar_prazo(db, simulado)
+        prazo = prazo_efetivo(simulado)
+        if prazo and agora >= prazo:
+            return entregar(db, simulado, agora, tempo_esgotado=True)
     return simulado
 
 

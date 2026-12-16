@@ -58,7 +58,7 @@ function aplicarTema(pref:Tema){
     const h = document.documentElement;
     h.classList.toggle("dark", escuro); h.dataset.tema = pref;
     h.style.colorScheme = escuro ? "dark" : "light";
-    h.style.background = escuro ? "#0d0a18" : "#f4f1fa";
+    h.style.background = escuro ? "#0d0a18" : "#f6f7f9";
   }catch{}
 }
 const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
@@ -106,8 +106,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas", simulado:"Simulados", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Mapas e lei seca",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 const fmtNum = (n:number) => n.toLocaleString("pt-BR");
@@ -124,6 +124,54 @@ const nomeAmigavel = (nome?:string|null) => {
   return gabarito ? `${base} (gabarito)` : base;
 };
 const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",ready:"importado",processing:"processando",pending:"aguardando",error:"com erro",failed:"com erro"} as Record<string,string>)[(st||"").toLowerCase()] || "importado";
+/* ===== Fonte ÚNICA do próximo bloco (Hoje × barra do cronômetro × Planejamento)
+   A grade por dia da semana é a mesma chave que o Planejamento
+   (TelasNovas) lê/escreve: bancoiq_plano_grade_<dono>, seg..dom.
+   page.tsx é o dono do estado `proximoBloco`, publica em
+   localStorage bancoiq_proximo_bloco_<dono> e dispara o evento
+   "bancoiq:proximo-bloco" para Cockpit/TelasNovas consumirem
+   (integração sinalizada: hoje o Cockpit usa disciplina_do_dia do
+   backend e o ciclo do Planejamento usa a fila de feitos). */
+const GRADE_PADRAO = ["Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito Administrativo","Direito da Criança e do Adolescente","Legislação da Defensoria","Língua Portuguesa"];
+const DIAS_SEMANA = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"];
+type ProximoBloco = { disciplina:string; dia:string; indice:number };
+function lerProximoBloco(dono:string):ProximoBloco{
+  const indice = (new Date().getDay()+6)%7;
+  let grade:string[] = GRADE_PADRAO;
+  try{ const g = JSON.parse(localStorage.getItem(`bancoiq_plano_grade_${dono}`)||"null");
+    if(Array.isArray(g) && g.length) grade = GRADE_PADRAO.map((d,i)=> typeof g[i]==="string" && g[i] ? g[i] : d); }catch{}
+  return { disciplina: grade[indice] || GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice };
+}
+/* ===== Rotas compartilháveis por hash: #/hoje, #/questoes, #/inicio…
+   Voltar/avançar do navegador funciona via hashchange. */
+const ROTA_POR_TELA: Record<View,string> = { painel:"hoje", topicos:"disciplinas", resolver:"questoes",
+  provas:"provas", simulado:"simulados", erros:"erros", acervo:"acervo", importar:"importar",
+  desempenho:"estatisticas", objetivos:"objetivos", planejamento:"planejamento", sessoes:"sessoes",
+  mural:"mural", estante:"estante", flashcards:"flashcards", vespera:"vespera", revisoes:"revisoes" };
+const TELA_POR_ROTA: Record<string,View> = Object.fromEntries(
+  Object.entries(ROTA_POR_TELA).map(([tela,rota])=>[rota,tela as View]));
+const rotaDoHash = () => { try{ return window.location.hash.replace(/^#\/?/,"").split(/[/?]/)[0].toLowerCase(); }catch{ return ""; } };
+/* ===== Timer de sessões: page observa o estado do cronômetro (bolinha)
+   e grava o tempo líquido no log que Sessões/Planejamento leem
+   (bancoiq_sessoes_log_<dono>, minutos por dia). Ao encerrar/concluir,
+   tenta POST /sessoes uma vez; sem endpoint, fica só neste aparelho
+   (sinalizado na UI, sem fingir sincronização). */
+const FASES_MIN = [50,10,50,10,50,30];
+const FASE_ESTUDO = [true,false,true,false,true,true];
+type EstadoTimer = { faseIdx:number; rodando:boolean; terminaEm:number|null;
+  restanteMs:number; estudadoBaseMs:number; iniciadoEm:number };
+function estudadoTimerMs(e:EstadoTimer, agora:number){
+  let total = e.estudadoBaseMs || 0;
+  if(e.faseIdx < FASES_MIN.length && FASE_ESTUDO[e.faseIdx]){
+    const dur = FASES_MIN[e.faseIdx]*60000;
+    const restante = e.rodando && e.terminaEm!=null ? Math.max(0,e.terminaEm-agora) : Math.max(0,e.restanteMs||0);
+    total += Math.max(0, Math.min(dur, dur-restante));
+  }
+  return Math.min(180*60000, total);
+}
+const diaISO = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const fmtMinutos = (min:number) => min<1 ? "0 min" : min<60 ? `${Math.floor(min)} min`
+  : `${Math.floor(min/60)}h${String(Math.floor(min%60)).padStart(2,"0")}`;
 
 export default function Home() {
  const [view,setView] = useState<View>("painel");
@@ -218,6 +266,17 @@ export default function Home() {
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
  const [abrirDisciplina,setAbrirDisciplina] = useState<{nome:string;nonce:number}|null>(null);
  const [revisoesVencidas,setRevisoesVencidas] = useState<number|null>(null);
+ const [proximoBloco,setProximoBloco] = useState<ProximoBloco|null>(null);
+ const [emProvaSimulado,setEmProvaSimulado] = useState(false);
+ const [timerSessao,setTimerSessao] = useState<EstadoTimer|null>(null);
+ const [logSessoes,setLogSessoes] = useState<Record<string,number>>({});
+ const [sessaoMsg,setSessaoMsg] = useState("");
+ const [recentes,setRecentes] = useState<View[]>([]);
+ const [aceitouTermos,setAceitouTermos] = useState(false);
+ const [mostrarLegal,setMostrarLegal] = useState<""|"termos"|"privacidade">("");
+ const [recuperando,setRecuperando] = useState(false);
+ const [recuperacaoMsg,setRecuperacaoMsg] = useState("");
+ const rotaInicialRef = useRef(true);
  const [abrirLei,setAbrirLei] = useState<{key:string;linha?:number|null;nonce:number}|null>(null);
  // Modo offline: pacote baixado + fila de respostas deste dono neste aparelho
  const [online,setOnline] = useState(true);
@@ -395,8 +454,123 @@ export default function Home() {
    return ()=>{ window.removeEventListener("online", voltou); window.removeEventListener("offline", atualizar); };
  },[sincronizarOffline,loadQuestions]);
  useEffect(()=>{ if(authChecked && online) sincronizarOffline(); },[authChecked,online,sincronizarOffline]);
+ // Fonte única do próximo bloco: relê a grade ao trocar de tela (editar
+ // no Planejamento reflete aqui), ao focar a aba e quando outra aba muda.
+ useEffect(()=>{
+   const atualizar = () => { const pb = lerProximoBloco(donoOffline); setProximoBloco(pb);
+     try{ localStorage.setItem(`bancoiq_proximo_bloco_${donoOffline}`, JSON.stringify(pb)); }catch{}
+     try{ window.dispatchEvent(new CustomEvent("bancoiq:proximo-bloco",{detail:pb})); }catch{} };
+   atualizar();
+   const aoStorage = (e:StorageEvent) => { if(!e.key || e.key.startsWith("bancoiq_plano_grade_")) atualizar(); };
+   window.addEventListener("storage",aoStorage); window.addEventListener("focus",atualizar);
+   return ()=>{ window.removeEventListener("storage",aoStorage); window.removeEventListener("focus",atualizar); };
+ },[donoOffline,view]);
+ // Rota inicial pelo hash (link compartilhado) + voltar/avançar
+ useEffect(()=>{
+   const aplicar = () => { const rota = rotaDoHash();
+     if(rota==="inicio"){ setMostrarLanding(true); return; }
+     const tela = TELA_POR_ROTA[rota];
+     if(tela){ setMostrarLanding(false); setView(tela); } };
+   aplicar();
+   window.addEventListener("hashchange",aplicar);
+   return ()=>window.removeEventListener("hashchange",aplicar);
+ },[]);
+ // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
+ useEffect(()=>{
+   const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
+   try{ if(window.location.hash!==desejado){
+     if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
+     else window.history.pushState(null,"",desejado); } }catch{}
+   rotaInicialRef.current = false;
+   document.title = mostrarLanding ? "BancoIQ — DPE-PB · Técnico da Defensoria"
+     : `${shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "BancoIQ"} · BancoIQ`;
+ },[view,mostrarLanding]);
+ // Recentes de navegação deste dono (atalhos sob a busca)
+ useEffect(()=>{ if(mostrarLanding) return;
+   setRecentes(atual=>{ const novo=[view,...atual.filter(v=>v!==view)].slice(0,4);
+     try{ localStorage.setItem(`bancoiq_recentes_${donoOffline}`,JSON.stringify(novo)); }catch{} return novo; });
+ },[view,mostrarLanding,donoOffline]);
+ useEffect(()=>{ try{ const r=JSON.parse(localStorage.getItem(`bancoiq_recentes_${donoOffline}`)||"[]");
+   if(Array.isArray(r)) setRecentes(r.filter((v:string)=>v in ROTA_POR_TELA).slice(0,4)); }catch{} },[donoOffline]);
+ // Simulado em prova: estado real via /simulados/atual (mesmo endpoint da
+ // tela) para esconder sidebar/barra/bolinha durante a prova.
+ useEffect(()=>{
+   if(view!=="simulado"){ setEmProvaSimulado(false); return; }
+   let vivo = true;
+   const checar = async () => { try{
+     const r = await fetch(comAluno(`${API}/simulados/atual`),{headers:authHeaders()});
+     if(!r.ok || !vivo) return;
+     const d = await r.json().catch(()=>null);
+     if(vivo) setEmProvaSimulado(d?.simulado?.status==="em_andamento");
+   }catch{} };
+   checar(); const t = window.setInterval(checar,5000);
+   const aoEvento = (e:Event) => setEmProvaSimulado(!!(e as CustomEvent).detail?.emProva);
+   window.addEventListener("bancoiq:simulado",aoEvento);
+   return ()=>{ vivo=false; window.clearInterval(t); window.removeEventListener("bancoiq:simulado",aoEvento); };
+ },[view,authToken,authHeaders]);
+ // Timer de sessões: observa a bolinha, grava minutos líquidos no log
+ // do dono e atualiza os KPIs; encerrar/concluir tenta o backend 1x.
+ useEffect(()=>{
+   const chaveLog = `bancoiq_sessoes_log_${donoOffline}`;
+   const chaveReg = `bancoiq_sessoes_registro_${donoOffline}`;
+   const lerLog = ():Record<string,number> => { try{ const l=JSON.parse(localStorage.getItem(chaveLog)||"{}");
+     return l && typeof l==="object" ? l : {}; }catch{ return {}; } };
+   setLogSessoes(lerLog());
+   const tick = () => {
+     let estado:EstadoTimer|null = null;
+     try{ const bruto = JSON.parse(localStorage.getItem(`bancoiq_cronometro_estudos_${donoOffline}`)||"null");
+       if(bruto && typeof bruto.faseIdx==="number") estado = bruto; }catch{}
+     setTimerSessao(estado);
+     let reg:{iniciadoEm:number;gravadoMs:number}|null = null;
+     try{ reg = JSON.parse(localStorage.getItem(chaveReg)||"null"); }catch{}
+     if(estado){
+       const estudado = estudadoTimerMs(estado,Date.now());
+       if(!reg || reg.iniciadoEm!==estado.iniciadoEm) reg = { iniciadoEm:estado.iniciadoEm, gravadoMs:0 };
+       const delta = estudado - reg.gravadoMs;
+       if(delta >= 30000){ // grava em blocos de 30s p/ KPI andar sem spam
+         const log = lerLog(); const hoje = diaISO();
+         log[hoje] = Math.round(((log[hoje]||0) + delta/60000)*10)/10;
+         try{ localStorage.setItem(chaveLog,JSON.stringify(log)); }catch{}
+         reg = { iniciadoEm:estado.iniciadoEm, gravadoMs:estudado };
+         setLogSessoes(log);
+         try{ window.dispatchEvent(new Event("bancoiq:sessoes-atualizadas")); }catch{}
+       }
+       try{ localStorage.setItem(chaveReg,JSON.stringify(reg)); }catch{}
+       if(estado.faseIdx>=FASES_MIN.length && reg.gravadoMs>0 && !(reg as any).enviado){
+         (reg as any).enviado = true;
+         try{ localStorage.setItem(chaveReg,JSON.stringify(reg)); }catch{}
+         void enviarSessaoBackend(reg.iniciadoEm, reg.gravadoMs);
+       }
+     } else if(reg && reg.gravadoMs>0){
+       // encerrou na bolinha: fecha a sessão e tenta o backend
+       const { iniciadoEm, gravadoMs } = reg;
+       try{ localStorage.removeItem(chaveReg); }catch{}
+       void enviarSessaoBackend(iniciadoEm, gravadoMs);
+       setLogSessoes(lerLog());
+     }
+   };
+   const enviarSessaoBackend = async (iniciadoEm:number, ms:number) => {
+     try{
+       const ini = await fetch(comAluno(`${API}/sessoes-estudo/iniciar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({client_id:`web-${iniciadoEm}`,iniciado_em:new Date(iniciadoEm).toISOString(),disciplina:proximoBloco?.disciplina||null})});
+       const sessao = ini.ok ? await ini.json().catch(()=>null) : null;
+       const r = sessao?.id ? await fetch(comAluno(`${API}/sessoes-estudo/${sessao.id}/encerrar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({encerrado_em:new Date().toISOString()})}) : ini;
+       setSessaoMsg(r.ok ? "Sessão registrada na sua conta."
+         : "Sessão salva neste aparelho. A sincronização de sessões ainda não está ativa no servidor.");
+     }catch{ setSessaoMsg("Sessão salva neste aparelho (sem conexão para sincronizar)."); }
+   };
+   tick(); const t = window.setInterval(tick,1000);
+   return ()=>window.clearInterval(t);
+ },[donoOffline,authToken,authHeaders,proximoBloco?.disciplina]);
  useEffect(()=>{ const k=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); setBuscaAberta(true); } };
    window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
+ useEffect(()=>{ const t=new URLSearchParams(window.location.search).get("redefinir"); if(!t) return;
+   const nova=window.prompt("Digite a nova senha (mínimo 8 caracteres):"); if(!nova) return;
+   fetch(`${API}/auth/redefinir-senha`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t,nova_senha:nova})})
+     .then(async r=>{ const d=await r.json().catch(()=>({})); window.alert(r.ok?"Senha redefinida. Entre com a nova senha.":(d.detail||"Link inválido ou expirado. Peça a recuperação de novo.")); })
+     .catch(()=>window.alert("Sem conexão. Tente abrir o link de novo."))
+     .finally(()=>{ try{ const u=new URL(window.location.href); u.searchParams.delete("redefinir"); window.history.replaceState(null,"",u.toString()); }catch{} });
+ },[]);
+ useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setAuthModal(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ fetch(comAluno(`${API}/revisao/hoje`),{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }).catch(()=>{}); },[view,authToken,authHeaders]);
  useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
@@ -555,6 +729,7 @@ export default function Home() {
    if(authBusy) return;
    setAuthErro("");
    if(authMode==="criar" && authSenha.length<8){ setAuthErro("A senha precisa ter pelo menos 8 caracteres."); return; }
+   if(authMode==="criar" && !aceitouTermos){ setAuthErro("Para criar a conta, aceite os Termos de uso e a Privacidade."); return; }
    setAuthBusy(true); setAuthSegundos(0);
    const inicio = Date.now();
    const relogio = window.setInterval(()=>setAuthSegundos(Math.floor((Date.now()-inicio)/1000)),500);
@@ -587,6 +762,22 @@ export default function Home() {
      setAuthErro(rede ? "O servidor não respondeu (o plano gratuito demora a acordar). Espere alguns segundos e toque em Entrar de novo — sua senha não foi alterada." : (e instanceof Error ? e.message : "Falha ao entrar."));
    }
    finally{ window.clearInterval(relogio); setAuthBusy(false); setAuthSegundos(0); }
+ };
+
+ const pedirRecuperacao = async () => {
+   if(recuperando) return;
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim())){ setRecuperacaoMsg("Informe o e-mail da conta para pedir a recuperação."); return; }
+   setRecuperando(true); setRecuperacaoMsg("");
+   try{
+     const r = await fetch(`${API}/auth/recuperar-senha`,{method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({email:authEmail.trim()})});
+     const data = await r.json().catch(()=>({}));
+     if(r.ok) setRecuperacaoMsg(data.message || "Se este e-mail tiver conta, você receberá as instruções de recuperação.");
+     else if(r.status===404 || r.status===405 || r.status===501)
+       setRecuperacaoMsg("A recuperação de senha por e-mail ainda não está ativa nesta versão. Guarde bem a senha; se já entrou neste aparelho, a sessão continua salva aqui.");
+     else setRecuperacaoMsg(data.detail || "Não foi possível pedir a recuperação agora. Tente de novo em instantes.");
+   }catch{ setRecuperacaoMsg("Sem conexão com o servidor agora. Tente de novo em instantes."); }
+   finally{ setRecuperando(false); }
  };
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
@@ -657,7 +848,7 @@ export default function Home() {
    img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
    img.src = url;
  };
- const disciplinaDoDia = ["Direito Administrativo","Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria"][(new Date().getDay()+6)%7];
+ const disciplinaDoDia = proximoBloco?.disciplina || ""; // fonte única: grade do Planejamento
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -698,7 +889,7 @@ export default function Home() {
    await removerDaFila(filaOffline.map(f=>f.client_id)); setFilaOffline([]);
    endSession(); setHistory({answered_ids:[],error_ids:[]}); await loadStats();
  };
- const errMsg = (e:unknown) => e instanceof TypeError ? `O servidor (${API}) não respondeu. Ele pode estar acordando ou ter reiniciado: espere 1 minuto e tente de novo. Se continuar, veja os Logs no Render.` : (e instanceof Error ? e.message : "Falha na operação.");
+ const errMsg = (e:unknown) => e instanceof TypeError ? "Não consegui falar com o servidor agora. Ele pode estar acordando: espere 1 minuto e tente de novo — nada foi perdido." : (e instanceof Error ? e.message : "Falha na operação.");
  const upload = async () => {
    if(!files.length || uploading) return;
    setUploading(true); setUploadMessage(""); setUploadResults([]); setLastImport(null);
@@ -849,7 +1040,7 @@ export default function Home() {
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">BancoIQ</div>
      <div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · grátis, sem plano</div>
-     <p className="mx-auto mt-3 max-w-sm rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Você está como <b>visitante</b>: sem conta, o progresso fica só neste aparelho{apiStats&&apiStats.attempts>0?<> ({plural(apiStats.attempts,"resposta registrada","respostas registradas")} aqui)</>:""}. Entrar sincroniza entre aparelhos.</p>
+     <p className="mx-auto mt-3 max-w-sm rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Você está como <b>visitante</b>: o progresso fica vinculado a este navegador{apiStats&&apiStats.attempts>0?<> ({plural(apiStats.attempts,"resposta registrada","respostas registradas")} aqui)</>:""} e não aparece em outro aparelho — limpar os dados do navegador perde esse vínculo. Com conta, ele acompanha você em qualquer aparelho.</p>
     </div>}
     {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      {/* menu interno da conta */}
@@ -1069,28 +1260,57 @@ export default function Home() {
          <input type={mostrarSenha?"text":"password"} required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
          <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
         </span></label>
-      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
+      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada. Se você já estudou como visitante neste navegador, ao entrar depois oferecemos trazer esse progresso para a conta.</p>}
+      {authMode==="entrar" && <div className="text-right">
+        <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
+          className="text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
+          {recuperando ? "Pedindo…" : "Esqueci minha senha"}</button>
+        {recuperacaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 p-3 text-left text-xs leading-5 text-slate-600">{recuperacaoMsg}</p>}
+      </div>}
+      {authMode==="criar" && <div className="rounded-xl bg-slate-50 p-3">
+        <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-slate-600">
+          <input type="checkbox" checked={aceitouTermos} onChange={e=>setAceitouTermos(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"/>
+          <span>Li e aceito os <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Tudo grátis, sem plano e sem cadeado.</span>
+        </label>
+        {mostrarLegal==="termos" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
+          <p><b>Termos de uso (resumo simples).</b> O BancoIQ é uma ferramenta gratuita de estudo para o concurso da DPE-PB. Não promete aprovação nem substitui o edital oficial.</p>
+          <p>Você é responsável pelo material que importa e pela sua senha. Questões oficiais são identificadas com selo; gabarito que não consta na fonte não é inventado.</p>
+          <p>Podemos corrigir erros e melhorar o serviço sem aviso. Se algo sair do ar, seu estudo offline neste aparelho continua.</p>
+        </div>}
+        {mostrarLegal==="privacidade" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
+          <p><b>Privacidade (resumo simples).</b> Guardamos seu e-mail, nome (se informar), progresso, banco pessoal, mapas e marcações — só para o seu estudo. Não vendemos seus dados.</p>
+          <p>Como visitante, o progresso fica vinculado a este navegador, sem conta. Com conta, ele fica na conta e aparece em qualquer aparelho em que você entrar.</p>
+          <p>Você pode excluir seu progresso na tela de Estatísticas. A senha é guardada de forma protegida no servidor, nunca em texto puro.</p>
+        </div>}
+      </div>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
      </form>
      
-     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano ou assinatura.</p>
+     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano e sem cadeado.</p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
      <button onClick={()=>setAuthModal(false)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>);
- if(mostrarLanding && !usuario) return <><Landing onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
+ if(mostrarLanding) return <><Landing logado={!!usuario} nomeUsuario={usuario?.nome||""}
+   onVoltarApp={()=>setMostrarLanding(false)}
+   onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}</>;
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:248} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className="min-h-screen"><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:248} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
-  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[248px]"}`}>
-   <div className={`flex items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
-    <div className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></div>
-    <div className="sidebar-texto min-w-0 flex-1">
-     <div className="truncate text-[17px] font-extrabold tracking-tight text-slate-900">BancoIQ</div>
-     <div className="truncate text-xs text-slate-500">DPE-PB · Técnico da Defensoria</div>
-    </div>
+  {emProvaSimulado && <div className="sticky top-0 z-40 flex items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
+  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col border-r border-slate-200 bg-white ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[248px]"}`}>
+   <div className={`flex shrink-0 items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
+    <button onClick={()=>setMostrarLanding(true)} title="Página inicial do BancoIQ" aria-label="Página inicial do BancoIQ"
+     className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
+     <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
+     <span className="sidebar-texto min-w-0 flex-1">
+      <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
+      <span className="block text-[11px] leading-tight text-slate-500">DPE-PB · Técnico da Defensoria</span>
+     </span>
+    </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
      title={sidebarRecolhida?"Expandir menu":"Encurtar menu (só ícones)"}
      className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
@@ -1105,7 +1325,7 @@ export default function Home() {
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{grupo}</div>}
       <div className="space-y-0.5">
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
-        <button key={id} onClick={()=>setView(id)} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
+        <button key={id} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
          <span className="grid w-5 shrink-0 place-items-center"><Icon size={19}/></span><span className="menu-nome min-w-0 flex-1">{item[1]}</span>
          {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
@@ -1116,24 +1336,30 @@ export default function Home() {
     <div className="sidebar-extra mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><b>Regra de estudo</b> · 3 min por questão, correção após 2 s, avanço manual.</div>
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
-    <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
-    <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}`} className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto">Tema: {temaLabel}</span></button>
+    <button onClick={()=>setBuscaAberta(true)} data-rotulo="Buscar (Ctrl+K)" title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
+    {!sidebarRecolhida && recentes.filter(v=>v!==view).length>0 && <div className="px-1 pb-1">
+     <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Recentes</div>
+     <div className="flex flex-wrap gap-1.5 px-1">{recentes.filter(v=>v!==view).slice(0,3).map(v=>
+      <button key={v} onClick={()=>setView(v)} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-600">{shortLabel[v]||v}</button>)}</div>
+    </div>}
+    <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto">Tema: {temaLabel}</span></button>
     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full items-center gap-2.5 rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-3"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block truncate text-sm font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar / criar conta"}</span>
-      <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Minha conta" : "Visitante · só neste aparelho"}</span>
+      <span className="block text-[11px] leading-tight text-white/75">{usuario ? "Minha conta" : "Visitante · só neste navegador"}</span>
      </span>
     </button>
    </div>
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
-  <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+  <header className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
    <div className="flex items-center justify-between gap-2 px-4 py-3">
-    <div className="flex min-w-0 items-center gap-2.5">
-     <div className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></div>
-     <div className="truncate text-[17px] font-extrabold tracking-tight text-slate-900">BancoIQ</div>
-    </div>
+    <button onClick={()=>setMostrarLanding(true)} title="Página inicial do BancoIQ" aria-label="Página inicial do BancoIQ"
+     className="flex min-w-0 items-center gap-2.5 rounded-xl text-left">
+     <span className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
+     <span className="text-[17px] font-extrabold tracking-tight text-slate-900">BancoIQ</span>
+    </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={18}/></button>
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
@@ -1141,13 +1367,52 @@ export default function Home() {
     </div>
    </div>
   </header>
-  <div className={`conteudo-app ${sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[248px]"}`}>
-   <div className="mx-auto w-full max-w-[1180px] px-3 pb-48 pt-4 sm:px-5 sm:pt-5 lg:px-7 lg:pb-32">
+  <div className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[248px]"}`}>
+   <div className={`mx-auto w-full px-3 pt-4 sm:px-5 sm:pt-5 lg:px-7 ${sidebarRecolhida&&!emProvaSimulado?"max-w-[1320px]":"max-w-[1180px]"} ${emProvaSimulado?"pb-10 lg:pb-10":"pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-32"}`}>
    <section className="min-w-0 space-y-3.5">
 
    {view==="painel" && <>
     {demoBanner}
     {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
+    {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
+      const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
+        return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);
+      const rodando = !!timerSessao && timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
+      const pausado = !!timerSessao && !timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
+      const pedir = (evento:string, rotulo:string) => { const antes = timerSessao?.rodando;
+        window.dispatchEvent(new Event(evento));
+        window.setTimeout(()=>{ try{ const e=JSON.parse(localStorage.getItem(`bancoiq_cronometro_estudos_${donoOffline}`)||"null");
+          if(evento!=="bancoiq:iniciar-timer" && !!e?.rodando===!!antes && !!e===!!timerSessao)
+            setSessaoMsg(`Para ${rotulo}, toque na bolinha do cronômetro — ela comanda a sessão.`); }catch{} },700); };
+      return <div className="card-interativo rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-56">
+         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco · {proximoBloco.dia}</div>
+         <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{proximoBloco.disciplina}</div>
+         <p className="mt-0.5 text-xs leading-5 text-slate-500">Mesma matéria na Hoje, na barra do cronômetro e no Planejamento (grade por dia).</p>
+        </div>
+        <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
+         <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje · meta 3h</div></div>
+         <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(semanaMin)}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">últimos 7 dias</div></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+         {!timerSessao || timerSessao.faseIdx>=FASES_MIN.length
+           ? <button onClick={()=>pedir("bancoiq:iniciar-timer","iniciar")} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Iniciar sessão</button>
+           : rodando
+           ? <button onClick={()=>pedir("bancoiq:pausar-timer","pausar")} aria-pressed={true} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600"><Pause size={16}/> Pausar · rodando</button>
+           : <button onClick={()=>pedir("bancoiq:retomar-timer","continuar")} aria-pressed={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Continuar · pausado</button>}
+         {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Encerrar e gravar</button>}
+         <button onClick={()=>{setSubjectFilter(proximoBloco.disciplina); setIndex(0); setView("resolver"); window.scrollTo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
+         <button onClick={()=>setView("planejamento")} className="text-sm font-semibold text-slate-500 underline-offset-4 hover:underline">Planejamento</button>
+        </div>
+       </div>
+       <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.min(100,Math.round(hojeMin/180*100))} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de 3 horas de hoje">
+        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100,hojeMin/180*100)}%`}}/></div>
+       <p className="mt-1.5 text-xs text-slate-500">{hojeMin>=180?"Meta de 3h de hoje batida.":`Faltam ${fmtMinutos(180-hojeMin)} para as 3h de hoje.`} O tempo líquido do cronômetro grava sozinho neste aparelho{usuario?"":" (visitante: sem sincronizar entre aparelhos)"}.</p>
+       {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
+      </div>; })()}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit}/>
     {offlineCard}
     {apiStats && apiStats.attempts>0 && <div className="card-interativo flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 rounded-2xl bg-white px-4 py-3 text-center text-sm shadow-sm" role="status">
@@ -1157,7 +1422,21 @@ export default function Home() {
       <button onClick={()=>setView("desempenho")} className="ml-auto font-semibold text-blue-600 hover:underline">Ver desempenho</button>
     </div>}
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-     <div className={card}><h2 className="font-bold">Questões por disciplina</h2>{!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>:bySubject.length&&!isDemo?<div className="mt-4 space-y-3">{bySubject.map(([s,n])=><div key={s}><div className="flex justify-between text-sm"><span className="text-slate-700">{s}</span><b className="tabular-nums">{fmtNum(n)}</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-blue-500" style={{width:`${Math.round(n/Math.max(1,apiQuestions.length)*100)}%`}}/></div></div>)}</div>:<p className="mt-3 text-sm text-slate-500">Importe um simulado para ver a distribuição.</p>}</div>
+     <div className={card}><h2 className="font-bold">Questões por disciplina</h2>
+      <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
+      {!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
+      :bySubject.length&&!isDemo?<div className="mt-3 space-y-1">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
+        const share=apiQuestions.length?Math.round(n/apiQuestions.length*100):0;
+        return <button key={s} onClick={()=>{setSubjectFilter(s); setIndex(0); setView("resolver"); window.scrollTo({top:0});}}
+         title={`${s}: ${plural(n,"questão","questões")} (${share}% do acervo). Toque para resolver.`}
+         className="group block w-full rounded-xl px-2 py-1.5 text-left transition hover:bg-blue-50">
+         <span className="flex items-baseline justify-between gap-2 text-sm">
+          <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s}</span>
+          <b className="shrink-0 tabular-nums text-slate-900">{fmtNum(n)} <span className="text-xs font-semibold text-slate-400">· {share}%</span></b></span>
+         <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-slate-100">
+          <span className="block h-full rounded-full bg-blue-500 transition-all group-hover:bg-blue-600" style={{width:`${Math.max(2,Math.round(n/maior*100))}%`}}/></span>
+        </button>; })}</div>
+      :<p className="mt-3 text-sm text-slate-500">Importe um material ou adicione o acervo base para ver a distribuição.</p>}</div>
      <div className="painel-roxo flex flex-col justify-center rounded-2xl p-4 text-white">
       <div className="flex items-center gap-2 font-semibold"><Play size={18}/> Pronto para estudar?</div>
       <p className="mt-1.5 text-sm leading-6 text-violet-100">3 minutos por questão. O cronômetro só começa ao clicar em Iniciar.</p>
@@ -1253,7 +1532,7 @@ export default function Home() {
    {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
 
    {view==="acervo" && <>
-    <div><h1 className="titulo-tela">Meu acervo</h1>
+    <div><h1 className="titulo-tela">Acervo</h1>
     <p className="mt-1 text-sm leading-6 text-slate-600">{apiQuestions.length?plural(apiQuestions.length,"questão","questões")+" no seu banco":"Seu banco de questões, mapas mentais e lei seca."}{!usuario?" Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.":""}</p></div>
     <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
@@ -1323,7 +1602,7 @@ export default function Home() {
     </div></>}
 
    {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
-    <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline}
+    <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
       urlComAluno={comAluno} stats={apiStats} questions={base} sources={sources} history={historyEfetivo}
       disciplinas={EDITAL} ir={(v)=>{setView(v as View); window.scrollTo({top:0});}}
       revisarQuestoes={redoQuestions}
@@ -1332,8 +1611,8 @@ export default function Home() {
       importar={()=>setView("importar")} estudarDisciplina={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver"); window.scrollTo({top:0});}}/>}
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-start justify-between gap-3">
-     <div><h1 className="titulo-tela">Desempenho</h1>
-     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta (<b>{usuario.email}</b>), em qualquer dispositivo.</>:<>Você está como visitante: o progresso fica só neste aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta</button> para sincronizar.</>}</p></div>
+     <div><h1 className="titulo-tela">Estatísticas</h1>
+     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta (<b>{usuario.email}</b>), em qualquer aparelho.</>:<>Você está como visitante: o progresso fica vinculado a este navegador e não aparece em outro aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
      <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button>
     </div>
     {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
@@ -1351,7 +1630,22 @@ export default function Home() {
      <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
     </div>
     <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
-    <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>{!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>:<div className="mt-4 space-y-4">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=><div key={s.subject}><div className="flex justify-between text-sm"><span className="text-slate-700">{s.subject}</span><b className="tabular-nums">{pct(s.correct,s.total)}% <span className="font-normal text-slate-400">({fmtNum(s.correct)}/{fmtNum(s.total)}{s.total<10?" · amostra pequena":""})</span></b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(s.correct,s.total)}%`}}/></div></div>)}</div>}</div>
+    <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
+     <p className="mt-0.5 text-xs text-slate-500">Escala de 0 a 100%. Faixas: abaixo de 50% reforçar · 50–69% em construção · 70% ou mais firme.</p>
+     {!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>
+     :<div className="mt-4 space-y-3">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
+       const faixa=p<50?"bg-red-500":p<70?"bg-amber-500":"bg-emerald-500";
+       const rotulo=p<50?"reforçar":p<70?"em construção":"firme";
+       return <div key={s.subject} className="group rounded-xl px-2 py-1.5 transition hover:bg-slate-50">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+         <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s.subject}</span>
+         <b className="tabular-nums">{p}% <span className="text-xs font-semibold text-slate-500">· {rotulo}</span> <span className="font-normal text-slate-400">({fmtNum(s.correct)}/{fmtNum(s.total)}{s.total<10?" · amostra pequena":""})</span></b></div>
+        <div className="relative mt-1.5 h-2.5 rounded-full bg-slate-100" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.subject}: ${p}% de acerto`}>
+         <div className={`h-full rounded-full transition-all ${faixa}`} style={{width:`${p}%`}}/>
+         <span className="absolute inset-y-0 left-1/2 w-px bg-white/70" aria-hidden/></div>
+       </div>; })}
+      <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-400" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
+     </div>}</div>
    </>}
 
    </section>
@@ -1429,7 +1723,7 @@ export default function Home() {
     </div>
    </div>
   </div>}
-  <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
+  <nav aria-label="Menu" className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-cols-5">
     {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} onClick={()=>{setView(id); window.scrollTo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
     <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>

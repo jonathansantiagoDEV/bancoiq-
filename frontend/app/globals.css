@@ -835,3 +835,61 @@ nav[aria-label="Menu"]{box-shadow:0 -10px 30px -18px rgba(46,16,101,.5);}
 .dark .entrada-cartao{box-shadow:0 2px 6px rgba(0,0,0,.6),0 32px 80px -24px rgba(0,0,0,.9);}
 input,select,textarea{box-shadow:inset 0 1px 3px rgba(46,16,101,.07);}
 .dark input,.dark select,.dark textarea{box-shadow:inset 0 1px 3px rgba(0,0,0,.45);}
+
+/* ===== Correções 15/12 noite: claro sem lilás lavado, sidebar, hover,
+   barra inferior e tooltips (só CSS, sem tocar componentes) ===== */
+/* Tema claro neutro: fundo cinza-claro, superfícies brancas, borda
+   slate; o violeta fica como acento (primário/hover), não como véu. */
+:root{
+  --fundo:#f6f7f9; --superficie:#ffffff; --superficie-2:#eef0f4;
+  --borda:rgba(15,23,42,.10); --texto:#1c2433; --texto-2:#5b6577;
+  --sombra:0 1px 2px rgba(15,23,42,.06),0 6px 16px -8px rgba(15,23,42,.16),0 18px 36px -24px rgba(15,23,42,.24);
+  --sombra-hover:0 2px 4px rgba(15,23,42,.08),0 12px 24px -10px rgba(109,40,217,.30),0 26px 48px -24px rgba(109,40,217,.38);
+}
+body{background:var(--fundo);color:var(--texto);}
+.dark body{background:
+  radial-gradient(1100px 540px at 88% -12%,rgba(124,58,237,.30),transparent 60%),
+  radial-gradient(840px 540px at -14% 108%,rgba(88,28,135,.26),transparent 60%),
+  var(--fundo);}
+.entrada-fundo{background:
+  radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.16),transparent 60%),
+  radial-gradient(700px 480px at -10% 110%,rgba(109,40,217,.10),transparent 60%),var(--fundo);}
+.conta-secao{background:#f7f8fa;border-color:rgba(15,23,42,.08);}
+.dark .conta-secao{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);}
+.bg-blue-50{background-color:#f1eafd !important;}
+.hover\:bg-blue-50:hover{background-color:#ece4fc !important;}
+.dark .bg-blue-50{background-color:#221a3d !important;}
+.dark .hover\:bg-blue-50:hover{background-color:#221a3d !important;}
+/* sidebar: itens nunca cortados — nav rola, topo e rodapé encolhem zero */
+.sidebar-app > nav{flex:1 1 auto;min-height:0;overflow-y:auto;}
+.sidebar-app > div:last-child{flex-shrink:0;}
+.sidebar-app .menu-item{padding-top:7px;padding-bottom:7px;}
+@media(max-height:760px){
+  .sidebar-app .menu-item{padding-top:5px;padding-bottom:5px;font-size:13.5px;}
+  .sidebar-app .sidebar-extra{display:none;}
+}
+/* recolhida: conteúdo alarga (page sobe o max-w) + tooltip próprio */
+.sidebar-recolhida [data-rotulo]{position:relative;}
+.sidebar-recolhida [data-rotulo]::after{
+  content:attr(data-rotulo);position:absolute;left:calc(100% + 12px);top:50%;
+  transform:translateY(-50%) translateX(-4px);z-index:60;white-space:nowrap;
+  background:#1c2433;color:#fff;font-size:12px;font-weight:600;line-height:1;
+  padding:7px 10px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.35);
+  opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;}
+.sidebar-recolhida [data-rotulo]:hover::after,
+.sidebar-recolhida [data-rotulo]:focus-visible::after{
+  opacity:1;transform:translateY(-50%) translateX(0);}
+.dark .sidebar-recolhida [data-rotulo]::after{background:#eceaf4;color:#17122a;}
+/* hover de disciplina/KPI mais forte e legível */
+@media(hover:hover) and (pointer:fine){
+  section .grid.md\:grid-cols-2 > button:hover{
+    transform:translateY(-4px) scale(1.005);
+    border-color:rgba(124,58,237,.75);
+    box-shadow:0 4px 8px rgba(15,23,42,.08),0 20px 40px -16px rgba(109,40,217,.55);}
+  section .grid.grid-cols-2.xl\:grid-cols-4 > div:hover,
+  .kpi-card:hover{transform:translateY(-4px);border-color:rgba(124,58,237,.7);}
+}
+/* barra inferior não corta conteúdo: respiro + safe-area + scroll pad */
+html{scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){html{scroll-padding-bottom:150px;}}
+nav[aria-label="Menu"]{padding-bottom:env(safe-area-inset-bottom);}

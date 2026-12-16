@@ -160,6 +160,10 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     tema: Mapped[str] = mapped_column(String(20), default="automatico")  # claro | escuro | automatico
     foto_perfil: Mapped[str] = mapped_column(Text, default="")  # data URL JPEG 256x256 (pequena)
+    # Aceite dos termos de uso: versão aceita + quando (vazio = ainda não
+    # registrado; contas antigas não são bloqueadas, a tela pede o aceite).
+    termos_versao: Mapped[str] = mapped_column(String(20), default="")
+    termos_aceitos_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class AuthSession(Base):
@@ -306,3 +310,42 @@ class BancoUsuario(Base):
     base_ativada: Mapped[bool] = mapped_column(Boolean, default=False)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     ativado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+class PasswordResetToken(Base):
+    """Token de recuperação de senha: no banco fica só o SHA-256, com
+    validade curta e uso único. Pedir um novo invalida os anteriores."""
+    __tablename__ = "password_reset_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SessaoEstudo(Base):
+    """Sessão do cronômetro de estudos gravada no servidor.
+
+    O aparelho avisa iniciar/encerrar; a duração é calculada no servidor
+    (encerrado - iniciado - pausas), nunca aceita pronta do cliente, para
+    o total de horas não depender de relógio adulterado nem sumir ao
+    trocar de aparelho. client_id (gerado no aparelho) torna iniciar/
+    encerrar idempotentes: reenviar a mesma chamada não duplica sessão.
+    Dono no padrão do progresso: 'user:<id>' ou 'aluno:<id>'."""
+    __tablename__ = "sessoes_estudo"
+    __table_args__ = (UniqueConstraint("owner_id", "client_id",
+                                       name="uq_sessao_estudo_owner_client"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    tipo: Mapped[str] = mapped_column(String(30), default="cronometro")  # cronometro | bloco | livre
+    disciplina: Mapped[str] = mapped_column(String(120), default="")
+    topico: Mapped[str] = mapped_column(String(160), default="")
+    status: Mapped[str] = mapped_column(String(20), default="em_andamento", index=True)  # em_andamento | encerrada | abandonada
+    iniciado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    encerrado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    pausas_segundos: Mapped[int] = mapped_column(Integer, default=0)
+    duracao_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    meta_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

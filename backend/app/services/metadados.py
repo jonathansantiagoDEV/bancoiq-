@@ -26,6 +26,7 @@ from sqlalchemy import inspect, text, func
 from sqlalchemy.orm import Session
 
 from ..models import Question, SourceFile
+from . import curadoria
 
 NIVEIS = ("medio", "superior")
 FONTES = ("oficial_fcc", "inedita", "material_john")
@@ -208,6 +209,15 @@ def backfill(db: Session, owner: str) -> dict:
 
     resultado["seed_etiquetadas"] = etiquetar(seed_ids, "medio", "material_john")
     resultado["lote_etiquetadas"] = etiquetar(lote_ids, "medio", "inedita")
+    # exam_board tem default "FCC": inédita/material herdava a banca e o
+    # contador atribuía tudo à FCC. Limpa a banca de quem não é oficial
+    # (só o default exato; banca real de outra fonte não é tocada aqui
+    # porque fonte vazia não entra nesta regra).
+    resultado["banca_limpa"] = (db.query(Question)
+        .filter(Question.owner_id == owner,
+                Question.fonte.in_(("inedita", "material_john")),
+                Question.exam_board == "FCC")
+        .update({Question.exam_board: ""}, synchronize_session=False))
     # o registro do arquivo acompanha (sem sobrescrever o que já foi informado)
     for f in arquivos:
         if f.id in seed_ids:
@@ -256,16 +266,44 @@ def normalizar_filtros(brutos: dict) -> dict:
     return filtros
 
 
+# Dimensões que só existem em prova oficial: banca/ano/órgão/cargo.
+# Questão inédita ou do material NÃO é da FCC só porque exam_board tem
+# default "FCC" — contar/filtrar essas dimensões sem exigir
+# fonte='oficial_fcc' atribuía 2.085 questões à FCC quando as oficiais
+# com ano somavam ~253. Com a restrição, contador e filtro batem.
+_DIMENSOES_OFICIAIS = {"banca", "ano", "orgao", "cargo"}
+
+
 def aplicar_filtros(query, filtros: dict, ignorar: str | None = None):
     """Aplica os filtros numa query de Question (opcionalmente pulando uma
     dimensão — usado nas facetas, para a contagem de cada opção refletir os
     OUTROS filtros, não ela mesma)."""
-    for nome, valor in (filtros or {}).items():
+    filtros = filtros or {}
+    # banca/ano/órgão/cargo só valem para oficial FCC (ver acima). Se o
+    # aluno também filtrou fonte=inédita, o resultado é vazio de verdade,
+    # não uma atribuição errada à banca.
+    if any(nome in filtros and nome != ignorar
+           for nome in _DIMENSOES_OFICIAIS):
+        query = query.filter(Question.fonte == "oficial_fcc")
+    for nome, valor in filtros.items():
         if nome == ignorar:
             continue
         coluna = DIMENSOES[nome]
         if nome == "ano":
             query = query.filter(coluna == valor)
+        elif nome == "disciplina":
+            # apelidos antigos ("Português") contam como a disciplina do
+            # edital ("Língua Portuguesa") no filtro e no contador
+            rotulos = [r.lower() for r in
+                       curadoria.apelidos_da_disciplina(str(valor))]
+            query = query.filter(
+                func.lower(func.coalesce(coluna, "")).in_(rotulos))
+        elif nome == "assunto" and curadoria.eh_sem_classificacao(str(valor)):
+            # "A classificar" = sem tópico de verdade, incluindo tópico
+            # gravado igual ao nome da disciplina pelo importador
+            rotulos = [r.lower() for r in curadoria.rotulos_sem_topico()]
+            query = query.filter(
+                func.lower(func.coalesce(coluna, "")).in_(rotulos))
         elif nome in _POR_TRECHO:
             trecho = str(valor).lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             query = query.filter(func.lower(coluna).like(f"%{trecho}%", escape="\\"))
@@ -279,11 +317,20 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     coluna = DIMENSOES[dimensao]
     q = (db.query(coluna, func.count(Question.id))
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
+    if dimensao in _DIMENSOES_OFICIAIS:
+        # contador de banca/ano/órgão/cargo só soma oficial FCC
+        q = q.filter(Question.fonte == "oficial_fcc")
     q = aplicar_filtros(q, filtros, ignorar=dimensao)
     linhas = q.group_by(coluna).all()
     cont = {}
     for valor, n in linhas:
         chave = "" if valor is None else valor
+        if dimensao == "disciplina":
+            chave = curadoria.disciplina_canonica(str(chave))
+        elif dimensao == "assunto":
+            # sem o subject aqui, tópico igual a nome de disciplina
+            # também é "sem tópico" (ver curadoria.topico_canonico)
+            chave = curadoria.topico_canonico("", str(chave))
         cont[chave] = cont.get(chave, 0) + n
     for valor in sempre:
         cont.setdefault(valor, 0)
@@ -300,16 +347,33 @@ def facetas(db: Session, owner: str, filtros: dict) -> dict:
     base = (db.query(Question.id)
             .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
     ids = [i for (i,) in aplicar_filtros(base, filtros).order_by(Question.id).all()]
+    fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES)
+    anos = _contagens(db, owner, filtros, "ano")
+    por_fonte = {str(i["valor"]): i["questoes"] for i in fontes}
+    oficiais = por_fonte.get("oficial_fcc", 0)
+    oficiais_com_ano = sum(i["questoes"] for i in anos
+                           if str(i["valor"]) not in ("", "None"))
     return {
         "total": len(ids),
         "ids": ids,
         "filtros": filtros,
+        # Contadores por fonte, explícitos e somando o total dos outros
+        # filtros: oficial FCC é SÓ oficial; inédita/material nunca
+        # entram em banca/ano/órgão.
+        "por_fonte": {
+            "oficial_fcc": oficiais,
+            "inedita": por_fonte.get("inedita", 0),
+            "material_john": por_fonte.get("material_john", 0),
+            "sem_fonte": por_fonte.get("", 0),
+        },
+        "oficiais_fcc": oficiais,
+        "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),
         "disciplinas": _contagens(db, owner, filtros, "disciplina"),
         "assuntos": _contagens(db, owner, filtros, "assunto")[:500],
         "bancas": _contagens(db, owner, filtros, "banca"),
-        "anos": _contagens(db, owner, filtros, "ano"),
+        "anos": anos,
         "orgaos": _contagens(db, owner, filtros, "orgao"),
         "cargos": _contagens(db, owner, filtros, "cargo"),
         "niveis": _contagens(db, owner, filtros, "nivel", sempre=NIVEIS),
-        "fontes": _contagens(db, owner, filtros, "fonte", sempre=FONTES),
+        "fontes": fontes,
     }

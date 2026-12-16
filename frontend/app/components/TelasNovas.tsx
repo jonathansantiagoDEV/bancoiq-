@@ -13,6 +13,11 @@ type Props = {
   ir:(v:string)=>void; revisarQuestoes:(ids:number[],titulo:string)=>void;
   abrirLei:()=>void; abrirMapas:()=>void; importar:()=>void;
   estudarDisciplina?:(d:string)=>void;
+  /** Fonte única do próximo bloco/matéria do dia. A page já calcula
+      disciplinaDoDia (para o cronômetro) mas ainda não passa aqui:
+      quando passar, Planejamento usa isto em vez da grade local. */
+  proximoBloco?: { disciplina:string; minutos?:number; motivo?:string } | string;
+  disciplinaDoDia?: string;
 };
 const PROVA = new Date("2027-02-28T08:00:00-03:00");
 const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
@@ -20,7 +25,15 @@ const titulo = "text-[24px] font-extrabold tracking-tight text-slate-900 sm:text
 const sub = "mt-1 text-sm leading-6 text-slate-500";
 function useLocal<T>(chave:string, inicial:T){
   const [valor,setValor] = useState<T>(inicial);
-  useEffect(()=>{ try{ const v=localStorage.getItem(chave); if(v) setValor(JSON.parse(v)); }catch{} },[chave]);
+  useEffect(()=>{ const ler=()=>{ try{ const v=localStorage.getItem(chave); if(v) setValor(JSON.parse(v)); }catch{} };
+    ler();
+    const aoMudar=(e:Event)=>{ const d=(e as CustomEvent).detail;
+      if(e.type==="storage" && (e as StorageEvent).key!==chave) return;
+      if(e.type!=="storage" && d?.chave && d.chave!==chave) return; ler(); };
+    window.addEventListener("storage",aoMudar);
+    window.addEventListener("bancoiq:sessoes-log",aoMudar);
+    return ()=>{ window.removeEventListener("storage",aoMudar);
+      window.removeEventListener("bancoiq:sessoes-log",aoMudar); }; },[chave]);
   const salvar = (v:T|((a:T)=>T)) => setValor(prev=>{ const n = typeof v==="function" ? (v as any)(prev) : v;
     try{ localStorage.setItem(chave, JSON.stringify(n)); }catch{} return n; });
   return [valor,salvar] as const;
@@ -29,7 +42,10 @@ const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
 const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const nomeArquivoLimpo = (nome: string) => {
   const semExt = (nome || "Arquivo importado").replace(/\.[a-z0-9]{2,5}$/i, "");
-  const limpo = semExt.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const limpo = semExt
+    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final|v\d+)\b/gi, " ")
+    .replace(/\b[0-9a-f]{12,}\b/gi, " ")
+    .replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "Arquivo importado";
 };
 const rotuloAssunto = (v: string) =>
@@ -130,7 +146,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       p.ultimoSimulado?"meta 80+/100":"sem dados ainda"],
   ];
   const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
-    setExtras([...extras,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
+    setExtras(x=>[...x,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
   return <div className="space-y-3.5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className={titulo}>Objetivos</h1>
@@ -212,17 +228,23 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           {(p.revisao?.vencidas??0)>0?"Revisar agora":"Abrir a fila de hoje"}</button></div>
       <div className={card}><div className="text-base font-bold text-slate-900">Meus objetivos</div>
         {extras.length===0
-          ? <p className="mt-1.5 text-sm leading-6 text-slate-600">
-              Nenhum objetivo extra ainda. Use <b>Novo objetivo</b> para marcar
-              uma meta curta da semana.</p>
+          ? <><p className="mt-1.5 text-sm leading-6 text-slate-600">
+              Nenhum objetivo extra ainda. Toque numa meta curta para
+              começar, ou use <b>Novo objetivo</b>.</p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {["Revisar os erros de hoje","30 min de Português","Fechar 1 bloco de 50 min","Lista de erros por lei e artigo"].map(t=>
+                <button key={t} onClick={()=>setExtras(x=>[...x,{id:Date.now()+Math.random(),texto:t,feito:false}])}
+                  className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">
+                  + {t}</button>)}
+            </div></>
           : <ul className="mt-2 space-y-1.5">{extras.map(o=><li key={o.id}
               className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
-              <button onClick={()=>setExtras(extras.map(x=>x.id===o.id?{...x,feito:!x.feito}:x))}
+              <button onClick={()=>setExtras(xs=>xs.map(x=>x.id===o.id?{...x,feito:!x.feito}:x))}
                 aria-label={o.feito?"Desmarcar objetivo":"Marcar objetivo como feito"}
                 className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${o.feito?"border-emerald-600 bg-emerald-600 text-white":"border-slate-300 text-transparent"}`}>
                 <Check size={14}/></button>
               <span className={`min-w-0 flex-1 text-sm font-medium ${o.feito?"text-slate-400 line-through":"text-slate-800"}`}>{o.texto}</span>
-              <button onClick={()=>setExtras(extras.filter(x=>x.id!==o.id))}
+              <button onClick={()=>setExtras(xs=>xs.filter(x=>x.id!==o.id))}
                 aria-label="Excluir objetivo" className="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
                 <Trash2 size={16}/></button></li>)}</ul>}
       </div>
@@ -248,7 +270,9 @@ function Planejamento(p:Props & {dias:number}){
     setBaseSemana({semana:chaveSemana,tentativas:p.stats.attempts??0}); },[p.stats,chaveSemana]); // eslint-disable-line
   const questoesSemana = baseSemana?.semana===chaveSemana && p.stats
     ? Math.max(0,(p.stats.attempts??0)-baseSemana.tentativas) : 0;
-  const gradePadrao = ["Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito Administrativo","Direito da Criança e do Adolescente","Legislação da Defensoria","Língua Portuguesa"];
+  // Mesma sequência seg→dom da disciplinaDoDia da page (fonte única
+  // ideal é a prop proximoBloco/disciplinaDoDia, ainda não passada).
+  const gradePadrao = ["Direito Administrativo","Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria"];
   const [grade,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
   const diasSemana = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
   const hojeIdx = (hojeD.getDay()+6)%7;
@@ -258,6 +282,21 @@ function Planejamento(p:Props & {dias:number}){
     ["dia","Grade por dia","Matéria fixa por dia da semana, como o cronograma atual.","Previsível; um dia perdido vira buraco na grade."],
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,Math.round(valor/meta*100)):0;
+  const blocoProp = typeof p.proximoBloco==="string" ? {disciplina:p.proximoBloco}
+    : p.proximoBloco?.disciplina ? p.proximoBloco
+    : p.disciplinaDoDia ? {disciplina:p.disciplinaDoDia} : null;
+  // Peso real do bloco: questoes e erros da disciplina no seu banco.
+  const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
+  const pesoDe = (d:string)=>{
+    const cache = pesoCache.get(d); if(cache) return cache;
+    const qs = p.questions.filter(q=>q.subject===d);
+    const errosIds = new Set(p.history?.error_ids??[]);
+    const erros = qs.filter(q=>errosIds.has(q.id)).length;
+    const pct = p.questions.length ? Math.round(qs.length/p.questions.length*100) : 0;
+    const minutos = qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
+    const peso = { questoes:qs.length, erros, pct, minutos };
+    pesoCache.set(d,peso); return peso;
+  };
   return <div className="space-y-4">
     <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Escolha o formato — cada um mostra sua tela própria. {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="tablist" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
@@ -270,20 +309,23 @@ function Planejamento(p:Props & {dias:number}){
 
     {formato==="ciclo" && <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><div className="font-bold">Fila de blocos · 50 min cada</div>
+        <div><div className="font-bold">Fila de blocos · tempo pelo peso da disciplina</div>
         <p className="mt-0.5 text-xs text-slate-500">Concluir um bloco avança a fila para o próximo. Estudar abre questões da disciplina do bloco.</p></div>
         <button onClick={()=>setFeitos([])} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       {atual>=0 && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{atual+1}</span>
-        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Bloco atual · 50 min</div>
-          <div className="break-words font-extrabold leading-snug">{blocos[atual]}</div></div>
+        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Bloco atual · {pesoDe(blocos[atual]).minutos} min{blocoProp&&blocoProp.disciplina===blocos[atual]?" · matéria do dia":""}</div>
+          <div className="break-words font-extrabold leading-snug">{blocos[atual]}</div>
+          <div className="mt-0.5 text-xs text-violet-100">{pesoDe(blocos[atual]).questoes} {plural(pesoDe(blocos[atual]).questoes,"questão","questões")} no banco ({pesoDe(blocos[atual]).pct}%){pesoDe(blocos[atual]).erros?` · ${pesoDe(blocos[atual]).erros} ${plural(pesoDe(blocos[atual]).erros,"erro seu","erros seus")}`:""}</div></div>
         <button onClick={()=>estudar(blocos[atual])} className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
         <button onClick={()=>setFeitos(f=>[...f,atual])} className="rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
       </div>}
       {atual<0 && blocos.length>0 && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-emerald-50 p-4">
         <Check className="text-emerald-600" size={22}/><p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-emerald-900">Volta completa! Todas as disciplinas passaram pela fila.</p>
         <button onClick={()=>setFeitos([])} className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white">Começar nova volta</button></div>}
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">{blocos.map((d,i)=>{
+      <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">Demais blocos da volta</div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">{blocos.map((d,i)=>{
+        if(i===atual) return null; // atual ja esta no destaque acima (sem duplicar)
         const feito = feitos.includes(i), ehAtual = i===atual;
         return <div key={d} className={`flex items-center gap-3 rounded-xl border p-3 transition hover:border-violet-300 ${ehAtual?"border-violet-500 bg-violet-50":"border-slate-200 bg-white"}`}>
           <button aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`}
@@ -291,11 +333,11 @@ function Planejamento(p:Props & {dias:number}){
             className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
           <div className="min-w-0 flex-1"><div className="line-clamp-2 break-words text-sm font-semibold leading-snug" title={d}>{d}</div>
-          <div className="text-xs text-slate-500">{feito?"Concluído":ehAtual?"Agora":"Pendente"} · 50 min</div></div>
+          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
           <button onClick={()=>estudar(d)} className="shrink-0 rounded-full border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${blocos.length?Math.round(feitos.length/blocos.length*100):0}%`}}/></div>
-      <p className="mt-2 text-xs font-medium text-slate-600">{feitos.length} de {blocos.length} {plural(blocos.length,"bloco","blocos")} nesta volta · {(blocos.length*50/60).toFixed(1).replace(".",",")}h por volta completa.</p>
+      <p className="mt-2 text-xs font-medium text-slate-600">{feitos.length} de {blocos.length} {plural(blocos.length,"bloco","blocos")} nesta volta · {(blocos.reduce((n,d)=>n+pesoDe(d).minutos,0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
     </div>}
 
     {formato==="semana" && <div className="grid items-start gap-4 xl:grid-cols-[1fr_340px]">
@@ -311,6 +353,13 @@ function Planejamento(p:Props & {dias:number}){
             <b className="tabular-nums">{questoesSemana} de {metas.questoes} · {barra(questoesSemana,metas.questoes)}%</b></div>
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`}}/></div>
             <p className="mt-1.5 text-xs text-slate-500">Contagem da semana a partir do seu total de respostas{baseSemana?.semana===chaveSemana?"":", calibrando agora"}.</p></div>
+          <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
+            {(()=>{ const diasRestantes = 7-hojeIdx;
+              const faltaMin = Math.max(0,metas.horas*60-minutosSemana);
+              const faltaQ = Math.max(0,metas.questoes-questoesSemana);
+              return faltaMin===0&&faltaQ===0 ? "Metas da semana fechadas. O resto é revisão e erro."
+                : <>Faltam <b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b> e <b>{faltaQ} {plural(faltaQ,"questão","questões")}</b> em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {Math.ceil(faltaMin/diasRestantes)} min e {Math.ceil(faltaQ/diasRestantes)} questões por dia.</>; })()}
+          </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <button onClick={()=>p.ir("resolver")} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Resolver questões</button>
@@ -341,7 +390,8 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Troque a matéria de qualquer dia — fica salvo. Hoje está destacado.</p></div>
         <button onClick={()=>setGrade(gradePadrao)} className="text-xs font-semibold text-violet-600 underline">Restaurar grade sugerida</button></div>
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{diasSemana.map((dia,i)=>{
-        const ehHoje = i===hojeIdx; const disc = grade[i] ?? gradePadrao[i];
+        const ehHoje = i===hojeIdx;
+        const disc = ehHoje && blocoProp ? blocoProp.disciplina : (grade[i] ?? gradePadrao[i]);
         return <div key={dia} className={`rounded-2xl border-2 p-4 transition hover:border-violet-300 ${ehHoje?"border-violet-600 bg-violet-50":"border-slate-200 bg-white"}`}>
           <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia}</span>
             {ehHoje&&<span className="rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white">HOJE</span>}</div>
@@ -353,37 +403,67 @@ function Planejamento(p:Props & {dias:number}){
           <p className="mt-2 text-xs text-slate-500">75 min matéria principal + 30 min Português + 60 min manutenção + 15 min erros.</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
-        <div className="rounded-2xl bg-violet-700 p-4 text-white">
-          <div className="font-extrabold">Hoje: {grade[hojeIdx] ?? gradePadrao[hojeIdx]}</div>
-          <p className="mt-1.5 text-sm leading-6 text-violet-100">Comece pela matéria do dia, feche com a lista de erros por lei e artigo.</p>
-          <button onClick={()=>estudar(grade[hojeIdx] ?? gradePadrao[hojeIdx])} className="mt-3 w-full rounded-full bg-white py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
-        </div>
       </div>
     </div>}
   </div>;
 }
 
 function Sessoes(p:Props & {acerto:number|null}){
-  const [log] = useLocal<Record<string,number>>(`bancoiq_sessoes_log_${p.dono}`,{});
-  const hoje = new Date().toISOString().slice(0,10);
-  const soma = (dias:number)=>Object.entries(log).filter(([d])=>(Date.now()-new Date(d).getTime())<dias*86400000)
-    .reduce((n,[,v])=>n+v,0);
-  const fmt = (min:number)=>min?`${Math.floor(min/60)}h${String(min%60).padStart(2,"0")}`:"sem dados";
+  const [log,setLog] = useLocal<Record<string,number>>(`bancoiq_sessoes_log_${p.dono}`,{});
+  const [timer,setTimer] = useState<{temSessao:boolean;rodando:boolean}|null>(null);
+  const [minManual,setMinManual] = useState("");
+  const [msgSessao,setMsgSessao] = useState("");
+  useEffect(()=>{
+    const aoEstado=(e:Event)=>setTimer((e as CustomEvent).detail);
+    window.addEventListener("bancoiq:timer-estado",aoEstado);
+    window.dispatchEvent(new Event("bancoiq:consultar-timer"));
+    return ()=>window.removeEventListener("bancoiq:timer-estado",aoEstado);
+  },[]);
+  const hoje = isoDia(new Date());
+  const soma = (dias:number)=>{ const limite=new Date(); limite.setDate(limite.getDate()-(dias-1));
+    const chave=isoDia(limite);
+    return Object.entries(log).filter(([d])=>d>=chave&&d<=hoje).reduce((n,[,v])=>n+(Number(v)||0),0); };
+  const fmt = (min:number)=>{ const m=Math.round(min); return m?`${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`:"sem dados"; };
   let seguidos = 0; const d = new Date();
-  while(log[d.toISOString().slice(0,10)]){ seguidos++; d.setDate(d.getDate()-1); }
+  if(!log[isoDia(d)]) d.setDate(d.getDate()-1); // hoje ainda sem registro nao quebra a sequencia
+  while(log[isoDia(d)]){ seguidos++; d.setDate(d.getDate()-1); }
+  const registrarManual=(min:number)=>{
+    if(!Number.isFinite(min)||min<=0||min>600){ setMsgSessao("Informe minutos entre 1 e 600."); return; }
+    setLog(l=>({...l,[hoje]:(Number(l[hoje])||0)+Math.round(min)}));
+    setMinManual(""); setMsgSessao(`${Math.round(min)} min registrados hoje. O cronômetro também registra sozinho, minuto a minuto.`);
+  };
+  const botaoTimer = timer?.rodando
+    ? { rotulo:"Pausar timer", acao:()=>window.dispatchEvent(new Event("bancoiq:pausar-timer")) }
+    : timer?.temSessao
+    ? { rotulo:"Retomar timer", acao:()=>window.dispatchEvent(new Event("bancoiq:retomar-timer")) }
+    : { rotulo:"Iniciar timer", acao:()=>window.dispatchEvent(new Event("bancoiq:iniciar-timer")) };
   const tem = Object.keys(log).length>0 || (p.stats?.attempts??0)>0;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className={titulo}>Sessões de estudo</h1><p className={sub}>Tempo registrado pelo cronômetro e questões do seu progresso real. Tudo grátis, sem cadeado.</p></div>
-      <button onClick={()=>window.dispatchEvent(new Event("bancoiq:iniciar-timer"))}
-        className="flex items-center gap-2 rounded-full bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-violet-800"><Clock3 size={17}/> Iniciar timer</button>
+      <button onClick={botaoTimer.acao}
+        className="flex items-center gap-2 rounded-full bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-violet-800"><Clock3 size={17}/> {botaoTimer.rotulo}</button>
     </div>
+    <form className={`${card} flex flex-wrap items-center gap-2`}
+      onSubmit={e=>{e.preventDefault();registrarManual(Number(minManual));}}>
+      <span className="text-sm font-bold text-slate-900">Registrar sessão de hoje</span>
+      {[25,50].map(m=><button key={m} type="button" onClick={()=>registrarManual(m)}
+        className="rounded-full border border-violet-200 bg-violet-50 px-3.5 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100">+{m} min</button>)}
+      <input value={minManual} onChange={e=>setMinManual(e.target.value)} inputMode="numeric"
+        placeholder="minutos" aria-label="Minutos estudados hoje para registrar"
+        className="w-28 rounded-full border border-slate-300 px-3.5 py-2 text-sm"/>
+      <button type="submit" disabled={!minManual.trim()}
+        className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">Registrar</button>
+      <span className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
+        Estudou fora do cronômetro? Registre aqui. Com o cronômetro, o tempo entra sozinho.</span>
+      {msgSessao && <p role="status" className="w-full text-sm font-medium text-emerald-800">{msgSessao}</p>}
+    </form>
     {!tem ? <div className={`${card} mx-auto flex max-w-xl flex-col items-center px-6 py-10 text-center`}>
       <span className="grid h-16 w-16 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={30}/></span>
       <div className="mt-4 text-lg font-extrabold text-slate-900">Nenhuma sessão registrada ainda</div>
       <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Inicie o timer ou responda questões: esta tela passa a mostrar hoje, últimos 7 e 30 dias, dias seguidos, ritmo por questão e o gráfico de acertos e erros — só com dado real. Seu acervo já tem {p.questions.length} {plural(p.questions.length,"questão","questões")} esperando.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
-        <button onClick={()=>window.dispatchEvent(new Event("bancoiq:iniciar-timer"))} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Iniciar timer</button>
+        <button onClick={botaoTimer.acao} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{botaoTimer.rotulo}</button>
         <button onClick={()=>p.ir("resolver")} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Resolver questões</button>
       </div></div>
     : <>
@@ -397,9 +477,9 @@ function Sessoes(p:Props & {acerto:number|null}){
         <Kpi key={r} rotulo={r} valor={v==="sem dados"?null:v}/>) }
     </div>
     <div className="grid items-stretch gap-4 lg:grid-cols-2">
-      <Pie title="Questões certas e erradas" empty="Responda questões para o gráfico nascer com dado real."
+      <Pie title="Questões certas e erradas" unidade="respostas" empty="Responda questões para o gráfico nascer com dado real."
         data={p.stats?.attempts?[{label:"Certas",value:p.stats.correct??0,color:OK_COLOR},{label:"Erradas",value:p.stats.wrong??Math.max(0,p.stats.attempts-(p.stats.correct??0)),color:ERR_COLOR}]:[]}/>
-      <Pie title="Progresso no acervo" empty="Sem questões no acervo ainda."
+      <Pie title="Progresso no acervo" unidade="questões" empty="Sem questões no acervo ainda."
         data={p.questions.length?[{label:"Respondidas",value:Math.min(p.questions.length,p.history?.answered_ids?.length??0),color:"#7c3aed"},{label:"Restantes",value:Math.max(0,p.questions.length-(p.history?.answered_ids?.length??0)),color:"#ddd6fe"}]:[]}/>
     </div>
     <div className={card}>
@@ -443,7 +523,13 @@ function Mural({dono}:{dono:string}){
           <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar tarefa"
             className="w-full rounded-full border border-slate-200 py-3 pl-11 pr-4 text-sm"/></div>
         <p className="mt-3 text-xs font-semibold text-slate-500">{buscando?`Busca em todos os dias · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")}`:`${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})} · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")} · ${visiveis.filter(t=>t.feita).length} ${plural(visiveis.filter(t=>t.feita).length,"concluída","concluídas")}`}</p>
-        {visiveis.length===0 ? <p className="py-6 text-center text-sm leading-6 text-slate-600">{buscando?"Nenhuma tarefa com esse texto.":tarefas.length?"Nada neste dia. Toque em outro dia no calendário ou adicione uma tarefa acima.":"Nenhuma tarefa ainda. Adicione a primeira acima — ela fica no dia selecionado."}</p>
+        {visiveis.length===0 ? <div className="py-5 text-center">
+          <p className="text-sm leading-6 text-slate-600">{buscando?"Nenhuma tarefa com esse texto.":tarefas.length?"Nada neste dia. Toque em outro dia no calendário, adicione acima ou pegue uma pronta:":"Nenhuma tarefa ainda. Pegue uma pronta ou adicione a sua acima — fica no dia selecionado."}</p>
+          {!buscando && <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {["Revisar erros vencidos","Português 30 min","Bloco de 50 min da matéria do dia","Fechar com lista de erros"].map(t=>
+              <button key={t} onClick={()=>setTarefas(ts=>[{id:Date.now()+Math.random(),texto:t,feita:false,data:diaSel},...ts])}
+                className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">+ {t}</button>)}
+          </div>}</div>
         : <div className="mt-4 space-y-2">{visiveis.map(t=>
           <div key={t.id} className="flex items-center gap-3 rounded-2xl border border-slate-100 p-3">
             <button aria-label={t.feita?"Reabrir tarefa":"Concluir tarefa"}
@@ -484,9 +570,9 @@ function Estante(p:Props){
       : <div className="mt-3 divide-y divide-slate-100">{p.sources.map((s:any)=>
         <div key={s.id} className="flex items-center gap-3 py-3">
           <FileText size={18} className="shrink-0 text-violet-600"/>
-          <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold" title={s.original_name}>{nomeArquivoLimpo(s.original_name)}</div>
+          <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold" >{nomeArquivoLimpo(s.original_name)}</div>
           <div className="text-xs text-slate-500">{s.questions} {plural(s.questions,"questão","questões")}{s.created_at?` · ${new Date(s.created_at).toLocaleDateString("pt-BR")}`:""}</div></div>
-          <button onClick={()=>p.ir("acervo")} className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold">Abrir</button>
+          <button onClick={p.importar} className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-violet-50">Ver em Importar</button>
         </div>)}</div>}
     </div>
   </div>;
@@ -531,11 +617,14 @@ function Flashcards(p:Props){
   const [criarOutro,setCriarOutro] = useState(false);
   const [abaEditor,setAbaEditor] = useState<"um"|"ia"|"omissao">("um");
   const [omissaoTexto,setOmissaoTexto] = useState("");
-  const [leiIa,setLeiIa] = useState("cf88"); const [artigoIa,setArtigoIa] = useState("5");
+  const [leiIa,setLeiIa] = useState("cf88"); const [artigoIa,setArtigoIa] = useState("");
   const [qtdIa,setQtdIa] = useState(5); const [gerando,setGerando] = useState(false);
   const [msg,setMsg] = useState("");
   // repetição espaçada simples e real: sei avança 1→3→7→15 dias,
   // não sei volta para amanhã; vencidos entram primeiro no baralho.
+  const [ocultos,setOcultos] = useLocal<string[]>(`bancoiq_flash_ocultos_${p.dono}`,[]);
+  const [mostrarVersoPreview,setMostrarVersoPreview] = useState(false);
+  useEffect(()=>{ setMostrarVersoPreview(false); },[form,editando]);
   const [agenda,setAgenda] = useLocal<Record<string,{etapa:number;vence:string}>>(
     `bancoiq_flash_agenda_${p.dono}`,{});
   const hoje = isoDia(new Date());
@@ -543,11 +632,11 @@ function Flashcards(p:Props){
     const deErros = erros.map(q=>({ id:`erro-${q.id}`, frente:q.statement,
       verso:`Alternativa ${q.correct_option}${q.explanation?` — ${q.explanation}`:""}${q.legal_basis?`\nFundamentação: ${q.legal_basis}`:""}`,
       disciplina:`${rotuloAssunto(q.subject)} · ${rotuloAssunto(q.topic)}`, origem:"Dos meus erros" }));
-    const todos = [...deErros, ...manuais];
+    const todos = [...deErros.filter(c=>!ocultos.includes(c.id)), ...manuais];
     return todos.sort((a,b)=>{
       const va = agenda[a.id]?.vence ?? "0000", vb = agenda[b.id]?.vence ?? "0000";
       return va.localeCompare(vb); });
-  },[erros,manuais,agenda]);
+  },[erros,manuais,agenda,ocultos]);
   const vencidos = baralho.filter(c=>(agenda[c.id]?.vence ?? "0000")<=hoje).length;
   const cardAtual = baralho[idx % Math.max(1,baralho.length)];
   const responder = (sabe:boolean)=>{ if(!cardAtual) return;
@@ -560,14 +649,15 @@ function Flashcards(p:Props){
       :"Sem problema: ele volta amanhã.");
     setVirado(false); setIdx(i=>i+1); };
   const criarManual = ()=>{ if(!frente.trim()||!verso.trim()) return;
-    if(editando){
-      setManuais(manuais.map(m=>m.id===editando?{...m,frente:frente.trim(),verso:verso.trim(),
+    if(editando && !editando.startsWith("erro-")){
+      setManuais(ms=>ms.map(m=>m.id===editando?{...m,frente:frente.trim(),verso:verso.trim(),
         disciplina:disciplina.trim()||"Meus cards",tipo,tags:tags.trim()}:m));
       setMsg("Card atualizado.");
     } else {
-      setManuais([...manuais,{id:`manual-${Date.now()}`,frente:frente.trim(),
+      if(editando) setOcultos(o=>[...o,editando]);
+      setManuais(ms=>[...ms,{id:`manual-${Date.now()}`,frente:frente.trim(),
         verso:verso.trim(),disciplina:disciplina.trim()||"Meus cards",
-        origem:"Criado por mim",tipo,tags:tags.trim()}]);
+        origem:editando?"Editado por mim":"Criado por mim",tipo,tags:tags.trim()}]);
       setMsg("Card criado e já no baralho.");
     }
     setFrente(""); setVerso(""); setEditando(null);
@@ -606,7 +696,7 @@ function Flashcards(p:Props){
           disciplina:"Importados",origem:"Importado",tags:tg||""} : null; })
       .filter(Boolean) as CardManual[];
     if(!novos.length){ setMsg("Não achei cards no arquivo. Use uma linha por card: frente; verso."); return; }
-    setManuais([...manuais,...novos]); setForm("");
+    setManuais(ms=>[...ms,...novos]); setForm("");
     setMsg(`${novos.length} ${plural(novos.length,"card importado","cards importados")}.`); };
   const criarComIa = async ()=>{
     setGerando(true); setMsg("");
@@ -621,10 +711,10 @@ function Flashcards(p:Props){
       const novos:CardManual[] = qs.map((q:any,i:number)=>({
         id:`ia-${Date.now()}-${i}`, frente:q.statement||q.enunciado||"",
         verso:`Alternativa ${q.correct_option||q.gabarito||""}${q.explanation||q.comentario?` — ${q.explanation||q.comentario}`:""}`,
-        disciplina:q.subject||q.disciplina||"Lei seca", origem:"Criado com IA"}))
+        disciplina:q.subject||q.disciplina||"Lei seca", origem:"Do artigo da lei"}))
         .filter((c:CardManual)=>c.frente&&c.verso);
-      setManuais([...manuais,...novos]); setForm("");
-      setMsg(`${novos.length} ${plural(novos.length,"card criado","cards criados")} com IA do artigo ${artigoIa}.`);
+      setManuais(ms=>[...ms,...novos]); setForm("");
+      setMsg(`${novos.length} ${plural(novos.length,"card criado","cards criados")} do artigo ${artigoIa}.`);
     }catch(e:any){ setMsg(e.message||"Não consegui gerar agora. Tente de novo."); }
     finally{ setGerando(false); } };
   const leisIa:[string,string][] = [["cf88","Constituição Federal"],["lc80-1994","LC 80/1994 — Defensoria"],
@@ -638,17 +728,17 @@ function Flashcards(p:Props){
       <div className="flex shrink-0 flex-wrap gap-2">
         <button onClick={()=>{setAbaEditor("ia");setForm("ia");}} aria-expanded={form==="ia"}
           className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
-          <Sparkles size={16}/> Criar com IA</button>
+          <Sparkles size={16}/> Criar do artigo</button>
         <button disabled={!baralho.length} onClick={()=>{setEstudando(true);setIdx(0);setVirado(false);}}
           className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:opacity-40">
           <Play size={16}/> Estudar{vencidos?` (${vencidos} vencidos)`:""}</button>
       </div>
     </div>
     {msg && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{msg}</p>}
-    {(form==="manual"||form==="ia") && <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm"
+    {(form==="manual"||form==="ia") && <div className="fixed inset-0 z-[70] grid items-start justify-items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:place-items-center"
       onClick={()=>{setForm("");setEditando(null);}}>
       <div role="dialog" aria-modal="true" aria-label="Novo flashcard"
-        className="entrada-cartao w-full max-w-2xl rounded-3xl p-5 shadow-2xl sm:p-6"
+        className="entrada-cartao max-h-[calc(100dvh-24px)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl p-5 shadow-2xl sm:p-6"
         onClick={e=>e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div><div className="text-xl font-extrabold text-slate-900">
@@ -676,7 +766,7 @@ function Flashcards(p:Props){
             </select></label>
         </div>
         {!editando && <div className="mt-4 flex gap-1 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Modo de criação">
-          {([["um","Um card"],["ia","Criar com IA"],["omissao","Omissão"]] as const).map(([id,rotulo])=>
+          {([["um","Um card"],["ia","Criar do artigo"],["omissao","Omissão"]] as const).map(([id,rotulo])=>
             <button key={id} role="tab" aria-selected={abaEditor===id}
               onClick={()=>{setAbaEditor(id); setForm(id==="ia"?"ia":"manual");}}
               className={`flex-1 rounded-full px-3 py-2 text-sm font-bold transition ${abaEditor===id?"bg-violet-700 text-white shadow":"text-slate-600 hover:bg-white"}`}>
@@ -689,7 +779,7 @@ function Flashcards(p:Props){
               className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
               {leisIa.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select>
             <input value={artigoIa} onChange={e=>setArtigoIa(e.target.value)} maxLength={20}
-              placeholder="Artigo: 5" aria-label="Artigo"
+              placeholder="Artigo (ex.: 5)" aria-label="Artigo"
               className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
             <select value={qtdIa} onChange={e=>setQtdIa(Number(e.target.value))} aria-label="Quantidade"
               className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
@@ -704,7 +794,7 @@ function Flashcards(p:Props){
             const m = omissaoTexto.match(/\{\{(.+?)\}\}/);
             if(!m){ setMsg("Marque a parte omitida com {{chaves}}."); return; }
             const frenteCloze = omissaoTexto.replace(/\{\{.+?\}\}/,"[ … ]");
-            setManuais([...manuais,{id:`cloze-${Date.now()}`,frente:frenteCloze,
+            setManuais(ms=>[...ms,{id:`cloze-${Date.now()}`,frente:frenteCloze,
               verso:omissaoTexto.replace(/\{\{|\}\}/g,""),
               disciplina:disciplina.trim()||"Meus cards",origem:"Omissão",tipo,tags:tags.trim()}]);
             setOmissaoTexto(""); setMsg("Card de omissão criado.");
@@ -773,7 +863,13 @@ function Flashcards(p:Props){
           {(frente||verso) && <div className="rounded-2xl bg-slate-50 p-3.5 text-sm leading-6">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Pré-visualização</div>
             <div className="mt-1 font-semibold text-slate-900"><TextoFormatado texto={frente||"—"}/></div>
-            <div className="mt-1 text-slate-700"><TextoFormatado texto={verso||"—"}/></div></div>}
+            {mostrarVersoPreview
+              ? <div className="mt-1 text-slate-700"><TextoFormatado texto={verso||"—"}/></div>
+              : <button type="button" onClick={()=>setMostrarVersoPreview(true)}
+                  className="mt-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
+                  Mostrar o verso (sem spoiler até aqui)</button>}
+            {mostrarVersoPreview && <button type="button" onClick={()=>setMostrarVersoPreview(false)}
+              className="mt-1.5 text-xs font-bold text-violet-700 underline">Esconder o verso</button>}</div>}
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="submit" disabled={!frente.trim()||!verso.trim()}
               className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
@@ -821,7 +917,7 @@ function Flashcards(p:Props){
               <Upload size={16}/> Importar</button>
             <button onClick={()=>{setAbaEditor("ia");setForm("ia");}}
               className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-5 py-3 text-sm font-bold text-violet-800 hover:bg-violet-50">
-              <Sparkles size={16}/> Criar com IA</button>
+              <Sparkles size={16}/> Criar do artigo</button>
           </div></div>
       : estudando && cardAtual
       ? <div className="mx-auto w-full max-w-2xl">
@@ -834,7 +930,7 @@ function Flashcards(p:Props){
           <div style={{perspective:"1200px"}}>
           <button onClick={()=>setVirado(v=>!v)}
             aria-label={virado?"Virar de volta para a frente do card":"Virar o card e ver o verso"}
-            className="relative block h-[320px] w-full text-left sm:h-[340px]"
+            className="relative block h-[min(380px,calc(100dvh-230px))] min-h-[300px] w-full text-left"
             style={{transformStyle:"preserve-3d",transition:"transform .5s cubic-bezier(.4,.1,.2,1)",
               transform:virado?"rotateY(180deg)":"rotateY(0deg)"}}>
             <span className="absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6"
@@ -843,18 +939,18 @@ function Flashcards(p:Props){
                 <span className="break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
               </span>
-              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg"><TextoFormatado texto={cardAtual.frente}/></span>
+              <span className="mt-4 block min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-line break-words pr-1 text-base font-semibold leading-7 text-slate-900 [touch-action:pan-y] sm:text-lg"><TextoFormatado texto={cardAtual.frente}/></span>
               <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-violet-700">
                 <RotateCcw size={16}/> Toque para virar e ver a regra certa</span>
             </span>
-            <span className="absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-2 border-violet-700 bg-violet-700 p-5 text-white shadow-md sm:p-6"
+            <span className="absolute inset-0 flex flex-col overflow-hidden rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 text-slate-900 shadow-md sm:p-6"
               style={{backfaceVisibility:"hidden",transform:"rotateY(180deg)"}}>
               <span className="flex flex-wrap items-center justify-between gap-2">
-                <span className="break-words text-xs font-bold uppercase tracking-wider text-violet-200">{cardAtual.disciplina}</span>
-                <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold">VERSO</span>
+                <span className="break-words text-xs font-bold uppercase tracking-wider text-emerald-800">{cardAtual.disciplina}</span>
+                <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">VERSO</span>
               </span>
-              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7"><TextoFormatado texto={cardAtual.verso}/></span>
-              <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-violet-100">
+              <span className="mt-4 block min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-line break-words pr-1 text-base font-semibold leading-7 [touch-action:pan-y]"><TextoFormatado texto={cardAtual.verso}/></span>
+              <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-emerald-800">
                 <RotateCcw size={16}/> Toque para voltar à frente</span>
             </span>
           </button></div>
@@ -897,21 +993,24 @@ function Flashcards(p:Props){
                 <option key={d} value={d}>{d} ({baralho.filter(c=>c.disciplina===d).length})</option>)}
             </select>
           </div>
-          <ul className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).slice(0,60).map(c=><li key={c.id}
               className="card-interativo flex min-h-[96px] flex-col rounded-2xl bg-white p-4 shadow-sm">
               <span className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-bold uppercase tracking-wider text-violet-700">{c.disciplina}</span>
+                <span className="line-clamp-2 min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{c.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">{(c as CardManual).tipo ? {prazo:"prazo seco",lei:"lei",conceito:"conceito",excecao:"pegadinha"}[(c as CardManual).tipo!] || c.origem : c.origem}</span></span>
-              <span className="mt-2 line-clamp-3 break-words text-sm font-semibold leading-6 text-slate-900"><TextoFormatado texto={c.frente}/></span>
+              <span className="mt-2 whitespace-pre-line break-words text-sm font-semibold leading-6 text-slate-900"><TextoFormatado texto={c.frente}/></span>
               <span className="mt-auto flex items-center justify-between gap-2 pt-2.5 text-xs text-slate-500">
                 <span>{agenda[c.id] ? `volta em ${agenda[c.id].vence.split("-").reverse().join("/")}` : "novo no baralho"}</span>
-                {!c.id.startsWith("erro-") && <span className="flex shrink-0 gap-1">
+                <span className="flex shrink-0 gap-1">
                   <button onClick={()=>editarCard(c as CardManual)}
                     className="rounded-full px-2.5 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50">Editar</button>
-                  <button onClick={()=>setManuais(manuais.filter(m=>m.id!==c.id))}
+                  <button onClick={()=>{ if(!window.confirm("Excluir este card do baralho?")) return;
+                      if(c.id.startsWith("erro-")) setOcultos(o=>[...o,c.id]);
+                      else setManuais(ms=>ms.filter(m=>m.id!==c.id));
+                      setMsg("Card excluído do baralho."); }}
                     aria-label="Excluir card" className="rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                    <Trash2 size={15}/></button></span>}
+                    <Trash2 size={15}/></button></span>
               </span></li>)}
           </ul>
         </div>}
@@ -952,6 +1051,14 @@ function Vespera(p:Props & {dias:number}){
             className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2.5">
             {[1,2,3,4].map(n=><option key={n} value={n}>{n} {plural(n,"semana","semanas")} antes</option>)}</select></label>
         <p className="mt-3 text-xs leading-5 text-slate-500">Na reta final: só erro, prazo seco e artigo que mais cai. Sono protegido vale mais que matéria nova.</p>
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <div className="text-sm font-bold text-slate-900">Enquanto não abre</div>
+          <div className="mt-2 grid gap-1.5">
+            <button onClick={()=>p.ir("flashcards")} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Fixar prazos nos flashcards</button>
+            <button onClick={p.abrirLei} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Grifar artigos na lei seca</button>
+            <button onClick={()=>p.ir("erros")} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Alimentar a lista no quadro de erros</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>;
@@ -960,26 +1067,38 @@ function Vespera(p:Props & {dias:number}){
 function Revisoes(p:Props & {revisao:any}){
   const r = p.revisao;
   const [diaSel,setDiaSel] = useState(()=>isoDia(new Date()));
-  const proximaIso = (r?.proxima ?? r?.proxima_data) ? String(r.proxima ?? r.proxima_data).slice(0,10) : null;
+  const vencidas = r?.vencidas ?? 0;
+  const proximaBruta = (r?.proxima ?? r?.proxima_data) ? String(r.proxima ?? r.proxima_data).slice(0,10) : null;
+  // Vencida manda: "próxima" nunca contradiz vencida com "nada agendado".
+  const proximaIso = vencidas>0 ? isoDia(new Date())
+    : proximaBruta && proximaBruta>isoDia(new Date()) ? proximaBruta : null;
   const contagens: Record<string,number> = {};
-  if ((r?.vencidas??0)>0) contagens[isoDia(new Date())] = r.vencidas;
-  if (proximaIso) contagens[proximaIso] = (contagens[proximaIso]??0)+1;
+  if (vencidas>0) contagens[isoDia(new Date())] = vencidas;
+  else if (proximaIso) contagens[proximaIso] = 1;
   return <div className="space-y-4">
     <div><h1 className={titulo}>Revisões</h1><p className={sub}>Repetição espaçada dos seus erros: 1, 3, 7 e 15 dias.</p></div>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <Kpi rotulo="Vencidas hoje" valor={r?.vencidas??null} dica="Carregando a fila de revisão…"/>
       <Kpi rotulo="Na fila" valor={r?.total_fila??r?.total??r?.na_fila??null} dica="Carregando a fila de revisão…"/>
       <Kpi rotulo="Erros registrados" valor={p.history?.error_ids?.length??null} dica="Aparece quando você errar a primeira questão."/>
-      <Kpi rotulo="Próxima revisão" valor={proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null} dica={r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
+      <Kpi rotulo="Próxima revisão" valor={vencidas>0?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
+        dica={vencidas>0?`${vencidas} ${plural(vencidas,"vencida esperando","vencidas esperando")}.`
+          : r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
     </div>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <div className={card}>
         <div className="flex items-center gap-2 font-bold"><Flame size={18} className="text-violet-600"/> Fila de hoje</div>
         {(r?.vencidas??0)>0
           ? <><p className="mt-3 text-sm leading-6 text-slate-600">{r.vencidas} {plural(r.vencidas,"questão vencida esperando","questões vencidas esperando")}. Revisar hoje é o que fixa.</p>
-            <button onClick={()=>p.ir("desempenho")} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white"><RotateCcw size={16}/> Revisar agora</button></>
+            <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white"><RotateCcw size={16}/> Revisar agora</button></>
           : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<> , próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Errou uma questão, ela entra na fila e volta em 1 dia; acertando, avança para 3, 7 e 15 dias.</>:"Carregando sua fila de revisão…"}</p>}
-        <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>
+        {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
+        <div className="mt-5 grid grid-cols-4 gap-1.5 text-center" aria-label="Intervalos da repetição espaçada">
+          {[["1 dia","errou, volta"],["3 dias","acertou"],["7 dias","fixando"],["15 dias","quase lá"]].map(([d,t])=>
+            <div key={d} className="rounded-xl bg-violet-50 px-1 py-2.5">
+              <div className="text-sm font-extrabold text-violet-900">{d}</div>
+              <div className="mt-0.5 text-[11px] leading-4 text-slate-600">{t}</div></div>)}
+        </div>
       </div>
       <div className={card}>
         <Calendario selecionado={diaSel} onSelecionar={setDiaSel} contagens={contagens}

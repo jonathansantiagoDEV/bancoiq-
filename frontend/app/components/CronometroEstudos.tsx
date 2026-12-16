@@ -288,7 +288,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const vw = window.innerWidth, vh = window.innerHeight;
     const reserva = vw >= 1024 ? 104 : 116;
     const deslocSidebar = vw >= 1024 ? larguraSidebar : 0;
-    const diametro = Math.max(260, Math.min(vw - deslocSidebar - 24, vh - reserva - 24, 480));
+    const diametro = Math.max(280, Math.min(vw - deslocSidebar - 24, vh - reserva - 24, 400));
     const cx = painelAberto ? deslocSidebar + (vw - deslocSidebar) / 2 : p.x + tam / 2;
     const cy = painelAberto ? Math.max(8, (vh - reserva - diametro) / 2) + diametro / 2 : p.y + tam / 2;
     setExplosao({ id: Date.now(), cx, cy, raio: painelAberto ? diametro / 2 : tam / 2 });
@@ -305,6 +305,61 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (p.som) { if (explodir) somExplosao(); else alertaSonoro(tipo); }
     else { try { navigator.vibrate?.([200, 90, 200]); } catch {} }
   }, [dispararExplosaoVisual]);
+  // Registro da sessão: minutos líquidos de estudo vão para
+  // bancoiq_sessoes_log_<dono> (data local -> minutos), que Sessões e
+  // Planejamento leem. Antes ninguém escrevia essa chave: KPI sempre
+  // "sem dados". Crédito por delta do estudadoMs (timestamp), minuto
+  // inteiro por vez, resto guardado; edição manual NÃO vira crédito.
+  const creditoRef = useRef<{ sessao: number; estudadoMs: number } | null>(null);
+  const restoRef = useRef<number | null>(null);
+  const naoCreditarRef = useRef(false);
+  const creditarEstudo = useCallback((e: EstadoCronometro | null, agoraMs: number) => {
+    if (!e) { creditoRef.current = null; return; }
+    const estudado = estudadoMs(e, agoraMs);
+    const base = creditoRef.current;
+    if (!base || base.sessao !== e.iniciadoEm) {
+      // Sessão restaurada que começou hoje: credita o já estudado dela
+      // (o log nunca era escrito). De outro dia: só daqui para frente.
+      const hoje = new Date(); const ini = new Date(e.iniciadoEm);
+      const mesmoDia = ini.getFullYear() === hoje.getFullYear()
+        && ini.getMonth() === hoje.getMonth() && ini.getDate() === hoje.getDate();
+      // Crédito já dado nesta sessão fica persistido: recarregar a
+      // página não credita o mesmo tempo de novo.
+      let jaCreditado: number | null = null;
+      try { const salvo = JSON.parse(localStorage.getItem(
+          `bancoiq_sessoes_credito_${dono}`) || "null");
+        if (salvo?.sessao === e.iniciadoEm) jaCreditado = Number(salvo.estudadoMs) || 0;
+      } catch {}
+      creditoRef.current = { sessao: e.iniciadoEm,
+        estudadoMs: jaCreditado ?? (mesmoDia ? 0 : estudado) };
+    }
+    const anterior = creditoRef.current!.estudadoMs;
+    creditoRef.current!.estudadoMs = estudado;
+    try { localStorage.setItem(`bancoiq_sessoes_credito_${dono}`,
+      JSON.stringify(creditoRef.current)); } catch {}
+    if (naoCreditarRef.current) { naoCreditarRef.current = false; return; }
+    const delta = estudado - anterior;
+    if (delta <= 0) return;
+    try {
+      const chaveResto = `bancoiq_sessoes_resto_${dono}`;
+      if (restoRef.current === null)
+        restoRef.current = Number(localStorage.getItem(chaveResto) || 0) || 0;
+      restoRef.current += delta;
+      const minutos = Math.floor(restoRef.current / 60000);
+      restoRef.current -= minutos * 60000;
+      localStorage.setItem(chaveResto, String(Math.round(restoRef.current)));
+      if (minutos > 0) {
+        const chaveLog = `bancoiq_sessoes_log_${dono}`;
+        const log = JSON.parse(localStorage.getItem(chaveLog) || "{}");
+        const d = new Date();
+        const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        log[dia] = (Number(log[dia]) || 0) + minutos;
+        localStorage.setItem(chaveLog, JSON.stringify(log));
+        window.dispatchEvent(new CustomEvent("bancoiq:sessoes-log",
+          { detail: { chave: chaveLog, dia, minutos: log[dia] } }));
+      }
+    } catch {}
+  }, [dono]);
   const gesto = useRef<{ x0: number; y0: number; dx: number; dy: number;
     moveu: boolean; amostras: { x: number; y: number; t: number }[] } | null>(null);
   const inercia = useRef<number | null>(null);
@@ -339,7 +394,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         // pousada no centro da tela (legado) volta para o dock
         // inferior direito, sem tampar o conteúdo.
         const resgatada = resgatarPosicao(p, window.innerWidth, window.innerHeight, tamAtual(), larguraSidebar);
-        setPosViva(resgatada);
+        setPosViva(resgatada.x !== p.x || resgatada.y !== p.y ? null : resgatada);
         if (resgatada.x !== p.x || resgatada.y !== p.y) {
           try { localStorage.setItem(CHAVE_POS, JSON.stringify(resgatada)); } catch {}
         }
@@ -355,6 +410,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const t = window.setInterval(() => {
       const n = Date.now(); setAgora(n);
       const e = estadoRef.current;
+      creditarEstudo(e, n);
       if (!e || !e.rodando || concluido(e)) return;
       // Explode só quando o bloco de estudo/reta final zera AO VIVO
       // (deadline nos últimos segundos). Recarregar com fase vencida
@@ -395,7 +451,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
     }, 500);
     return () => window.clearInterval(t);
-  }, [salvar, dispararAlerta]);
+  }, [salvar, dispararAlerta, creditarEstudo]);
 
   const limites = useCallback((): Limites => {
     const w = typeof window !== "undefined" ? window.innerWidth : 400;
@@ -405,13 +461,21 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     // atrás do menu lateral nem sobre o Revisão.
     return limitesAreaUtil(w, h, tamAtual(), larguraSidebar);
   }, [larguraSidebar]);
-  const posPadrao = (): Ponto => posicaoDock(
-    typeof window !== "undefined" ? window.innerWidth : 400,
-    typeof window !== "undefined" ? window.innerHeight : 700,
-    tamAtual(), larguraSidebar);
-  const posEstado = estado?.pos && typeof window !== "undefined"
+  const posPadrao = (): Ponto => {
+    const dock = posicaoDock(
+      typeof window !== "undefined" ? window.innerWidth : 400,
+      typeof window !== "undefined" ? window.innerHeight : 700,
+      tamAtual(), larguraSidebar);
+    // Folga extra acima da barra inferior: o dock cru pousava sobre o
+    // CTA do fim da tela. Posição arrastada pelo usuário é respeitada.
+    return limitarPosicao({ x: dock.x - 4, y: dock.y - 34 }, limites());
+  };
+  const posEstadoBruta = estado?.pos && typeof window !== "undefined"
     ? resgatarPosicao(estado.pos, window.innerWidth, window.innerHeight, tamAtual(), larguraSidebar)
     : estado?.pos;
+  const posEstado = posEstadoBruta && estado?.pos
+    && (posEstadoBruta.x !== estado.pos.x || posEstadoBruta.y !== estado.pos.y)
+    ? null : posEstadoBruta;
   const pos = posViva ?? posEstado ?? posPadrao();
   const posClamp = limitarPosicao(pos, limites());
   posRef.current = posClamp;
@@ -495,12 +559,37 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     }
   };
 
-  const iniciar = () => { desbloquearSom(); salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
+  const iniciar = () => { desbloquearSom(); creditoRef.current = null;
+    salvar(novoCronometro(Date.now(), posClamp)); setAviso(""); };
   // Botão "Iniciar timer" de outras telas (Sessões): inicia de verdade.
+  const anunciarEstado = useCallback(() => {
+    const e = estadoRef.current;
+    window.dispatchEvent(new CustomEvent("bancoiq:timer-estado", { detail: {
+      temSessao: !!e && !concluido(e), rodando: !!e?.rodando && !concluido(e),
+      fase: e && !concluido(e) ? FASES[e.faseIdx].tipo : null,
+      estudadoMin: e ? Math.floor(estudadoMs(e, Date.now()) / 60000) : 0,
+    } }));
+  }, []);
+  useEffect(() => { anunciarEstado(); }, [estado, anunciarEstado]);
   useEffect(()=>{
-    const aoPedir = ()=>{ if(!estadoRef.current) iniciar(); };
-    window.addEventListener("bancoiq:iniciar-timer", aoPedir);
-    return ()=>window.removeEventListener("bancoiq:iniciar-timer", aoPedir);
+    const aoIniciar = ()=>{ if(!estadoRef.current || concluido(estadoRef.current)) iniciar(); };
+    const aoPausar = ()=>{ const e = estadoRef.current;
+      if (e?.rodando) { creditarEstudo(e, Date.now()); salvar(pausar(e, Date.now())); } };
+    const aoRetomar = ()=>{ const e = estadoRef.current;
+      if (e && !e.rodando && !concluido(e)) salvar(retomar(e, Date.now())); };
+    window.addEventListener("bancoiq:iniciar-timer", aoIniciar);
+    window.addEventListener("bancoiq:pausar-timer", aoPausar);
+    window.addEventListener("bancoiq:retomar-timer", aoRetomar);
+    const aoEncerrar = ()=>{ const e=estadoRef.current; if(e) creditarEstudo(e,Date.now()); salvar(null); fecharPainel(); setAviso(""); };
+    window.addEventListener("bancoiq:encerrar-timer", aoEncerrar);
+    window.addEventListener("bancoiq:consultar-timer", anunciarEstado);
+    return ()=>{
+      window.removeEventListener("bancoiq:iniciar-timer", aoIniciar);
+      window.removeEventListener("bancoiq:pausar-timer", aoPausar);
+      window.removeEventListener("bancoiq:retomar-timer", aoRetomar);
+      window.removeEventListener("bancoiq:encerrar-timer", aoEncerrar);
+      window.removeEventListener("bancoiq:consultar-timer", anunciarEstado);
+    };
   });
   const encerrar = () => { salvar(null); fecharPainel(); setAviso(""); };
 
@@ -519,7 +608,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const aplicarFaltaBloco = (ms: number | null) => {
     if (estado && concluido(estado)) return;
     if (ms == null) { setErroEdicao("Tempo inválido. Use mm:ss (ex. 0:10) ou minutos (ex. 5)."); return; }
-    desbloquearSom();
+    desbloquearSom(); naoCreditarRef.current = true;
     // sem sessão: inicia já contando do tempo editado (testar o alerta)
     salvar(retomar(editarRestanteBloco(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditFalta("");
@@ -530,7 +619,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const m = editEstudado.trim().match(/^(\d+):([0-5]\d)$/);
     const ms = m ? (Number(m[1]) * 60 + Number(m[2])) * 60 * 1000 : parseTempo(editEstudado);
     if (ms == null) { setErroEdicao("Tempo inválido. Use minutos (ex. 95) ou h:mm (ex. 1:35)."); return; }
-    desbloquearSom();
+    desbloquearSom(); naoCreditarRef.current = true;
     salvar(retomar(editarEstudado(estado ?? novoCronometro(Date.now(), posClamp), Date.now(), ms), Date.now()));
     setErroEdicao(""); setEditEstudado("");
     setAviso(`Tempo editado: já estudado ajustado para ${fmtHoras(Math.min(ms, META_MS))}. Contando daí.`);
@@ -588,7 +677,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // desktop centrada na área de conteúdo (fora da sidebar), sempre
   // acima do menu inferior. Cresce a partir da bolinha.
   const deslocSidebar = vw >= 1024 ? larguraSidebar : 0;
-  const diametro = Math.max(260, Math.min(vw - deslocSidebar - 24, vh - reservaInferior - 24, 480));
+  const diametro = Math.max(280, Math.min(vw - deslocSidebar - 24, vh - reservaInferior - 24, 400));
   const bolaLeft = deslocSidebar + Math.max(8, (vw - deslocSidebar - diametro) / 2);
   const bolaTop = Math.max(8, (vh - reservaInferior - diametro) / 2);
   const painelPos = {
@@ -716,10 +805,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </svg>
       <span className="cronometro-miolo absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
         <span className="text-white">{icone}</span>
-        <span className="font-mono text-sm font-bold leading-none text-white">
+        <span className="whitespace-nowrap font-mono font-bold leading-none text-white"
+          style={{ fontSize: tam < 70 ? 12.5 : 14 }}>
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
+        <span className="whitespace-nowrap font-semibold uppercase tracking-wide text-white/85"
+          style={{ fontSize: tam < 70 ? 9 : 11 }}>
           {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
         </span>
       </span>
@@ -728,7 +819,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
     {/* aviso de transição */}
     {aviso && !painel && !modalExterno && (
-      <div role="status" className="fixed z-40 w-64 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl"
+      <div role="status" className="fixed z-40 w-[min(16rem,calc(100vw-16px))] rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl"
         style={{ left: painelPos.left, top: painelPos.top, bottom: painelPos.bottom }}>
         {aviso}
       </div>
@@ -755,7 +846,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           className="absolute left-1/2 top-[5%] z-10 grid h-8 w-8 -translate-x-1/2 place-items-center rounded-full bg-slate-100 text-slate-500 shadow hover:bg-slate-200"><X size={16}/></button>
         {/* conteúdo inscrito no quadrado central do círculo (64%):
             nada encosta na curvatura, topo/base mais estreitos */}
-        <div className="bola-conteudo absolute left-1/2 top-1/2 flex max-h-[70%] w-[68%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-y-auto overscroll-contain py-1 text-center"
+        <div className="bola-conteudo absolute left-1/2 top-1/2 flex max-h-[78%] w-[72%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-y-auto overscroll-contain py-1 text-center"
           style={{ fontSize: Math.max(13, Math.min(16, diametro * 0.038)) }}>
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">Cronômetro</div>
           <div className="mt-0.5 max-w-full text-balance text-sm font-bold leading-snug text-slate-900">
@@ -768,6 +859,17 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <div className="mt-1 text-[11px] font-medium text-slate-500">
             {semSessao && !fim ? "50 + 10 + 50 + 10 + 50 + 30"
               : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
+          </div>
+          {disciplinaAtual && <div className="mt-0.5 max-w-full truncate text-[11px] font-semibold text-slate-600">
+            {disciplinaAtual}</div>}
+          <div className="mt-2 flex flex-wrap justify-center gap-1" aria-label="Fases da sessão">
+            {FASES.map((f, i) => (
+              <span key={i} className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                estado && !fim && i === estado.faseIdx ? "bg-violet-600 text-white"
+                : estado && (fim || i < estado.faseIdx) ? "bg-emerald-100 text-emerald-800"
+                : "bg-slate-100 text-slate-500"}`}>
+                {f.minutos}{f.tipo === "pausa" ? " pausa" : ""}
+              </span>))}
           </div>
           <div className="mt-2 h-2 w-[86%] overflow-hidden rounded-full bg-slate-100" aria-hidden>
             <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
@@ -785,13 +887,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             )}
             {!semSessao && !fim && estado && (
               <div className="mt-3 flex w-full justify-center gap-1.5">
-                {estado.rodando
-                  ? <button onClick={() => salvar(pausar(estado, Date.now()))}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                      <Pause size={14}/> Pausar</button>
-                  : <button onClick={() => salvar(retomar(estado, Date.now()))}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-violet-600 py-2 text-xs font-semibold text-white hover:bg-violet-700">
-                      <Play size={14}/> Retomar</button>}
+                <span className="flex flex-1 items-center justify-center rounded-full bg-slate-100 px-2 py-2 text-[11px] font-semibold text-slate-600">
+                  {estado.rodando ? "Contando" : "Pausado"}</span>
                 {fase?.tipo === "pausa"
                   ? <button onClick={() => salvar(pularPausa(estado, Date.now()))}
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
@@ -811,7 +908,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {vistaBola === "editar" && <div className="mt-3 w-full">{secaoEditar}</div>}
           {vistaBola === "alertas" && <div className="mt-3 w-full">{secaoAlertas}</div>}
 
-          <div className="mt-3 flex shrink-0 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Seções do cronômetro">
+          {!semSessao && !fim && estado && (
+            estado.rodando
+              ? <button onClick={() => { creditarEstudo(estado, Date.now()); salvar(pausar(estado, Date.now())); }}
+                  className="mt-3 flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50">
+                  <Pause size={14}/> Pausar</button>
+              : <button onClick={() => salvar(retomar(estado, Date.now()))}
+                  className="mt-3 flex shrink-0 items-center gap-1.5 rounded-full bg-violet-600 px-5 py-2 text-xs font-bold text-white hover:bg-violet-700">
+                  <Play size={14}/> Retomar</button>)}
+          <div className="mt-2.5 flex shrink-0 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Seções do cronômetro">
             {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"]] as const).map(([v, rotulo]) => (
               <button key={v} role="tab" aria-selected={vistaBola === v}
                 onClick={() => setVistaBola(v)}

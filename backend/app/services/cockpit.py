@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
                       MapaMental, NotaTopico, Question, RevisaoEspacada)
-from . import lei_seca, revisao as revisao_svc
+from . import curadoria, lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
 
@@ -99,7 +99,10 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
     for qid, disciplina, topico in questoes:
-        chave = (disciplina or "Não classificada", topico or "Não classificado")
+        # disciplina/tópico canônicos: apelido antigo ("Português") e
+        # "Não classificado"/tópico=disciplina não viram tópicos à parte
+        chave = (curadoria.disciplina_canonica(disciplina),
+                 curadoria.topico_canonico(disciplina, topico))
         questao_topico[qid] = chave
         t = topicos.setdefault(chave, {
             "disciplina": chave[0], "topico": chave[1], "questoes": 0,
@@ -193,6 +196,7 @@ def _topico_out(t: dict, agora: datetime) -> dict:
     s = _score(t, agora)
     return {
         "disciplina": t["disciplina"], "topico": t["topico"],
+        "a_classificar": t["topico"] == curadoria.A_CLASSIFICAR,
         "questoes": t["questoes"], "tentativas": t["tentativas"],
         "acertos": t["acertos"], "erros": t["erros"],
         "taxa_acerto": round(t["acertos"] / t["tentativas"] * 100)
@@ -221,20 +225,34 @@ def listar_topicos(db: Session, dono: str, agora=None) -> dict:
     for disciplina in sorted({x["disciplina"] for x in lista}):
         itens = [x for x in lista if x["disciplina"] == disciplina]
         com_score = [x["score"] for x in itens if x["score"] is not None]
+        classificados = [x for x in itens if not x["a_classificar"]]
         disciplinas.append({
             "disciplina": disciplina,
-            "topicos": len(itens),
+            # "topicos" = tópicos de verdade; o balde "A classificar"
+            # vai separado para o total bater em qualquer tela
+            "topicos": len(classificados),
+            "topicos_total": len(itens),
             "questoes": sum(x["questoes"] for x in itens),
+            "questoes_sem_topico": sum(x["questoes"] for x in itens
+                                       if x["a_classificar"]),
             "tentativas": sum(x["tentativas"] for x in itens),
             "respondidas": sum(x["respondidas"] for x in itens),
             # tópico "concluído" = score bom (>=65); sem prática não conta
-            "topicos_concluidos": sum(1 for x in itens
+            "topicos_concluidos": sum(1 for x in classificados
                                       if x["score"] is not None and x["score"] >= 65),
             "topicos_com_pratica": sum(1 for x in itens if x["score"] is not None),
             "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
             "revisao_vencidas": sum(x["revisao_vencidas"] for x in itens),
         })
-    return {"topicos": lista, "disciplinas": disciplinas}
+    resumo = {
+        "total_questoes": sum(x["questoes"] for x in lista),
+        "total_topicos": sum(1 for x in lista if not x["a_classificar"]),
+        "total_topicos_com_a_classificar": len(lista),
+        "questoes_sem_topico": sum(x["questoes"] for x in lista
+                                   if x["a_classificar"]),
+        "disciplinas": len(disciplinas),
+    }
+    return {"topicos": lista, "disciplinas": disciplinas, "resumo": resumo}
 
 
 def _leis_da_disciplina(disciplina: str) -> list[dict]:
@@ -249,6 +267,8 @@ def _leis_da_disciplina(disciplina: str) -> list[dict]:
 def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
                    agora=None) -> dict | None:
     agora = _agora(agora)
+    disciplina = curadoria.disciplina_canonica(disciplina)
+    topico = curadoria.topico_canonico(disciplina, topico)
     topicos = _dados_topicos(db, dono, agora)
     t = topicos.get((disciplina, topico))
     if t is None:
@@ -271,8 +291,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
                                .join(Question, Question.id == Attempt.question_id)
                                .filter(Attempt.owner_id == dono,
                                        Attempt.is_correct.is_(False),
-                                       Question.subject == disciplina,
-                                       Question.topic == topico)
+                                       Question.id.in_(ids))
                                .order_by(Attempt.id.desc()).limit(10).all()):
         erros_recentes.append({
             "question_id": questao.id, "statement": questao.statement[:280],
@@ -368,8 +387,8 @@ def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> Non
                            criado_em=agora)
         db.add(item)
     item.titulo = (questao.statement or "")[:400]
-    item.disciplina = questao.subject or ""
-    item.topico = questao.topic or ""
+    item.disciplina = curadoria.disciplina_canonica(questao.subject)
+    item.topico = curadoria.topico_canonico(questao.subject, questao.topic)
     item.etapa = 0
     item.vencimento = agora + timedelta(days=INTERVALOS[0])
     item.concluido = False
@@ -543,6 +562,13 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
                           Attempt.is_correct.isnot(None)).all())
     segundos_semana = sum(min(max(t[0] or 0, 0), 600) for t in tentativas
                           if t[2] and t[2] >= semana)
+    # Sessões do cronômetro gravadas no servidor: quando existem, são a
+    # fonte dos minutos (o tempo por tentativa é só estimativa). Usa o
+    # maior dos dois para não somar o mesmo estudo duas vezes.
+    from . import sessoes_estudo as _sessoes
+    resumo_sessoes = _sessoes.resumo(db, dono, agora=agora)
+    segundos_sessoes_semana = resumo_sessoes["segundos_semana"]
+    segundos_semana = max(segundos_semana, segundos_sessoes_semana)
     hoje_data = agora.date()
     questoes_hoje = sum(1 for t in tentativas if t[2] and t[2].date() == hoje_data)
     acertos = sum(1 for t in tentativas if t[1])
@@ -556,8 +582,12 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
         itens_d = [o for o in outs.values() if o["disciplina"] == disciplina]
         com_score = [o["score"] for o in itens_d if o["score"] is not None]
         disciplinas.append({
-            "disciplina": disciplina, "topicos": len(itens_d),
+            "disciplina": disciplina,
+            "topicos": sum(1 for o in itens_d if not o["a_classificar"]),
+            "topicos_total": len(itens_d),
             "questoes": sum(o["questoes"] for o in itens_d),
+            "questoes_sem_topico": sum(o["questoes"] for o in itens_d
+                                       if o["a_classificar"]),
             "tentativas": sum(o["tentativas"] for o in itens_d),
             "respondidas": sum(o["respondidas"] for o in itens_d),
             "topicos_concluidos": sum(1 for o in itens_d
@@ -570,6 +600,9 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
         "indicadores": {
             "revisoes_hoje": fila_revisao["vencidas"] + grifos_vencidos,
             "minutos_semana": round(segundos_semana / 60),
+            "minutos_hoje_sessoes": resumo_sessoes["minutos_hoje"],
+            "minutos_semana_sessoes": resumo_sessoes["minutos_semana"],
+            "sessao_em_andamento": resumo_sessoes["em_andamento"],
             "questoes_hoje": questoes_hoje,
             "acerto_pct": round(acertos / len(tentativas) * 100) if tentativas else None,
             "tentativas": len(tentativas),

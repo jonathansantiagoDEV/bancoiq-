@@ -26,24 +26,36 @@ function arc(cx: number, cy: number, r: number, a0: number, a1: number) {
   return `M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1} Z`;
 }
 
-export default function Pie({ title, data, empty = "Sem dados ainda." }: { title: string; data: Slice[]; empty?: string }) {
+export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }: {
+  title: string; data: Slice[]; empty?: string;
+  /** Unidade real do total (ex.: "questões", "erros"). Sem ela, inferimos
+      do título/rótulos — progresso no acervo NÃO é "respostas". */
+  unidade?: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const total = data.reduce((n, d) => n + d.value, 0);
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
   // de 360° não aparece no SVG, então desenhamos um círculo inteiro
   const visible = data.filter(d => d.value > 0);
-  const S = 148, C = S / 2, R = 68;
+  const S = 136, C = S / 2, R = 62;
   let acc = 0;
   const shown = hover !== null && data[hover]?.value > 0 ? data[hover] : null;
+  const rotulos = data.map(d => d.label.toLowerCase()).join(" ");
+  const unidadeReal = unidade
+    || (/acervo|progresso/.test(title.toLowerCase()) || /respondidas|restantes/.test(rotulos) ? "questões"
+      : /erros por/.test(title.toLowerCase()) ? "erros" : "respostas");
+  const unidadeSingular = unidadeReal === "questões" ? "questão"
+    : unidadeReal === "erros" ? "erro" : "resposta";
+  const fmt = (n: number) => n.toLocaleString("pt-BR");
   return (
     <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="font-bold text-slate-900">{title}</div>
         {total > 0 && <div className="text-xs font-semibold text-slate-500">
-          {total} {total === 1 ? "resposta" : "respostas"} no total</div>}
+          {fmt(total)} {total === 1 ? unidadeSingular : unidadeReal} no total</div>}
       </div>
       {total === 0 ? <p className="mt-2 text-sm leading-6 text-slate-500">{empty}</p> : (
-        <div className="mt-3 flex flex-col items-center gap-3 min-[480px]:flex-row min-[480px]:items-center">
+        <div className="mt-3 flex flex-col items-center gap-3">
           <div className="relative shrink-0">
             <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
               {visible.length === 1
@@ -57,20 +69,21 @@ export default function Pie({ title, data, empty = "Sem dados ainda." }: { title
             </svg>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
-                <div className="text-lg font-extrabold leading-none text-slate-900">
-                  {shown ? `${Math.round(shown.value / total * 100)}%` : total}</div>
-                <div className="mt-0.5 max-w-[76px] truncate text-[11px] font-medium text-slate-500">
-                  {shown ? shown.label : "total"}</div>
+                <div className="text-xl font-extrabold leading-none tabular-nums text-slate-900">
+                  {shown ? `${Math.round(shown.value / total * 100)}%` : fmt(total)}</div>
+                <div className="mx-auto mt-1 line-clamp-2 max-w-[72px] break-words text-[11px] font-semibold leading-tight text-slate-600">
+                  {shown ? shown.label : unidadeReal}</div>
               </div>
             </div>
           </div>
           <ul className="w-full min-w-0 flex-1 space-y-1 text-sm">
             {data.map((d, i) => (
               <li key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+                onClick={() => setHover(h => h === i ? null : i)}
                 className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "opacity-55" : ""}`}>
                 <span className="h-3 w-3 shrink-0 rounded" style={{ background: d.color }} />
                 <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
-                <span className="shrink-0 font-bold tabular-nums text-slate-900">{d.value}</span>
+                <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>
                 <span className="w-10 shrink-0 text-right tabular-nums text-slate-500">{Math.round(d.value / total * 100)}%</span>
               </li>
             ))}

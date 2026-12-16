@@ -1,0 +1,192 @@
+"""Sessões de estudo do cronômetro, gravadas no servidor.
+
+Contrato para o frontend (todas as rotas aceitam Bearer da conta ou
+?aluno=<id do aparelho>, como o resto do progresso):
+
+- POST /sessoes-estudo/iniciar
+  body: {"client_id": "<id gerado no aparelho>", "tipo": "cronometro",
+         "disciplina": "...", "topico": "...", "meta_segundos": 10800,
+         "iniciado_em": "2026-12-15T22:00:00-03:00"}  (tudo opcional)
+  -> sessão (201/200). Idempotente por client_id: repetir devolve a
+     mesma sessão. Sem client_id, se já houver sessão em andamento do
+     dono, devolve ela (retomada) em vez de abrir outra.
+- POST /sessoes-estudo/{id}/encerrar
+  body: {"pausas_segundos": 600, "encerrado_em": "<ISO com fuso>",
+         "abandonada": false}  (tudo opcional)
+  -> sessão encerrada com duracao_segundos calculada no servidor.
+     Repetir o encerramento devolve a mesma sessão (idempotente).
+- GET /sessoes-estudo/atual -> {"sessao": {...}|null, "decorrido_segundos": n}
+- GET /sessoes-estudo/resumo?tz_offset_minutos=-180
+  -> minutos de hoje/semana/total somando só sessões encerradas
+     (a sessão em andamento entra em "em_andamento_segundos").
+- GET /sessoes-estudo/historico?limite=30 -> {"sessoes": [...]}
+
+Datas: o servidor guarda UTC ingênuo (padrão do projeto) e devolve ISO
+com sufixo "Z". iniciado_em/encerrado_em do cliente só são aceitos com
+fuso explícito e dentro de uma janela sã (até 12h atrás / 5min à
+frente); fora disso vale o relógio do servidor. Duração máxima aceita:
+12h por sessão (acima disso é cronômetro esquecido, não estudo).
+"""
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from ..models import SessaoEstudo
+from . import curadoria
+
+DURACAO_MAX_SEGUNDOS = 12 * 60 * 60
+TIPOS = ("cronometro", "bloco", "livre")
+
+
+def _agora(agora: datetime | None) -> datetime:
+    return agora or datetime.utcnow()
+
+
+def _iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() + "Z" if dt else None
+
+
+def _parse_cliente(valor: str | None, agora: datetime) -> datetime | None:
+    """ISO do cliente -> UTC ingênuo, só com fuso e janela sã."""
+    if not valor:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return None  # sem fuso não dá para saber o instante real
+    utc = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    if utc > agora + timedelta(minutes=5) or utc < agora - timedelta(hours=12):
+        return None
+    return utc
+
+
+def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
+    agora = _agora(agora)
+    decorrido = None
+    if s.status == "em_andamento" and s.iniciado_em:
+        decorrido = max(0, min(DURACAO_MAX_SEGUNDOS,
+                               int((agora - s.iniciado_em).total_seconds())
+                               - (s.pausas_segundos or 0)))
+    return {
+        "id": s.id, "client_id": s.client_id, "tipo": s.tipo,
+        "disciplina": s.disciplina or "", "topico": s.topico or "",
+        "status": s.status,
+        "iniciado_em": _iso(s.iniciado_em),
+        "encerrado_em": _iso(s.encerrado_em),
+        "pausas_segundos": s.pausas_segundos or 0,
+        "duracao_segundos": s.duracao_segundos,
+        "decorrido_segundos": decorrido,
+        "meta_segundos": s.meta_segundos,
+    }
+
+
+def atual(db: Session, dono: str) -> SessaoEstudo | None:
+    return (db.query(SessaoEstudo)
+            .filter(SessaoEstudo.owner_id == dono,
+                    SessaoEstudo.status == "em_andamento")
+            .order_by(SessaoEstudo.id.desc()).first())
+
+
+def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
+            disciplina: str = "", topico: str = "",
+            meta_segundos: int | None = None, iniciado_em: str = "",
+            agora: datetime | None = None) -> tuple[SessaoEstudo, bool]:
+    """Abre (ou retoma) a sessão. Retorna (sessão, retomada)."""
+    agora = _agora(agora)
+    client_id = (client_id or "").strip()[:64]
+    if client_id:
+        existente = (db.query(SessaoEstudo)
+                     .filter_by(owner_id=dono, client_id=client_id).first())
+        if existente is not None:
+            return existente, True
+    else:
+        aberta = atual(db, dono)
+        if aberta is not None:
+            return aberta, True
+    sessao = SessaoEstudo(
+        owner_id=dono, client_id=client_id or None,
+        tipo=tipo if tipo in TIPOS else "cronometro",
+        disciplina=curadoria.disciplina_canonica(disciplina)[:120]
+        if disciplina else "",
+        topico=curadoria.topico_canonico(disciplina, topico)[:160]
+        if topico else "",
+        status="em_andamento",
+        iniciado_em=_parse_cliente(iniciado_em, agora) or agora,
+        meta_segundos=(max(0, min(int(meta_segundos), DURACAO_MAX_SEGUNDOS))
+                       if meta_segundos else None),
+        criado_em=agora, atualizado_em=agora)
+    db.add(sessao)
+    db.commit()
+    db.refresh(sessao)
+    return sessao, False
+
+
+def encerrar(db: Session, dono: str, sessao_id: int,
+             pausas_segundos: int = 0, encerrado_em: str = "",
+             abandonada: bool = False,
+             agora: datetime | None = None) -> SessaoEstudo | None:
+    """Encerra e calcula a duração no servidor. Idempotente."""
+    agora = _agora(agora)
+    sessao = (db.query(SessaoEstudo)
+              .filter_by(id=sessao_id, owner_id=dono).first())
+    if sessao is None:
+        return None
+    if sessao.status != "em_andamento":
+        return sessao
+    fim = _parse_cliente(encerrado_em, agora) or agora
+    if fim < sessao.iniciado_em:
+        fim = agora
+    bruto = int((fim - sessao.iniciado_em).total_seconds())
+    pausas = max(0, min(int(pausas_segundos or 0), bruto))
+    sessao.pausas_segundos = pausas
+    sessao.encerrado_em = fim
+    sessao.duracao_segundos = max(0, min(DURACAO_MAX_SEGUNDOS, bruto - pausas))
+    sessao.status = "abandonada" if abandonada else "encerrada"
+    sessao.atualizado_em = agora
+    db.commit()
+    db.refresh(sessao)
+    return sessao
+
+
+def historico(db: Session, dono: str, limite: int = 30) -> list[dict]:
+    linhas = (db.query(SessaoEstudo)
+              .filter(SessaoEstudo.owner_id == dono)
+              .order_by(SessaoEstudo.iniciado_em.desc(), SessaoEstudo.id.desc())
+              .limit(max(1, min(limite, 200))).all())
+    return [sessao_out(s) for s in linhas]
+
+
+def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
+           agora: datetime | None = None) -> dict:
+    """Totais honestos: só sessão encerrada soma; a aberta vai à parte.
+    tz_offset_minutos é o fuso do aluno (ex.: -180 = America/Fortaleza)
+    para 'hoje' ser o dia dele, não o dia UTC do servidor."""
+    agora = _agora(agora)
+    offset = timedelta(minutes=max(-720, min(int(tz_offset_minutos or 0), 840)))
+    hoje_local = (agora + offset).date()
+    inicio_semana_local = hoje_local - timedelta(days=hoje_local.weekday())
+    encerradas = (db.query(SessaoEstudo)
+                  .filter(SessaoEstudo.owner_id == dono,
+                          SessaoEstudo.status == "encerrada").all())
+    hoje_seg = semana_seg = total_seg = 0
+    for s in encerradas:
+        dur = s.duracao_segundos or 0
+        total_seg += dur
+        if s.iniciado_em:
+            dia_local = (s.iniciado_em + offset).date()
+            if dia_local == hoje_local:
+                hoje_seg += dur
+            if dia_local >= inicio_semana_local:
+                semana_seg += dur
+    aberta = atual(db, dono)
+    return {
+        "minutos_hoje": round(hoje_seg / 60),
+        "minutos_semana": round(semana_seg / 60),
+        "minutos_total": round(total_seg / 60),
+        "segundos_hoje": hoje_seg, "segundos_semana": semana_seg,
+        "segundos_total": total_seg,
+        "sessoes_encerradas": len(encerradas),
+        "em_andamento": sessao_out(aberta, agora) if aberta else None,
+    }

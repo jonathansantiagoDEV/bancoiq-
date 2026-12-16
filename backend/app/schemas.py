@@ -144,6 +144,8 @@ class RegistrarIn(BaseModel):
     email: str = ""
     senha: str = ""
     nome: Optional[str] = None
+    aceitou_termos: bool = False
+    termos_versao: Optional[str] = None
 
 class EntrarIn(BaseModel):
     email: str = ""
@@ -156,6 +158,8 @@ class UsuarioOut(BaseModel):
     tema: str = "automatico"
     criado_em: Optional[str] = None
     foto: str = ""
+    termos_versao: str = ""
+    termos_aceitos: bool = False
 
 class AuthOut(BaseModel):
     token: str
@@ -189,3 +193,26 @@ class MapaOut(BaseModel):
     criado_em: str = ""
     duplicado: bool = False  # mesmo conteúdo já constava no acervo do dono
     message: str = ""
+
+class RecuperarSenhaIn(BaseModel):
+    email: str = ""
+
+class RedefinirSenhaIn(BaseModel):
+    token: str = ""
+    nova_senha: str = ""
+
+class AceitarTermosIn(BaseModel):
+    versao: Optional[str] = None
+
+class SessaoEstudoIniciarIn(BaseModel):
+    client_id: Optional[str] = None  # id do aparelho: iniciar idempotente
+    tipo: str = "cronometro"
+    disciplina: str = ""
+    topico: str = ""
+    meta_segundos: Optional[int] = None
+    iniciado_em: Optional[str] = None  # ISO com fuso; sem fuso é ignorado
+
+class SessaoEstudoEncerrarIn(BaseModel):
+    pausas_segundos: int = 0
+    encerrado_em: Optional[str] = None  # ISO com fuso; sem fuso é ignorado
+    abandonada: bool = False

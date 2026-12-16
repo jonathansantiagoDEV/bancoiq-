@@ -18,6 +18,17 @@ class Settings(BaseSettings):
     ai_mode: str = "auto"
     # Seed do acervo auditado (332 questões) na inicialização. SEED_ACERVO=false desativa.
     seed_acervo: bool = True
+    # Recuperação de senha por e-mail (opcional, camada grátis de qualquer
+    # provedor SMTP). Sem SMTP_HOST configurado, o endpoint responde de
+    # forma honesta que a entrega está indisponível — nunca finge envio.
+    # Variáveis: SMTP_HOST, SMTP_PORT (587 STARTTLS ou 465 SSL),
+    # SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_URL (base do link de reset).
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    app_url: str = "https://bancoiq.vercel.app"
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 settings = Settings()

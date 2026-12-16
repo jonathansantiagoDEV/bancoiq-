@@ -33,6 +33,13 @@ const miniaturaOk = (m: Mapa) =>
   ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml", "image/avif", "image/x-icon"].includes(m.content_type)
   && m.tamanho <= 8 * 1024 * 1024;
 const tamanhoTexto = (n: number) => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const nomeLimpo = (nome: string) => {
+  const limpo = (nome || "Mapa mental").replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final|v\d+)\b/gi, " ")
+    .replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "Mapa mental";
+};
+const tituloMapa = (m: Mapa) => m.titulo?.trim() ? nomeLimpo(m.titulo) : nomeLimpo(m.nome_original);
 const rotuloTipo = (m: Mapa) => ehPdf(m) ? "PDF" : (m.content_type.split("/")[1] || "imagem").replace("jpeg", "jpg").replace("svg+xml", "svg").replace("x-icon", "ico").toUpperCase();
 
 export default function MapasMentais({ api, authToken, logado, disciplinas, onEntrar, variante = "biblioteca", disciplinasErro = [], onIrParaMapas }: Props) {
@@ -94,7 +101,8 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
 
   const escolher = (f: File | null) => {
     setArquivo(f); setAviso(null);
-    if (f) setTitulo(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim());
+    // Título NÃO vem pré-preenchido do nome do arquivo (filename cru /
+    // bastidor tipo "gemini..."): quem guarda nomeia o mapa.
   };
 
   const enviar = async () => {
@@ -103,12 +111,12 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     try {
       const data = new FormData();
       data.append("file", arquivo);
-      data.append("titulo", titulo.trim());
+      data.append("titulo", titulo.trim() || (disciplina ? `Mapa de ${disciplina}` : "Mapa mental"));
       data.append("disciplina", disciplina);
       const r = await fetch(comAluno(`${api}/mapas`), { method: "POST", headers: headers(), body: data });
       const result = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(result.detail || "Falha ao enviar o mapa. Tente de novo.");
-      setAviso({ tipo: result.duplicado ? "dup" : "ok", texto: result.message || "Mapa guardado no seu acervo." });
+      setAviso({ tipo: result.duplicado ? "dup" : "ok", texto: result.message || "Mapa guardado." });
       setArquivo(null); setTitulo(""); setDisciplina("");
       if (inputRef.current) inputRef.current.value = "";
       await carregar();
@@ -164,7 +172,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
 
   const cartao = (m: Mapa, destaque = false) => (
     <div key={m.id} className={`group overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md ${destaque ? "border-blue-300" : "border-slate-100"}`}>
-      <button onClick={() => abrir(m)} className="block w-full text-left" aria-label={`Abrir mapa ${m.titulo}`}>
+      <button onClick={() => abrir(m)} className="block w-full text-left" aria-label={`Abrir mapa ${tituloMapa(m)}`}>
         <span className="relative block aspect-[4/3] w-full overflow-hidden bg-slate-100">
           {urls[m.id] && miniaturaOk(m)
             ? <img src={urls[m.id]} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -175,14 +183,14 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           {destaque && <span className="absolute right-2 top-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">dos seus erros</span>}
         </span>
         <span className="block p-3">
-          <span className="block truncate text-sm font-bold text-slate-800">{m.titulo || m.nome_original}</span>
-          <span className="mt-0.5 block truncate text-xs font-semibold text-blue-600">{m.disciplina || "Sem disciplina"}</span>
+          <span className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800">{tituloMapa(m)}</span>
+          <span className="mt-0.5 block break-words text-xs font-semibold text-blue-600">{m.disciplina || "Sem disciplina"}</span>
           <span className="mt-1 block text-[11px] text-slate-400">{tamanhoTexto(m.tamanho)}{m.criado_em ? ` · ${new Date(m.criado_em).toLocaleDateString("pt-BR")}` : ""}</span>
         </span>
       </button>
       <div className="flex items-center justify-end gap-1 px-2 pb-2">
-        <button onClick={() => baixar(m)} title="Baixar original" aria-label={`Baixar ${m.titulo}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-blue-600"><Download size={16} /></button>
-        <button onClick={() => setConfirmarExcluir(m)} title="Excluir mapa" aria-label={`Excluir ${m.titulo}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
+        <button onClick={() => baixar(m)} title="Baixar original" aria-label={`Baixar ${tituloMapa(m)}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-blue-600"><Download size={16} /></button>
+        <button onClick={() => setConfirmarExcluir(m)} title="Excluir mapa" aria-label={`Excluir ${tituloMapa(m)}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
       </div>
     </div>
   );
@@ -191,6 +199,18 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{lista.map(m => cartao(m, destaque))}</div>
   );
 
+  if (variante === "revisao" && mapas !== null && mapas.length === 0 && !erro) return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
+      <Brain size={20} className="shrink-0 text-blue-600" />
+      <p className="min-w-0 flex-1 basis-56 text-sm leading-5 text-slate-600">
+        <b className="text-slate-900">Mapas para revisar:</b> nenhum mapa guardado ainda.
+        Guarde um e ele aparece aqui, pelas matérias dos seus erros.</p>
+      {onIrParaMapas && <button onClick={onIrParaMapas}
+        className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+        Adicionar mapa</button>}
+      {aviso && <p role="status" className="w-full text-sm text-slate-600">{aviso.texto}</p>}
+    </div>);
+
   return <>
     <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
       <div className="bg-blue-600 px-4 py-4 text-white sm:px-5">
@@ -198,7 +218,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         <p className="mt-1 text-sm leading-6 text-blue-50">
           {variante === "revisao"
             ? "Abra o mapa da matéria que você está revisando, sem sair do quadro de erros. Os das disciplinas em que você mais erra aparecem primeiro."
-            : "Sua biblioteca pessoal de mapas: imagem ou PDF, guardada aqui no Acervo — separada das questões. Toque num mapa para abrir em tela cheia e dar zoom."}
+            : "Sua biblioteca pessoal de mapas: imagem ou PDF, guardada aqui, separada das questões. Toque num mapa para abrir em tela cheia e dar zoom."}
         </p>
       </div>
 
@@ -213,7 +233,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           <p className="mt-1 text-xs leading-5 text-slate-500">Imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC…) ou PDF, até 15 MB. Isto é só para mapas — questões continuam em <b>Importar materiais</b>.</p>
           <label className={`mt-3 block rounded-xl border border-slate-200 bg-white p-4 text-center ${enviando ? "pointer-events-none opacity-50" : "cursor-pointer hover:border-blue-400"}`}>
             <FileImage className="mx-auto text-slate-400" />
-            <span className="mt-2 block break-words text-sm font-semibold text-slate-700">{arquivo ? arquivo.name : "Toque para escolher a imagem ou o PDF do mapa"}</span>
+            <span className="mt-2 block break-words text-sm font-semibold text-slate-700">{arquivo ? nomeLimpo(arquivo.name) : "Toque para escolher a imagem ou o PDF do mapa"}</span>
             {arquivo && <span className="mt-0.5 block text-xs text-slate-400">{tamanhoTexto(arquivo.size)}</span>}
             <input ref={inputRef} type="file" className="hidden" disabled={enviando}
               accept="image/*,.pdf,.heic,.heif,.avif,.svg,.bmp,.tif,.tiff,.ico"
@@ -221,7 +241,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           </label>
           {arquivo && <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <input type="text" value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={160}
-              placeholder="Título do mapa" aria-label="Título do mapa"
+              placeholder="Título do mapa (ex.: Licitação — fases)" aria-label="Título do mapa"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800" />
             <select value={disciplina} onChange={e => setDisciplina(e.target.value)} aria-label="Disciplina do mapa"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
@@ -231,7 +251,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           </div>}
           <button disabled={!arquivo || enviando} onClick={enviar}
             className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
-            {enviando ? <><Loader2 size={16} className="animate-spin" /> Guardando mapa…</> : "Guardar mapa no acervo"}
+            {enviando ? <><Loader2 size={16} className="animate-spin" /> Guardando mapa…</> : "Guardar mapa"}
           </button>
         </div>}
 
@@ -248,10 +268,10 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           <p className="mt-3 font-bold text-slate-700">Nenhum mapa por aqui ainda</p>
           <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">
             {variante === "revisao"
-              ? "Guarde seus mapas mentais no Acervo e eles aparecem aqui, na revisão, filtrados pelas matérias dos seus erros."
+              ? "Guarde seus mapas mentais e eles aparecem aqui, na revisão, filtrados pelas matérias dos seus erros."
               : "Adicione o primeiro mapa acima — uma foto, uma imagem baixada ou um PDF — e ele fica guardado para revisar quando quiser."}
           </p>
-          {variante === "revisao" && onIrParaMapas && <button onClick={onIrParaMapas} className="mt-4 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Adicionar mapa no Acervo</button>}
+          {variante === "revisao" && onIrParaMapas && <button onClick={onIrParaMapas} className="mt-4 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Adicionar mapa</button>}
         </div>}
 
         {mapas !== null && mapas.length > 0 && <>
@@ -281,10 +301,10 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       </div>
     </div>
 
-    {aberto && <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/95" role="dialog" aria-modal="true" aria-label={aberto.titulo}>
+    {aberto && <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/95" role="dialog" aria-modal="true" aria-label={tituloMapa(aberto)}>
       <div className="flex items-center gap-2 px-3 py-3 text-white sm:px-5">
         <div className="min-w-0 flex-1">
-          <div className="truncate font-bold">{aberto.titulo || aberto.nome_original}</div>
+          <div className="line-clamp-2 break-words font-bold leading-snug">{tituloMapa(aberto)}</div>
           <div className="truncate text-xs text-slate-300">{aberto.disciplina || "Sem disciplina"} · {rotuloTipo(aberto)} · {tamanhoTexto(aberto.tamanho)}</div>
         </div>
         {!ehPdf(aberto) && <>
@@ -308,11 +328,11 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
                   <FileImage size={44} className="mx-auto text-slate-300" />
                   <p className="mt-3 font-bold text-slate-800">Foto HEIC guardada</p>
                   <p className="mt-1 text-sm leading-6 text-slate-500">Alguns navegadores não mostram HEIC/HEIF direto na tela. Baixe o original para abrir no aparelho, ou envie também uma versão em JPG/PNG para ver aqui.</p>
-                  <img src={urls[aberto.id]} alt={aberto.titulo} className="mx-auto mt-4 max-h-[50vh] rounded-xl" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                  <img src={urls[aberto.id]} alt={tituloMapa(aberto)} className="mx-auto mt-4 max-h-[50vh] rounded-xl" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
                   <button onClick={() => baixar(aberto)} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700"><Download size={16} /> Baixar original</button>
                 </div>
               : <div className="grid min-h-full place-items-center">
-                  <img src={urls[aberto.id]} alt={aberto.titulo} onDoubleClick={() => setZoom(z => z === 1 ? 2 : 1)}
+                  <img src={urls[aberto.id]} alt={tituloMapa(aberto)} onDoubleClick={() => setZoom(z => z === 1 ? 2 : 1)}
                     className="rounded-xl bg-white shadow-xl" style={{ width: `${zoom * 100}%`, maxWidth: zoom === 1 ? "min(1100px, 100%)" : "none" }} />
                 </div>}
       </div>
@@ -323,7 +343,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
         <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
         <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Excluir este mapa?</h3>
-        <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{confirmarExcluir.titulo || confirmarExcluir.nome_original}” sai do seu acervo para sempre. As questões e o progresso não são afetados.</p>
+        <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{tituloMapa(confirmarExcluir)}” sai dos seus mapas para sempre. As questões e o progresso não são afetados.</p>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button onClick={() => setConfirmarExcluir(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
           <button disabled={excluindo} onClick={() => excluir(confirmarExcluir)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40">{excluindo ? "Excluindo…" : "Sim, excluir"}</button>

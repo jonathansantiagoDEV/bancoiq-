@@ -110,3 +110,124 @@ def registrar_falha(chave: str) -> None:
 
 def limpar_falhas(chave: str) -> None:
     _falhas.pop(chave, None)
+
+
+# ------------------------------------------- recuperação de senha + termos
+# Fluxo honesto, sem vazar existência de conta:
+# - POST /auth/recuperar-senha responde SEMPRE a mesma mensagem genérica,
+#   exista ou não o e-mail, e nunca devolve o token na resposta.
+# - O token (aleatório longo) só viaja por e-mail; no banco fica o
+#   SHA-256, validade de 1 hora, uso único, e pedir outro invalida os
+#   anteriores. Redefinir revoga todas as sessões da conta.
+# - Sem SMTP configurado no servidor (SMTP_HOST etc.), nenhum e-mail sai
+#   e a resposta diz isso (campo "entrega": "indisponivel", igual para
+#   qualquer e-mail) em vez de fingir que enviou.
+import logging
+import smtplib
+from email.message import EmailMessage
+
+from ..config import settings
+from ..models import PasswordResetToken
+
+RESET_VALIDADE_MIN = 60
+TERMOS_VERSAO = "1.0"
+TERMOS_TEXTO = (
+    "BancoIQ é uma ferramenta pessoal e gratuita de estudo para concurso. "
+    "As questões oficiais pertencem às respectivas bancas e órgãos; as "
+    "inéditas são material de treino sem garantia de cair na prova. "
+    "Seu progresso, anotações e arquivos importados são seus e ficam "
+    "vinculados à sua conta. Não compartilhe sua senha. O serviço é "
+    "oferecido como está, sem garantia de disponibilidade ou de aprovação."
+)
+
+
+def email_configurado() -> bool:
+    return bool((settings.smtp_host or "").strip()
+                and (settings.smtp_from or settings.smtp_user or "").strip())
+
+
+def criar_token_reset(db, user: User) -> str:
+    """Invalida tokens anteriores e cria um novo. Devolve o token puro
+    (só para montar o e-mail — nunca vai para resposta HTTP nem log)."""
+    agora = datetime.utcnow()
+    (db.query(PasswordResetToken)
+     .filter(PasswordResetToken.user_id == user.id,
+             PasswordResetToken.used_at.is_(None))
+     .update({PasswordResetToken.used_at: agora}, synchronize_session=False))
+    token = secrets.token_urlsafe(48)
+    db.add(PasswordResetToken(
+        user_id=user.id, token_hash=_hash_token(token),
+        expires_at=agora + timedelta(minutes=RESET_VALIDADE_MIN)))
+    db.commit()
+    return token
+
+
+def enviar_email_reset(user: User, token: str) -> bool:
+    """Envia o link de redefinição via SMTP configurado. False se o
+    envio não está configurado ou falhou (sem detalhe para o cliente)."""
+    if not email_configurado():
+        return False
+    base = (settings.app_url or "").rstrip("/")
+    link = f"{base}/?redefinir={token}"
+    msg = EmailMessage()
+    msg["Subject"] = "BancoIQ — redefinir sua senha"
+    msg["From"] = settings.smtp_from or settings.smtp_user
+    msg["To"] = user.email
+    msg.set_content(
+        "Você pediu para redefinir a senha do BancoIQ.\n\n"
+        f"Abra este link em até {RESET_VALIDADE_MIN} minutos:\n{link}\n\n"
+        "Se não foi você, ignore este e-mail: sua senha continua a mesma.\n")
+    try:
+        if int(settings.smtp_port) == 465:
+            servidor = smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=20)
+        else:
+            servidor = smtplib.SMTP(settings.smtp_host,
+                                    int(settings.smtp_port), timeout=20)
+            servidor.starttls()
+        with servidor:
+            if settings.smtp_user:
+                servidor.login(settings.smtp_user, settings.smtp_password)
+            servidor.send_message(msg)
+        return True
+    except Exception:
+        logging.exception("Falha ao enviar e-mail de recuperação de senha")
+        return False
+
+
+def redefinir_senha(db, token: str, nova_senha: str) -> bool:
+    """Consome o token (uso único, dentro da validade) e troca a senha,
+    revogando todas as sessões. False genérico para token inválido,
+    expirado ou já usado — sem dizer qual foi o caso."""
+    if not token or len(nova_senha or "") < 8:
+        return False
+    linha = (db.query(PasswordResetToken)
+             .filter_by(token_hash=_hash_token(token)).first())
+    agora = datetime.utcnow()
+    if linha is None or linha.used_at is not None or linha.expires_at < agora:
+        return False
+    user = db.query(User).filter_by(id=linha.user_id).first()
+    if user is None:
+        return False
+    user.password_hash = hash_senha(nova_senha)
+    linha.used_at = agora
+    (db.query(AuthSession).filter_by(user_id=user.id)
+     .delete(synchronize_session=False))
+    db.commit()
+    return True
+
+
+# Limite de pedidos de recuperação (por e-mail+IP), mesmo espírito do login.
+_MAX_RESET = 5
+_pedidos_reset: dict[str, list[float]] = {}
+
+
+def reset_bloqueado(chave: str) -> bool:
+    agora = time.time()
+    recentes = [t for t in _pedidos_reset.get(chave, [])
+                if agora - t < 3600]
+    _pedidos_reset[chave] = recentes
+    return len(recentes) >= _MAX_RESET
+
+
+def registrar_pedido_reset(chave: str) -> None:
+    _pedidos_reset.setdefault(chave, []).append(time.time())

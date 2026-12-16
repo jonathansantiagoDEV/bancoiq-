@@ -7,9 +7,9 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 // gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
 const DISCIPLINAS = [
-  ["Português", 72], ["Legislação da Defensoria", 64], ["Constitucional", 58],
-  ["Administrativo", 61], ["Direitos Humanos", 55], ["Consumidor", 49],
-  ["Criança e Adolescente", 66], ["Pessoa com Deficiência", 70],
+  "Língua Portuguesa", "Legislação da Defensoria", "Direito Constitucional",
+  "Direito Administrativo", "Direitos Humanos", "Direito do Consumidor",
+  "Direito da Criança e do Adolescente", "Direito da Pessoa com Deficiência",
 ] as const;
 
 const ROTA = [
@@ -47,8 +47,9 @@ function useRevelar() {
   return ref;
 }
 
-export default function Landing({ onCriar, onEntrar, onVisitante }: {
+export default function Landing({ onCriar, onEntrar, onVisitante, logado = false, nomeUsuario = "", onVoltarApp }: {
   onCriar: () => void; onEntrar: () => void; onVisitante: () => void;
+  logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
   const [dias, setDias] = useState<number | null>(null);
@@ -68,8 +69,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
       </div>
       <nav className="flex items-center gap-2">
         <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
-        <button onClick={onEntrar} className="rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
-        <button onClick={onCriar} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
+        {logado
+          ? <button onClick={onVoltarApp} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Voltar ao estudo</button>
+          : <>
+            <button onClick={onEntrar} className="rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
+            <button onClick={onCriar} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
+          </>}
       </nav>
     </header>
 
@@ -77,7 +82,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
     <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-14 lg:pb-20 lg:pt-10">
       <div className="landing-revela min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
-          <Sparkles size={14} /> Tudo gratuito, sem plano e sem cadeado
+          <Sparkles size={14} /> Tudo grátis, sem plano e sem cadeado
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.35rem]">
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">Defensoria</span>, um dia de cada vez.
@@ -86,14 +91,19 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
           Questões FCC comentadas, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <button onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
-            Criar conta grátis <ArrowRight size={16} />
-          </button>
+          {logado
+            ? <button onClick={onVoltarApp} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
+                Voltar ao estudo{nomeUsuario ? `, ${nomeUsuario.split(" ")[0]}` : ""} <ArrowRight size={16} />
+              </button>
+            : <button onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
+                Criar conta grátis <ArrowRight size={16} />
+              </button>}
           <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
-          <button onClick={onVisitante} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10">Continuar como visitante</button>
+          {!logado && <button onClick={onVisitante} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10">Continuar como visitante</button>}
         </div>
+        {!logado && <p className="mt-5 max-w-xl text-sm leading-6 text-violet-100/70">Como <b className="text-violet-100">visitante</b>, seu progresso fica vinculado a este navegador e não aparece em outro aparelho. Com <b className="text-violet-100">conta grátis</b>, ele acompanha você em qualquer aparelho.</p>}
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
-          {["Conta nova começa zerada", "Seu banco é só seu", "Funciona offline"].map(t =>
+          {["Conta nova começa zerada", "Seu banco é só seu", "Estudo offline no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
       </div>
@@ -116,7 +126,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
               <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
             </div>
           </div>
-          {DISCIPLINAS.map(([nome], i) => {
+          {DISCIPLINAS.map((nome, i) => {
             const ang = (i / DISCIPLINAS.length) * Math.PI * 2 - Math.PI / 2;
             const x = 50 + Math.cos(ang) * 50, y = 50 + Math.sin(ang) * 50;
             return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
@@ -124,11 +134,11 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
         </div>
         <div className="landing-flutua mx-auto mt-6 w-full max-w-sm rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">RUMO DE HOJE</span>
+            <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
             <span className="text-xs text-violet-100/60">3h no total</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["Revisões vencidas", "12 cards"], ["Direito Constitucional", "50 min"], ["Português", "30 min"]].map(([a, b]) =>
+            {[["Revisões vencidas", "cards do dia"], ["Matéria principal do dia", "50 min"], ["Língua Portuguesa", "30 min"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}
@@ -140,13 +150,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <div className="landing-revela grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {DISCIPLINAS.map(([nome, score]) =>
-          <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:border-violet-400/50 hover:bg-violet-500/10">
-            <div className="truncate text-sm font-semibold">{nome}</div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-              <div className="landing-barra h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-400" style={{ width: `${score}%` }} />
-            </div>
-            <div className="mt-2 text-xs text-violet-100/60">score de exemplo · {score}/100</div>
+        {DISCIPLINAS.map(nome =>
+          <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
+            <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
+            <div className="mt-2 text-xs text-violet-100/60">disciplina do edital · score real no seu painel</div>
           </div>)}
       </div>
     </section>
@@ -174,7 +181,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
     {/* módulos + score */}
     <section className="mx-auto grid w-full max-w-6xl items-stretch gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
-        <h2 className="text-2xl font-extrabold">Tudo liberado, tudo grátis</h2>
+        <h2 className="text-2xl font-extrabold">Tudo grátis, sem plano e sem cadeado</h2>
         <div className="mt-5 flex flex-1 flex-col justify-between gap-4">
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-3">
@@ -191,8 +198,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
           {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
             <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}
         </ul>
-        <button onClick={onCriar} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-950/50 ring-1 ring-violet-300/40 transition hover:-translate-y-0.5 hover:bg-violet-500">
-          Começar agora <ArrowRight size={16} />
+        <button onClick={logado ? onVoltarApp : onCriar} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-950/50 ring-1 ring-violet-300/40 transition hover:-translate-y-0.5 hover:bg-violet-500">
+          {logado ? "Voltar ao estudo" : "Começar agora"} <ArrowRight size={16} />
         </button>
       </div>
     </section>
@@ -201,8 +208,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
         <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o Técnico da Defensoria da DPE-PB</span>
         <span className="flex gap-2">
-          <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
-          <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Visitante</button>
+          {logado
+            ? <button onClick={onVoltarApp} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Voltar ao estudo</button>
+            : <>
+              <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
+              <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
+            </>}
         </span>
       </div>
     </footer>
