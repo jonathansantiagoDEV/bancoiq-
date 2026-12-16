@@ -1114,3 +1114,19 @@ html.dark input,html.dark select,html.dark textarea{
 @media(min-width:1600px){
   .conteudo-app>.conteudo-interno{padding-left:24px;padding-right:24px;}
 }
+
+/* Menu lateral menor, letra maior (John): sidebar 248px -> 212px no
+   PC e fonte do menu/conteúdo sobe proporcional. Só desktop
+   (>=1024px, onde a sidebar existe); tablet/celular intactos. */
+@media(min-width:1024px){
+  .sidebar-app:not(.sidebar-recolhida){width:212px;}
+  .sidebar-app .menu-item{font-size:16px;line-height:23px;}
+  .sidebar-app .menu-grupo{font-size:12.5px!important;}
+  body{font-size:16.5px;}
+  .text-sm{font-size:15px;line-height:22px;}
+  .text-xs{font-size:13.5px;line-height:19px;}
+}
+@media(min-width:1600px){
+  .sidebar-app .menu-item{font-size:16.5px;}
+  body{font-size:17px;}
+}
