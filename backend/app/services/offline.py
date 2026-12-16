@@ -67,7 +67,7 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     """Pacote offline. Levanta ValueError com mensagem para a tela quando
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
     q = (db.query(Question)
-         .filter(Question.owner_id == owner,
+         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
                  Question.needs_review.isnot(True),
                  Question.correct_option.isnot(None)))
     if disciplina:
@@ -127,8 +127,10 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     if letra is not None and letra not in tuple("ABCDE"):
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Alternativa inválida."}
+    from . import banco as _banco
     q = (db.query(Question)
-         .filter_by(id=item.get("question_id"), owner_id="local-dev").first())
+         .filter(Question.id == item.get("question_id"),
+                 Question.owner_id.in_(_banco.owners_visiveis(db, dono))).first())
     if q is None:
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Esta questão não está mais no acervo."}

@@ -204,9 +204,10 @@ function somExplosao() {
 const duracaoFaseAtual = (e: EstadoCronometro | null) =>
   e && !concluido(e) ? duracaoFase(e.faseIdx) : 0;
 
-export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao }: {
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante" }: {
   silencioso?: boolean; disciplinaAtual?: string;
   onQuestao?: () => void; onRevisao?: () => void;
+  larguraSidebar?: number; dono?: string;
 }) {
   const [estado, setEstado] = useState<EstadoCronometro | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
@@ -258,7 +259,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const painelAberto = painelRef.current;
     const vw = window.innerWidth, vh = window.innerHeight;
     const reserva = vw >= 1024 ? 104 : 116;
-    const deslocSidebar = vw >= 1024 ? LARGURA_SIDEBAR : 0;
+    const deslocSidebar = vw >= 1024 ? larguraSidebar : 0;
     const diametro = Math.max(280, Math.min(vw - deslocSidebar - 16, vh - reserva - 16, 560));
     const cx = painelAberto ? deslocSidebar + (vw - deslocSidebar) / 2 : p.x + tam / 2;
     const cy = painelAberto ? Math.max(8, (vh - reserva - diametro) / 2) + diametro / 2 : p.y + tam / 2;
@@ -281,18 +282,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const inercia = useRef<number | null>(null);
   const posRef = useRef<Ponto | null>(null);
 
+  const chaveEstado = `${CHAVE}_${dono}`;
   const salvar = useCallback((e: EstadoCronometro | null) => {
     estadoRef.current = e; setEstado(e);
     try {
-      if (e) localStorage.setItem(CHAVE, JSON.stringify(e));
-      else localStorage.removeItem(CHAVE);
+      if (e) localStorage.setItem(chaveEstado, JSON.stringify(e));
+      else localStorage.removeItem(chaveEstado);
     } catch {}
-  }, []);
+  }, [chaveEstado]);
 
   // Carrega o estado salvo e atravessa fases que venceram com a aba fechada.
   useEffect(() => {
     try {
-      const bruto = JSON.parse(localStorage.getItem(CHAVE) || "null");
+      const bruto = JSON.parse(localStorage.getItem(chaveEstado) || localStorage.getItem(CHAVE) || "null");
       if (estadoValido(bruto)) {
         const { estado: atual, entrouEm } = avancar(bruto, Date.now());
         salvar(atual);
@@ -307,7 +309,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       if (p && typeof p.x === "number" && typeof p.y === "number") {
         // Resgate: posição salva sob a sidebar/fora da área útil
         // (ex. arrastada pra trás do menu no PC) volta pra área visível.
-        const resgatada = limitarPosicao(p, limitesAreaUtil(window.innerWidth, window.innerHeight, tamAtual()));
+        const resgatada = limitarPosicao(p, limitesAreaUtil(window.innerWidth, window.innerHeight, tamAtual(), larguraSidebar));
         setPosViva(resgatada);
         if (resgatada.x !== p.x || resgatada.y !== p.y) {
           try { localStorage.setItem(CHAVE_POS, JSON.stringify(resgatada)); } catch {}
@@ -316,7 +318,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
-  }, [salvar]);
+  }, [salvar, chaveEstado, larguraSidebar]);
 
 
   // Tick: atualiza o relógio e dispara a transição de fase com aviso.
@@ -372,8 +374,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     // Área útil: desktop exclui a sidebar esquerda (240px) e a barra
     // inferior; celular exclui o menu inferior. A bolinha nunca entra
     // atrás do menu lateral nem sobre o Revisão.
-    return limitesAreaUtil(w, h, tamAtual());
-  }, []);
+    return limitesAreaUtil(w, h, tamAtual(), larguraSidebar);
+  }, [larguraSidebar]);
   const posPadrao = (): Ponto => ({
     x: Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 400) - tamAtual() - 16),
     y: Math.max(8, (typeof window !== "undefined" ? window.innerHeight : 700) - tamAtual() - 190),
@@ -530,7 +532,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // Bola gigante: quase a largura da tela no celular, proporcional no
   // desktop centrada na área de conteúdo (fora da sidebar), sempre
   // acima do menu inferior. Cresce a partir da bolinha.
-  const deslocSidebar = vw >= 1024 ? LARGURA_SIDEBAR : 0;
+  const deslocSidebar = vw >= 1024 ? larguraSidebar : 0;
   const diametro = Math.max(280, Math.min(vw - deslocSidebar - 16, vh - reservaInferior - 16, 560));
   const bolaLeft = deslocSidebar + Math.max(8, (vw - deslocSidebar - diametro) / 2);
   const bolaTop = Math.max(8, (vh - reservaInferior - diametro) / 2);
@@ -602,8 +604,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         relógio da sessão, total estudado e ações rápidas. O círculo
         redondo continua arrastável por cima, sem duplicar o controle:
         clicar no relógio da barra abre o mesmo painel do círculo. */}
-    <div className="fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur lg:left-60 lg:block"
-         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <div className="fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 backdrop-blur transition-[left] duration-300 lg:block"
+         style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar }}>
       <div className="flex items-center gap-4 px-5 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -642,14 +644,17 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         background: calor.fundo, boxShadow: calor.brilho,
         ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s` } : {}) }}>
       {calor.chamas && fase && <span aria-hidden className="esfera-chamas"/>}
-      <svg viewBox="0 0 84 84" className="absolute inset-0 h-full w-full -rotate-90">
+      <span aria-hidden className="cronometro-ponteiros">
+        <span className="ponteiro ponteiro-hora"/><span className="ponteiro ponteiro-minuto"/><span className="ponteiro-centro"/>
+      </span>
+      <svg viewBox="0 0 84 84" className="cronometro-anel absolute inset-0 h-full w-full -rotate-90">
         <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" stroke="rgba(255,255,255,0.35)"/>
         <circle cx="42" cy="42" r={R} fill="none" stroke="rgba(255,255,255,0.95)" strokeWidth="6"
           strokeLinecap="round" strokeDasharray={CIRC}
           strokeDashoffset={CIRC * (1 - Math.min(1, Math.max(0, fracaoFase)))}
           style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
       </svg>
-      <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
+      <span className="cronometro-miolo absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center">
         <span className="text-white drop-shadow">{icone}</span>
         <span className="font-mono text-[15px] font-bold leading-none text-white drop-shadow">
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}

@@ -1,0 +1,209 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
+
+// Página inicial pública do BancoIQ: aparece para quem ainda não entrou
+// e ao sair da conta. Textos próprios, foco no edital da DPE-PB e tudo
+// gratuito. Animações suaves com IntersectionObserver; quem prefere
+// menos movimento (prefers-reduced-motion) vê tudo parado e legível.
+const DISCIPLINAS = [
+  ["Português", 72], ["Legislação da Defensoria", 64], ["Constitucional", 58],
+  ["Administrativo", 61], ["Direitos Humanos", 55], ["Consumidor", 49],
+  ["Criança e Adolescente", 66], ["Pessoa com Deficiência", 70],
+] as const;
+
+const ROTA = [
+  ["Edital mapeado", "Cada disciplina e tópico do Técnico da Defensoria no seu lugar.", Layers],
+  ["Hoje, sem pensar", "A fila do dia monta suas 3 horas: revisão, matéria e Português.", Compass],
+  ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com a lei e o artigo de cada resposta.", ListChecks],
+  ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
+  ["Simulados no peso da prova", "20 gerais + 40 específicos, nota ponderada até 100.", Timer],
+  ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
+] as const;
+
+const MODULOS = [
+  ["Planejamento", "Ciclo, semana ou dia, com metas e blocos de 50 minutos.", CalendarRange],
+  ["Lei seca com marcador", "Busque o artigo, grife em cores, anote e gere questões do trecho.", BookOpen],
+  ["Flashcards dos seus erros", "Cada erro vira card de revisão espaçada automaticamente.", NotebookTabs],
+  ["Objetivos e sessões", "Contagem até a prova, constância e tempo real de estudo.", Target],
+] as const;
+
+function useRevelar() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const raiz = ref.current;
+    if (!raiz) return;
+    const alvos = raiz.querySelectorAll(".landing-revela");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      alvos.forEach(el => el.classList.add("visivel"));
+      return;
+    }
+    const obs = new IntersectionObserver(entradas => {
+      entradas.forEach(e => { if (e.isIntersecting) { e.target.classList.add("visivel"); obs.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    alvos.forEach(el => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+  return ref;
+}
+
+export default function Landing({ onCriar, onEntrar, onVisitante }: {
+  onCriar: () => void; onEntrar: () => void; onVisitante: () => void;
+}) {
+  const ref = useRevelar();
+  const [dias, setDias] = useState<number | null>(null);
+  useEffect(() => {
+    const prova = new Date("2027-02-28T08:00:00-03:00").getTime();
+    setDias(Math.max(0, Math.ceil((prova - Date.now()) / 86400000)));
+  }, []);
+  const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
+
+  return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
+    {/* topo */}
+    <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-5 sm:px-6">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={21} /></span>
+        <span className="text-lg font-extrabold tracking-wide">Banco<span className="text-violet-400">IQ</span></span>
+        <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">DPE-PB · Técnico da Defensoria</span>
+      </div>
+      <nav className="flex items-center gap-2">
+        <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
+        <button onClick={onEntrar} className="rounded-full px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">Entrar</button>
+        <button onClick={onCriar} className="rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500">Criar conta grátis</button>
+      </nav>
+    </header>
+
+    {/* hero */}
+    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-16 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:pb-24 lg:pt-12">
+      <div className="landing-revela min-w-0">
+        <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
+          <Sparkles size={14} /> Tudo gratuito, sem plano e sem cadeado
+        </p>
+        <h1 className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+          Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">Defensoria</span>, um dia de cada vez.
+        </h1>
+        <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
+          Questões FCC comentadas, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <button onClick={onCriar} className="inline-flex items-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
+            Criar conta grátis <ArrowRight size={16} />
+          </button>
+          <button onClick={irComoFunciona} className="rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
+          <button onClick={onVisitante} className="rounded-full px-4 py-3.5 text-sm font-semibold text-violet-200 underline-offset-4 transition hover:underline">Continuar como visitante</button>
+        </div>
+        <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
+          {["Conta nova começa zerada", "Seu banco é só seu", "Funciona offline"].map(t =>
+            <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={15} className="text-emerald-400" />{t}</li>)}
+        </ul>
+      </div>
+
+      {/* bússola de score + card flutuante */}
+      <div className="landing-revela relative mx-auto w-full max-w-md min-w-0" aria-hidden>
+        <div className="landing-bussola relative mx-auto aspect-square w-[min(78vw,340px)]">
+          <svg viewBox="0 0 200 200" className="h-full w-full">
+            <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(167,139,250,.18)" strokeWidth="10" />
+            <circle cx="100" cy="100" r="92" fill="none" stroke="url(#gradBussola)" strokeWidth="10"
+              strokeLinecap="round" strokeDasharray="578" strokeDashoffset="150" transform="rotate(-90 100 100)" className="landing-anel" />
+            <defs><linearGradient id="gradBussola" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#8b5cf6" /><stop offset="100%" stopColor="#e879f9" />
+            </linearGradient></defs>
+          </svg>
+          <div className="absolute inset-0 grid place-items-center text-center">
+            <div>
+              <div className="text-5xl font-extrabold">{dias ?? "—"}</div>
+              <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">dias até a prova</div>
+              <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
+            </div>
+          </div>
+          {DISCIPLINAS.map(([nome], i) => {
+            const ang = (i / DISCIPLINAS.length) * Math.PI * 2 - Math.PI / 2;
+            const x = 50 + Math.cos(ang) * 50, y = 50 + Math.sin(ang) * 50;
+            return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
+          })}
+        </div>
+        <div className="landing-flutua mx-auto -mt-4 w-[min(92vw,360px)] rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">RUMO DE HOJE</span>
+            <span className="text-xs text-violet-100/60">3h no total</span>
+          </div>
+          <ul className="mt-3 space-y-2 text-sm">
+            {[["Revisões vencidas", "12 cards"], ["Direito Constitucional", "50 min"], ["Português", "30 min"]].map(([a, b]) =>
+              <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
+                <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
+              </li>)}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    {/* disciplinas */}
+    <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+      <div className="landing-revela grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {DISCIPLINAS.map(([nome, score]) =>
+          <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:border-violet-400/50 hover:bg-violet-500/10">
+            <div className="truncate text-sm font-semibold">{nome}</div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="landing-barra h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-400" style={{ width: `${score}%` }} />
+            </div>
+            <div className="mt-2 text-xs text-violet-100/60">score de exemplo · {score}/100</div>
+          </div>)}
+      </div>
+    </section>
+
+    {/* rota */}
+    <section id="como-funciona" className="mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
+      <h2 className="landing-revela text-3xl font-extrabold tracking-tight sm:text-4xl">A rota, parada por parada</h2>
+      <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Nada de estudar no escuro: o BancoIQ mostra onde você está, o que vence hoje e o que falta para a prova.</p>
+      <div className="relative mt-10">
+        <div className="landing-rota-linha" aria-hidden />
+        <ol className="relative space-y-5">
+          {ROTA.map(([titulo, texto, Icon], i) =>
+            <li key={titulo} className="landing-revela flex gap-4" style={{ transitionDelay: `${i * 60}ms` }}>
+              <span className="z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-400/50 bg-[#15151f] text-violet-300 shadow-lg shadow-violet-950/60"><Icon size={19} /></span>
+              <div className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5">
+                <div className="font-bold">{titulo}</div>
+                <p className="mt-1 text-sm leading-6 text-violet-100/70">{texto}</p>
+              </div>
+            </li>)}
+        </ol>
+      </div>
+    </section>
+
+    {/* módulos + score */}
+    <section className="mx-auto grid w-full max-w-6xl gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
+      <div className="landing-revela rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
+        <h2 className="text-2xl font-extrabold">Tudo liberado, tudo grátis</h2>
+        <div className="mt-5 space-y-4">
+          {MODULOS.map(([titulo, texto, Icon]) =>
+            <div key={titulo} className="flex gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-violet-600/20 text-violet-300"><Icon size={18} /></span>
+              <div className="min-w-0"><div className="font-semibold">{titulo}</div>
+                <p className="text-sm leading-6 text-violet-100/70">{texto}</p></div>
+            </div>)}
+        </div>
+      </div>
+      <div className="landing-revela rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
+        <h2 className="text-2xl font-extrabold">Score que você entende</h2>
+        <p className="mt-3 leading-7 text-violet-100/80">Cada tópico ganha uma nota de 0 a 100 feita de desempenho, prática, revisão e recência. Sem caixa-preta: você vê exatamente o que puxa a nota para baixo — e o que fazer hoje para subir.</p>
+        <ul className="mt-5 space-y-2.5 text-sm">
+          {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
+            <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}
+        </ul>
+        <button onClick={onCriar} className="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-bold text-violet-800 transition hover:-translate-y-0.5">
+          Começar agora <ArrowRight size={16} />
+        </button>
+      </div>
+    </section>
+
+    <footer className="border-t border-white/10">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
+        <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o Técnico da Defensoria da DPE-PB</span>
+        <span className="flex gap-2">
+          <button onClick={onEntrar} className="rounded-full px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
+          <button onClick={onVisitante} className="rounded-full px-4 py-2 font-semibold transition hover:bg-white/10">Visitante</button>
+        </span>
+      </div>
+    </footer>
+  </div>;
+}

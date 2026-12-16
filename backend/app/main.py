@@ -13,13 +13,19 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn
 from .services.ingestion import extract_text, scanned_pdf_pages, ALLOWED_SUFFIXES
 from .services.pipeline import extract_questions
-from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc
 
 Base.metadata.create_all(bind=engine)
+try:
+    from .database import SessionLocal as _SL_banco
+    with _SL_banco() as _db_banco:
+        banco_svc.migrar_legado(_db_banco)
+except Exception:
+    logging.exception("Falha na migração do banco por usuário")
 saneamento.garantir_colunas(engine)  # colunas de curadoria (o projeto não usa migrations)
 metadados.garantir_colunas(engine)  # colunas de prova: orgao/cargo/nivel/fonte (idempotente, sem apagar dados)
 offline_svc.garantir_colunas(engine)  # attempts.client_id p/ sincronização offline idempotente
@@ -109,7 +115,36 @@ async def leitura_ler(data: _LerIn):
     return Response(content=audio, media_type=media,
                     headers={"Cache-Control": "public, max-age=86400"})
 
-OWNER = "local-dev"
+OWNER = "local-dev"  # acervo base compartilhado (catálogo opcional)
+
+def _owners(db: Session, dono: str) -> list[str]:
+    return banco_svc.owners_visiveis(db, dono)
+
+def _eh_admin(db: Session, dono: str) -> bool:
+    """Dono original do acervo base (primeira conta): só ele gerencia
+    (exclui/reprocessa) arquivos da base; os demais só os próprios."""
+    if not dono.startswith("user:"):
+        return False
+    primeiro = db.query(func.min(User.id)).scalar()
+    return primeiro is not None and dono == f"user:{primeiro}"
+
+def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
+             db: Session = Depends(get_db)) -> str:
+    """Dono do progresso: logado (Bearer válido) = a conta, em qualquer
+    dispositivo; visitante = id aleatório do aparelho em ?aluno=.
+    Token presente mas inválido/expirado = 401 (o site pede login de novo,
+    em vez de cair silenciosamente no progresso do aparelho)."""
+    token = _token_do_header(authorization)
+    if token:
+        user = auth_svc.usuario_do_token(db, token)
+        if not user:
+            raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
+        return f"user:{user.id}"
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
+        raise HTTPException(400, "Identificador do aluno ausente. Recarregue a página.")
+    return "aluno:" + aluno
+
 
 def _hash_arquivo(path: Path) -> str:
     """SHA-256 em fluxo: nunca carrega o arquivo inteiro na memória."""
@@ -311,6 +346,20 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
                 existente.etapa, existente.vencimento = item.etapa, item.vencimento
                 existente.concluido = False
             db.delete(item)
+    # Banco pessoal do aparelho (arquivos/questões importados como
+    # visitante) e ativação do acervo base acompanham a conta.
+    db.query(SourceFile).filter(SourceFile.owner_id == local).update(
+        {SourceFile.owner_id: f"user:{user.id}"}, synchronize_session=False)
+    db.query(Question).filter(Question.owner_id == local).update(
+        {Question.owner_id: f"user:{user.id}"}, synchronize_session=False)
+    banco_local = db.get(BancoUsuario, local)
+    if banco_local is not None and banco_local.base_ativada:
+        banco_conta = db.get(BancoUsuario, f"user:{user.id}")
+        if banco_conta is None:
+            db.add(BancoUsuario(owner_id=f"user:{user.id}", base_ativada=True,
+                                ativado_em=datetime.utcnow()))
+        else:
+            banco_conta.base_ativada = True
     if not claim:
         db.add(LocalClaim(local_id=local, user_id=user.id))
     db.commit()
@@ -359,7 +408,7 @@ def link_answer_file(db: Session, record: SourceFile) -> dict:
     base = answer_key.key_base(record.original_name)
     key = _key_from(record)
     record.status = ImportStatus.completed if key else ImportStatus.needs_review
-    targets = [f for f in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all()
+    targets = [f for f in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all()
                if f.id != record.id and answer_key.key_base(f.original_name) is None
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
@@ -382,7 +431,7 @@ def link_answer_file(db: Session, record: SourceFile) -> dict:
 def apply_pending_key(db: Session, record: SourceFile) -> int:
     """Arquivo de questões: se o "_gabarito" dele já está no acervo, aplica agora."""
     base = answer_key.base_name(record.original_name)
-    for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all():
+    for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid))
             qs = db.query(Question).filter_by(source_file_id=record.id).all()
@@ -421,7 +470,7 @@ def build_questions(db: Session, record: SourceFile) -> dict:
     for xid, stmt, oa, ob, oc, od, oe in (db.query(
             Question.id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e)
-            .filter(Question.owner_id == OWNER, ~Question.id.in_(old_ids or [0]))
+            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]))
             .yield_per(500)):
         existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = xid
     novas: list[tuple[str, Question]] = []
@@ -434,7 +483,7 @@ def build_questions(db: Session, record: SourceFile) -> dict:
             continue
         o = q["options"]
         problemas += 1 if q["problems"] else 0
-        nq = Question(owner_id=OWNER, source_file_id=record.id, source_question_number=str(q["number"]),
+        nq = Question(owner_id=record.owner_id, source_file_id=record.id, source_question_number=str(q["number"]),
             subject=q["subject"], topic=q["topic"], statement=q["statement"],
             option_a=o["A"], option_b=o["B"], option_c=o["C"], option_d=o["D"], option_e=o["E"],
             correct_option=q["correct"], explanation=q["explanation"], legal_basis=q["legal_basis"],
@@ -524,13 +573,13 @@ def _import_out(record: SourceFile, parsed: dict, prefix: str = "") -> ImportOut
         banca=meta["banca"], ano=meta["ano"], orgao=meta["orgao"], cargo=meta["cargo"],
         nivel=meta["nivel"], fonte=meta["fonte"])
 
-def _backfill_hashes(db: Session) -> None:
+def _backfill_hashes(db: Session, dono: str = OWNER) -> None:
     """Registros antigos sem SHA-256 válido: calcula do arquivo guardado, se ele
     ainda existir no disco. Sem arquivo no disco, o registro fica como está
     (a recusa por duplicado vale para tudo que tem hash, inclusive os novos)."""
     pendentes = [(fid, sha, caminho) for fid, sha, caminho in
                  db.query(SourceFile.id, SourceFile.sha256, SourceFile.stored_path)
-                 .filter_by(owner_id=OWNER).all()
+                 .filter_by(owner_id=dono).all()
                  if not sha or len(sha) != 64]
     mudou = False
     for fid, _sha, caminho in pendentes:
@@ -549,7 +598,10 @@ async def import_file(file: UploadFile = File(...),
                       orgao: str = Form(""), cargo: str = Form(""),
                       nivel: str = Form(""), fonte: str = Form(""),
                       prova_oficial: bool = Form(False),
+                      aluno: str = Query("", max_length=64),
+                      authorization: str = Header(""),
                       db: Session = Depends(get_db)):
+    dono = aluno_id(aluno, authorization, db)
     # Metadados de prova opcionais (Fase 1): etiquetam todas as questões do
     # arquivo. Sem informar nada, a importação é exatamente como antes.
     # Arquivo "_gabarito" ignora metadados (ele não cria questões).
@@ -569,11 +621,11 @@ async def import_file(file: UploadFile = File(...),
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
     tmp, digest, _tamanho = await _receber_upload(file, settings.max_upload_mb)
     return await _importar_arquivo(tmp, digest, file.filename or "",
-                                   file.content_type or "", meta, db, mover=True)
+                                   file.content_type or "", meta, db, mover=True, dono=dono)
 
 
 async def _importar_arquivo(origem: Path, digest: str, filename: str, content_type: str,
-                            meta: dict, db: Session, mover: bool) -> ImportOut:
+                            meta: dict, db: Session, mover: bool, dono: str = OWNER) -> ImportOut:
     """Núcleo da importação, reusado pelo upload manual e pelo catálogo de
     provas oficiais (busca automática). Mesmas regras nos dois caminhos:
     dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline.
@@ -600,8 +652,8 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     def _descartar() -> None:
         if mover:
             origem.unlink(missing_ok=True)
-    _backfill_hashes(db)
-    existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=OWNER).first()
+    _backfill_hashes(db, dono)
+    existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=dono).first()
     if existing:
         have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
         ja_entrou = have > 0 or (answer_key.key_base(existing.original_name)
@@ -645,7 +697,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
         parsed = await run_in_threadpool(build_questions, db, existing)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
     _guardar()
-    record = SourceFile(owner_id=OWNER, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
+    record = SourceFile(owner_id=dono, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     if metadados.tem_metadados(meta):
         metadados.aplicar_no_arquivo(record, meta)
     await run_in_threadpool(_extract, record)
@@ -671,10 +723,11 @@ def imports_status():
 
 
 @app.get("/imports", response_model=list[SourceOut])
-def list_imports(db: Session = Depends(get_db)):
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
-    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id == OWNER, Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
+def list_imports(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    owners = _owners(db, aluno)
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
@@ -682,7 +735,7 @@ def list_imports(db: Session = Depends(get_db)):
                       SourceFile.created_at, SourceFile.banca, SourceFile.ano,
                       SourceFile.orgao, SourceFile.cargo, SourceFile.nivel,
                       SourceFile.fonte, SourceFile.prova_oficial)
-             .filter_by(owner_id=OWNER).order_by(SourceFile.id.desc()).all())
+             .filter(SourceFile.owner_id.in_(owners)).order_by(SourceFile.id.desc()).all())
     return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat(),
                       banca=f.banca or "", ano=f.ano, orgao=f.orgao or "", cargo=f.cargo or "",
                       nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=bool(f.prova_oficial)) for f in files]
@@ -694,7 +747,7 @@ def list_imports(db: Session = Depends(get_db)):
 # oficial (allowlist), lê e incorpora ao acervo sozinho. Ver
 # services/catalogo.py para o desenho e os limites honestos.
 
-def _prova_no_acervo(db: Session, prova: dict) -> int:
+def _prova_no_acervo(db: Session, prova: dict, dono: str = OWNER) -> int:
     """Questões desta prova já no acervo (0 = ainda não importada).
 
     Reconhece tanto a importação pelo catálogo/manual do arquivo preparado
@@ -703,13 +756,13 @@ def _prova_no_acervo(db: Session, prova: dict) -> int:
     """
     por_nome = (db.query(func.count(Question.id))
                 .join(SourceFile, Question.source_file_id == SourceFile.id)
-                .filter(Question.owner_id == OWNER,
+                .filter(Question.owner_id.in_(_owners(db, dono)),
                         SourceFile.original_name == prova.get("arquivo_preparado", ""))
                 .scalar() or 0)
     if por_nome:
         return por_nome
     return (db.query(func.count(Question.id))
-            .filter(Question.owner_id == OWNER, Question.fonte == "oficial_fcc",
+            .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc",
                     Question.orgao == prova.get("orgao", ""),
                     Question.cargo == prova.get("cargo", ""),
                     Question.year == prova.get("ano"))
@@ -720,6 +773,7 @@ def _prova_no_acervo(db: Session, prova: dict) -> int:
 def provas_catalogo(q: str = Query("", max_length=120),
                     nivel: str = Query("", max_length=20),
                     ano: str = Query("", max_length=4),
+                    aluno: str = Depends(aluno_id),
                     db: Session = Depends(get_db)):
     try:
         nivel_norm = metadados.normalizar_nivel(nivel) if nivel else ""
@@ -728,7 +782,7 @@ def provas_catalogo(q: str = Query("", max_length=120),
     provas = catalogo.filtrar(catalogo.carregar_catalogo(), q=q, nivel=nivel_norm, ano=ano)
     itens = []
     for p in provas:
-        no_acervo = _prova_no_acervo(db, p)
+        no_acervo = _prova_no_acervo(db, p, aluno)
         itens.append({**p, "ja_no_acervo": no_acervo > 0, "questoes_no_acervo": no_acervo})
     todas = catalogo.carregar_catalogo()
     return {
@@ -743,11 +797,11 @@ def provas_catalogo(q: str = Query("", max_length=120),
 
 
 @app.post("/provas/catalogo/{prova_id}/importar", response_model=ImportOut)
-async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
+async def importar_prova_catalogo(prova_id: str, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     prova = catalogo.buscar_prova(prova_id)
     if not prova:
         raise HTTPException(404, "Prova não encontrada no catálogo. Atualize a lista e tente de novo.")
-    ja = _prova_no_acervo(db, prova)
+    ja = _prova_no_acervo(db, prova, aluno)
     if ja:
         raise HTTPException(409, f"Esta prova já consta na base de questões "
                                  f"({ja} questões de {prova['orgao']} {prova['ano']} no acervo); nada foi duplicado.")
@@ -769,11 +823,11 @@ async def importar_prova_catalogo(prova_id: str, db: Session = Depends(get_db)):
         fonte="oficial_fcc", prova_oficial=True)
     resultado = await _importar_arquivo(caminho, _hash_arquivo(caminho), caminho.name,
                                         "text/plain" if caminho.suffix.lower() == ".txt" else "application/pdf",
-                                        meta, db, mover=False)
+                                        meta, db, mover=False, dono=aluno)
     if resultado.duplicado:
         raise HTTPException(409, resultado.message)
     try:
-        comentarios_oficiais.aplicar(db, OWNER)
+        comentarios_oficiais.aplicar(db, aluno)
     except Exception:
         logging.exception("Falha ao aplicar comentários oficiais após importar prova")
     resultado.message = (
@@ -793,12 +847,16 @@ def _delete_questions(db: Session, ids: list[int]) -> int:
     return len(ids)
 
 
+def _arquivo_gerenciavel(db: Session, file_id: int, dono: str) -> SourceFile:
+    f = db.query(SourceFile).filter_by(id=file_id).first()
+    if not f or (f.owner_id != dono and not (f.owner_id == OWNER and _eh_admin(db, dono))):
+        raise HTTPException(404, "Arquivo não encontrado no seu banco.")
+    return f
+
 @app.delete("/imports/{file_id}")
-def delete_import(file_id: int, db: Session = Depends(get_db)):
-    """Exclui o arquivo do acervo junto com todas as questões dele."""
-    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
-    if not f:
-        raise HTTPException(404, "Arquivo não encontrado.")
+def delete_import(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Exclui o arquivo do seu banco junto com todas as questões dele."""
+    f = _arquivo_gerenciavel(db, file_id, aluno)
     ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=f.id).all()]
     n = _delete_questions(db, ids)
     try:
@@ -812,11 +870,9 @@ def delete_import(file_id: int, db: Session = Depends(get_db)):
 
 
 @app.delete("/imports/{file_id}/sem-gabarito")
-def delete_unanswered(file_id: int, db: Session = Depends(get_db)):
+def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
-    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
-    if not f:
-        raise HTTPException(404, "Arquivo não encontrado.")
+    f = _arquivo_gerenciavel(db, file_id, aluno)
     ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None)).all()]
     n = _delete_questions(db, ids)
     left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).scalar() or 0
@@ -826,40 +882,22 @@ def delete_unanswered(file_id: int, db: Session = Depends(get_db)):
     return {"deleted_questions": n, "message": f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."}
 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
-def reparse(file_id: int, db: Session = Depends(get_db)):
-    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
-    if not f:
-        raise HTTPException(404, "Arquivo não encontrado.")
+def reparse(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    f = _arquivo_gerenciavel(db, file_id, aluno)
     _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
     parsed = build_questions(db, f)  # num "_gabarito", reaplica o gabarito
     return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
-def preview(file_id: int, start: int = 0, chars: int = 3000, db: Session = Depends(get_db)):
-    f = db.query(SourceFile).filter_by(id=file_id, owner_id=OWNER).first()
+def preview(file_id: int, start: int = 0, chars: int = 3000, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    f = db.query(SourceFile).filter(SourceFile.id == file_id, SourceFile.owner_id.in_(_owners(db, aluno))).first()
     if not f:
-        raise HTTPException(404, "Arquivo não encontrado.")
+        raise HTTPException(404, "Arquivo não encontrado no seu banco.")
     total, trecho = (db.query(func.coalesce(func.length(SourceFile.extracted_text), 0),
                               func.substring(SourceFile.extracted_text, start + 1, min(chars, 20000)))
                      .filter_by(id=f.id).one())
     return {"total_characters": total or 0, "text": trecho or ""}
 
-def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
-             db: Session = Depends(get_db)) -> str:
-    """Dono do progresso: logado (Bearer válido) = a conta, em qualquer
-    dispositivo; visitante = id aleatório do aparelho em ?aluno=.
-    Token presente mas inválido/expirado = 401 (o site pede login de novo,
-    em vez de cair silenciosamente no progresso do aparelho)."""
-    token = _token_do_header(authorization)
-    if token:
-        user = auth_svc.usuario_do_token(db, token)
-        if not user:
-            raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
-        return f"user:{user.id}"
-    import re as _re
-    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
-        raise HTTPException(400, "Identificador do aluno ausente. Recarregue a página.")
-    return "aluno:" + aluno
 
 
 @app.get("/attempts/resumo")
@@ -1195,7 +1233,7 @@ def criar_simulado(data: SimuladoIn | None = None, aluno: str = Depends(aluno_id
     """Inicia o simulado (ou retoma o que já está em andamento)."""
     try:
         simulado, retomado = simulado_svc.criar(
-            db, aluno, OWNER,
+            db, aluno, _owners(db, aluno),
             duracao_segundos=(data.duracao_segundos if data and data.duracao_segundos
                               else simulado_svc.DURACAO_PADRAO))
     except ValueError as exc:
@@ -1285,7 +1323,7 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 @app.get("/stats", response_model=StatsOut)
 def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True)).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
@@ -1345,18 +1383,18 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 
 
 @app.get("/questions", response_model=list[QuestionOut])
-def list_questions(filtros: dict = Depends(filtros_prova), db: Session = Depends(get_db)):
-    q = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
+def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True))
     return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
 
 
 @app.get("/questions/facetas")
-def questions_facetas(filtros: dict = Depends(filtros_prova), db: Session = Depends(get_db)):
+def questions_facetas(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Valores distintos + contagem por filtro (disciplina, assunto, banca,
     ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
     ids do filtro atual — para a tela mostrar a contagem antes de começar.
     A contagem de cada dimensão reflete os OUTROS filtros ativos."""
-    return metadados.facetas(db, OWNER, filtros)
+    return metadados.facetas(db, _owners(db, aluno), filtros)
 
 
 @app.get("/questions/sessao", response_model=list[QuestionOut])
@@ -1375,10 +1413,11 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # IDs primeiro (leves), questões completas só as que entram na sessão:
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
-    q = db.query(Question.id).filter(Question.owner_id == OWNER, Question.needs_review.isnot(True))
+    dono_sessao = aluno_id(aluno, authorization, db)
+    q = db.query(Question.id).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
     ids = [i for (i,) in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()]
     if modo != "all":
-        dono = aluno_id(aluno, authorization, db)
+        dono = dono_sessao
         rows = (db.query(Attempt.question_id, Attempt.is_correct)
                 .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
                 .order_by(Attempt.id.asc()).all())
@@ -1402,17 +1441,18 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
 
 # ------------------------------------------------------------ curadoria do acervo
 @app.post("/acervo/saneamento")
-def acervo_saneamento(aplicar: bool = False, db: Session = Depends(get_db)):
+def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """aplicar=false: só simula e devolve o relatório. aplicar=true: grava.
     Limpa cabeçalho/rodapé, converte disciplinas para o edital, separa questões
     com problema e remove duplicatas (o histórico de respostas vai para a cópia que fica)."""
-    return saneamento.sanear(db, OWNER, aplicar)
+    return saneamento.sanear(db, OWNER if _eh_admin(db, aluno) else aluno, aplicar)
 
 
 @app.get("/acervo/problemas")
-def acervo_problemas(db: Session = Depends(get_db)):
-    qs = db.query(Question).filter(Question.owner_id == OWNER, Question.needs_review.is_(True)).order_by(Question.id).all()
-    nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=OWNER).all())
+def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    owners = _owners(db, aluno)
+    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).order_by(Question.id).all()
+    nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
     return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
                  numero=q.source_question_number, disciplina=q.subject,
                  motivos=q.review_reasons, enunciado=q.statement, alternativas=curadoria.opcoes_de(q),
@@ -1421,13 +1461,13 @@ def acervo_problemas(db: Session = Depends(get_db)):
 
 
 @app.post("/acervo/problemas/{question_id}/gabarito")
-def marcar_gabarito(question_id: int, data: GabaritoIn, db: Session = Depends(get_db)):
+def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Curadoria com 1 clique: o John marca a alternativa correta de uma questão
     que veio sem gabarito. Se era só isso que faltava, ela entra no acervo na hora."""
     letra = (data.letra or "").strip().upper()
     if letra not in tuple("ABCDE"):
         raise HTTPException(400, "Letra inválida: use A, B, C, D ou E.")
-    q = db.query(Question).filter_by(id=question_id, owner_id=OWNER).first()
+    q = db.query(Question).filter(Question.id == question_id, Question.owner_id.in_([aluno] + ([OWNER] if _eh_admin(db, aluno) else []))).first()
     if not q:
         raise HTTPException(404, "Questão não encontrada.")
     if not (curadoria.opcoes_de(q).get(letra) or "").strip():
@@ -1444,10 +1484,10 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, db: Session = Depends(ge
 
 
 @app.get("/disciplinas")
-def disciplinas(db: Session = Depends(get_db)):
+def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
     cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
-        Question.owner_id == OWNER, Question.needs_review.isnot(True)).group_by(Question.subject).all())
+        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).group_by(Question.subject).all())
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]
@@ -1473,6 +1513,7 @@ def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = 
 @app.get("/offline/pacote")
 def offline_pacote(disciplina: str = Query("", max_length=120),
                    nivel: str = Query("medio", max_length=20),
+                   aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     """Pacote de questões para baixar no aparelho e resolver sem
     internet: enunciado, alternativas, gabarito, comentário e selo de
@@ -1481,7 +1522,7 @@ def offline_pacote(disciplina: str = Query("", max_length=120),
     if nivel_norm not in ("", "medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio, superior ou vazio.")
     try:
-        return offline_svc.montar_pacote(db, OWNER, disciplina.strip(), nivel_norm)
+        return offline_svc.montar_pacote(db, _owners(db, aluno), disciplina.strip(), nivel_norm)
     except ValueError as exc:
         raise HTTPException(413, str(exc))
 
@@ -1498,6 +1539,19 @@ def sincronizar_respostas(data: SincronizarIn, aluno: str = Depends(aluno_id),
     except ValueError as exc:
         db.rollback()
         raise HTTPException(413, str(exc))
+
+
+# ---------------- banco pessoal de questões ----------------
+@app.get("/banco/status")
+def banco_status(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Banco do usuário: novo começa zerado; acervo base é opcional."""
+    return banco_svc.status(db, aluno)
+
+
+@app.post("/banco/ativar-base")
+def banco_ativar_base(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    """Adiciona o acervo base gratuito ao banco pessoal (um toque)."""
+    return banco_svc.ativar_base(db, aluno)
 
 
 # ---------------- Lei seca ----------------
@@ -1644,7 +1698,9 @@ def legal_generate_questions_stream(key: str, data: GerarQuestoesIn, db: Session
 
 
 @app.put("/lei-seca/{key}")
-def legal_set_source(key: str, data: LegalSource, db: Session = Depends(get_db)):
+def legal_set_source(key: str, data: LegalSource, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    if not _eh_admin(db, aluno):
+        raise HTTPException(403, "O texto oficial da lei é compartilhado e só pode ser alterado pelo dono do acervo.")
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")

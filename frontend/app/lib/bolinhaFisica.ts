@@ -16,10 +16,10 @@ export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 // bolinha arrasta/quica só na área de conteúdo, nunca atrás do menu.
 // No celular não há sidebar: limites são a tela menos o menu inferior.
 export const LARGURA_SIDEBAR = 240;
-export function limitesAreaUtil(vw: number, vh: number, tam: number): Limites {
+export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
   const desktop = vw >= 1024;
   const reservaInferior = desktop ? 104 : 116;
-  const minX = desktop ? LARGURA_SIDEBAR + 8 : 4;
+  const minX = desktop ? larguraSidebar + 8 : 4;
   return {
     minX,
     minY: 4,

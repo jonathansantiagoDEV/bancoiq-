@@ -24,6 +24,10 @@ from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
 from . import lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
+
+def _owners(db, dono):
+    from . import banco as _banco
+    return _banco.owners_visiveis(db, dono)
 INTERVALOS = revisao_svc.INTERVALOS
 
 # Disciplina do edital -> leis relacionadas no catálogo da lei seca.
@@ -90,7 +94,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
     """Agrega por (disciplina, tópico): questões do acervo, tentativas do
     aluno, fila de revisão e última prática."""
     questoes = (db.query(Question.id, Question.subject, Question.topic)
-                .filter(Question.owner_id == OWNER_ACERVO,
+                .filter(Question.owner_id.in_(_owners(db, dono)),
                         Question.needs_review.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
@@ -588,7 +592,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
     alvo = _sem_acento(termo)
     questoes = []
     for q in (db.query(Question)
-              .filter(Question.owner_id == OWNER_ACERVO,
+              .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
         if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):

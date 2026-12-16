@@ -18,7 +18,9 @@ type Problema = { id: number; numero: string | null; disciplina: string; motivos
 
 const box = "rounded-2xl bg-white p-4 shadow-sm sm:p-5";
 
-export default function Curadoria({ api, onChange }: { api: string; onChange: () => void }) {
+export default function Curadoria({ api, authToken = "", onChange }: { api: string; authToken?: string; onChange: () => void }) {
+  const alunoQ = () => { try { return `?aluno=${localStorage.getItem("bancoiq_aluno")||""}`; } catch { return ""; } };
+  const cab = (): Record<string,string> => authToken ? { Authorization: `Bearer ${authToken}` } : {};
   const [rel, setRel] = useState<Relatorio | null>(null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -27,14 +29,14 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
 
   const [marcando, setMarcando] = useState<number | null>(null);
   const [aviso, setAviso] = useState("");
-  const loadProbs = () => fetch(`${api}/acervo/problemas`).then(r => r.ok ? r.json() : []).then(setProbs).catch(() => {});
+  const loadProbs = () => fetch(`${api}/acervo/problemas${alunoQ()}`, { headers: cab() }).then(r => r.ok ? r.json() : []).then(setProbs).catch(() => {});
   useEffect(() => { loadProbs(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const marcarGabarito = async (id: number, letra: string) => {
     setMarcando(id); setErro("");
     try {
-      const r = await fetch(`${api}/acervo/problemas/${id}/gabarito`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ letra }),
+      const r = await fetch(`${api}/acervo/problemas/${id}/gabarito${alunoQ()}`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...cab() }, body: JSON.stringify({ letra }),
       });
       const result = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(result.detail || `Erro ${r.status}`);
@@ -49,7 +51,7 @@ export default function Curadoria({ api, onChange }: { api: string; onChange: ()
   const rodar = async (aplicar: boolean) => {
     setBusy(true); setErro("");
     try {
-      const r = await fetch(`${api}/acervo/saneamento?aplicar=${aplicar}`, { method: "POST" });
+      const r = await fetch(`${api}/acervo/saneamento?aplicar=${aplicar}&aluno=${(()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })()}`, { method: "POST", headers: cab() });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Erro ${r.status}`);
       setRel(await r.json());
       if (aplicar) { onChange(); loadProbs(); }

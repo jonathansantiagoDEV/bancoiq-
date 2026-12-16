@@ -360,20 +360,33 @@ h1 { letter-spacing: -0.02em; }
   box-shadow: 0 6px 18px rgba(124,58,237,.35); }
 .menu-item.ativo:hover { background-color: #8b5cf6; color: #fff; }
 .dark .menu-item.ativo { background-color: #7c3aed; color: #fff; }
-/* entrada/login: cartão elegante sobre fundo escuro roxo */
+/* entrada/login e Minha conta: cartão elegante NOS DOIS TEMAS.
+   Claro: cartão branco legível. Escuro: cartão escuro roxo.
+   (Antes o cartão era sempre escuro e no modo claro os cards internos
+   brancos escondiam os números brancos.) */
 .entrada-fundo { background:
+  radial-gradient(900px 520px at 85% -10%, rgba(124,58,237,.28), transparent 60%),
+  radial-gradient(700px 480px at -10% 110%, rgba(109,40,217,.2), transparent 60%),
+  #f3f0fb; }
+.dark .entrada-fundo { background:
   radial-gradient(900px 520px at 85% -10%, rgba(124,58,237,.45), transparent 60%),
   radial-gradient(700px 480px at -10% 110%, rgba(109,40,217,.35), transparent 60%),
   #0a0a12; }
-.entrada-cartao { background: rgba(21,21,31,.92); border: 1px solid rgba(167,139,250,.25);
+.entrada-cartao { background: #ffffff; border: 1px solid #e4def7;
+  box-shadow: 0 24px 70px rgba(76,29,149,.18); color: #172033; }
+.dark .entrada-cartao { background: rgba(21,21,31,.94); border-color: rgba(167,139,250,.25);
   box-shadow: 0 24px 70px rgba(0,0,0,.6); color: #eceaf4; backdrop-filter: blur(10px); }
-.entrada-cartao .text-slate-900 { color: #f5f3ff !important; }
-.entrada-cartao .text-slate-700, .entrada-cartao .text-slate-600 { color: #c9c6da !important; }
-.entrada-cartao .text-slate-500 { color: #9b98ad !important; }
-.entrada-cartao input { background: #10101a !important; color: #eceaf4 !important;
-  border-color: #2c2c3a !important; border-radius: 999px !important; padding: 12px 18px !important; }
+.dark .entrada-cartao .text-slate-900 { color: #f5f3ff !important; }
+.dark .entrada-cartao .text-slate-700, .dark .entrada-cartao .text-slate-600 { color: #c9c6da !important; }
+.dark .entrada-cartao .text-slate-500 { color: #9b98ad !important; }
+.entrada-cartao input { border-radius: 999px !important; padding: 12px 18px !important; }
+.dark .entrada-cartao input { background: #10101a !important; color: #eceaf4 !important;
+  border-color: #2c2c3a !important; }
 .entrada-cartao input:focus { outline: 2px solid #7c3aed; outline-offset: 1px; }
 .entrada-aba { border-radius: 999px !important; }
+/* seções internas da conta legíveis nos dois temas */
+.conta-secao { background: #f7f5fd; border: 1px solid #e7e1f8; }
+.dark .conta-secao { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.1); }
 
 /* sidebar: rola sem mostrar a barra (como no vídeo de referência) */
 .sidebar-rolagem { scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior: contain; }
@@ -387,4 +400,76 @@ h1 { letter-spacing: -0.02em; }
   outline: 2px solid #8b5cf6; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .menu-item, .menu-item:hover, .menu-item:active { transform: none; transition: none; }
+}
+
+/* ===== Landing pública do BancoIQ (página inicial / sair da conta) ===== */
+.landing { background:
+  radial-gradient(1000px 560px at 88% -8%, rgba(124,58,237,.5), transparent 60%),
+  radial-gradient(800px 520px at -12% 32%, rgba(109,40,217,.32), transparent 60%),
+  radial-gradient(900px 600px at 50% 115%, rgba(192,38,211,.18), transparent 60%),
+  #0a0a12; }
+.landing-revela { opacity: 0; transform: translateY(26px);
+  transition: opacity .7s ease, transform .7s cubic-bezier(.22,1,.36,1); }
+.landing-revela.visivel { opacity: 1; transform: none; }
+@keyframes landingFlutua { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+.landing-flutua { animation: landingFlutua 5.5s ease-in-out infinite; }
+@keyframes landingPonto { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity:.75; }
+  50% { transform: translate(-50%,-50%) scale(1.55); opacity:1; } }
+.landing-ponto { position:absolute; width:9px; height:9px; border-radius:9999px;
+  background:#c4b5fd; box-shadow:0 0 14px 3px rgba(167,139,250,.75);
+  animation: landingPonto 2.8s ease-in-out infinite; }
+@keyframes landingAnel { from { stroke-dashoffset: 578; } to { stroke-dashoffset: 150; } }
+.landing-anel { animation: landingAnel 2.2s cubic-bezier(.22,1,.36,1) both;
+  filter: drop-shadow(0 0 10px rgba(167,139,250,.55)); }
+@keyframes landingBarra { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.landing-barra { transform-origin: left; animation: landingBarra 1.4s cubic-bezier(.22,1,.36,1) both; }
+.landing-rota-linha { position:absolute; left:21px; top:8px; bottom:8px; width:2px;
+  background: linear-gradient(rgba(167,139,250,.05), rgba(167,139,250,.65), rgba(232,121,249,.25)); }
+@media (prefers-reduced-motion: reduce) {
+  .landing-revela { opacity:1; transform:none; transition:none; }
+  .landing-flutua, .landing-ponto, .landing-anel, .landing-barra { animation:none; }
+}
+
+/* ===== Sidebar recolhível (só ícones) ===== */
+.sidebar-app { transition: width .32s cubic-bezier(.22,1,.36,1); }
+.conteudo-app { transition: padding-left .32s cubic-bezier(.22,1,.36,1); }
+.sidebar-app .menu-nome, .sidebar-app .menu-grupo, .sidebar-app .sidebar-texto {
+  transition: opacity .18s ease; white-space: nowrap; }
+.sidebar-recolhida .menu-nome, .sidebar-recolhida .menu-grupo,
+.sidebar-recolhida .sidebar-texto, .sidebar-recolhida .sidebar-extra { display:none; }
+.sidebar-recolhida .menu-item { justify-content:center; padding-left:0; padding-right:0; }
+.sidebar-recolhida .menu-item:hover { transform:none; }
+.sidebar-recolhida .menu-badge { position:absolute; top:2px; right:2px; }
+.menu-item { position:relative; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-app, .conteudo-app { transition:none; }
+}
+
+/* ===== Cronômetro: relógio anima ao passar o mouse ===== */
+.cronometro-miolo { transition: transform .35s cubic-bezier(.22,1.4,.36,1); }
+.cronometro-anel { transition: filter .3s ease; }
+.cronometro-ponteiros { position:absolute; inset:0; opacity:0; pointer-events:none;
+  transition: opacity .3s ease; }
+.cronometro-ponteiros .ponteiro { position:absolute; left:50%; bottom:50%;
+  transform-origin: 50% 100%; border-radius:9999px; background:rgba(255,255,255,.95);
+  box-shadow:0 0 6px rgba(255,255,255,.8); }
+.cronometro-ponteiros .ponteiro-hora { width:3px; height:21%; margin-left:-1.5px; }
+.cronometro-ponteiros .ponteiro-minuto { width:2px; height:31%; margin-left:-1px; }
+.cronometro-ponteiros .ponteiro-centro { position:absolute; left:50%; top:50%;
+  width:7px; height:7px; margin:-3.5px; border-radius:9999px; background:#fff;
+  box-shadow:0 0 8px rgba(255,255,255,.9); }
+@keyframes ponteiroGira { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (hover:hover) {
+  .cronometro-circulo:hover .cronometro-miolo { transform: scale(1.09); }
+  .cronometro-circulo:hover .cronometro-anel {
+    filter: drop-shadow(0 0 7px rgba(255,255,255,.85)) brightness(1.12); }
+  .cronometro-circulo:hover .cronometro-ponteiros { opacity:.9; }
+  .cronometro-circulo:hover .ponteiro-minuto { animation: ponteiroGira 2.4s linear infinite; }
+  .cronometro-circulo:hover .ponteiro-hora { animation: ponteiroGira 14s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cronometro-miolo { transition:none; }
+  .cronometro-circulo:hover .cronometro-miolo { transform:none; }
+  .cronometro-circulo:hover .ponteiro-minuto,
+  .cronometro-circulo:hover .ponteiro-hora { animation:none; }
 }

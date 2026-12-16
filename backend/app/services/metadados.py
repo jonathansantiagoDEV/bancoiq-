@@ -278,7 +278,7 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
                sempre: tuple = ()) -> list[dict]:
     coluna = DIMENSOES[dimensao]
     q = (db.query(coluna, func.count(Question.id))
-         .filter(Question.owner_id == owner, Question.needs_review.isnot(True)))
+         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
     q = aplicar_filtros(q, filtros, ignorar=dimensao)
     linhas = q.group_by(coluna).all()
     cont = {}
@@ -298,7 +298,7 @@ def facetas(db: Session, owner: str, filtros: dict) -> dict:
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
     base = (db.query(Question.id)
-            .filter(Question.owner_id == owner, Question.needs_review.isnot(True)))
+            .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
     ids = [i for (i,) in aplicar_filtros(base, filtros).order_by(Question.id).all()]
     return {
         "total": len(ids),

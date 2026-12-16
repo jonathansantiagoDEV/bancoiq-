@@ -292,3 +292,17 @@ class QuestoesGeradasCache(Base):
     dados: Mapped[str] = mapped_column(Text, default="")  # JSON do resultado
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     ultimo_uso: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class BancoUsuario(Base):
+    """Banco pessoal de questões: conta/visitante novo começa ZERADO.
+    O acervo base compartilhado (owner 'local-dev', seed + lotes + oficiais
+    já importadas pelo dono original) só aparece para quem ativar
+    explicitamente (grátis, um toque) — nunca pré-populado como se fosse
+    da pessoa. Questões importadas pela própria pessoa têm
+    owner_id = dono dela e nunca vazam para outra conta."""
+    __tablename__ = "banco_usuario"
+    owner_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    base_ativada: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    ativado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

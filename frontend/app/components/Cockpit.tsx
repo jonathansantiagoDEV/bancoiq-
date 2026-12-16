@@ -147,18 +147,19 @@ export function TelaHoje({ api, authToken, acoes }: {
   const carregar = useCallback(() => {
     // conteúdo progressivo: mostra a última fila guardada na hora e
     // atualiza em segundo plano (1ª abertura não fica no esqueleto)
+    const chaveCache = `bancoiq_hoje_cache_${authToken ? "conta" : "visitante"}_${(()=>{ try{ const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null"); return u?.id || localStorage.getItem("bancoiq_aluno") || ""; }catch{ return ""; } })()}`;
     try {
-      const cache = JSON.parse(localStorage.getItem("bancoiq_hoje_cache") || "null");
+      const cache = JSON.parse(localStorage.getItem(chaveCache) || "null");
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     chamar("/hoje").then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
-      try { localStorage.setItem("bancoiq_hoje_cache",
+      try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
     }).catch((e) => setErro(
       e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
                              : e.message));
-  }, [chamar]);
+  }, [chamar, authToken]);
   useEffect(() => { carregar(); }, [carregar]);
 
   const concluirGrifo = async (item: ItemRevisao) => {

@@ -90,7 +90,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
     rng = rng or random.Random()
     disciplinas = [d for bloco in COTAS.values() for d in bloco]
     pool = (db.query(Question)
-            .filter(Question.owner_id == owner_acervo,
+            .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
                     Question.needs_review.isnot(True),
                     Question.correct_option.isnot(None),
                     Question.subject.in_(disciplinas))

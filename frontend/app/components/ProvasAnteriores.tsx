@@ -29,8 +29,8 @@ type Catalogo = { total: number; anos: number[]; niveis: { medio: number; superi
 const rotuloNivel = (v: string) => v === "medio" ? "Nível médio" : v === "superior" ? "Nível superior" : "Sem nível informado";
 const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial FCC" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : "Sem fonte informada";
 
-export default function ProvasAnteriores({ api, history, onMontar }: {
-  api: string;
+export default function ProvasAnteriores({ api, authToken = "", history, onMontar }: {
+  api: string; authToken?: string;
   history: { answered_ids: number[]; error_ids: number[] } | null;
   onMontar: (ids: number[], titulo: string) => void;
 }) {
@@ -54,7 +54,8 @@ export default function ProvasAnteriores({ api, history, onMontar }: {
       if (busca.trim()) params.set("q", busca.trim());
       if (nivelCat) params.set("nivel", nivelCat);
       if (anoCat) params.set("ano", anoCat);
-      const r = await fetch(`${api}/provas/catalogo?${params.toString()}`);
+      params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
+      const r = await fetch(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
       if (!r.ok) throw new Error();
       setCatalogo(await r.json());
       setErroCat("");
@@ -72,7 +73,8 @@ export default function ProvasAnteriores({ api, history, onMontar }: {
     setImportando(prova.id);
     setResultadoCat(r => ({ ...r, [prova.id]: "Buscando o PDF oficial na FCC e lendo as questões…" }));
     try {
-      const r = await fetch(`${api}/provas/catalogo/${encodeURIComponent(prova.id)}/importar`, { method: "POST" });
+      const aluno = (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })();
+      const r = await fetch(`${api}/provas/catalogo/${encodeURIComponent(prova.id)}/importar?aluno=${aluno}`, { method: "POST", headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
       const dados = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(dados?.detail || "Não consegui importar esta prova agora.");
       setResultadoCat(x => ({ ...x, [prova.id]: dados.message || "Prova incorporada ao acervo." }));
@@ -88,7 +90,8 @@ export default function ProvasAnteriores({ api, history, onMontar }: {
     try {
       const params = new URLSearchParams();
       (Object.keys(f) as (keyof Filtros)[]).forEach(k => { if (f[k]) params.set(k, f[k]); });
-      const r = await fetch(`${api}/questions/facetas?${params.toString()}`);
+      params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
+      const r = await fetch(`${api}/questions/facetas?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
       if (!r.ok) throw new Error();
       setFacetas(await r.json());
       setErro("");
