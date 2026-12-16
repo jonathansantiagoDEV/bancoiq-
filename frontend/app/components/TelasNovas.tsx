@@ -486,7 +486,20 @@ function Estante(p:Props){
   </div>;
 }
 
-type CardManual = { id:string; frente:string; verso:string; disciplina:string; origem:string; tipo?:string };
+function TextoFormatado({texto}:{texto:string}){
+  // formatação básica e segura: **negrito** *itálico* __sublinhado__
+  // ==marca-texto== e [cor:violeta]texto[/cor]; sem HTML do usuário.
+  const partes = texto.split(/(\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__|==[^=]+==|\[cor:(?:violeta|vermelho|verde|azul)\][^[]+\[\/cor\])/g);
+  return <>{partes.map((parte,i)=>{
+    if(parte.startsWith("**")) return <strong key={i}>{parte.slice(2,-2)}</strong>;
+    if(parte.startsWith("*")) return <em key={i}>{parte.slice(1,-1)}</em>;
+    if(parte.startsWith("__")) return <u key={i}>{parte.slice(2,-2)}</u>;
+    if(parte.startsWith("==")) return <mark key={i} className="rounded bg-amber-200 px-0.5 text-inherit">{parte.slice(2,-2)}</mark>;
+    const m = parte.match(/^\[cor:(violeta|vermelho|verde|azul)\]([\s\S]+)\[\/cor\]$/);
+    if(m) return <span key={i} style={{color:{violeta:"#a78bfa",vermelho:"#f87171",verde:"#34d399",azul:"#60a5fa"}[m[1]]}}>{m[2]}</span>;
+    return <span key={i}>{parte}</span>; })}</>;
+}
+type CardManual = { id:string; frente:string; verso:string; disciplina:string; origem:string; tipo?:string; tags?:string };
 function Flashcards(p:Props){
   const erros = useMemo(()=>{ const ids=new Set(p.history?.error_ids??[]);
     return p.questions.filter(q=>ids.has(q.id) && q.correct_option); },[p.questions,p.history]);
@@ -508,6 +521,10 @@ function Flashcards(p:Props){
   const [tipo,setTipo] = useState("prazo");
   const [editando,setEditando] = useState<string|null>(null);
   const [filtroBaralho,setFiltroBaralho] = useState("todos");
+  const [tags,setTags] = useState("");
+  const [criarOutro,setCriarOutro] = useState(false);
+  const [abaEditor,setAbaEditor] = useState<"um"|"ia"|"omissao">("um");
+  const [omissaoTexto,setOmissaoTexto] = useState("");
   const [leiIa,setLeiIa] = useState("cf88"); const [artigoIa,setArtigoIa] = useState("5");
   const [qtdIa,setQtdIa] = useState(5); const [gerando,setGerando] = useState(false);
   const [msg,setMsg] = useState("");
@@ -539,28 +556,48 @@ function Flashcards(p:Props){
   const criarManual = ()=>{ if(!frente.trim()||!verso.trim()) return;
     if(editando){
       setManuais(manuais.map(m=>m.id===editando?{...m,frente:frente.trim(),verso:verso.trim(),
-        disciplina:disciplina.trim()||"Meus cards",tipo}:m));
+        disciplina:disciplina.trim()||"Meus cards",tipo,tags:tags.trim()}:m));
       setMsg("Card atualizado.");
     } else {
       setManuais([...manuais,{id:`manual-${Date.now()}`,frente:frente.trim(),
         verso:verso.trim(),disciplina:disciplina.trim()||"Meus cards",
-        origem:"Criado por mim",tipo}]);
+        origem:"Criado por mim",tipo,tags:tags.trim()}]);
       setMsg("Card criado e já no baralho.");
     }
-    setFrente(""); setVerso(""); setDisciplina(""); setEditando(null); setForm(""); };
+    setFrente(""); setVerso(""); setEditando(null);
+    if(!criarOutro || editando){ setDisciplina(""); setTags(""); setForm(""); } };
   const editarCard = (c:CardManual)=>{ setEditando(c.id); setFrente(c.frente);
-    setVerso(c.verso); setDisciplina(c.disciplina); setTipo(c.tipo||"conceito");
+    setVerso(c.verso); setDisciplina(c.disciplina); setTipo(c.tipo||"conceito"); setTags(c.tags||""); setAbaEditor("um");
     setForm("manual"); window.scrollTo({top:0,behavior:"smooth"}); };
-  const exportar = ()=>{
-    const texto = manuais.map(m=>`${m.frente.replace(/\n/g," ")}; ${m.verso.replace(/\n/g," ")}`).join("\n");
+  const baixar = (nome:string, texto:string)=>{
     const url = URL.createObjectURL(new Blob([texto],{type:"text/plain;charset=utf-8"}));
-    const a = document.createElement("a"); a.href=url; a.download="meus-flashcards.txt"; a.click();
-    URL.revokeObjectURL(url); setMsg("Cards exportados em meus-flashcards.txt."); };
+    const a = document.createElement("a"); a.href=url; a.download=nome; a.click();
+    URL.revokeObjectURL(url); };
+  const exportar = ()=>{ baixar("meus-flashcards.txt",
+      manuais.map(m=>`${m.frente.replace(/\n/g," ")}; ${m.verso.replace(/\n/g," ")}`).join("\n"));
+    setMsg("Cards exportados em meus-flashcards.txt."); };
+  const exportarAnki = ()=>{ baixar("meus-flashcards-anki.txt",
+      "#separator:tab\n#html:false\n#tags column:3\n" +
+      manuais.map(m=>[m.frente,m.verso,(m.tags||"").replace(/,/g," ")].join("\t").replace(/\n/g," ")).join("\n"));
+    setMsg("Arquivo do Anki exportado: importe no Anki em Arquivo > Importar."); };
+  const imprimir = ()=>{
+    const w = window.open("","_blank"); if(!w){ setMsg("O navegador bloqueou a janela de impressão."); return; }
+    const esc = (t:string)=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+    w.document.write(`<html><head><title>Meus flashcards</title><style>
+      body{font-family:Arial,sans-serif;padding:24px;color:#111}
+      .card{border:1px solid #bbb;border-radius:12px;padding:14px;margin:0 0 12px;page-break-inside:avoid}
+      .d{font-size:11px;text-transform:uppercase;color:#6d28d9;font-weight:bold}
+      .f{font-weight:bold;margin:6px 0}.v{color:#333}</style></head><body>
+      <h1>Meus flashcards</h1>${baralho.map(c=>`<div class="card"><div class="d">${esc(c.disciplina)}</div>
+      <div class="f">${esc(c.frente)}</div><div class="v">${esc(c.verso)}</div></div>`).join("")}
+      </body></html>`);
+    w.document.close(); w.focus(); w.print(); };
   const importarTexto = (texto:string)=>{
     const novos:CardManual[] = texto.split("\n").map(l=>l.trim()).filter(Boolean)
-      .map((l,i)=>{ const [f,v] = l.split(/\t|;/).map(x=>x?.trim());
+       .filter(l=>!l.startsWith("#"))
+      .map((l,i)=>{ const [f,v,tg] = l.split(/\t|;/).map(x=>x?.trim());
         return f&&v ? {id:`imp-${Date.now()}-${i}`,frente:f,verso:v,
-          disciplina:"Importados",origem:"Importado"} : null; })
+          disciplina:"Importados",origem:"Importado",tags:tg||""} : null; })
       .filter(Boolean) as CardManual[];
     if(!novos.length){ setMsg("Não achei cards no arquivo. Use uma linha por card: frente; verso."); return; }
     setManuais([...manuais,...novos]); setForm("");
@@ -593,7 +630,7 @@ function Flashcards(p:Props){
       <div><h1 className={titulo}>Flashcards</h1>
       <p className={sub}>Memória pura: texto de lei, prazo seco e conceito na frente, regra certa no verso. Questão errada pode virar card, mas o centro é o que você quer fixar.</p></div>
       <div className="flex shrink-0 flex-wrap gap-2">
-        <button onClick={()=>setForm(form==="ia"?"":"ia")} aria-expanded={form==="ia"}
+        <button onClick={()=>{setAbaEditor("ia");setForm("ia");}} aria-expanded={form==="ia"}
           className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
           <Sparkles size={16}/> Criar com IA</button>
         <button disabled={!baralho.length} onClick={()=>{setEstudando(true);setIdx(0);setVirado(false);}}
@@ -602,52 +639,147 @@ function Flashcards(p:Props){
       </div>
     </div>
     {msg && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{msg}</p>}
-    {form==="manual" && <form className={`${card} space-y-2.5`} onSubmit={e=>{e.preventDefault();criarManual();}}>
-      <div className="text-base font-bold text-slate-900">{editando?"Editar card":"Novo card de memória"}</div>
-      <div className="grid gap-2.5 sm:grid-cols-[1fr_180px]">
-      <input autoFocus value={disciplina} onChange={e=>setDisciplina(e.target.value)} maxLength={80}
-        placeholder="Disciplina / tópico (ex.: LAI · prazos)" aria-label="Disciplina e tópico do card"
-        className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
-      <select value={tipo} onChange={e=>setTipo(e.target.value)} aria-label="Tipo do card"
-        className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
-        <option value="prazo">Prazo / número seco</option>
-        <option value="lei">Texto de lei / artigo</option>
-        <option value="conceito">Conceito</option>
-        <option value="excecao">Exceção / pegadinha</option>
-      </select></div>
-      <textarea value={frente} onChange={e=>setFrente(e.target.value)} rows={3} maxLength={600}
-        placeholder="Frente: ex.: Prazo da LAI para responder pedido de informação?" aria-label="Frente do card"
-        className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
-      <textarea value={verso} onChange={e=>setVerso(e.target.value)} rows={3} maxLength={900}
-        placeholder="Verso: ex.: 20 dias, prorrogáveis por 10 com justificativa expressa — Lei 12.527/2011, art. 11, §2º" aria-label="Verso do card"
-        className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={!frente.trim()||!verso.trim()}
-          className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">{editando?"Salvar card":"Criar card"}</button>
-        <button type="button" onClick={()=>{setForm("");setEditando(null);}}
-          className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
-      </div></form>}
-    {form==="ia" && <form className={`${card} space-y-2.5`} onSubmit={e=>{e.preventDefault();criarComIa();}}>
-      <div className="text-base font-bold text-slate-900">Criar cards com IA</div>
-      <p className="text-sm leading-6 text-slate-600">Escolha a lei e o artigo: os cards nascem das questões etiquetadas daquele trecho, com gabarito comentado no verso. Grátis.</p>
-      <div className="grid gap-2.5 sm:grid-cols-[1fr_140px_120px]">
-        <select value={leiIa} onChange={e=>setLeiIa(e.target.value)} aria-label="Lei"
-          className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
-          {leisIa.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select>
-        <input value={artigoIa} onChange={e=>setArtigoIa(e.target.value)} maxLength={20}
-          placeholder="Artigo: 5" aria-label="Artigo"
-          className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
-        <select value={qtdIa} onChange={e=>setQtdIa(Number(e.target.value))} aria-label="Quantidade"
-          className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
-          {[5,10,20].map(n=><option key={n} value={n}>{n} cards</option>)}</select>
+    {(form==="manual"||form==="ia") && <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm"
+      onClick={()=>{setForm("");setEditando(null);}}>
+      <div role="dialog" aria-modal="true" aria-label="Novo flashcard"
+        className="entrada-cartao w-full max-w-2xl rounded-3xl p-5 shadow-2xl sm:p-6"
+        onClick={e=>e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div><div className="text-xl font-extrabold text-slate-900">
+            {editando?"Editar flashcard":"Novo flashcard"}</div>
+          <p className="mt-0.5 text-sm text-slate-500">Memória: lei, prazo seco, conceito ou pegadinha.</p></div>
+          <button onClick={()=>{setForm("");setEditando(null);}} aria-label="Fechar editor"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">✕</button>
+        </div>
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-[1fr_180px]">
+          <label className="block text-sm font-semibold text-slate-700">Tópico
+            <input autoFocus value={disciplina} onChange={e=>setDisciplina(e.target.value)} maxLength={80}
+              list="flash-topicos" placeholder="Escolher ou escrever tópico"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/>
+            <datalist id="flash-topicos">
+              {[...new Set([...p.disciplinas,...manuais.map(m=>m.disciplina)])]
+                .map(d=><option key={d} value={d}/>)}
+            </datalist></label>
+          <label className="block text-sm font-semibold text-slate-700">Tipo
+            <select value={tipo} onChange={e=>setTipo(e.target.value)}
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
+              <option value="prazo">Prazo / número seco</option>
+              <option value="lei">Texto de lei / artigo</option>
+              <option value="conceito">Conceito</option>
+              <option value="excecao">Exceção / pegadinha</option>
+            </select></label>
+        </div>
+        {!editando && <div className="mt-4 flex gap-1 rounded-full bg-slate-100 p-1" role="tablist" aria-label="Modo de criação">
+          {([["um","Um card"],["ia","Criar com IA"],["omissao","Omissão"]] as const).map(([id,rotulo])=>
+            <button key={id} role="tab" aria-selected={abaEditor===id}
+              onClick={()=>{setAbaEditor(id); setForm(id==="ia"?"ia":"manual");}}
+              className={`flex-1 rounded-full px-3 py-2 text-sm font-bold transition ${abaEditor===id?"bg-violet-700 text-white shadow":"text-slate-600 hover:bg-white"}`}>
+              {rotulo}</button>)}
+        </div>}
+        {abaEditor==="ia" && !editando ? <form className="mt-4 space-y-2.5" onSubmit={e=>{e.preventDefault();criarComIa();}}>
+          <p className="text-sm leading-6 text-slate-600">Escolha a lei e o artigo: os cards nascem das questões etiquetadas daquele trecho, com gabarito comentado no verso. Grátis.</p>
+          <div className="grid gap-2.5 sm:grid-cols-[1fr_140px_120px]">
+            <select value={leiIa} onChange={e=>setLeiIa(e.target.value)} aria-label="Lei"
+              className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              {leisIa.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select>
+            <input value={artigoIa} onChange={e=>setArtigoIa(e.target.value)} maxLength={20}
+              placeholder="Artigo: 5" aria-label="Artigo"
+              className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
+            <select value={qtdIa} onChange={e=>setQtdIa(Number(e.target.value))} aria-label="Quantidade"
+              className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              {[5,10,20].map(n=><option key={n} value={n}>{n} cards</option>)}</select>
+          </div>
+          <button type="submit" disabled={gerando||!artigoIa.trim()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+            <Sparkles size={16}/> {gerando?"Gerando…":"Gerar cards"}</button>
+        </form>
+        : abaEditor==="omissao" && !editando ? <form className="mt-4 space-y-2.5" onSubmit={e=>{
+            e.preventDefault();
+            const m = omissaoTexto.match(/\{\{(.+?)\}\}/);
+            if(!m){ setMsg("Marque a parte omitida com {{chaves}}."); return; }
+            const frenteCloze = omissaoTexto.replace(/\{\{.+?\}\}/,"[ … ]");
+            setManuais([...manuais,{id:`cloze-${Date.now()}`,frente:frenteCloze,
+              verso:omissaoTexto.replace(/\{\{|\}\}/g,""),
+              disciplina:disciplina.trim()||"Meus cards",origem:"Omissão",tipo,tags:tags.trim()}]);
+            setOmissaoTexto(""); setMsg("Card de omissão criado.");
+            if(!criarOutro) setForm(""); }}>
+          <p className="text-sm leading-6 text-slate-600">Escreva a frase e marque com <b>{"{{chaves}}"}</b> a parte que some na frente e aparece no verso.</p>
+          <textarea autoFocus value={omissaoTexto} onChange={e=>setOmissaoTexto(e.target.value)} rows={4} maxLength={700}
+            placeholder="Ex.: O prazo da LAI é de {{20 dias}}, prorrogável por {{10 dias}}."
+            aria-label="Frase com omissão entre chaves"
+            className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"/>
+          <label className="block text-sm font-semibold text-slate-700">Tags
+            <input value={tags} onChange={e=>setTags(e.target.value)} maxLength={80}
+              placeholder="prazos, LAI, pegadinha" className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="submit" disabled={!omissaoTexto.includes("{{")}
+              className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">Criar card de omissão</button>
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <input type="checkbox" checked={criarOutro} onChange={e=>setCriarOutro(e.target.checked)}
+                className="h-5 w-5 accent-violet-600"/> Criar outro em seguida</label>
+          </div></form>
+        : <form className="mt-4 space-y-2.5" onSubmit={e=>{e.preventDefault();criarManual();}}>
+          <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Formatação">
+            {([["B","**","**","Negrito"],["I","*","*","Itálico"],["U","__","__","Sublinhado"],
+               ["Marca","==","==","Marca-texto"]] as const).map(([rotulo,antes,depois,nome])=>
+              <button key={nome} type="button" title={`${nome} no texto selecionado da frente ou do verso`}
+                onClick={()=>{
+                  const alvo = document.activeElement?.id==="flash-verso" ? "verso" : "frente";
+                  const el = document.getElementById(`flash-${alvo}`) as HTMLTextAreaElement|null;
+                  const valor = alvo==="verso" ? verso : frente;
+                  const ini = el?.selectionStart ?? valor.length, fim = el?.selectionEnd ?? valor.length;
+                  const sel = valor.slice(ini,fim) || "texto";
+                  const novo = valor.slice(0,ini)+antes+sel+depois+valor.slice(fim);
+                  if(alvo==="verso") setVerso(novo); else setFrente(novo); }}
+                className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                {rotulo}</button>)}
+            {(["violeta","vermelho","verde","azul"] as const).map(cor=>
+              <button key={cor} type="button" title={`Cor ${cor} no texto selecionado`}
+                aria-label={`Aplicar cor ${cor}`}
+                onClick={()=>{
+                  const alvo = document.activeElement?.id==="flash-verso" ? "verso" : "frente";
+                  const el = document.getElementById(`flash-${alvo}`) as HTMLTextAreaElement|null;
+                  const valor = alvo==="verso" ? verso : frente;
+                  const ini = el?.selectionStart ?? valor.length, fim = el?.selectionEnd ?? valor.length;
+                  const sel = valor.slice(ini,fim) || "texto";
+                  const novo = valor.slice(0,ini)+`[cor:${cor}]${sel}[/cor]`+valor.slice(fim);
+                  if(alvo==="verso") setVerso(novo); else setFrente(novo); }}
+                className="h-9 w-9 rounded-full border-2 border-black/10"
+                style={{background:{violeta:"#8b5cf6",vermelho:"#ef4444",verde:"#10b981",azul:"#3b82f6"}[cor]}}/>)}
+            <span className="ml-1 text-xs text-slate-500">selecione o texto e toque no formato</span>
+          </div>
+          <label className="block text-sm font-semibold text-slate-700">Frente
+            <textarea id="flash-frente" value={frente} onChange={e=>setFrente(e.target.value)} rows={3} maxLength={600}
+              placeholder="Ex.: Prazo da LAI para responder pedido de informação?"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
+          <div className="flex justify-center">
+            <button type="button" onClick={()=>{const f=frente;setFrente(verso);setVerso(f);}}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
+              ⇅ Trocar frente e verso</button></div>
+          <label className="block text-sm font-semibold text-slate-700">Verso
+            <textarea id="flash-verso" value={verso} onChange={e=>setVerso(e.target.value)} rows={3} maxLength={900}
+              placeholder="Ex.: 20 dias, prorrogáveis por 10 com justificativa expressa — Lei 12.527/2011, art. 11, §2º"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
+          <label className="block text-sm font-semibold text-slate-700">Tags
+            <input value={tags} onChange={e=>setTags(e.target.value)} maxLength={80}
+              placeholder="prazos, LAI, pegadinha"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
+          {(frente||verso) && <div className="rounded-2xl bg-slate-50 p-3.5 text-sm leading-6">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Pré-visualização</div>
+            <div className="mt-1 font-semibold text-slate-900"><TextoFormatado texto={frente||"—"}/></div>
+            <div className="mt-1 text-slate-700"><TextoFormatado texto={verso||"—"}/></div></div>}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="submit" disabled={!frente.trim()||!verso.trim()}
+              className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+              {editando?"Salvar card":"Criar card"}</button>
+            {!editando && <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <input type="checkbox" checked={criarOutro} onChange={e=>setCriarOutro(e.target.checked)}
+                className="h-5 w-5 accent-violet-600"/> Criar outro em seguida</label>}
+            <button type="button" onClick={()=>{setForm("");setEditando(null);}}
+              className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+          </div></form>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={gerando||!artigoIa.trim()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
-          <Sparkles size={16}/> {gerando?"Gerando…":"Gerar cards"}</button>
-        <button type="button" onClick={()=>setForm("")}
-          className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
-      </div></form>}
+    </div>}
     {form==="importar" && <div className={`${card} space-y-2.5`}>
       <div className="text-base font-bold text-slate-900">Importar cards</div>
       <p className="text-sm leading-6 text-slate-600">Arquivo de texto ou CSV, um card por linha: <b>frente; verso</b>. Também aceita colar abaixo.</p>
@@ -675,13 +807,13 @@ function Flashcards(p:Props){
             uma exceção. Frente pergunta, verso responde — e a repetição
             espaçada traz de volta antes de você esquecer.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            <button onClick={()=>setForm("manual")}
+            <button onClick={()=>{setAbaEditor("um");setForm("manual");}}
               className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">
               <Plus size={16}/> Criar primeiro card</button>
             <button onClick={()=>setForm("importar")}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-800 hover:bg-violet-50">
               <Upload size={16}/> Importar</button>
-            <button onClick={()=>setForm("ia")}
+            <button onClick={()=>{setAbaEditor("ia");setForm("ia");}}
               className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-5 py-3 text-sm font-bold text-violet-800 hover:bg-violet-50">
               <Sparkles size={16}/> Criar com IA</button>
           </div></div>
@@ -705,7 +837,7 @@ function Flashcards(p:Props){
                 <span className="break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
               </span>
-              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">{cardAtual.frente}</span>
+              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg"><TextoFormatado texto={cardAtual.frente}/></span>
               <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-violet-700">
                 <RotateCcw size={16}/> Toque para virar e ver a regra certa</span>
             </span>
@@ -715,7 +847,7 @@ function Flashcards(p:Props){
                 <span className="break-words text-xs font-bold uppercase tracking-wider text-violet-200">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold">VERSO</span>
               </span>
-              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7">{cardAtual.verso}</span>
+              <span className="mt-4 block overflow-y-auto whitespace-pre-line break-words text-base font-semibold leading-7"><TextoFormatado texto={cardAtual.verso}/></span>
               <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-violet-100">
                 <RotateCcw size={16}/> Toque para voltar à frente</span>
             </span>
@@ -735,15 +867,22 @@ function Flashcards(p:Props){
                 <div className="kpi-valor">{v}</div><div className="kpi-rotulo">{r}</div></div>)}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={()=>setForm("manual")}
+            <button onClick={()=>{setAbaEditor("um");setForm("manual");}}
               className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
               <Plus size={16}/> Novo card</button>
             <button onClick={()=>setForm("importar")}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
               <Upload size={16}/> Importar</button>
-            {manuais.length>0 && <button onClick={exportar}
-              className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
-              Exportar meus cards</button>}
+            {manuais.length>0 && <>
+              <button onClick={exportar}
+                className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
+                Exportar</button>
+              <button onClick={exportarAnki}
+                className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
+                Exportar p/ Anki</button>
+              <button onClick={imprimir}
+                className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
+                Imprimir</button></>}
             <select value={filtroBaralho} onChange={e=>setFiltroBaralho(e.target.value)}
               aria-label="Baralho por disciplina"
               className="ml-auto block max-w-full rounded-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold">
@@ -758,7 +897,7 @@ function Flashcards(p:Props){
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate text-xs font-bold uppercase tracking-wider text-violet-700">{c.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">{(c as CardManual).tipo ? {prazo:"prazo seco",lei:"lei",conceito:"conceito",excecao:"pegadinha"}[(c as CardManual).tipo!] || c.origem : c.origem}</span></span>
-              <span className="mt-2 line-clamp-3 break-words text-sm font-semibold leading-6 text-slate-900">{c.frente}</span>
+              <span className="mt-2 line-clamp-3 break-words text-sm font-semibold leading-6 text-slate-900"><TextoFormatado texto={c.frente}/></span>
               <span className="mt-auto flex items-center justify-between gap-2 pt-2.5 text-xs text-slate-500">
                 <span>{agenda[c.id] ? `volta em ${agenda[c.id].vence.split("-").reverse().join("/")}` : "novo no baralho"}</span>
                 {!c.id.startsWith("erro-") && <span className="flex shrink-0 gap-1">
