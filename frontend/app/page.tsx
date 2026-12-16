@@ -17,7 +17,7 @@ import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import Landing from "./components/Landing";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, isoLocal } from "./lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
@@ -135,16 +135,22 @@ const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",
    backend e o ciclo do Planejamento usa a fila de feitos). */
 const GRADE_PADRAO = ["Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito Administrativo","Direito da Criança e do Adolescente","Legislação da Defensoria","Língua Portuguesa"];
 const DIAS_SEMANA = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"];
-type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?: import("./lib/cronograma").DiaCronograma };
+type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?: import("./lib/cronograma").DiaCronograma;
+  atrasados:number; hojeCronograma?: import("./lib/cronograma").DiaCronograma };
 function lerProximoBloco(dono:string):ProximoBloco{
   // Fonte única: cronograma oficial dia a dia (PDF do John). Dia perdido
-  // empurra para hoje, sem dobrar. Grade manual antiga não manda mais.
-  const dia = diaVigente(isoLocal(), concluidosCronograma(dono));
+  // empurra para hoje, sem dobrar — mas nunca prende o usuário: a Hoje
+  // mostra Concluir este dia e Pular para hoje bem visíveis.
+  const hoje = isoLocal();
+  const concluidos = concluidosCronograma(dono);
+  const dia = diaVigente(hoje, concluidos);
   const indice = (new Date().getDay()+6)%7;
+  const hojeCronograma = CRONOGRAMA.find(r=>r.data===hoje);
   if(dia) return { disciplina: dia.disciplinaPrincipal || dia.principal.split(" — ")[0],
-    dia: dia.data===isoLocal() ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
-    indice, cronograma: dia } as ProximoBloco;
-  return { disciplina: GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice };
+    dia: dia.data===hoje ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
+    indice, cronograma: dia, atrasados: diasAnterioresPendentes(hoje, concluidos).length,
+    hojeCronograma } as ProximoBloco;
+  return { disciplina: GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice, atrasados:0, hojeCronograma };
 }
 /* ===== Rotas compartilháveis por hash: #/hoje, #/questoes, #/inicio…
    Voltar/avançar do navegador funciona via hashchange. */
@@ -1393,9 +1399,13 @@ export default function Home() {
       return <div className="card-interativo rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-56">
-         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco · {proximoBloco.dia}</div>
+         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco · Hoje {dataCompleta(isoLocal())}</div>
          <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{proximoBloco.disciplina}</div>
-         <p className="mt-0.5 text-xs leading-5 text-slate-500">{proximoBloco.cronograma ? `${proximoBloco.cronograma.fase} · dia ${CRONOGRAMA.findIndex(r=>r.data===proximoBloco.cronograma!.data)+1} de 76 do cronograma` : "Mesma matéria na Hoje, na barra do cronômetro e no Planejamento."}</p>
+         <p className="mt-0.5 text-xs leading-5 text-slate-500">{proximoBloco.cronograma
+           ? proximoBloco.cronograma.data===isoLocal()
+             ? `Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 do cronograma · ${dataCompleta(proximoBloco.cronograma.data)} · ${proximoBloco.cronograma.fase}`
+             : `Dia do cronograma: ${dataCompleta(proximoBloco.cronograma.data)} (dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76, empurrado) · Hoje: ${dataCompleta(isoLocal())} · ${proximoBloco.cronograma.fase}`
+           : "Mesma matéria na Hoje, na barra do cronômetro e no Planejamento."}</p>
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
@@ -1403,7 +1413,7 @@ export default function Home() {
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(semanaMin)}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">últimos 7 dias</div></div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pr-16 sm:pr-0">
          {!timerSessao || timerSessao.faseIdx>=FASES_MIN.length
            ? <button onClick={()=>pedir("bancoiq:iniciar-timer","iniciar")} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Iniciar sessão</button>
            : rodando
@@ -1417,12 +1427,28 @@ export default function Home() {
        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.min(100,Math.round(hojeMin/180*100))} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de 3 horas de hoje">
         <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100,hojeMin/180*100)}%`}}/></div>
        <p className="mt-1.5 text-xs text-slate-500">{hojeMin>=180?"Meta de 3h de hoje batida.":`Faltam ${fmtMinutos(180-hojeMin)} para as 3h de hoje.`} O tempo líquido do cronômetro grava sozinho neste aparelho{usuario?"":" (visitante: sem sincronizar entre aparelhos)"}.</p>
+       {proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
+         const atrasado = cron.data < isoLocal();
+         const fmtData = dataCompleta;
+         const disciplinaHoje = proximoBloco.hojeCronograma
+           ? (proximoBloco.hojeCronograma.disciplinaPrincipal || proximoBloco.hojeCronograma.principal.split(" — ")[0]) : "";
+         return <div className={`mt-3 rounded-xl border p-3 pr-16 sm:pr-3 ${atrasado?"border-amber-300 bg-amber-50":"border-slate-200 bg-slate-50"}`}>
+          <p className="text-sm leading-6 text-slate-700">{atrasado
+            ? <>Este é o dia <b>{fmtData(cron.data)}</b> do cronograma (dia {numeroDiaCronograma(cron.data)} de 76), que ficou para trás{proximoBloco.atrasados>1?` (${proximoBloco.atrasados} dias anteriores pendentes)`:""}. Hoje é <b>{dataCompleta(isoLocal())}</b>. Já fez este dia? Toque em <b>Concluir este dia</b>. Quer ir direto para hoje{disciplinaHoje?<> (<b>{disciplinaHoje}</b>)</>:""} sem dobrar a carga? Toque em <b>Pular para hoje</b>.</>
+            : <>Hoje é <b>{dataCompleta(isoLocal())}</b>, dia {numeroDiaCronograma(cron.data)} de 76 do cronograma. Terminou o estudo de hoje? Toque em <b>Concluir este dia</b> para o cronograma avançar para o próximo dia.</>}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+           <button onClick={()=>{marcarDiaCronograma(donoOffline,cron.data,true); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} concluído. Cronograma avançado, sem dobrar.`);}}
+             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"><CheckCircle2 size={16}/> Concluir este dia ({fmtData(cron.data)})</button>
+           {atrasado && <button onClick={()=>{pularParaHojeCronograma(donoOffline); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga.");}}
+             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 bg-white px-4 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50">Pular para hoje ({dataCompleta(isoLocal())}){disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
+          </div>
+         </div>; })()}
        {proximoBloco.cronograma && <div className="mt-3 grid gap-2 text-sm leading-6 sm:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>30min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
-        <button onClick={()=>{marcarDiaCronograma(donoOffline,proximoBloco.cronograma!.data,true); setProximoBloco(lerProximoBloco(donoOffline));}} className="mt-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Concluir o dia do cronograma</button></div>
+        </div>
        </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}

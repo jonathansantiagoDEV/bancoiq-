@@ -109,5 +109,11 @@ export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, l
   const noCentro =
     cx > l.minX + larguraUtil * 0.28 && cx < l.minX + larguraUtil * 0.72 &&
     cy > l.minY + alturaUtil * 0.22 && cy < l.minY + alturaUtil * 0.78;
-  return fora || noCentro ? posicaoDock(vw, vh, tam, larguraSidebar) : p;
+  // No celular a tela é estreita: bolinha salva no meio da altura
+  // (mesmo encostada na borda) tampa o conteúdo do card — volta
+  // para o dock inferior, acima do menu. Arrastar continua livre
+  // durante o uso; só a posição salva ao reabrir é resgatada.
+  const meioMobile = vw < 1024 &&
+    cy > l.minY + alturaUtil * 0.22 && cy < l.minY + alturaUtil * 0.82;
+  return fora || noCentro || meioMobile ? posicaoDock(vw, vh, tam, larguraSidebar) : p;
 }

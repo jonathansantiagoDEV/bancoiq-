@@ -917,6 +917,16 @@ export const CRONOGRAMA:DiaCronograma[]=[
 ];
 export const SIMULADOS=["2027-01-10","2027-01-24","2027-02-07","2027-02-14","2027-02-21"];
 export function isoLocal(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
+/** Data completa legível: "qua 16/12/2026". */
+export function dataCompleta(iso:string):string{
+ const dias=["dom","seg","ter","qua","qui","sex","sáb"];
+ const d=new Date(`${iso}T12:00:00`);
+ return `${dias[d.getDay()]} ${iso.slice(8)}/${iso.slice(5,7)}/${iso.slice(0,4)}`;
+}
+/** Posição do dia no cronograma: 1..76 (0 se fora). */
+export function numeroDiaCronograma(data:string):number{
+ return CRONOGRAMA.findIndex(r=>r.data===data)+1;
+}
 /** Dia vigente: o de hoje; se um dia passado não foi concluído, ele empurra
  *  para hoje (sem dobrar: um dia de plano por dia de estudo). */
 export function diaVigente(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma|null{
@@ -932,6 +942,19 @@ export function concluidosCronograma(dono:string):string[]{
 export function marcarDiaCronograma(dono:string,data:string,feito=true){
  const atual=new Set(concluidosCronograma(dono));
  if(feito) atual.add(data); else atual.delete(data);
+ try{localStorage.setItem(`bancoiq_cronograma_feitos_${dono}`,JSON.stringify([...atual]));}catch{}
+ return [...atual];
+}
+/** Dias do cronograma anteriores a hoje ainda não marcados. */
+export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma[]{
+ const feitos=new Set(concluidos);
+ return CRONOGRAMA.filter(r=>r.data<hoje&&!feitos.has(r.data));
+}
+/** Pular para hoje: marca todos os dias anteriores como concluídos/
+ *  pulados de uma vez, sem dobrar carga. O dia de hoje continua aberto. */
+export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
+ const atual=new Set(concluidosCronograma(dono));
+ for(const r of CRONOGRAMA) if(r.data<hoje) atual.add(r.data);
  try{localStorage.setItem(`bancoiq_cronograma_feitos_${dono}`,JSON.stringify([...atual]));}catch{}
  return [...atual];
 }

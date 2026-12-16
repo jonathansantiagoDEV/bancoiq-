@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal } from "../lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight } from "lucide-react";
 
 export type TelaNova = "objetivos"|"planejamento"|"sessoes"|"mural"|"estante"|"flashcards"|"vespera"|"revisoes";
@@ -375,7 +375,7 @@ function Planejamento(p:Props & {dias:number}){
     pesoCache.set(d,peso); return peso;
   };
   return <div className="space-y-4">
-    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Escolha o formato — cada um mostra sua tela própria. {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</p></div>
+    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria. {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="tablist" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} role="tab" aria-selected={formato===id} onClick={()=>setFormato(id)}
         className={`rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -390,7 +390,7 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir um bloco avança a fila para o próximo. Estudar abre questões da disciplina do bloco.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje na grade: <b>{disciplinaHoje}</b> · próximo bloco principal de <b>75 min</b>,
+        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>75 min</b>,
         dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
@@ -477,8 +477,11 @@ function Planejamento(p:Props & {dias:number}){
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{diasSemana.map((dia,i)=>{
         const ehHoje = i===hojeIdx;
         const disc = grade[i] ?? gradePadrao[i];
+        const dataDia = new Date(_seg); dataDia.setDate(_seg.getDate()+i);
+        const isoDiaGrade = isoLocal(dataDia);
+        const numCron = numeroDiaCronograma(isoDiaGrade);
         return <div key={dia} className={`rounded-2xl border-2 p-4 transition hover:border-violet-300 ${ehHoje?"border-violet-600 bg-violet-50":"border-slate-200 bg-white"}`}>
-          <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia}</span>
+          <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia} · {dataCompleta(isoDiaGrade)}{numCron?` · dia ${numCron} de 76`:""}</span>
             {ehHoje&&<span className="rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white">HOJE</span>}</div>
           <select value={disc} aria-label={`Matéria de ${dia}`}
             onChange={e=>setGrade(g=>{const n=[...gradePadrao.map((x,j)=>g[j]??x)]; n[i]=e.target.value; return n;})}
