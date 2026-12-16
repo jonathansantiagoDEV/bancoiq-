@@ -68,29 +68,29 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
       </div>
       <nav className="flex items-center gap-2">
         <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
-        <button onClick={onEntrar} className="rounded-full px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">Entrar</button>
-        <button onClick={onCriar} className="rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500">Criar conta grátis</button>
+        <button onClick={onEntrar} className="rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
+        <button onClick={onCriar} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
       </nav>
     </header>
 
     {/* hero */}
-    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-16 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:pb-24 lg:pt-12">
+    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-14 lg:pb-20 lg:pt-10">
       <div className="landing-revela min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
           <Sparkles size={14} /> Tudo gratuito, sem plano e sem cadeado
         </p>
-        <h1 className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+        <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.35rem]">
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">Defensoria</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
           Questões FCC comentadas, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
         </p>
-        <div className="mt-7 flex flex-wrap gap-3">
-          <button onClick={onCriar} className="inline-flex items-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <button onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
             Criar conta grátis <ArrowRight size={16} />
           </button>
-          <button onClick={irComoFunciona} className="rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
-          <button onClick={onVisitante} className="rounded-full px-4 py-3.5 text-sm font-semibold text-violet-200 underline-offset-4 transition hover:underline">Continuar como visitante</button>
+          <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
+          <button onClick={onVisitante} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10">Continuar como visitante</button>
         </div>
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
           {["Conta nova começa zerada", "Seu banco é só seu", "Funciona offline"].map(t =>
@@ -100,7 +100,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
 
       {/* bússola de score + card flutuante */}
       <div className="landing-revela relative mx-auto w-full max-w-md min-w-0" aria-hidden>
-        <div className="landing-bussola relative mx-auto aspect-square w-[min(78vw,340px)]">
+        <div className="landing-bussola relative mx-auto aspect-square w-[min(62vw,248px)] sm:w-[264px]">
           <svg viewBox="0 0 200 200" className="h-full w-full">
             <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(167,139,250,.18)" strokeWidth="10" />
             <circle cx="100" cy="100" r="92" fill="none" stroke="url(#gradBussola)" strokeWidth="10"
@@ -111,7 +111,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <div className="text-5xl font-extrabold">{dias ?? "—"}</div>
+              <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias ?? "—"}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">dias até a prova</div>
               <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
             </div>
@@ -122,7 +122,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
             return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
           })}
         </div>
-        <div className="landing-flutua mx-auto -mt-4 w-[min(92vw,360px)] rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
+        <div className="landing-flutua mx-auto mt-6 w-full max-w-sm rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">RUMO DE HOJE</span>
             <span className="text-xs text-violet-100/60">3h no total</span>
@@ -156,13 +156,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
       <h2 className="landing-revela text-3xl font-extrabold tracking-tight sm:text-4xl">A rota, parada por parada</h2>
       <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Nada de estudar no escuro: o BancoIQ mostra onde você está, o que vence hoje e o que falta para a prova.</p>
       <div className="relative mt-10">
-        <div className="landing-rota-linha" aria-hidden />
-        <ol className="relative space-y-5">
+        <div className="landing-rota-linha sm:hidden" aria-hidden />
+        <ol className="relative grid gap-4 sm:grid-cols-2 sm:gap-5">
           {ROTA.map(([titulo, texto, Icon], i) =>
-            <li key={titulo} className="landing-revela flex gap-4" style={{ transitionDelay: `${i * 60}ms` }}>
+            <li key={titulo} className="landing-revela flex h-full gap-4" style={{ transitionDelay: `${i * 60}ms` }}>
               <span className="z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-400/50 bg-[#15151f] text-violet-300 shadow-lg shadow-violet-950/60"><Icon size={18} /></span>
-              <div className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5">
-                <div className="font-bold">{titulo}</div>
+              <div className="min-w-0 flex-1 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5">
+                <div className="text-[11px] font-bold uppercase tracking-widest text-violet-300/80">Parada {i + 1} de {ROTA.length}</div>
+                <div className="mt-1 font-bold">{titulo}</div>
                 <p className="mt-1 text-sm leading-6 text-violet-100/70">{texto}</p>
               </div>
             </li>)}
@@ -171,10 +172,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
     </section>
 
     {/* módulos + score */}
-    <section className="mx-auto grid w-full max-w-6xl gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
-      <div className="landing-revela rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
+    <section className="mx-auto grid w-full max-w-6xl items-stretch gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
+      <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
         <h2 className="text-2xl font-extrabold">Tudo liberado, tudo grátis</h2>
-        <div className="mt-5 space-y-4">
+        <div className="mt-5 flex flex-1 flex-col justify-between gap-4">
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-violet-600/20 text-violet-300"><Icon size={18} /></span>
@@ -183,14 +184,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
             </div>)}
         </div>
       </div>
-      <div className="landing-revela rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
+      <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
         <h2 className="text-2xl font-extrabold">Score que você entende</h2>
         <p className="mt-3 leading-7 text-violet-100/80">Cada tópico ganha uma nota de 0 a 100 feita de desempenho, prática, revisão e recência. Sem caixa-preta: você vê exatamente o que puxa a nota para baixo — e o que fazer hoje para subir.</p>
-        <ul className="mt-5 space-y-2.5 text-sm">
+        <ul className="mt-5 flex flex-1 flex-col justify-between gap-2.5 text-sm">
           {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
             <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}
         </ul>
-        <button onClick={onCriar} className="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-bold text-violet-800 transition hover:-translate-y-0.5">
+        <button onClick={onCriar} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-950/50 ring-1 ring-violet-300/40 transition hover:-translate-y-0.5 hover:bg-violet-500">
           Começar agora <ArrowRight size={16} />
         </button>
       </div>
@@ -200,8 +201,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante }: {
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
         <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o Técnico da Defensoria da DPE-PB</span>
         <span className="flex gap-2">
-          <button onClick={onEntrar} className="rounded-full px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
-          <button onClick={onVisitante} className="rounded-full px-4 py-2 font-semibold transition hover:bg-white/10">Visitante</button>
+          <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
+          <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Visitante</button>
         </span>
       </div>
     </footer>

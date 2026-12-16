@@ -18,7 +18,9 @@ export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 export const LARGURA_SIDEBAR = 240;
 export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
   const desktop = vw >= 1024;
-  const reservaInferior = desktop ? 104 : 116;
+  // Reserva só o bastante para pousar logo acima da barra inferior
+  // (sessão ~62px no desktop; menu ~62px + safe-area no celular).
+  const reservaInferior = desktop ? 84 : 92;
   const minX = desktop ? larguraSidebar + 8 : 4;
   return {
     minX,
@@ -84,4 +86,28 @@ export function passoFisica(
   vx *= f; vy *= f;
   const movendo = Math.hypot(vx, vy) >= VELOCIDADE_PARADA;
   return { pos: p, vel: movendo ? { x: vx, y: vy } : { x: 0, y: 0 }, movendo };
+}
+
+// Dock padrão: canto inferior direito da área útil, logo acima da
+// barra inferior (mobile) / barra de sessão (desktop) — nunca sobre
+// o centro nem sobre o conteúdo focal da tela.
+export function posicaoDock(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
+  const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
+  return { x: Math.max(l.minX, l.maxX - 12), y: Math.max(l.minY, l.maxY - 4) };
+}
+
+// Resgate de posição salva: fora da área útil (atrás da sidebar,
+// abaixo da barra inferior, fora da tela) ou pousada na zona central
+// (legado de versões antigas, tampando o texto) volta para o dock.
+// Posição salva nas bordas — escolha do usuário — é respeitada.
+export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
+  const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
+  const fora = p.x < l.minX || p.x > l.maxX || p.y < l.minY || p.y > l.maxY;
+  const cx = p.x + tam / 2, cy = p.y + tam / 2;
+  const larguraUtil = Math.max(1, l.maxX + tam - l.minX);
+  const alturaUtil = Math.max(1, l.maxY + tam - l.minY);
+  const noCentro =
+    cx > l.minX + larguraUtil * 0.28 && cx < l.minX + larguraUtil * 0.72 &&
+    cy > l.minY + alturaUtil * 0.22 && cy < l.minY + alturaUtil * 0.78;
+  return fora || noCentro ? posicaoDock(vw, vh, tam, larguraSidebar) : p;
 }

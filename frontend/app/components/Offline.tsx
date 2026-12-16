@@ -81,8 +81,8 @@ export default function OfflineCard(p: Props) {
 
       {(p.pendentes > 0 || p.recusadas > 0) && (
         <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900" role="status">
-          {p.pendentes > 0 && <><b>{p.pendentes} resposta(s)</b> aguardando sincronização. </>}
-          {p.recusadas > 0 && <><b>{p.recusadas} resposta(s)</b> não foram aceitas pelo servidor (ex.: questão saiu do acervo) e continuam guardadas neste aparelho. </>}
+          {p.pendentes > 0 && <><b>{p.pendentes} {p.pendentes===1?'resposta':'respostas'}</b> aguardando sincronização. </>}
+          {p.recusadas > 0 && <><b>{p.recusadas} {p.recusadas===1?'resposta':'respostas'}</b> não foram aceitas pelo servidor (ex.: questão saiu do acervo) e continuam guardadas neste aparelho. </>}
           {p.online ? "Toque em Sincronizar agora." : "Elas sobem sozinhas quando a internet voltar."}
         </p>
       )}

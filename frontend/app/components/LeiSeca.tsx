@@ -321,7 +321,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
             className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
         </>}
         {!buscaArtigos && term && <>
-          <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${shown.length} trecho(s)`}{shown.length > 0 && ` · ${ocorrencia + 1} de ${shown.length}`}</span>
+          <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${shown.length} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${ocorrencia + 1} de ${shown.length}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
             className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:opacity-40">↑</button>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
@@ -394,7 +394,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               <span>Questão {qAtual + 1} de {total}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
                 <span className="block h-full rounded-full bg-violet-600 transition-all" style={{ width: `${(respondidas / total) * 100}%` }} /></span>
-              <span>{acertos} acerto(s)</span>
+              <span>{acertos} {acertos===1?'acerto':'acertos'}</span>
             </div>
             <BarraComentarios superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title} prefixoBusca={`gerada:${sessao.id}:${qAtual}:`}/>
             <div className="relative mt-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -481,7 +481,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     {catalog.length === 0 ? <p className="mt-4 text-sm text-slate-500">Carregando catálogo…</p> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-blue-600">{g.group}</div>}
-        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="flex-1">{g.subject}</span><span className="text-xs font-normal text-slate-400">{g.topics.length} norma(s)</span></button>
+        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="flex-1">{g.subject}</span><span className="text-xs font-normal text-slate-400">{g.topics.length} {g.topics.length===1?'norma':'normas'}</span></button>
         {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block text-sm text-slate-800">{t.title}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : t.url ? "Será baixada ao abrir" : "Informe o link oficial"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
       </div>; }); })()}</div>}
   </div>;

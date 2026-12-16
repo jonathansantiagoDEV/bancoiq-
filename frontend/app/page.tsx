@@ -8,7 +8,7 @@ import TextoDestaque, { FerramentaDestaque, PainelDestaques, BarraComentarios, C
 import Curadoria from "./components/Curadoria";
 import MapasMentais from "./components/MapasMentais";
 import ProvasAnteriores from "./components/ProvasAnteriores";
-import { RevisaoHoje, EstatisticasAssuntos } from "./components/Revisao";
+import { EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
 import LeituraQuestao from "./components/LeituraQuestao";
 import SeloOrigem from "./components/SeloOrigem";
@@ -58,7 +58,7 @@ function aplicarTema(pref:Tema){
     const h = document.documentElement;
     h.classList.toggle("dark", escuro); h.dataset.tema = pref;
     h.style.colorScheme = escuro ? "dark" : "light";
-    h.style.background = escuro ? "#0a0a12" : "#f5f7fb";
+    h.style.background = escuro ? "#0d0a18" : "#f4f1fa";
   }catch{}
 }
 const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
@@ -107,9 +107,23 @@ function beep(){
   }catch{}
 }
 const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas", simulado:"Simulados", erros:"Erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Revisão de véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões de estudo",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Mapas mentais e lei seca",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar materiais",FileUp]];
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Mapas e lei seca",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
+const fmtNum = (n:number) => n.toLocaleString("pt-BR");
+const plural = (n:number, sing:string, plur:string) => `${fmtNum(n)} ${n===1?sing:plur}`;
+/** Nome de arquivo legível: sem extensão, sem "_" nem "-" crus. O nome
+ *  original continua no title= para conferência. */
+const nomeAmigavel = (nome?:string|null) => {
+  if(!nome) return "Arquivo sem nome";
+  const gabarito = /(^|[\s_\-])gabaritos?(?=[\s_\-.]|$)/i.test(nome);
+  const limpo = nome.replace(/\.[a-z0-9]{2,5}$/i,"")
+    .replace(/(^|[\s_\-])gabaritos?(?=[\s_\-]|$)/gi," ")
+    .replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
+  const base = limpo ? limpo.charAt(0).toUpperCase()+limpo.slice(1) : "Arquivo";
+  return gabarito ? `${base} (gabarito)` : base;
+};
+const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",ready:"importado",processing:"processando",pending:"aguardando",error:"com erro",failed:"com erro"} as Record<string,string>)[(st||"").toLowerCase()] || "importado";
 
 export default function Home() {
  const [view,setView] = useState<View>("painel");
@@ -141,6 +155,9 @@ export default function Home() {
  const [confirmVoltar,setConfirmVoltar] = useState(false); // sair da sessão e voltar à escolha de matérias
  const [partial,setPartial] = useState(false);
  const [revealedGab,setRevealedGab] = useState<Set<number>>(new Set());
+ const [mostrarSenha,setMostrarSenha] = useState(false);
+ const [acervoBusca,setAcervoBusca] = useState("");
+ const [acervoPagina,setAcervoPagina] = useState(1);
  const [confirmClear,setConfirmClear] = useState(false);
  const [answersMap,setAnswersMap] = useState<Record<number,string|null>>({});
  const [files,setFiles] = useState<File[]>([]); // pode mandar o arquivo e o "_gabarito" juntos
@@ -176,7 +193,7 @@ export default function Home() {
  const [authErro,setAuthErro] = useState("");
  const [authBusy,setAuthBusy] = useState(false);
  const [servidorAquecendo,setServidorAquecendo] = useState(false); // cold start do plano gratuito
- const [servidorPronto,setServidorPronto] = useState(false);
+ const [,setServidorPronto] = useState(false);
  const [authSegundos,setAuthSegundos] = useState(0);
  const [nomeConta,setNomeConta] = useState("");
  const [contaMsg,setContaMsg] = useState("");
@@ -382,7 +399,7 @@ export default function Home() {
    window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ fetch(comAluno(`${API}/revisao/hoje`),{headers:authHeaders()}).then(r=>r.ok?r.json():null).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }).catch(()=>{}); },[view,authToken,authHeaders]);
- useEffect(()=>{ if(view==="resolver"||view==="provas") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
+ useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
  // Painel e Desempenho atualizam sozinhos (tempo real): a cada 3 s enquanto a aba está aberta.
@@ -434,7 +451,10 @@ export default function Home() {
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(historyEfetivo?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(historyEfetivo?.answered_ids??[]).includes(x.id)).length : pool.length;
  const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
  const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setConfirmVoltar(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
- const requestEndSession = () => { if(reviewMode || attempts.length===0){ endSession(); return; } setConfirmEnd(true); };
+ const requestEndSession = () => { if(reviewMode){ endSession(); return; }
+   if(attempts.length===0){ setConfirmEnd(false); setPartial(true);
+     setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):0); setFinished(true); return; }
+   setConfirmEnd(true); };
  // Voltar às matérias: sai da sessão e retorna à tela de escolha de
  // disciplina. As respostas já dadas foram registradas ao assinalar, então
  // progresso, estatísticas e revisão espaçada ficam salvos. Os filtros
@@ -690,7 +710,7 @@ export default function Home() {
      setUploadMessage("Acordando o servidor… pode levar cerca de 1 minuto.");
      await fetch(`${API}/health`);
      for (const f of ordered) {
-       setUploadMessage(`Enviando e lendo questões de ${f.name}…`);
+       setUploadMessage(`Enviando e lendo questões de ${nomeAmigavel(f.name)}…`);
        const data = new FormData(); data.append("file",f);
        if(!isKey(f.name)){ // metadados de prova (opcionais) etiquetam as questões do arquivo
          if(impBanca.trim()) data.append("banca",impBanca.trim());
@@ -750,7 +770,7 @@ export default function Home() {
  const abs = Math.abs(seconds);
  const mmss = `${seconds<0?"+":""}${String(Math.floor(abs/60)).padStart(2,"0")}:${String(abs%60).padStart(2,"0")}`;
  const overtime = seconds<=0 && phase==="answering";
- const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
+ const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm";
  const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
  const offlineCard = <OfflineCard online={online} usandoOffline={usandoOffline} pacote={pacote}
@@ -759,21 +779,21 @@ export default function Home() {
    questoesOnline={apiQuestions} onBaixar={baixarPacoteOffline} onApagar={apagarPacoteOffline}
    onSincronizar={sincronizarOffline}
    onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
- const demoBanner = bancoStatus && !bancoStatus.base_ativada && <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-violet-200 bg-blue-50 p-5">
+ const demoBanner = bancoStatus && !bancoStatus.base_ativada && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4">
    <div className="min-w-0 max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
-   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital ({bancoStatus.questoes_base.toLocaleString("pt-BR")} questões) ou importe o seu material.</p></div>
+   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital ({plural(bancoStatus.questoes_base,"questão","questões")}) ou importe o seu material.</p></div>
    <div className="flex shrink-0 flex-wrap gap-2">
-     <button onClick={ativarBase} disabled={ativandoBase} className="rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
-     <button onClick={()=>setView("importar")} className="rounded-full border border-blue-300 bg-white px-5 py-3 text-sm font-semibold text-blue-900 hover:bg-blue-50">Importar meu material</button>
+     <button onClick={ativarBase} disabled={ativandoBase} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
+     <button onClick={()=>setView("importar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">Envie qualquer arquivo com questões — PDF, Word, TXT ou foto. O sistema lê o material, separa enunciado e alternativas (com ou sem letras A–E, com ou sem numeração) e incorpora ao acervo, sem duplicar o que já existe. Se o gabarito estiver no arquivo (tabela no fim, “Gabarito: C” ou alternativa destacada), ele é vinculado sozinho. Se não estiver, a questão fica <b>aguardando gabarito na Curadoria</b> (Meu acervo) para você marcar a alternativa correta — o sistema nunca inventa gabarito.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, TXT ou foto com questões. O BancoIQ separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
-  <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-200 p-5 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?`${files.length} arquivos: ${files.map(f=>f.name).join(", ")}`:(file?file.name:"Selecionar arquivo(s)")}</span><span className="mt-1 block text-xs text-slate-400">PDF (com texto ou escaneado), Word, ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…). O app guarda só as questões e o gabarito. Gabarito em arquivo separado? Envie junto com o mesmo nome + “_gabarito” (ex.: simulado_dpe.pdf e simulado_dpe_gabarito.pdf).</span><input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
+  <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word, TXT ou foto. Gabarito em arquivo separado? Envie junto, com “gabarito” no nome.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
   <div className="mt-4 rounded-xl border border-slate-200 p-3">
-   <div className="text-sm font-bold text-slate-800">É prova anterior? <span className="font-normal text-slate-500">(opcional, mas é o que alimenta a aba Provas anteriores)</span></div>
+   <div className="text-sm font-bold text-slate-800">Etiqueta do material <span className="font-normal text-slate-500">(opcional)</span></div>
    <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Tipo de material">
     {([["","Não informar"],["oficial_fcc","Prova oficial"],["inedita","Questões inéditas"],["material_john","Meu material"]] as const).map(([v,label])=>
      <button key={v||"nao"} type="button" onClick={()=>setImpTipo(v)} aria-pressed={impTipo===v} className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${impTipo===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
@@ -789,14 +809,14 @@ export default function Home() {
     <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Ex.: TRT-13, DPE-PB" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
     <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Ex.: Técnico, Analista" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
    </div>
-   <p className="mt-2 text-xs leading-5 text-slate-500">Sem preencher nada, a importação funciona como sempre. Arquivo de gabarito (“_gabarito”) ignora estes campos. Se o PDF já estiver no acervo, reenviar com estas informações aplica a etiqueta sem duplicar.</p>
+   <p className="mt-2 text-xs leading-5 text-slate-500">Sem etiqueta, a importação funciona igual. Reenviar arquivo já importado só atualiza a etiqueta, sem duplicar.</p>
   </div>
-  <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
   {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
-    <div className="rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
-    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
-    <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
+    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
+    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
+    <div className="kpi-card rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold tabular-nums text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
   </div>}
   {uploadResults.length>0 && (()=>{ const allDup = uploadResults.every(r=>r.duplicado); const someDup = uploadResults.some(r=>r.duplicado);
     return <div className={`mt-4 rounded-2xl border p-4 ${allDup?"border-amber-200 bg-amber-50":"border-emerald-200 bg-emerald-50"}`} role="status">
@@ -807,30 +827,36 @@ export default function Home() {
        <div className={`font-bold ${allDup?"text-amber-900":"text-emerald-900"}`}>{allDup ? "Este PDF já consta na base de questões." : uploadResults.length>1 ? "Arquivos enviados e incorporados ao acervo" : "PDF enviado e incorporado ao acervo"}</div>
        <div className="mt-1 space-y-2">
         {uploadResults.map((r,i)=><div key={i} className="text-sm leading-6 text-slate-700">
-         <span className="break-words font-semibold">{r.sent_name||r.original_name}</span>
+         <span className="break-words font-semibold" title={r.sent_name||r.original_name}>{nomeAmigavel(r.sent_name||r.original_name)}</span>
          {r.duplicado
            ? <span className="block text-amber-900">{r.message}</span>
-           : <span className="block">{r.questions_read??0} lidas · {r.questions_created??0} novas no acervo · {r.duplicates_ignored??0} repetidas ignoradas · {r.pending_answer??0} aguardando gabarito{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
+           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no acervo","novas no acervo")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
         </div>)}
        </div>
        {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava na base foi recusado, sem duplicar questões.</p>}
       </div>
      </div>
-     <button onClick={()=>{setUploadResults([]); setLastImport(null); setUploadMessage(""); document.getElementById("import-file-input")?.click();}} className="mt-4 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">Enviar outro arquivo</button>
+     <button onClick={()=>{setUploadResults([]); setLastImport(null); setUploadMessage(""); document.getElementById("import-file-input")?.click();}} className="mt-4 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Enviar outro arquivo</button>
     </div>; })()}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-6 sm:p-8"}`} onClick={e=>e.stopPropagation()}>
-    {!usuario && <div className="mb-5 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={24}/></div><div className="mt-3 text-xl font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div><div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · tudo grátis, sem plano</div></div>}
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-5 sm:p-6"}`} onClick={e=>e.stopPropagation()}>
+    {!usuario && <div className="relative mb-4 text-center">
+     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute -right-1 -top-1 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
+     <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
+     <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">BancoIQ</div>
+     <div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · grátis, sem plano</div>
+     <p className="mx-auto mt-3 max-w-sm rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Você está como <b>visitante</b>: sem conta, o progresso fica só neste aparelho{apiStats&&apiStats.attempts>0?<> ({plural(apiStats.attempts,"resposta registrada","respostas registradas")} aqui)</>:""}. Entrar sincroniza entre aparelhos.</p>
+    </div>}
     {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      {/* menu interno da conta */}
      <aside className="shrink-0 border-b border-slate-200 p-4 sm:border-b-0 sm:border-r sm:p-5">
       <div className="flex items-center gap-3">
        <div className="relative shrink-0">
-        <div className="grid h-14 w-14 place-items-center overflow-hidden rounded-full bg-blue-600 text-xl font-extrabold text-white ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
+        <div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full bg-blue-600 text-lg font-extrabold text-white ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
         <label title={usuario.foto?"Trocar foto":"Adicionar foto de perfil"} aria-label={usuario.foto?"Trocar foto":"Adicionar foto de perfil"}
          className={`absolute -bottom-1 -right-1 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow transition hover:scale-105 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
          <Camera size={14}/>
@@ -872,9 +898,9 @@ export default function Home() {
 
       {contaSecao==="perfil" && <div className="mt-5 space-y-4">
        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {([[apiStats?apiStats.attempts:"—","respostas registradas"],[apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","taxa de acerto"],[apiStats?`${apiStats.avg_seconds}s`:"—","tempo médio por questão"],[revisoesVencidas??"—","revisões vencidas"]] as const).map(([v,r])=>
-         <div key={r} className="conta-secao rounded-2xl p-4 text-center">
-          <div className="text-2xl font-extrabold text-slate-900">{v}</div>
+        {([[apiStats?fmtNum(apiStats.attempts):"—","respostas registradas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","taxa de acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:"—","tempo médio por questão"],[revisoesVencidas??"—","revisões vencidas"]] as const).map(([v,r])=>
+         <div key={r} className="conta-secao kpi-card rounded-2xl p-4">
+          <div className="text-xl font-extrabold tabular-nums text-slate-900">{v}</div>
           <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{r}</div>
          </div>)}
        </div>
@@ -1026,13 +1052,9 @@ export default function Home() {
       </div>}
      </div>
     </div> : <>
-     <div className="rounded-xl bg-slate-50 px-3 py-2.5">{servidorAquecendo
-        ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-amber-700"><span className="h-2 w-2 animate-ping rounded-full bg-amber-500"/>Servidor acordando… o plano gratuito dorme sem uso e pode levar até 1 minuto na primeira vez.</p>
-        : servidorPronto
-          ? <p role="status" className="flex items-center justify-center gap-2 text-center text-xs font-semibold leading-5 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Servidor pronto. Login rápido.</p>
-          : <p role="status" className="text-center text-xs leading-5 text-slate-500">Verificando o servidor…</p>}</div>
-     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
-     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Entre para ver seu progresso em qualquer dispositivo — celular, computador ou outro aparelho.</p>
+{servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
+     <h3 className="mt-3 text-center text-lg font-bold text-slate-900">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
+     
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
       <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
@@ -1043,27 +1065,30 @@ export default function Home() {
       <label className="block text-sm font-medium text-slate-700">E-mail
         <input type="email" required autoComplete="email" inputMode="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="voce@exemplo.com" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
       <label className="block text-sm font-medium text-slate-700">Senha
-        <input type="password" required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+        <span className="relative mt-1 block">
+         <input type={mostrarSenha?"text":"password"} required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
+         <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+        </span></label>
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Guarde bem a senha: nesta versão ainda não há recuperação por e-mail.</p>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Servidor acordando… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta e sincronizar" : "Entrar"}</button>
      </form>
-     <div className="mt-5"><div className="mb-2 text-sm font-semibold text-slate-700">Tema</div>{temaSelector}</div>
-     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Todas as funcionalidades são gratuitas, sem plano ou assinatura. Como visitante, o progresso fica apenas neste aparelho.</p>
-     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"><Trash2 size={16}/> Excluir progresso deste aparelho</button>
-     <button onClick={()=>setAuthModal(false)} className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+     
+     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano ou assinatura.</p>
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
+     <button onClick={()=>setAuthModal(false)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>);
  if(mostrarLanding && !usuario) return <><Landing onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}</>;
- return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?76:240} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
+ return <main className="min-h-screen"><FerramentaDestaque/><CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:264} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} onQuestao={()=>setView("resolver")} onRevisao={()=>setView("flashcards")}/><BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
-  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[76px]":"w-60"}`}>
+  <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white lg:flex ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[264px]"}`}>
    <div className={`flex items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
     <div className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></div>
     <div className="sidebar-texto min-w-0 flex-1">
-     <div className="truncate font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div>
+     <div className="truncate text-[17px] font-extrabold tracking-tight text-slate-900">BancoIQ</div>
      <div className="truncate text-xs text-slate-500">DPE-PB · Técnico da Defensoria</div>
     </div>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1081,23 +1106,23 @@ export default function Home() {
       <div className="space-y-0.5">
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} onClick={()=>setView(id)} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
-         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left ${view===id?"ativo":""}`}>
-         <span className="grid w-5 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 truncate">{item[1]}</span>
+         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
+         <span className="grid w-5 shrink-0 place-items-center"><Icon size={19}/></span><span className="menu-nome min-w-0 flex-1">{item[1]}</span>
          {(id==="erros"||id==="revisoes") && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
       </div>
      </div>))}
-    <div className="sidebar-extra mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-900"><b>Regra de estudo</b><br/>3 minutos por questão. Correção após 2 segundos. Avanço manual.</div>
+    <div className="sidebar-extra mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><b>Regra de estudo</b> · 3 min por questão, correção após 2 s, avanço manual.</div>
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>setBuscaAberta(true)} title="Buscar em lei, questões, grifos, mapas e tópicos (Ctrl+K)" aria-label="Buscar" className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}><Search size={16}/> <span className="sidebar-texto">Buscar</span> <span className="sidebar-texto ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Ctrl+K</span></button>
     <button onClick={()=>mudarTema(proximoTema)} title={`Tema: ${temaLabel}. Toque para trocar.`} aria-label={`Tema ${temaLabel}`} className={`flex w-full items-center gap-2 rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto">Tema: {temaLabel}</span></button>
-    <button onClick={()=>abrirConta("entrar")} aria-label="Minha conta" title={sidebarRecolhida?"Minha conta":undefined} className={`flex w-full items-center gap-2.5 rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-3"}`}>
+    <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full items-center gap-2.5 rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-3"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span>
-      <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Acesso completo · gratuito" : "Minha conta"}</span>
+      <span className="block truncate text-sm font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar / criar conta"}</span>
+      <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Minha conta" : "Visitante · só neste aparelho"}</span>
      </span>
     </button>
    </div>
@@ -1107,7 +1132,7 @@ export default function Home() {
    <div className="flex items-center justify-between gap-2 px-4 py-3">
     <div className="flex min-w-0 items-center gap-2.5">
      <div className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></div>
-     <div className="truncate font-extrabold tracking-wide text-slate-900">Banco<span className="text-blue-600">IQ</span></div>
+     <div className="truncate text-[17px] font-extrabold tracking-tight text-slate-900">BancoIQ</div>
     </div>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={18}/></button>
@@ -1116,35 +1141,28 @@ export default function Home() {
     </div>
    </div>
   </header>
-  <div className={`conteudo-app ${sidebarRecolhida?"lg:pl-[76px]":"lg:pl-60"}`}>
-   <div className="w-full px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-28">
-   <section className="min-w-0 space-y-5">
+  <div className={`conteudo-app ${sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[264px]"}`}>
+   <div className="mx-auto w-full max-w-[1440px] px-3 pb-48 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pb-36">
+   <section className="min-w-0 space-y-4">
 
    {view==="painel" && <>
     {demoBanner}
     {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
-    {authChecked && !usuario && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4">
-      <div className="min-w-0"><div className="font-bold text-blue-900">Entre para ver seu progresso em qualquer dispositivo</div>
-      <p className="mt-1 text-sm leading-6 text-blue-900/80">Crie sua conta neste aparelho para trazer o progresso que já está aqui. Depois é só entrar com o mesmo e-mail e senha no computador ou em outro celular.</p></div>
-      <div className="flex shrink-0 gap-2"><button onClick={()=>abrirConta("criar")} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Criar conta</button><button onClick={()=>abrirConta("entrar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Entrar</button></div>
-    </div>}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit}/>
     {offlineCard}
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-     <div className={card}><div className="text-sm text-slate-500">Questões no acervo</div><div className="mt-2 text-xl font-bold sm:text-2xl">{loaded?apiQuestions.length:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-     <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-     <div className={card}><div className="text-sm text-slate-500">Taxa de acerto</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-     <div className={card}><div className="text-sm text-slate-500">Tempo médio</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${apiStats.avg_seconds}s`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-    </div>
-    <div className="flex items-center gap-2 text-xs text-slate-500"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"/><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"/></span>Ao vivo · atualiza sozinho a cada 3 s{statsAt?` · última atualização ${statsAt.toLocaleTimeString("pt-BR")}`:""}</div>
-    <div className="grid gap-5 lg:grid-cols-3">
-     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Responda questões para ver seu desempenho.":"Carregando…"}/>
-     <Pie title="Acertos por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.correct}))):[]} empty={apiStats?"Ainda sem acertos registrados.":"Carregando…"}/>
-     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
-    </div>
-    <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-     <div className={card}><div className="font-bold">Questões por disciplina</div>{!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>:bySubject.length&&!isDemo?<div className="mt-4 space-y-3">{bySubject.map(([s,n])=><div key={s}><div className="flex justify-between text-sm"><span className="text-slate-700">{s}</span><b>{n}</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-blue-500" style={{width:`${Math.round(n/Math.max(1,apiQuestions.length)*100)}%`}}/></div></div>)}</div>:<p className="mt-3 text-sm text-slate-500">Importe um simulado para ver a distribuição.</p>}</div>
-     <div className="rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Play size={18}/> Pronto para estudar?</div><p className="mt-3 text-sm text-slate-300">O cronômetro só começa quando você clicar em Iniciar.</p><button onClick={()=>setView("resolver")} className="mt-5 w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold hover:bg-blue-700">Ir para as questões</button></div>
+    {apiStats && apiStats.attempts>0 && <div className="card-interativo flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 rounded-2xl bg-white px-4 py-3 text-center text-sm shadow-sm" role="status">
+      <span><b className="tabular-nums">{fmtNum(apiStats.attempts)}</b> <span className="text-slate-500">{apiStats.attempts===1?"resposta":"respostas"}</span></span>
+      <span><b className="tabular-nums">{pct(apiStats.correct,apiStats.attempts)}%</b> <span className="text-slate-500">de acerto{apiStats.attempts<30?" (amostra pequena)":""}</span></span>
+      <span><b className="tabular-nums">{apiStats.avg_seconds}s</b> <span className="text-slate-500">por questão</span></span>
+      <button onClick={()=>setView("desempenho")} className="ml-auto font-semibold text-blue-600 hover:underline">Ver desempenho</button>
+    </div>}
+    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+     <div className={card}><h2 className="font-bold">Questões por disciplina</h2>{!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>:bySubject.length&&!isDemo?<div className="mt-4 space-y-3">{bySubject.map(([s,n])=><div key={s}><div className="flex justify-between text-sm"><span className="text-slate-700">{s}</span><b className="tabular-nums">{fmtNum(n)}</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-blue-500" style={{width:`${Math.round(n/Math.max(1,apiQuestions.length)*100)}%`}}/></div></div>)}</div>:<p className="mt-3 text-sm text-slate-500">Importe um simulado para ver a distribuição.</p>}</div>
+     <div className="painel-roxo flex flex-col justify-center rounded-2xl p-4 text-white">
+      <div className="flex items-center gap-2 font-semibold"><Play size={18}/> Pronto para estudar?</div>
+      <p className="mt-1.5 text-sm leading-6 text-violet-100">3 minutos por questão. O cronômetro só começa ao clicar em Iniciar.</p>
+      <button onClick={()=>setView("resolver")} className="mt-3 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">Ir para as questões</button>
+     </div>
     </div>
    </>}
 
@@ -1153,63 +1171,67 @@ export default function Home() {
    {view==="resolver" && <>
     {demoBanner}
     {!loaded && <div className={card}>Carregando questões…</div>}
-    {loaded && !started && <div className={`${card} mx-auto w-full max-w-3xl sm:p-8`}>
-     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {pool.length} questões</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
+    {loaded && !started && <div className={`${card} mx-auto w-full max-w-4xl sm:p-6`}>
+     {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
-     <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">Pronto para começar?</h1>
-     <p className="mt-2 text-sm leading-6 text-slate-600">{availableCount} questões disponíveis{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${sessionSize}`:""}. Você terá 3 minutos por questão e o cronômetro só começa depois que você clicar em Iniciar.</p>
+     <h1 className="titulo-tela mt-1.5">Resolver questões</h1>
+     <p className="mt-1.5 text-sm leading-6 text-slate-600">{plural(availableCount,"questão disponível","questões disponíveis")} neste filtro{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${plural(Number(sessionSize),"questão","questões")}`:""}. São 3 minutos por questão; o tempo só começa ao clicar em Iniciar.</p>
      <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
       <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
-       <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos os arquivos misturados ({base.length})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{f.original_name} ({f.n})</option>)}</select>
+       <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todas ({byFile.length})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões — importe material":n})</option>; })}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
-     <div className="mt-5 grid gap-4 sm:grid-cols-2">
+     <div className="mt-4 grid gap-4 sm:grid-cols-3">
       <label className="block text-sm font-medium text-slate-700">Tamanho da sessão
-       <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({availableCount})</option></select>
+       <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({fmtNum(availableCount)})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Modo
        <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({historyEfetivo?pool.filter(x=>historyEfetivo.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({historyEfetivo?pool.filter(x=>!historyEfetivo.answered_ids.includes(x.id)).length:"…"})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Nível
-       <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">Todos ({nivelCounts.all})</option><option value="medio">Médio ({nivelCounts.medio})</option><option value="superior">Superior ({nivelCounts.superior})</option></select>
+       <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos ({nivelCounts.all})</option><option value="medio">Médio ({nivelCounts.medio})</option><option value="superior">Superior ({nivelCounts.superior})</option></select>
       </label>
-      <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
-      <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5 shrink-0 accent-violet-600" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5 shrink-0 accent-violet-600" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
-     <div className="mt-5">{offlineCard}</div>
+     
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
-     <button onClick={startSession} disabled={!availableCount} className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40"><Play size={18}/> Iniciar</button>
+     <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+      <button onClick={startSession} disabled={!availableCount} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40 sm:flex-none sm:min-w-[220px]"><Play size={18}/> Iniciar sessão</button>
+      <span className="text-sm text-slate-500">{availableCount?`${plural(sessionSize==="all"?availableCount:Math.min(availableCount,Number(sessionSize)),"questão","questões")} · 3 min cada`:"Ajuste os filtros para liberar o início."}</span>
+     </div>
+     <div className="mt-4">{offlineCard}</div>
     </div>}
-    {loaded && started && finished && <div className={`${card} mx-auto w-full max-w-3xl sm:p-8`}>
-     <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
-     <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">Você acertou {session.correct} de {session.total} questões ({pct(session.correct,session.total)}%)</h1>
-     {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {pendentesOffline} respostas guardadas neste aparelho, sincronizam quando a internet voltar.</p>}
-     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial?` · ${sessionQuestions.length-session.total} questões não respondidas`:""}</p>
+    {loaded && started && finished && <div className={`${card} mx-auto w-full max-w-4xl sm:p-6`}>
+     <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{session.total===0?"Sessão encerrada":partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
+     <h1 className="titulo-tela mt-1.5">{session.total===0?"Nenhuma questão respondida":<>Você acertou {fmtNum(session.correct)} de {plural(session.total,"questão","questões")} ({pct(session.correct,session.total)}%)</>}</h1>{session.total===0&&<p className="mt-2 text-sm leading-6 text-slate-600">A sessão foi encerrada antes da primeira resposta, então não há resultado para mostrar. Nada foi registrado no seu histórico.</p>}
+     {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {plural(pendentesOffline,"resposta guardada","respostas guardadas")} neste aparelho, sincronizam quando a internet voltar.</p>}
+     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial&&sessionQuestions.length>session.total?` · ${plural(sessionQuestions.length-session.total,"questão não respondida","questões não respondidas")}`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</span><SeloOrigem questao={a}/></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
-    <div className="sticky top-0 z-30 -mx-1 flex items-center gap-3 bg-[#f5f7fb]/95 px-1 py-2 backdrop-blur dark:bg-[#0a0a12]/95">
+    <div className="sticky top-0 z-30 -mx-1 flex items-center gap-3 bg-[#f4f1fa]/95 px-1 py-2 backdrop-blur dark:bg-[#0d0a18]/95">
      <button onClick={requestVoltarMaterias} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={16}/> <span className="hidden sm:inline">Voltar às matérias</span><span className="sm:hidden">Voltar</span></button>
-     <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><span className="truncate">{reviewMode?"Revisão":`Questão ${index+1} de ${activePool.length}`}</span><span className="shrink-0 tabular-nums">{session.total} respondidas · {pct(session.correct,session.total)}% de acerto</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
-     {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${pendentesOffline} pendentes)`:""}</span>}
+     <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h1 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h1><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
+     {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${plural(pendentesOffline,"pendente","pendentes")})`:""}</span>}
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_272px]">
      <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3"><div className="min-w-0 flex-1"><div className="text-xs font-semibold uppercase tracking-wider text-blue-600 break-words">{q.subject}</div><div className="mt-1 text-sm text-slate-500 break-words">{q.topic}</div></div><div className="flex shrink-0 items-center gap-2">{phase==="answering"&&!reviewMode&&<button onClick={()=>setPaused(p=>!p)} title={paused?"Continuar":"Pausar"} aria-label={paused?"Continuar o tempo":"Pausar o tempo"} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">{paused?<Play size={18}/>:<Pause size={18}/>}</button>}<div title={overtime?"Tempo de 3 min ultrapassado":undefined} className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 font-mono text-base font-bold sm:gap-2 sm:px-3 sm:text-lg ${overtime?"timer-blink bg-red-600 text-white":paused?"bg-amber-50 text-amber-700":seconds<=30&&phase==="answering"?"bg-red-50 text-red-600":"bg-slate-100 text-slate-800"}`}><Clock3 size={18} className="hidden sm:block"/>{paused&&<span className="hidden font-sans text-xs sm:inline">Pausado</span>}{mmss}</div></div></div>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div className="leitura-compacta mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
        <LeituraQuestao api={API} questaoId={q.id} enunciado={q.statement}
         alternativas={displayLetters.map(letra=>({letra, texto:optionsByLetter[letra]||""}))}/>
        <div className="flex items-center gap-2"><SeloOrigem questao={q}/><BarraComentarios superficie={`q:${q.id}:superficie`} rotulo={q.subject} prefixoBusca={`q:${q.id}:`}/></div>
       </div>
       <div className="relative">
-      <h1 data-anotacao-ancora={`q:${q.id}:enunciado`} className="mt-4 max-w-[72ch] break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8"><TextoDestaque scope={`q:${q.id}:enunciado`} text={q.statement} rotulo={q.subject} /></h1>
-      {phase==="comment" && showOptions ? <div className="mt-5 space-y-2.5">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-5 space-y-2.5">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
+      <p data-anotacao-ancora={`q:${q.id}:enunciado`} className="enunciado-questao mt-4 max-w-[72ch] break-words text-slate-900"><TextoDestaque scope={`q:${q.id}:enunciado`} text={q.statement} rotulo={q.subject} /></p>
+      {phase==="comment" && showOptions ? <div className="mt-5 space-y-2.5">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-5 space-y-2.5">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
        <div className="flip-in mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">{revisaoMsg}</p>}</div></div>}
       {phase==="feedback"&&<div className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
       <CamadaAnotacoes superficie={`q:${q.id}:superficie`} rotulo={q.subject}/>
@@ -1218,8 +1240,8 @@ export default function Home() {
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-400"><span>As respostas são registradas no seu histórico.</span><span>{isDemo?"Demonstração":<>ID Q{q.id}{q.source_question_number?` · questão ${q.source_question_number} do arquivo`:""}</>}</span></div>
      </div>
      <aside className="grid min-w-0 gap-4 sm:grid-cols-2 xl:sticky xl:top-16 xl:grid-cols-1">
-      <div className="min-w-0 rounded-2xl bg-[#142442] p-5 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><div className="mt-3 text-[30px] font-bold leading-none tabular-nums">03:00</div><p className="mt-1 text-xs text-slate-300">Tempo máximo por questão</p><p className="mt-3 border-t border-white/10 pt-3 text-[13px] leading-5 text-slate-200">Passou de 3 min, toca o alerta e o tempo pisca — você ainda pode responder. Após responder, o gabarito comentado aparece em 2 segundos.</p></div>
-      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros / não respondidas</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button><button onClick={requestVoltarMaterias} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
+      <div className="painel-roxo min-w-0 rounded-2xl p-4 text-white"><div className="flex items-center gap-2 font-semibold"><Target size={18}/> Ritmo de resolução</div><p className="mt-2 text-[13px] leading-5 text-violet-100">Meta: <b className="text-white">3 min por questão</b> (o tempo ao lado do enunciado). Passou disso, toca o alerta e o tempo pisca — você ainda pode responder. Após responder, o gabarito comentado aparece em 2 segundos.</p></div>
+      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button><button onClick={requestVoltarMaterias} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
      </aside>
     </div></>}
    </>}
@@ -1231,44 +1253,74 @@ export default function Home() {
    {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
 
    {view==="acervo" && <>
-    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-slate-900 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
+    <div><h1 className="titulo-tela">Meu acervo</h1>
+    <p className="mt-1 text-sm leading-6 text-slate-600">{apiQuestions.length?plural(apiQuestions.length,"questão","questões")+" no seu banco":"Seu banco de questões, mapas mentais e lei seca."}{!usuario?" Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.":""}</p></div>
+    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
     {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei}/>}
     {acervoTab==="arquivos" && <>
     <Curadoria api={API} authToken={authToken} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
     <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={loadSources} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
-     {sources.length===0?<p className="mt-3 text-sm text-slate-500">{apiQuestions.length?`Acervo com ${apiQuestions.length} questões carregado no servidor.`:"Nenhum arquivo ainda. Vá em Importar materiais."}</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800">{s.original_name}</div><div className="text-xs text-slate-500">{s.questions} questões{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> ({s.without_answer} sem gabarito)</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {s.with_problems} com problema</span>} · {s.extracted_characters.toLocaleString("pt-BR")} caracteres · {s.status}</div><div className="mt-1 flex flex-wrap items-center gap-2"><SeloOrigem questao={s}/>{s.cargo&&<span className="text-xs text-slate-500">{s.cargo}</span>}</div></div>
-       <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>
-          {(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
-          <button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Deletar arquivo" aria-label={`Deletar ${s.original_name}`} className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><X size={20} strokeWidth={2.5}/></button></div>
+     {sources.length===0?<p className="mt-3 text-sm text-slate-500">{apiQuestions.length?`Acervo com ${plural(apiQuestions.length,"questão","questões")} carregado.`:"Nenhum arquivo ainda. Vá em Importar."}</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800" title={s.original_name}>{nomeAmigavel(s.original_name)}</div><div className="text-xs leading-5 text-slate-500">{plural(s.questions,"questão","questões")}{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(s.without_answer??0,"sem gabarito","sem gabarito")}</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(s.with_problems??0,"com problema","com problema")}</span>} · {statusAmigavel(s.status)}</div><div className="mt-1 flex flex-wrap items-center gap-2"><SeloOrigem questao={s}/>{s.cargo&&<span className="text-xs text-slate-500">{s.cargo}</span>}</div></div>
+       <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}{usuario&&<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>}
+          {usuario&&(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
+          {usuario&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Excluir arquivo" aria-label={`Excluir ${nomeAmigavel(s.original_name)}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"><Trash2 size={14}/> Excluir</button>}</div>
       </div>)}</div>}
      {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
-    <div className="rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
-    <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
-    <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
+    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
+    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
+    <div className="kpi-card rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold tabular-nums text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
   </div>}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
-    <div className={card}><div className="font-bold">Questões ({apiQuestions.length})</div>{apiQuestions.length===0?<p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo.</p>:<div className="mt-3 max-h-[560px] divide-y divide-slate-100 overflow-y-auto">{apiQuestions.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>}</div>
+    <div className={card}>
+     <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-bold">Questões <span className="font-semibold text-slate-500">({fmtNum(apiQuestions.length)})</span></h2>
+      <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
+       <span className="sr-only">Buscar questão por texto ou disciplina</span>
+       <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+       <input type="search" value={acervoBusca} onChange={e=>{setAcervoBusca(e.target.value); setAcervoPagina(1);}} placeholder="Buscar por texto ou disciplina…" className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"/>
+      </label>
+     </div>
+     {(()=>{ const termo=acervoBusca.trim().toLowerCase();
+       const filtradas=termo?apiQuestions.filter(x=>x.statement.toLowerCase().includes(termo)||x.subject.toLowerCase().includes(termo)||(x.topic||"").toLowerCase().includes(termo)):apiQuestions;
+       const porPagina=25, totalPaginas=Math.max(1,Math.ceil(filtradas.length/porPagina));
+       const pagina=Math.min(acervoPagina,totalPaginas);
+       const visiveis=filtradas.slice((pagina-1)*porPagina,pagina*porPagina);
+       if(apiQuestions.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo. Importe um material ou adicione o acervo base.</p>;
+       if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
+       return <>
+        <p className="mt-2 text-xs text-slate-500" role="status">{plural(filtradas.length,"questão","questões")}{termo?" na busca":""} · página {pagina} de {totalPaginas}</p>
+        <div className="mt-1 divide-y divide-slate-100">{visiveis.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>
+        {totalPaginas>1&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+         <button disabled={pagina<=1} onClick={()=>setAcervoPagina(pagina-1)} className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ChevronLeft size={16}/> Anterior</button>
+         <span className="text-sm tabular-nums text-slate-500">{fmtNum((pagina-1)*porPagina+1)}–{fmtNum(Math.min(filtradas.length,pagina*porPagina))} de {fmtNum(filtradas.length)}</span>
+         <button disabled={pagina>=totalPaginas} onClick={()=>setAcervoPagina(pagina+1)} className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Próxima <ChevronRight size={16}/></button>
+        </div>}
+       </>; })()}
+    </div>
     </>}
    </>}
 
-   {view==="importar" && <div className="grid items-start gap-5 xl:grid-cols-2">{uploadCard}
+   {view==="importar" && <>
+    <div><h1 className="titulo-tela">Importar materiais</h1>
+    <p className="mt-1 text-sm leading-6 text-slate-600">Adicione provas, simulados e cadernos ao seu acervo. Arquivo repetido é recusado sem duplicar questões.</p></div>
+    <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}
     <div className={card}>
-     <div className="font-bold">Arquivos já importados</div>
+     <h2 className="font-bold">Arquivos já importados <span className="font-semibold text-slate-500">({fmtNum(sources.length)})</span></h2>
      {sources.length===0
        ? <p className="mt-2 text-sm text-slate-500">Nenhum arquivo importado ainda. Quando você enviar um PDF, ele aparece aqui.</p>
-       : <div className="mt-2 divide-y divide-slate-100">{sources.map(src=><div key={src.id} className="flex items-start gap-3 py-3">
+       : <div className="mt-2 max-h-[520px] divide-y divide-slate-100 overflow-y-auto pr-1">{sources.map(src=><div key={src.id} className="flex items-start gap-3 py-3">
           <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600"/>
           <div className="min-w-0 flex-1">
-           <div className="break-words text-sm font-semibold text-slate-800">{src.original_name}</div>
-           <div className="text-xs leading-5 text-slate-500">{src.questions} questões no acervo{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {src.without_answer} aguardando gabarito</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {src.with_problems} com problema</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
+           <div className="break-words text-sm font-semibold text-slate-800" title={src.original_name}>{nomeAmigavel(src.original_name)}</div>
+           <div className="text-xs leading-5 text-slate-500">{plural(src.questions,"questão","questões")} no acervo{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.without_answer??0,"aguardando gabarito","aguardando gabarito")}</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.with_problems??0,"com problema","com problema")}</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
           </div>
          </div>)}</div>}
-     <p className="mt-3 text-xs leading-5 text-slate-400">Enviar de novo um arquivo igual a um destes é recusado na hora: o site reconhece o conteúdo e avisa que ele já consta na base de questões.</p>
+     <p className="mt-3 text-xs leading-5 text-slate-500">Reenviar arquivo igual é recusado: ele já consta na base de questões.</p>
     </div>
-   </div>}
+    </div></>}
 
    {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
     <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline}
@@ -1277,17 +1329,29 @@ export default function Home() {
       revisarQuestoes={redoQuestions}
       abrirLei={()=>{setAcervoTab("lei"); setView("acervo");}}
       abrirMapas={()=>{setAcervoTab("mapas"); setView("acervo");}}
-      importar={()=>setView("importar")}/>}
+      importar={()=>setView("importar")} estudarDisciplina={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver"); window.scrollTo({top:0});}}/>}
    {view==="desempenho" && <>
-    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">{usuario ? <>Progresso da sua conta (<b>{usuario.email}</b>): aparece em qualquer dispositivo em que você entrar.</> : <>Você está como visitante: o progresso fica só neste aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta</button> para ver em qualquer dispositivo.</>}</p><button onClick={()=>setConfirmClear(true)} className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button></div>
-    <div className="grid grid-cols-3 gap-2 sm:gap-3">
-     <div className={card}><div className="text-sm text-slate-500">Respostas registradas</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?apiStats.attempts:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-     <div className={card}><div className="text-sm text-slate-500">Taxa de acerto</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${pct(apiStats.correct,apiStats.attempts)}%`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
-     <div className={card}><div className="text-sm text-slate-500">Tempo médio por questão</div><div className="mt-2 text-xl font-bold sm:text-2xl">{apiStats?`${apiStats.avg_seconds}s`:<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div></div>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+     <div><h1 className="titulo-tela">Desempenho</h1>
+     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta (<b>{usuario.email}</b>), em qualquer dispositivo.</>:<>Você está como visitante: o progresso fica só neste aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta</button> para sincronizar.</>}</p></div>
+     <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button>
     </div>
-    <RevisaoHoje key={authToken||"visitante"} api={API} authToken={authToken} onRevisar={redoQuestions}/>
+    {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
+    {apiStats && apiStats.attempts===0 && <p role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Ainda sem respostas registradas. Responda uma sessão em <button className="font-semibold underline" onClick={()=>setView("resolver")}>Questões</button> e os indicadores e gráficos aparecem aqui com dados reais.</p>}
+    <div className="grid grid-cols-3 gap-2 sm:gap-3">
+     {([[apiStats?fmtNum(apiStats.attempts):null,"Respostas registradas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:apiStats?"—":null,"Taxa de acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:apiStats?"—":null,"Tempo médio por questão"]] as const).map(([v,r])=>
+      <div key={r} className="kpi-card min-w-0 rounded-2xl bg-white p-4 shadow-sm">
+       <div className="kpi-valor">{v??<span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" aria-label="carregando"/>}</div>
+       <div className="kpi-rotulo">{r}</div>
+      </div>)}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-3">
+     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Responda questões para ver acertos e erros.":"Carregando…"}/>
+     <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
+     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
+    </div>
     <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
-    <div className={card}><div className="font-bold">Acerto por disciplina</div>{!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>:<div className="mt-4 space-y-4">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=><div key={s.subject}><div className="flex justify-between text-sm"><span className="text-slate-700">{s.subject}</span><b>{pct(s.correct,s.total)}% <span className="font-normal text-slate-400">({s.correct}/{s.total})</span></b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(s.correct,s.total)}%`}}/></div></div>)}</div>}</div>
+    <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>{!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>:<div className="mt-4 space-y-4">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=><div key={s.subject}><div className="flex justify-between text-sm"><span className="text-slate-700">{s.subject}</span><b className="tabular-nums">{pct(s.correct,s.total)}% <span className="font-normal text-slate-400">({fmtNum(s.correct)}/{fmtNum(s.total)}{s.total<10?" · amostra pequena":""})</span></b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(s.correct,s.total)}%`}}/></div></div>)}</div>}</div>
    </>}
 
    </section>
@@ -1300,7 +1364,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
-    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} respostas</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} mapa(s) mental(is)</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} respostas</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
      <button autoFocus onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
@@ -1311,7 +1375,7 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h3 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h3>
-    <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} acerto(s)</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
+    <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} {session.correct===1?'acerto':'acertos'}</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmEnd(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
      <button onClick={finishPartial} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Encerrar e ver resultado</button>
@@ -1323,7 +1387,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h3>
-    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{naoRespondidas} questões</b> ainda sem responder nesta sessão</>}.</p>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{plural(naoRespondidas,"questão","questões")}</b> ainda sem responder nesta sessão</>}.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={cancelarVoltarMaterias} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
      <button onClick={voltarMaterias} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Voltar às matérias</button>
@@ -1347,7 +1411,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">{file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"}</h3>
-    <p className="mt-2 break-words text-center text-sm text-slate-600"><span className="font-semibold">{src?.original_name}</span><br/>{file?`${src?.questions??0} questões serão apagadas, junto com suas respostas nelas.`:`${src?.without_answer??0} questões sem gabarito serão apagadas.`}</p>
+    <p className="mt-2 break-words text-center text-sm text-slate-600"><span className="font-semibold" title={src?.original_name}>{nomeAmigavel(src?.original_name)}</span><br/>{file?`${plural(src?.questions??0,"questão será apagada","questões serão apagadas")}, junto com suas respostas nelas.`:`${plural(src?.without_answer??0,"questão sem gabarito será apagada","questões sem gabarito serão apagadas")}.`}</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmDel(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Não</button>
      <button onClick={()=>removeSource(confirmDel.id,confirmDel.kind)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700">Sim</button>

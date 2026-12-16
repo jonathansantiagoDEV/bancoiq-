@@ -34,6 +34,14 @@ type Simulado = { id: number; status: string; prazo_em: string | null;
   tempo_esgotado: boolean; entregue_em: string | null; iniciado_em: string | null;
   composicao: Composicao; questoes?: Questao[]; resultado?: Resultado; retomado?: boolean };
 
+const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
+const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
+  const ctrl = new AbortController();
+  const t = window.setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
+};
+const rotuloAssunto = (v: string) =>
+  /não classificado|a classificar|sem classifica/i.test(v || "") ? "Assuntos a classificar" : v;
 const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } };
 const blocoLabel = (b: string) => b === "gerais" ? "Conhecimentos Gerais · peso 1" : "Conhecimentos Específicos · peso 2";
 const hms = (s: number) => {
@@ -76,7 +84,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
   const load = useCallback(async () => {
     setCarregando(true);
     try {
-      const r = await fetch(url("/simulados/atual"), { headers: headers() });
+      const r = await fetchComTimeout(url("/simulados/atual"), { headers: headers() });
       if (!r.ok) throw new Error();
       const data = await r.json();
       const atual: Simulado | null = data.simulado;
@@ -85,7 +93,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         setSimulado(atual); setVerErros(false); onEntregue?.();
       }
       setErro("");
-    } catch { setErro("Não foi possível carregar o simulado. Espere 1 minuto e tente de novo."); }
+    } catch { setErro("Não foi possível carregar o simulado. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
     finally { setCarregando(false); }
     loadHistorico();
   }, [url, headers, loadHistorico, onEntregue]);
@@ -189,8 +197,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         .map(([d, n]) => `${n} de ${d} completando ${b.rotulo}`));
     const fontes = Object.entries(comp.fontes || {})
       .map(([f, n]) => `${n} ${fonteLabel(f)}`).join(" · ");
-    return <div className="space-y-5">
-      {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
+    return <div className="space-y-4">
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <div className={`${card} sm:p-8`}>
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-600">
           <Trophy size={16} /> Simulado entregue{r.tempo_esgotado ? " (tempo esgotado)" : ""}
@@ -210,7 +218,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             <div className="mt-1 text-lg font-bold">{r.em_branco}</div></div>
         </div>
         <p className="mt-4 text-xs leading-5 text-slate-500">
-          Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} questões
+          Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} {plural(comp.total ?? (r.total_gerais + r.total_especificos),"questão","questões")}
           {fontes ? <> ({fontes})</> : ""}{typeof comp.nao_respondidas === "number" ? <>, {comp.nao_respondidas} que você ainda não tinha respondido</> : ""}.
           {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
           {" "}As respostas já entraram no seu progresso, nas estatísticas por assunto e os erros na revisão espaçada.
@@ -221,7 +229,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             Revisar erros ({r.erros.length})</button>}
           <button onClick={() => setVerErros(v => !v)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {verErros ? "Ocultar gabarito comentado" : "Ver gabarito comentado dos erros"}</button>
-          <button onClick={iniciar} disabled={busy} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
+          <button onClick={iniciar} disabled={busy} className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">
             {busy ? "Montando…" : "Novo simulado"}</button>
           <button onClick={() => { setSimulado(null); loadHistorico(); }} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Voltar</button>
@@ -231,7 +239,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       <div className="grid gap-5 lg:grid-cols-2">
         <div className={card}><div className="font-bold">Por disciplina (mais fracas primeiro)</div>
           <div className="mt-4 space-y-3">{r.por_disciplina.map(d => <div key={d.subject}>
-            <div className="flex justify-between gap-2 text-sm"><span className="text-slate-700">{d.subject}</span>
+            <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 break-words text-slate-700">{rotuloAssunto(d.subject)}</span>
               <b>{d.correct}/{d.total} ({d.accuracy}%)</b></div>
             <div className="mt-1 h-2 rounded-full bg-slate-100">
               <div className={`h-2 rounded-full ${d.accuracy < 50 ? "bg-red-500" : d.accuracy < 75 ? "bg-amber-500" : "bg-emerald-500"}`}
@@ -240,7 +248,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <div className="mt-4 space-y-2">{r.por_assunto.slice(0, 10).map(a =>
             <div key={a.subject + a.topic} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
               <div className="min-w-0"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{a.subject}</div>
-                <div className="truncate text-sm font-bold text-slate-800">{a.topic}</div></div>
+                <div className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={rotuloAssunto(a.topic)}>{rotuloAssunto(a.topic)}</div></div>
               <div className={`shrink-0 text-base font-extrabold ${a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>
                 {a.correct}/{a.total}</div></div>)}</div></div>
       </div>
@@ -248,7 +256,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       {verErros && <div className={card}><div className="font-bold">Erros com gabarito comentado ({r.erros.length})</div>
         {r.erros.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nenhum erro nesta prova.</p>
         : <div className="mt-4 space-y-4">{r.erros.map(e => <div key={e.ordem} className="rounded-xl border border-slate-200 p-4">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-blue-600">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-violet-600">
               <span>Questão {e.ordem} · {e.subject}</span>
               <SeloOrigem questao={e} className="normal-case" />
             </div>
@@ -272,16 +280,16 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     const marcadas = questoes.filter(x => x.marcada_revisar).length;
     const opcoes: Record<string, string> = { A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d, E: q.option_e };
     const urgente = restante <= 15 * 60;
-    return <div className="space-y-5">
-      {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
+    return <div className="space-y-4">
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-[#142442] text-white"}`}>
+        <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide opacity-80"><Timer size={14} /> Tempo restante</div>
           <div className="mt-1 font-mono text-2xl font-extrabold sm:text-3xl">{hms(restante)}</div>
         </div>
         <div className={card}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
           <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-400">/{questoes.length}</span></div>
-          <div className="text-xs text-slate-500">{emBranco} em branco · {marcadas} marcada(s)</div></div>
+          <div className="text-xs text-slate-500">{emBranco} em branco · {marcadas} {plural(marcadas,"marcada","marcadas")}</div></div>
         <button onClick={() => setConfirmEntregar(true)} disabled={busy}
           className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-emerald-600 p-4 font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40">
           <ClipboardCheck size={22} /> Entregar prova</button>
@@ -291,7 +299,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-bold">Mapa de questões</div>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-blue-600" />respondida</span>
+            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-violet-600" />respondida</span>
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-slate-200" />em branco</span>
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-amber-500" />marcada p/ revisar</span>
           </div>
@@ -302,7 +310,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             aria-current={i === idx ? "true" : undefined}
             className={`relative grid h-9 place-items-center rounded-lg text-xs font-bold transition ${
               x.marcada_revisar ? "bg-amber-500 text-white"
-              : x.resposta ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
+              : x.resposta ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
               i === idx ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>{x.ordem}</button>)}
         </div>
         <p className="mt-2 text-xs text-slate-500">Questões 1–{simulado.total_gerais}: Gerais (peso 1) · {simulado.total_gerais + 1}–{questoes.length}: Específicos (peso 2).</p>
@@ -311,9 +319,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
       <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="min-w-0">
-            <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">{blocoLabel(q.bloco)}</div>
-            <div className="mt-1 break-words font-bold text-slate-900">{q.subject}</div>
-            <div className="break-words text-sm text-slate-500">{q.topic}</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-violet-600">{blocoLabel(q.bloco)}</div>
+            <div className="mt-1 break-words font-bold text-slate-900">{rotuloAssunto(q.subject)}</div>
+            <div className="break-words text-sm text-slate-500">{rotuloAssunto(q.topic)}</div>
           </div>
           <SeloOrigem questao={q} className="shrink-0" />
         </div>
@@ -324,10 +332,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             <button key={letra} aria-pressed={q.resposta === letra}
               onClick={() => salvar(q, { resposta: q.resposta === letra ? null : letra })}
               className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${
-                q.resposta === letra ? "border-blue-600 bg-blue-50 text-slate-900"
-                : "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"}`}>
+                q.resposta === letra ? "border-violet-600 bg-violet-50 text-slate-900"
+                : "border-slate-200 bg-white hover:border-violet-300 hover:bg-violet-50"}`}>
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
-                q.resposta === letra ? "bg-blue-600 text-white" : "border border-slate-200"}`}>{letra}</span>
+                q.resposta === letra ? "bg-violet-600 text-white" : "border border-slate-200"}`}>{letra}</span>
               <span className="pt-1 text-sm leading-6">{opcoes[letra]}</span>
             </button>) : null)}
         </div>
@@ -343,7 +351,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
             <Bookmark size={16} /> {q.marcada_revisar ? "Marcada p/ revisar" : "Marcar p/ revisar"}</button>
           {idx < questoes.length - 1
             ? <button onClick={() => setIdx(i => i + 1)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700">
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white hover:bg-violet-700">
                 Próxima questão <ChevronRight size={18} /></button>
             : <button onClick={() => setConfirmEntregar(true)}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700">
@@ -362,9 +370,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h3>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
-            {respondidas} respondida(s) de {questoes.length}
+            {respondidas} {plural(respondidas,"respondida","respondidas")} de {questoes.length}
             {emBranco > 0 && <> · <b className="text-red-700">{emBranco} em branco</b> (branco conta como erro)</>}
-            {marcadas > 0 && <> · {marcadas} marcada(s) para revisar</>}.
+            {marcadas > 0 && <> · {marcadas} {plural(marcadas,"marcada","marcadas")} para revisar</>}.
             {" "}Faltam <b>{hms(restante)}</b>. Depois de entregar não dá para mudar resposta.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <button autoFocus onClick={() => setConfirmEntregar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
@@ -377,7 +385,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
-            As {respondidas} resposta(s) marcadas serão descartadas e nada entra no seu progresso.
+            As {respondidas} {plural(respondidas,"resposta marcada será descartada","respostas marcadas serão descartadas")} e nada entra no seu progresso.
             Se só precisa parar um pouco, feche a página: a prova fica salva para retomar (o relógio continua).</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <button autoFocus onClick={() => setConfirmAbandonar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
@@ -389,10 +397,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
 
   // ---------------------------------------------------------- início + histórico
   const melhor = historico.reduce((m, s) => Math.max(m, s.nota ?? 0), 0);
-  return <div className="space-y-5">
-    {erro && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</p>}
-    <div className={`${card} sm:p-8`}>
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600">
+  return <div className="space-y-4">
+    {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+    <div className={`${card} sm:p-6`}>
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-700">
         <AlarmClock size={16} /> Simulado estilo prova · DPE-PB Técnico (FCC)</div>
       <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h1>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -408,7 +416,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
         <li>Ao entregar, as respostas entram no progresso e os erros vão para a revisão espaçada.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}
-        className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40">
+        className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:opacity-40">
         <Play size={18} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
       <p className="mt-3 text-xs text-slate-400">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima da prova de fevereiro.</p>
     </div>
@@ -416,17 +424,26 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue }:
     <div className={card}>
       <div className="flex items-center justify-between gap-2">
         <div className="font-bold">Histórico de simulados</div>
-        <button onClick={loadHistorico} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600">
+        <button onClick={loadHistorico} className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600">
           <RefreshCw size={14} /> Atualizar</button>
       </div>
       {historico.length === 0
-        ? <p className="mt-3 text-sm text-slate-500">Nenhum simulado entregue ainda. O primeiro vira seu termômetro: a meta é subir semana a semana.</p>
+        ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-4">
+            <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">
+              Nenhum simulado entregue ainda. O primeiro vira seu termômetro — a meta de trabalho é
+              <b> 32 a 34 acertos nas 40 de Específicos</b>. Reserve 3 horas e comece quando puder terminar de uma vez.
+            </p>
+            <button onClick={iniciar} disabled={busy}
+              className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+              <Play size={16} /> {busy ? "Montando…" : "Fazer o primeiro"}
+            </button>
+          </div>
         : <>
-          <p className="mt-2 text-sm text-slate-600">{historico.length} simulado(s) · melhor nota <b>{melhor}/100</b>
+          <p className="mt-2 text-sm text-slate-600">{historico.length} {plural(historico.length,"simulado","simulados")} · melhor nota <b>{melhor}/100</b>
             {historico.length > 1 && <> · último <b>{historico[0].nota}/100</b></>}</p>
           <div className="mt-3 space-y-2">{historico.map(s => (
             <button key={s.id} onClick={() => abrirHistorico(s.id)} disabled={busy}
-              className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left transition hover:border-blue-400 hover:bg-blue-50 disabled:opacity-40">
+              className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left transition hover:border-violet-400 hover:bg-violet-50 disabled:opacity-40">
               <div>
                 <div className="text-sm font-bold text-slate-800">
                   {s.entregue_em ? new Date(s.entregue_em).toLocaleDateString("pt-BR") : ""} · nota {s.nota}/{s.nota_maxima}</div>

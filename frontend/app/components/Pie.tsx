@@ -3,8 +3,9 @@ import { useState } from "react";
 
 export type Slice = { label: string; value: number; color: string };
 
-// Cores categóricas validadas (modo claro) – ordem fixa, nunca reciclada.
-export const CAT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+// Paleta roxa do BancoIQ em tons distinguíveis — legenda sem arco-íris.
+// Ordem fixa, nunca reciclada; "Outras" em cinza neutro.
+export const CAT = ["#6d28d9", "#a78bfa", "#4c1d95", "#c4b5fd", "#8b5cf6", "#ddd6fe", "#7c3aed", "#5b21b6"];
 export const OK_COLOR = "#16a34a";
 export const ERR_COLOR = "#dc2626";
 
@@ -15,7 +16,7 @@ export function toSlices(items: { label: string; value: number }[]): Slice[] {
   const out = head.map((s, i) => ({ ...s, color: CAT[i] }));
   const restSum = rest.reduce((n, r) => n + r.value, 0);
   if (rest.length === 1) out.push({ ...rest[0], color: CAT[7] });
-  else if (restSum > 0) out.push({ label: "Outras", value: restSum, color: "#8a8a8a" });
+  else if (restSum > 0) out.push({ label: "Outras", value: restSum, color: "#94a3b8" });
   return out;
 }
 
@@ -31,33 +32,46 @@ export default function Pie({ title, data, empty = "Sem dados ainda." }: { title
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
   // de 360° não aparece no SVG, então desenhamos um círculo inteiro
   const visible = data.filter(d => d.value > 0);
-  const S = 168, C = S / 2, R = 78;
+  const S = 148, C = S / 2, R = 68;
   let acc = 0;
-  const shown = hover !== null ? data[hover] : null;
+  const shown = hover !== null && data[hover]?.value > 0 ? data[hover] : null;
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
-      <div className="font-bold">{title}</div>
-      {total === 0 ? <p className="mt-3 text-sm text-slate-500">{empty}</p> : (
-        <div className="mt-4 flex flex-col items-center gap-4">
+    <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="font-bold text-slate-900">{title}</div>
+        {total > 0 && <div className="text-xs font-semibold text-slate-500">
+          {total} {total === 1 ? "resposta" : "respostas"} no total</div>}
+      </div>
+      {total === 0 ? <p className="mt-2 text-sm leading-6 text-slate-500">{empty}</p> : (
+        <div className="mt-3 flex flex-col items-center gap-3 min-[480px]:flex-row min-[480px]:items-center">
           <div className="relative shrink-0">
             <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
               {visible.length === 1
                 ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="#fff" strokeWidth={2}><title>{`${visible[0].label}: ${visible[0].value} (100%)`}</title></circle>
                 : data.map((d, i) => d.value <= 0 ? null : (() => {
                     const a0 = acc / total * Math.PI * 2; acc += d.value; const a1 = acc / total * Math.PI * 2;
-                    return <path key={d.label} d={arc(C, C, hover === i ? R + 4 : R, a0, a1)} fill={d.color} stroke="#fff" strokeWidth={2}
-                      onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ transition: "d .15s" }}><title>{`${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>;
+                    return <path key={d.label} d={arc(C, C, hover === i ? R + 3 : R, a0, a1)} fill={d.color} stroke="#fff" strokeWidth={2}
+                      onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}><title>{`${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>;
                   })())}
+              <circle cx={C} cy={C} r={R * 0.58} fill="#fff" pointerEvents="none" />
             </svg>
-            {shown && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-slate-900/90 px-2 py-1 text-center text-xs font-semibold text-white">{Math.round(shown.value / total * 100)}%<div className="font-normal">{shown.value}</div></div>}
+            <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
+              <div>
+                <div className="text-lg font-extrabold leading-none text-slate-900">
+                  {shown ? `${Math.round(shown.value / total * 100)}%` : total}</div>
+                <div className="mt-0.5 max-w-[76px] truncate text-[11px] font-medium text-slate-500">
+                  {shown ? shown.label : "total"}</div>
+              </div>
+            </div>
           </div>
-          <ul className="w-full min-w-0 space-y-2 text-sm">
+          <ul className="w-full min-w-0 flex-1 space-y-1 text-sm">
             {data.map((d, i) => (
-              <li key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className={`flex items-center gap-2 rounded-md px-1 py-0.5 ${hover === i ? "bg-slate-100" : ""}`}>
-                <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: d.color }} />
-                <span className="min-w-0 flex-1 break-words text-slate-700" title={d.label}>{d.label}</span>
-                <span className="font-semibold text-slate-900">{d.value}</span>
-                <span className="w-10 text-right text-slate-500">{Math.round(d.value / total * 100)}%</span>
+              <li key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+                className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "opacity-55" : ""}`}>
+                <span className="h-3 w-3 shrink-0 rounded" style={{ background: d.color }} />
+                <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
+                <span className="shrink-0 font-bold tabular-nums text-slate-900">{d.value}</span>
+                <span className="w-10 shrink-0 text-right tabular-nums text-slate-500">{Math.round(d.value / total * 100)}%</span>
               </li>
             ))}
           </ul>

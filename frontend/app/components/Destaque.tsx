@@ -696,7 +696,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
       {ferramenta === "pesquisar" && <form className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
         onSubmit={e => { e.preventDefault();
           const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
-          setMsg(n ? `${n} ocorrência(s) destacada(s). Desfazer volta atrás.`
+          setMsg(n ? `${n} ${n===1?'ocorrência destacada':'ocorrências destacadas'}. Desfazer volta atrás.`
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
         <input value={termo} onChange={e => setTermo(e.target.value)} autoFocus
           placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"

@@ -26,6 +26,12 @@ type ProvaCatalogo = {
 };
 type Catalogo = { total: number; anos: number[]; niveis: { medio: number; superior: number }; provas: ProvaCatalogo[] };
 
+const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
+const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
+  const ctrl = new AbortController();
+  const t = window.setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
+};
 const rotuloNivel = (v: string) => v === "medio" ? "Nível médio" : v === "superior" ? "Nível superior" : "Sem nível informado";
 const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial FCC" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : "Sem fonte informada";
 
@@ -44,25 +50,27 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const [nivelCat, setNivelCat] = useState("");
   const [anoCat, setAnoCat] = useState("");
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const [carregandoCat, setCarregandoCat] = useState(true);
   const [erroCat, setErroCat] = useState("");
   const [importando, setImportando] = useState("");
   const [resultadoCat, setResultadoCat] = useState<Record<string, string>>({});
 
   const buscarCatalogo = useCallback(async () => {
+    setCarregandoCat(true);
     try {
       const params = new URLSearchParams();
       if (busca.trim()) params.set("q", busca.trim());
       if (nivelCat) params.set("nivel", nivelCat);
       if (anoCat) params.set("ano", anoCat);
       params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
-      const r = await fetch(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const r = await fetchComTimeout(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
       if (!r.ok) throw new Error();
       setCatalogo(await r.json());
       setErroCat("");
     } catch {
-      setErroCat("Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando: espere 1 minuto e toque em Atualizar.");
-    }
-  }, [api, busca, nivelCat, anoCat]);
+      setErroCat("Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
+    } finally { setCarregandoCat(false); }
+  }, [api, authToken, busca, nivelCat, anoCat]);
 
   useEffect(() => {
     const t = window.setTimeout(buscarCatalogo, 300);
@@ -91,14 +99,14 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       const params = new URLSearchParams();
       (Object.keys(f) as (keyof Filtros)[]).forEach(k => { if (f[k]) params.set(k, f[k]); });
       params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
-      const r = await fetch(`${api}/questions/facetas?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const r = await fetchComTimeout(`${api}/questions/facetas?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
       if (!r.ok) throw new Error();
       setFacetas(await r.json());
       setErro("");
     } catch {
-      setErro("Não consegui carregar os filtros agora. O servidor pode estar acordando: espere 1 minuto e toque em Atualizar.");
+      setErro("Não consegui carregar os filtros agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
     } finally { setCarregando(false); }
-  }, [api]);
+  }, [api, authToken]);
 
   useEffect(() => {
     const t = window.setTimeout(() => buscar(filtros), 250);
@@ -108,10 +116,12 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const mudar = (campo: keyof Filtros, valor: string) =>
     setFiltros(f => ({ ...f, [campo]: valor, ...(campo === "disciplina" ? { assunto: "" } : {}) }));
 
-  const contagem = (lista: Faceta[] | undefined, valor: string) =>
-    lista?.find(i => String(i.valor) === valor)?.questoes ?? 0;
-  const totalNivel = (facetas?.niveis ?? []).reduce((n, i) => n + i.questoes, 0);
-  const totalFonte = (facetas?.fontes ?? []).reduce((n, i) => n + i.questoes, 0);
+  const contagem = (lista: Faceta[] | undefined, valor: string): number | null =>
+    !facetas ? null : lista?.find(i => String(i.valor) === valor)?.questoes ?? 0;
+  const totalNivel = facetas ? (facetas.niveis ?? []).reduce((n, i) => n + i.questoes, 0) : null;
+  const totalFonte = facetas ? (facetas.fontes ?? []).reduce((n, i) => n + i.questoes, 0) : null;
+  const fmtN = (n: number | null | undefined, sing: string, plur: string) =>
+    n === null || n === undefined ? "contando…" : `${n} ${plural(n, sing, plur)}`;
 
   const ids = facetas?.ids ?? [];
   const soErros = useMemo(() => history ? ids.filter(id => history.error_ids.includes(id)).length : null, [ids, history]);
@@ -129,7 +139,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   }, [filtros]);
 
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
-  const selectCls = "mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800";
+  const selectCls = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800";
 
   const opcoes = (lista: Faceta[] | undefined, atual: string, rotulo: (v: string) => string) => {
     const itens = (lista ?? []).filter(i => String(i.valor) !== "");
@@ -140,47 +150,47 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     </>;
   };
 
-  const segmentado = (campo: "nivel" | "fonte", opcoesSeg: { valor: string; rotulo: string; n: number }[]) => (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
+  const segmentado = (campo: "nivel" | "fonte", opcoesSeg: { valor: string; rotulo: string; n: number | null }[]) => (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
       {opcoesSeg.map(o => {
         const ativo = filtros[campo] === o.valor;
         return <button key={o.valor || "todos"} onClick={() => mudar(campo, o.valor)} aria-pressed={ativo}
-          className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${ativo ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
-          {o.rotulo}<span className={`block text-xs font-normal ${ativo ? "text-blue-100" : "text-slate-500"}`}>{o.n} questão(ões)</span>
+          className={`rounded-full border px-3 py-2 text-xs font-bold sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+          {o.rotulo} <span className={`font-normal ${ativo ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "questão", "questões")}</span>
         </button>;
       })}
     </div>
   );
 
-  return <div className="space-y-5">
+  return <div className="space-y-4">
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="text-blue-600" /> Provas anteriores</div>
+          <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="text-violet-600" /> Provas anteriores</div>
           <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
-        <button onClick={() => buscar(filtros)} className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14} /> Atualizar</button>
+        <button onClick={() => buscar(filtros)} className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
       </div>
-      {erro && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erro}</p>}
+      {erro && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erro}</span><button onClick={() => buscar(filtros)} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
     </div>
 
     <div className={card}>
-      <div className="flex items-center gap-2 font-bold"><Search size={18} className="text-blue-600" /> Buscar prova oficial FCC</div>
+      <div className="flex items-center gap-2 font-bold"><Search size={18} className="text-violet-600" /> Buscar prova oficial FCC</div>
       <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site busca o PDF oficial na FCC, lê as questões do seu edital com o gabarito oficial e incorpora ao acervo sozinho. Nada de baixar arquivo nem subir na mão.</p>
-      {erroCat && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erroCat}</p>}
+      {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
-          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800" /></label>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800" /></label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <div className="mb-2 text-sm font-bold text-slate-800">Nível</div>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Nível do catálogo">
-            {[{ v: "", r: "Todos", n: (catalogo?.niveis.medio ?? 0) + (catalogo?.niveis.superior ?? 0) },
-              { v: "medio", r: "Médio", n: catalogo?.niveis.medio ?? 0 },
-              { v: "superior", r: "Superior", n: catalogo?.niveis.superior ?? 0 }].map(o =>
+            {[{ v: "", r: "Todos", n: catalogo ? catalogo.niveis.medio + catalogo.niveis.superior : null },
+              { v: "medio", r: "Médio", n: catalogo?.niveis.medio ?? null },
+              { v: "superior", r: "Superior", n: catalogo?.niveis.superior ?? null }].map(o =>
               <button key={o.v || "todos"} onClick={() => setNivelCat(o.v)} aria-pressed={nivelCat === o.v}
-                className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${nivelCat === o.v ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
-                {o.r}<span className={`block text-xs font-normal ${nivelCat === o.v ? "text-blue-100" : "text-slate-500"}`}>{o.n} prova(s)</span>
+                className={`rounded-full border px-2 py-2 text-xs font-bold sm:text-sm ${nivelCat === o.v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+                {o.r} <span className={`font-normal ${nivelCat === o.v ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "prova", "provas")}</span>
               </button>)}
           </div>
         </div>
@@ -191,21 +201,24 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           </select></label>
       </div>
 
-      <div className="mt-5 space-y-3" aria-live="polite">
-        {!catalogo && !erroCat && <p className="text-sm text-slate-500">Carregando o catálogo de provas oficiais…</p>}
+      <div className="mt-4 space-y-2.5" aria-live="polite">
+        {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
+          <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 25 segundos, mostro o erro com botão para tentar de novo.</p>
+          {[0,1,2].map(i => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}</div>}
+        {catalogo && <p className="text-xs font-semibold text-slate-500">{catalogo.provas.length} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
         {catalogo && catalogo.provas.length === 0 && <p className="text-sm text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. Tente outro termo ou volte o nível para “Todos”.</p>}
-        {(catalogo?.provas ?? []).map(p => <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+        {(catalogo?.provas ?? []).map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-slate-900">{p.orgao} · {p.ano}</span>
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-900">{p.banca} oficial</span>
+            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-900">{p.banca} oficial</span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{rotuloNivel(p.nivel)}</span>
             {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={14} /> Já no acervo ({p.questoes_no_acervo})</span>}
           </div>
           <p className="mt-1 text-sm text-slate-600">{p.cargo}</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">{p.questoes_aproveitaveis} questões do seu edital · {p.disciplinas.slice(0, 4).map(d => `${d.nome} ${d.questoes}`).join(" · ")}</p>
-          {resultadoCat[p.id] && <p className="mt-2 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-900">{resultadoCat[p.id]}</p>}
+          <p className="mt-1 text-xs leading-5 text-slate-500">{p.questoes_aproveitaveis} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${d.nome} ${d.questoes}`).join(" · ")}</p>
+          {resultadoCat[p.id] && <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{resultadoCat[p.id]}</p>}
           <button disabled={p.ja_no_acervo || importando === p.id} onClick={() => importarProva(p)}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-40 sm:w-auto">
+            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40 sm:w-auto">
             {p.ja_no_acervo ? <><CheckCircle2 size={18} /> No acervo</>
               : importando === p.id ? <><RefreshCw size={18} className="animate-spin" /> Buscando e lendo a prova…</>
               : <><Download size={18} /> Importar prova</>}
@@ -217,18 +230,18 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
     <div className={card}>
       <div className="font-bold">Treinar com o que já está no acervo</div>
-      <div className="mt-5">
-        <div className="mb-2 text-sm font-bold text-slate-800">Nível da questão</div>
+      <div className="mt-4">
+        <div className="mb-1.5 text-sm font-bold text-slate-800">Nível da questão</div>
         {segmentado("nivel", [
           { valor: "", rotulo: "Todos", n: totalNivel },
           { valor: "medio", rotulo: "Médio", n: contagem(facetas?.niveis, "medio") },
           { valor: "superior", rotulo: "Superior", n: contagem(facetas?.niveis, "superior") },
         ])}
-        {contagem(facetas?.niveis, "") > 0 && <p className="mt-2 text-xs text-slate-500">{contagem(facetas?.niveis, "")} questão(ões) ainda sem nível informado (importadas sem etiqueta) — elas só aparecem em “Todos”.</p>}
+        {(contagem(facetas?.niveis, "") ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{contagem(facetas?.niveis, "")} {plural(contagem(facetas?.niveis, "") ?? 0,"questão","questões")} ainda sem nível informado (importadas sem etiqueta) — só aparecem em “Todos”.</p>}
       </div>
 
-      <div className="mt-5">
-        <div className="mb-2 text-sm font-bold text-slate-800">Fonte</div>
+      <div className="mt-4">
+        <div className="mb-1.5 text-sm font-bold text-slate-800">Fonte</div>
         {segmentado("fonte", [
           { valor: "", rotulo: "Todas", n: totalFonte },
           { valor: "oficial_fcc", rotulo: "Só oficiais FCC", n: contagem(facetas?.fontes, "oficial_fcc") },
@@ -236,10 +249,10 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}
         {filtros.fonte === "oficial_fcc" && facetas && facetas.total === 0 && !carregando &&
-          <p className="mt-2 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
+          <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block text-sm font-medium text-slate-700">Disciplina
           <select value={filtros.disciplina} onChange={e => mudar("disciplina", e.target.value)} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.disciplinas, filtros.disciplina, v => v)}
@@ -256,21 +269,21 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.anos, filtros.ano, v => v)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Órgão
+        <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão
           <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, v => v)}
           </select></label>
       </div>
-      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-blue-600"><RotateCcw size={16} /> Limpar filtros</button>}
+      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-violet-600"><RotateCcw size={16} /> Limpar filtros</button>}
     </div>
 
     <div className={card} aria-live="polite">
       <div className="text-sm text-slate-500">Questões neste filtro</div>
-      <div className="mt-1 text-3xl font-bold text-slate-900">{carregando && !facetas ? "…" : facetas?.total ?? 0}</div>
-      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{soErros}</b> são só dos seus erros e <b>{naoRespondidas}</b> você ainda não respondeu.</p>}
+      <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : facetas.total}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
+      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{soErros}</b> {plural(soErros ?? 0,"é só dos seus erros","são só dos seus erros")} e <b>{naoRespondidas}</b> você ainda não respondeu.</p>}
       <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela você escolhe o tamanho da sessão (10/20/50/todas), embaralhar questões/alternativas e o modo (todas, só meus erros ou só não respondidas) — a sessão só traz questões deste filtro.</p>
       <button disabled={!facetas || facetas.total === 0 || carregando} onClick={() => onMontar(ids, titulo)}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40">
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:opacity-40">
         <Play size={18} /> Montar sessão com este filtro
       </button>
       {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-sm text-amber-700">Nenhuma questão neste filtro. Afrouxe um dos filtros (por exemplo, volte o nível para “Todos”).</p>}
