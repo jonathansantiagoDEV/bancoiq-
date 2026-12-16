@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Tour guiado do BancoIQ (botão "?"): passo a passo destacando a parte
 // real da tela, com Voltar/Próximo, Pular tour e progresso. Textos
@@ -39,14 +39,21 @@ type Retangulo = { top: number; left: number; width: number; height: number };
 
 function acharAlvo(seletor?: string): Retangulo | null {
   if (!seletor) return null;
-  const els = Array.from(document.querySelectorAll(seletor));
-  for (const el of els) {
+  // Entre duplicatas responsivas (sidebar x menu inferior), vale a de
+  // maior área visível na tela — nunca uma cortada/fora da janela.
+  let melhor: Retangulo | null = null; let maiorArea = 0;
+  for (const el of Array.from(document.querySelectorAll(seletor))) {
     const r = el.getBoundingClientRect();
-    if (r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < window.innerHeight) {
-      return { top: r.top, left: r.left, width: r.width, height: r.height };
+    const visivelW = Math.min(r.right, window.innerWidth) - Math.max(r.left, 0);
+    const visivelH = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if (visivelW > 4 && visivelH > 4 && visivelW * visivelH > maiorArea) {
+      maiorArea = visivelW * visivelH;
+      melhor = { top: Math.max(0, r.top), left: Math.max(0, r.left),
+        width: Math.min(r.width, window.innerWidth - Math.max(0, r.left)),
+        height: Math.min(r.height, window.innerHeight - Math.max(0, r.top)) };
     }
   }
-  return null;
+  return melhor;
 }
 
 export default function TourGuiado({ aberto, fechar, irPara }: {
@@ -54,16 +61,15 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
 }) {
   const [passo, setPasso] = useState(0);
   const [ret, setRet] = useState<Retangulo | null>(null);
+  const [alturaCartao, setAlturaCartao] = useState(240);
   const cartaoRef = useRef<HTMLDivElement>(null);
 
+  // Medir nunca rola a página (rolar no scroll virava loop e o
+  // destaque atrasava); a rolagem até o alvo é uma vez por passo.
   const medir = useCallback(() => {
-    const p = PASSOS[passo];
-    if (p?.alvo) {
-      const el = Array.from(document.querySelectorAll(p.alvo))
-        .find(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
-      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-    window.setTimeout(() => setRet(acharAlvo(PASSOS[passo]?.alvo)), 90);
+    setRet(acharAlvo(PASSOS[passo]?.alvo));
+    const h = cartaoRef.current?.offsetHeight;
+    if (h) setAlturaCartao(h);
   }, [passo]);
 
   useEffect(() => { if (aberto) setPasso(0); }, [aberto]);
@@ -72,11 +78,21 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
     if (!aberto) return;
     const p = PASSOS[passo];
     if (p?.tela) irPara(p.tela);
-    const t = window.setTimeout(medir, 160);
-    const t2 = window.setTimeout(medir, 520);
+    const rolar = window.setTimeout(() => {
+      if (p?.alvo) {
+        const el = Array.from(document.querySelectorAll(p.alvo))
+          .find(e => { const r = e.getBoundingClientRect();
+            return r.width > 4 && r.height > 4 && (r.top < 0 || r.bottom > window.innerHeight); });
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    }, 180);
+    const t = window.setTimeout(medir, 220);
+    const t2 = window.setTimeout(medir, 620);
+    const t3 = window.setTimeout(medir, 1100);
     window.addEventListener("resize", medir);
     window.addEventListener("scroll", medir, true);
-    return () => { window.clearTimeout(t); window.clearTimeout(t2);
+    return () => { window.clearTimeout(rolar); window.clearTimeout(t);
+      window.clearTimeout(t2); window.clearTimeout(t3);
       window.removeEventListener("resize", medir);
       window.removeEventListener("scroll", medir, true); };
   }, [aberto, passo, irPara, medir]);
@@ -97,16 +113,34 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
   const atual = PASSOS[passo];
   const ultimo = passo === PASSOS.length - 1;
   const larguraCartao = Math.min(360, window.innerWidth - 24);
-  // Cartão abaixo do destaque quando cabe; senão acima; sem alvo, centro.
+  // Cartão medido de verdade: tenta abaixo, acima, à direita e à
+  // esquerda do destaque; só usa um lado onde ele cabe inteiro sem
+  // cobrir o alvo. Sem lado livre, fica no lado com mais espaço,
+  // preso dentro da janela (nunca cortado).
   let estiloCartao: React.CSSProperties;
   if (ret) {
-    const abaixo = ret.top + ret.height + 14;
-    const cabeAbaixo = abaixo + 230 < window.innerHeight;
-    estiloCartao = {
-      width: larguraCartao,
-      left: Math.max(12, Math.min(ret.left, window.innerWidth - larguraCartao - 12)),
-      top: cabeAbaixo ? abaixo : Math.max(12, ret.top - 244),
-    };
+    const M = 14, W = window.innerWidth, H = window.innerHeight;
+    const alt = Math.min(alturaCartao, H - 24);
+    const clampX = (x: number) => Math.max(12, Math.min(x, W - larguraCartao - 12));
+    const clampY = (y: number) => Math.max(12, Math.min(y, H - alt - 12));
+    const candidatos = [
+      { left: clampX(ret.left), top: ret.top + ret.height + M,
+        cabe: ret.top + ret.height + M + alt <= H - 12 },
+      { left: clampX(ret.left), top: ret.top - M - alt,
+        cabe: ret.top - M - alt >= 12 },
+      { left: ret.left + ret.width + M, top: clampY(ret.top),
+        cabe: ret.left + ret.width + M + larguraCartao <= W - 12 },
+      { left: ret.left - M - larguraCartao, top: clampY(ret.top),
+        cabe: ret.left - M - larguraCartao >= 12 },
+    ];
+    const escolhido = candidatos.find(c => c.cabe) || (() => {
+      const espacos = [H - (ret.top + ret.height), ret.top,
+        W - (ret.left + ret.width), ret.left];
+      const i = espacos.indexOf(Math.max(...espacos));
+      const c = candidatos[i];
+      return { left: clampX(c.left), top: clampY(c.top), cabe: false };
+    })();
+    estiloCartao = { width: larguraCartao, left: escolhido.left, top: escolhido.top };
   } else {
     estiloCartao = { width: larguraCartao, left: "50%", top: "50%",
       transform: "translate(-50%,-50%)" };
@@ -122,16 +156,12 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
       ) : (
         <div aria-hidden className="fixed inset-0" style={{ background: "rgba(10,6,24,0.72)" }} />
       )}
-      <div ref={cartaoRef} className="fixed rounded-3xl bg-white p-5 shadow-2xl transition-all duration-300 dark:bg-[#1b1433]"
+      <div ref={cartaoRef} className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl transition-all duration-300 dark:bg-[#1b1433]"
         style={estiloCartao}>
         <div className="flex items-start justify-between gap-3">
           <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-violet-600 dark:text-violet-300">
             Tour · passo {passo + 1} de {PASSOS.length}
           </div>
-          <button onClick={fechar} aria-label="Pular tour"
-            className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10">
-            <X size={16} />
-          </button>
         </div>
         <h2 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-900 dark:text-white">{atual.titulo}</h2>
         <p className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-slate-300">{atual.texto}</p>

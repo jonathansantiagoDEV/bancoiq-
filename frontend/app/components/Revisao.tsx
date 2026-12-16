@@ -64,15 +64,15 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false, ocult
   useEffect(() => { load(); }, [load]);
 
   if (erro) return <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>;
-  if (!fila) return <div className="rounded-2xl bg-white p-5 shadow-sm" aria-label="carregando revisão">
+  if (!fila) return <div className="rounded-2xl bg-white p-4 shadow-sm" aria-label="carregando revisão">
     <p className="text-sm font-medium text-slate-600">Carregando a revisão de hoje…</p>
-    <div className="mt-3 h-4 w-44 animate-pulse rounded bg-slate-200" /><div className="mt-3 h-4 w-64 animate-pulse rounded bg-slate-200" /></div>;
+    <div className="mt-2.5 h-3 w-44 max-w-full animate-pulse rounded bg-slate-200" /></div>;
 
   const vencidas = fila.questoes;
   return <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 shadow-sm sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2 font-bold text-violet-950">
-        <CalendarClock size={18} className="text-violet-700" /> Revisão de hoje
+        <CalendarClock size={18} className="shrink-0 text-violet-700" /> Revisão de hoje
         {fila.vencidas > 0 && <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">{fmtMilhar(fila.vencidas)} {plural(fila.vencidas,"vencida","vencidas")}</span>}
       </div>
       {!ocultarAtualizar && <button onClick={load} aria-label="Atualizar revisão" className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>}
@@ -135,7 +135,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
   const filtroBtn = (ativo: boolean) => `rounded-full border px-3 py-1.5 text-xs font-bold ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`;
 
   return <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
-    <div className="flex items-center gap-2 font-bold"><TrendingDown size={18} className="text-red-600" /> Assuntos mais fracos primeiro</div>
+    <div className="flex items-center gap-2 font-bold"><TrendingDown size={18} className="shrink-0 text-red-600" /> Assuntos mais fracos primeiro</div>
     <p className="mt-1 text-sm leading-6 text-slate-500">Toque num assunto para montar uma sessão só dele. Assuntos com menos de {fmtMilhar(dados?.min_tentativas ?? 5)} tentativas ficam marcados como “poucos dados” e vão para o fim da lista.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Fonte das questões">
       {([["", "Todas as fontes"], ["oficial_fcc", "Só oficiais FCC"], ["inedita", "Só inéditas"], ["material_john", "Meu material"]] as const)
@@ -147,7 +147,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
       <button onClick={load} aria-label="Atualizar assuntos" className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar assuntos</button>
     </div>
     {erro && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-    {!dados && !erro && <div className="mt-4 space-y-3" aria-label="carregando estatísticas"><p className="text-sm font-medium text-slate-600">Carregando as estatísticas por assunto…</p>{[0, 1, 2].map(i => <div key={i} className="h-4 animate-pulse rounded bg-slate-200" />)}</div>}
+    {!dados && !erro && <div className="mt-3 space-y-2" aria-label="carregando estatísticas"><p className="text-sm font-medium text-slate-600">Carregando as estatísticas por assunto…</p>{[0, 1].map(i => <div key={i} className="h-3 animate-pulse rounded bg-slate-200" />)}</div>}
     {dados && assuntos.length === 0 && <p className="mt-4 text-sm text-slate-500">Nenhuma resposta neste filtro ainda. Responda questões para ver seus assuntos fortes e fracos.</p>}
     {dados && assuntos.length > 0 && <>
       <p className="mt-3 text-xs text-slate-500">{fmtMilhar(dados.attempts)} {plural(dados.attempts,"resposta","respostas")} neste recorte · {fmtPct(dados.accuracy)} de acerto</p>
@@ -165,7 +165,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
               <div className="text-[11px] tabular-nums text-slate-500">{fmtMilhar(a.correct)}/{fmtMilhar(a.attempts)} {plural(a.attempts,"acerto","acertos")}</div>
             </div>
           </div>
-          <div className="mt-2 h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy) }} /></div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy), minWidth: a.accuracy > 0 ? 6 : 0 }} /></div>
           <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
             {a.poucos_dados && <span className="font-semibold text-slate-400">poucos dados</span>}
             {a.last_at && <span>última vez em {dataBR(a.last_at)}</span>}

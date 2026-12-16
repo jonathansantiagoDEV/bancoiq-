@@ -214,7 +214,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           {destaque && <span className="absolute right-2 top-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">dos seus erros</span>}
         </span>
         <span className="block p-3">
-          <span className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800">{tituloMapa(m)}</span>
+          <span className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={tituloMapa(m)}>{tituloMapa(m)}</span>
           <span className="mt-0.5 block break-words text-xs font-semibold text-blue-600">{nomeExibicao(m.disciplina) || "Sem disciplina"}</span>
           <span className="mt-1 block text-[11px] text-slate-400">{tamanhoTexto(m.tamanho)}{m.criado_em ? ` · ${new Date(m.criado_em).toLocaleDateString("pt-BR")}` : ""}</span>
         </span>
@@ -245,7 +245,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
   return <>
     <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
       <div className="bg-blue-600 px-4 py-4 text-white sm:px-5">
-        <div className="flex items-center gap-2 text-base font-bold sm:text-lg"><Brain size={20} /> {variante === "revisao" ? "Mapas para revisar" : "Mapas mentais"}</div>
+        <div className="flex items-center gap-2 text-base font-bold sm:text-lg"><Brain size={20} className="shrink-0" /> {variante === "revisao" ? "Mapas para revisar" : "Mapas mentais"}</div>
         <p className="mt-1 text-sm leading-6 text-blue-50">
           {variante === "revisao"
             ? "Abra o mapa da matéria que você está revisando, sem sair do quadro de erros. Os das disciplinas em que você mais erra aparecem primeiro."
@@ -260,7 +260,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         </div>}
 
         {variante === "biblioteca" && <div className="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50 p-4">
-          <div className="flex items-center gap-2 font-bold text-slate-800"><ImagePlus size={18} className="text-blue-600" /> Adicionar mapa mental</div>
+          <div className="flex items-center gap-2 font-bold text-slate-800"><ImagePlus size={18} className="shrink-0 text-blue-600" /> Adicionar mapa mental</div>
           <p className="mt-1 text-xs leading-5 text-slate-500">Imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC…) ou PDF, até 15 MB. Isto é só para mapas — questões continuam em <b>Importar materiais</b>.</p>
           <label className={`mt-3 block rounded-xl border border-slate-200 bg-white p-4 text-center ${enviando ? "pointer-events-none opacity-50" : "cursor-pointer hover:border-blue-400"}`}>
             <FileImage className="mx-auto text-slate-400" />
@@ -281,7 +281,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             </select>
           </div>}
           <button disabled={!arquivo || enviando} onClick={enviar}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             {enviando ? <><Loader2 size={16} className="animate-spin" /> Guardando mapa…</> : "Guardar mapa"}
           </button>
         </div>}
@@ -292,10 +292,12 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         </div>}
 
         {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={carregar} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-        {mapas === null && !erro && <p className="py-6 text-center text-sm text-slate-500">Carregando seus mapas…</p>}
+        {mapas === null && !erro && <div aria-label="carregando mapas" className="py-2">
+          <p className="text-sm font-medium text-slate-600">Carregando seus mapas…</p>
+          <div className="mt-2.5 h-3 w-40 max-w-full animate-pulse rounded bg-slate-200" /></div>}
 
-        {mapas !== null && mapas.length === 0 && <div className="rounded-2xl bg-slate-50 px-4 py-10 text-center">
-          <Brain size={40} className="mx-auto text-slate-300" />
+        {mapas !== null && mapas.length === 0 && <div className="rounded-2xl bg-slate-50 px-4 py-7 text-center">
+          <Brain size={32} className="mx-auto text-slate-300" />
           <p className="mt-3 font-bold text-slate-700">Nenhum mapa por aqui ainda</p>
           <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">
             {variante === "revisao"
@@ -307,15 +309,18 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
 
         {mapas !== null && mapas.length > 0 && <>
           {variante === "biblioteca" && <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="relative flex-1">
+            <label className="relative min-w-0 flex-1">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input type="text" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar mapa pelo título…"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800" />
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-slate-800" />
+              {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca"
+                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700"><X size={15} /></button>}
             </label>
             <select value={filtroDisc} onChange={e => setFiltroDisc(e.target.value)} aria-label="Filtrar por disciplina"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
+              className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
               <option value="todas">Todas as disciplinas</option>
-              {disciplinas.filter(d => d !== "A classificar").map(d => <option key={d} value={d}>{nomeExibicao(d)}</option>)}
+              {[...new Set((mapas ?? []).map(m => m.disciplina).filter(Boolean))].sort()
+                .map(d => <option key={d} value={d}>{nomeExibicao(d)} ({(mapas ?? []).filter(m => m.disciplina === d).length})</option>)}
             </select>
           </div>}
 
@@ -327,7 +332,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             {variante === "revisao" && sugeridos.length > 0 && <div className="text-xs font-bold uppercase tracking-wide text-slate-400">Outros mapas</div>}
             {grade(demais)}
           </div>}
-          {visiveis.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Nenhum mapa com esse filtro. Limpe a busca ou troque a disciplina.</p>}
+          {visiveis.length === 0 && <p className="py-4 text-center text-sm text-slate-500">Nenhum mapa com esse filtro. <button onClick={() => { setBusca(""); setFiltroDisc("todas"); }} className="font-bold text-blue-700 underline">Limpar busca e filtro</button> para ver todos.</p>}
         </>}
       </div>
     </div>
@@ -377,7 +382,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{tituloMapa(confirmarExcluir)}” sai dos seus mapas para sempre. As questões e o progresso não são afetados.</p>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button onClick={() => setConfirmarExcluir(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
-          <button disabled={excluindo} onClick={() => excluir(confirmarExcluir)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{excluindo ? "Excluindo…" : "Sim, excluir"}</button>
+          <button disabled={excluindo} onClick={() => excluir(confirmarExcluir)} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-wait disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">{excluindo ? "Excluindo…" : "Sim, excluir"}</button>
         </div>
       </div>
     </div>}

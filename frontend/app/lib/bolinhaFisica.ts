@@ -1,9 +1,10 @@
 // Física da bolinha do cronômetro: arrasto imediato e, ao soltar com
 // velocidade, inércia proporcional à força do arrasto, quicando nas
-// bordas da tela até o atrito parar. Funções puras, testáveis.
+// bordas da área útil até o atrito parar. Funções puras, testáveis.
 
 export interface Ponto { x: number; y: number }
 export interface Limites { minX: number; minY: number; maxX: number; maxY: number }
+export interface Retangulo { x: number; y: number; largura: number; altura: number }
 
 export const RESTITUICAO = 0.85;      // quanto da velocidade volta no quique
 export const ATRITO = 1.4;            // decaimento exponencial por segundo
@@ -11,17 +12,24 @@ export const VELOCIDADE_MAX = 2800;   // px/s: arremesso forte, sem teleporte
 export const VELOCIDADE_MIN_INERCIA = 90;  // abaixo disso, só pousa onde soltou
 export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 
-// Área útil da bolinha: a tela inteira, desktop e celular. Ela pode
-// percorrer qualquer canto, inclusive por cima do menu lateral e do
-// rodapé (o z-index dela fica acima dos dois, nunca atrás).
+// Área útil da bolinha: livre dentro do conteúdo, mas NUNCA sobre o
+// menu lateral (desktop) nem sobre o menu inferior (celular) / barra
+// de sessão (desktop). Durante o arrasto e o quique ela pode passar
+// por cima do conteúdo; ao pousar, posicaoSemSobreposicao desvia dos
+// elementos clicáveis para não deixar botão inclicável embaixo dela.
 export const LARGURA_SIDEBAR = 240;
+export const RESERVA_INFERIOR_DESKTOP = 90; // barra flutuante: 60 + 14 + respiro
+export const RESERVA_INFERIOR_MOBILE = 92;  // menu inferior + safe-area + respiro
 export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
-  void larguraSidebar;
+  const desktop = vw >= 1024;
+  const minX = desktop ? Math.max(8, larguraSidebar + 8) : 8;
+  const minY = 8;
+  const reservaInferior = desktop ? RESERVA_INFERIOR_DESKTOP : RESERVA_INFERIOR_MOBILE;
   return {
-    minX: 4,
-    minY: 4,
-    maxX: Math.max(4, vw - tam - 4),
-    maxY: Math.max(4, vh - tam - 4),
+    minX,
+    minY,
+    maxX: Math.max(minX, vw - tam - 8),
+    maxY: Math.max(minY, vh - tam - reservaInferior),
   };
 }
 
@@ -83,22 +91,59 @@ export function passoFisica(
   return { pos: p, vel: movendo ? { x: vx, y: vy } : { x: 0, y: 0 }, movendo };
 }
 
-// Dock padrão: canto inferior direito, logo acima da barra inferior
-// (mobile) / barra de sessão (desktop). É só o pouso inicial: depois
-// o arrasto/quique é livre pela tela inteira.
+// Dock padrão (reset): canto inferior direito da área útil, acima da
+// barra/menu inferior e fora da sidebar. É o pouso inicial e o
+// destino do botão "recolocar"; o arrasto/quique continua livre.
 export function posicaoDock(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
   const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
-  const reservaInferior = vw >= 1024 ? 84 : 92;
-  return { x: Math.max(l.minX, l.maxX - 12),
-    y: Math.max(l.minY, Math.min(l.maxY - 4, vh - tam - reservaInferior)) };
+  return { x: l.maxX, y: l.maxY };
 }
 
-// Resgate de posição salva: só corrige o que ficou fora da tela
-// (ex.: aparelho menor que o da sessão anterior). Qualquer canto
-// dentro da tela — inclusive sobre o menu lateral — é escolha do
-// usuário e é respeitado ao reabrir.
+// Resgate de posição salva: qualquer posição fora da área útil atual
+// (sob a sidebar, sobre o menu inferior, fora da tela ou de um
+// aparelho maior) volta para o dock. Dentro da área útil, a escolha
+// do usuário é respeitada.
 export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
   const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
-  const fora = p.x < l.minX - tam || p.x > l.maxX + tam || p.y < l.minY - tam || p.y > l.maxY + tam;
-  return fora ? posicaoDock(vw, vh, tam, larguraSidebar) : limitarPosicao(p, l);
+  const fora = p.x < l.minX || p.x > l.maxX || p.y < l.minY || p.y > l.maxY;
+  return fora ? posicaoDock(vw, vh, tam, larguraSidebar) : p;
+}
+
+// A bolinha (quadrado tam×tam em `pos`) cobre algum retângulo?
+// Margem extra para o alvo continuar tocável ao redor dela.
+export function sobrepoeAlgum(pos: Ponto, tam: number, obstaculos: Retangulo[], margem = 6): boolean {
+  return obstaculos.some(o =>
+    pos.x - margem < o.x + o.largura && pos.x + tam + margem > o.x
+    && pos.y - margem < o.y + o.altura && pos.y + tam + margem > o.y);
+}
+
+// Pouso seguro: se onde soltou (ou onde a inércia parou) há elemento
+// clicável embaixo, procura o ponto livre mais próximo — com leve
+// preferência pelas bordas, para tampar menos conteúdo — sem sair da
+// área útil. Sem sobreposição, devolve a posição intacta (arrasto
+// livre de verdade). Se a tela estiver toda ocupada, devolve o dock
+// (ou o ponto de menor sobreposição) em vez de travar.
+export function posicaoSemSobreposicao(
+  pos: Ponto, l: Limites, tam: number, obstaculos: Retangulo[],
+): Ponto {
+  const atual = limitarPosicao(pos, l);
+  if (!obstaculos.length || !sobrepoeAlgum(atual, tam, obstaculos)) return atual;
+  const passo = 14;
+  let melhor: Ponto | null = null;
+  let melhorCusto = Infinity;
+  const avaliar = (c: Ponto) => {
+    if (sobrepoeAlgum(c, tam, obstaculos)) return;
+    const dist = Math.hypot(c.x - atual.x, c.y - atual.y);
+    const distBorda = Math.min(c.x - l.minX, l.maxX - c.x, c.y - l.minY, l.maxY - c.y);
+    const custo = dist + Math.max(0, distBorda - 24) * 0.35;
+    if (custo < melhorCusto) { melhorCusto = custo; melhor = c; }
+  };
+  for (let x = l.minX; x <= l.maxX; x += passo) {
+    for (let y = l.minY; y <= l.maxY; y += passo) avaliar({ x, y });
+    avaliar({ x, y: l.maxY });
+  }
+  for (let y = l.minY; y <= l.maxY; y += passo) avaliar({ x: l.maxX, y });
+  avaliar({ x: l.maxX, y: l.maxY });
+  avaliar({ x: l.minX, y: l.minY });
+  return melhor ?? { x: l.maxX, y: l.maxY };
 }

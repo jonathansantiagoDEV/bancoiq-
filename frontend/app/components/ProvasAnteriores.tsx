@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Download, Landmark, Play, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { CheckCircle2, Download, Landmark, Play, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 
 // Fase 1 "Provas anteriores FCC": filtra o acervo por disciplina, assunto,
 // banca, ano, órgão, NÍVEL (médio/superior — pedido explícito do John, cujo
@@ -180,7 +180,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   }, [filtros]);
 
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
-  const selectCls = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800";
+  const selectCls = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
   const opcoes = (lista: Faceta[] | undefined, atual: string, rotulo: (v: string) => string) => {
     const itens = (lista ?? []).filter(i => String(i.valor) !== "");
@@ -207,7 +207,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="text-violet-600" /> Provas anteriores</div>
+          <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</div>
           <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
         <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar filtros</button>
@@ -216,12 +216,16 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     </div>
 
     <div className={card}>
-      <div className="flex items-center gap-2 font-bold"><Search size={18} className="text-violet-600" /> Buscar prova oficial FCC</div>
+      <div className="flex items-center gap-2 font-bold"><Search size={18} className="shrink-0 text-violet-600" /> Buscar prova oficial FCC</div>
       <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site busca o PDF oficial na FCC, lê as questões do seu edital com o gabarito oficial e incorpora ao acervo sozinho. Nada de baixar arquivo nem subir na mão.</p>
       {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
-        <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
-          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800" /></label>
+        <span className="relative mt-1 block">
+          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
+            className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 text-sm text-slate-800" />
+          {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
+            className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}
+        </span></label>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <div className="mb-2 text-sm font-bold text-slate-800">Nível</div>
@@ -236,7 +240,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           </div>
         </div>
         <label className="block text-sm font-medium text-slate-700">Ano da prova
-          <select value={anoCat} onChange={e => setAnoCat(e.target.value)} className={selectCls}>
+          <select value={anoCat} onChange={e => setAnoCat(e.target.value)} disabled={!catalogo} className={selectCls}>
             <option value="">Todos</option>
             {(catalogo?.anos ?? []).map(a => <option key={a} value={a}>{a}</option>)}
           </select></label>
@@ -245,9 +249,9 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <div className="mt-4 space-y-2.5" aria-live="polite">
         {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
           <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
-          {[0,1,2].map(i => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}</div>}
+          {[0,1].map(i => <div key={i} className="h-10 animate-pulse rounded-xl bg-slate-100" />)}</div>}
         {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(catalogo.provas.length)} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
-        {catalogo && catalogo.provas.length === 0 && <p className="text-sm text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. Tente outro termo ou volte o nível para “Todos”.</p>}
+        {catalogo && catalogo.provas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
         {(catalogo?.provas ?? []).map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 break-words font-bold text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
@@ -258,12 +262,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <p className="mt-1 break-words text-sm text-slate-600">{nomeExibicao(p.cargo)}</p>
           <p className="mt-1 break-words text-xs leading-5 text-slate-500" title={p.disciplinas.map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}>{fmtMilhar(p.questoes_aproveitaveis)} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}{p.disciplinas.length > 4 && <> · +{fmtMilhar(p.disciplinas.length - 4)} {plural(p.disciplinas.length - 4,"outra disciplina","outras disciplinas")}</>}</p>
           {resultadoCat[p.id] && <p className="mt-2 break-words rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{limpaCopy(resultadoCat[p.id])}</p>}
-          <button disabled={p.ja_no_acervo || importando === p.id} onClick={() => importarProva(p)}
-            className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold sm:w-auto ${p.ja_no_acervo ? "cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800" : importando === p.id ? "cursor-wait bg-violet-300 text-white" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
-            {p.ja_no_acervo ? <><CheckCircle2 size={18} /> No acervo</>
-              : importando === p.id ? <><RefreshCw size={18} className="animate-spin" /> Buscando e lendo a prova…</>
-              : <><Download size={18} /> Importar prova</>}
-          </button>
+          {!p.ja_no_acervo && <button disabled={importando === p.id} onClick={() => importarProva(p)}
+            className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold sm:w-auto ${importando === p.id ? "cursor-wait bg-slate-200 text-slate-500" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
+            {importando === p.id ? <><RefreshCw size={18} className="shrink-0 animate-spin" /> Buscando e lendo a prova…</>
+              : <><Download size={18} className="shrink-0" /> Importar prova</>}
+          </button>}
         </div>)}
       </div>
       <p className="mt-4 text-xs leading-5 text-slate-500">O catálogo é curado com provas oficiais públicas da FCC relevantes ao seu edital — não é uma busca infinita na internet. Prova nova entra quando o catálogo for atualizado.</p>
@@ -301,23 +304,24 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block text-sm font-medium text-slate-700">Disciplina
-          <select value={filtros.disciplina} onChange={e => mudar("disciplina", e.target.value)} className={selectCls}>
+          <select value={filtros.disciplina} onChange={e => mudar("disciplina", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.disciplinas, filtros.disciplina, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Assunto
-          <select value={filtros.assunto} onChange={e => mudar("assunto", e.target.value)} className={selectCls}>
-            <option value="">Todos</option>{opcoes(facetas?.assuntos, filtros.assunto, nomeExibicao)}
+          <select value={filtros.assunto} onChange={e => mudar("assunto", e.target.value)} disabled={!facetas}
+            title={filtros.disciplina ? undefined : "Assuntos de todas as disciplinas; escolha uma disciplina para encurtar a lista"} className={selectCls}>
+            <option value="">{filtros.disciplina ? "Todos desta disciplina" : "Todos (escolha a disciplina p/ filtrar)"}</option>{opcoes(facetas?.assuntos, filtros.assunto, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Banca (só oficiais)
-          <select value={filtros.banca} onChange={e => mudar("banca", e.target.value)} className={selectCls}>
+          <select value={filtros.banca} onChange={e => mudar("banca", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.bancas, filtros.banca, nomeExibicao)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700">Ano da prova (só oficiais)
-          <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} className={selectCls}>
+          <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.anos, filtros.ano, v => v)}
           </select></label>
         <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão (só oficiais)
-          <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} className={selectCls}>
+          <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, nomeExibicao)}
           </select></label>
       </div>

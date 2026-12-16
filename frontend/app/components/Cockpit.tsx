@@ -209,8 +209,8 @@ export function TelaHoje({ api, authToken, acoes }: {
       <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600"/>
       Montando sua fila… {esperaSeg}s{esperaSeg >= 4 ? " (servidor acordando: a primeira abertura do dia é a lenta; depois fica guardada neste aparelho)" : ""}
     </p>
-    <div className="mt-4 space-y-3" aria-label="carregando">
-      {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}
+    <div className="mt-3 space-y-2" aria-label="carregando">
+      {[0, 1].map((i) => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}
     </div></div>;
 
   const itens: ItemHoje[] = dados.itens || [];
@@ -230,16 +230,31 @@ export function TelaHoje({ api, authToken, acoes }: {
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const materiaDoDia = (() => {
-    try {
-      const bruto = localStorage.getItem("bancoiq_proximo_bloco_atual")
-        || localStorage.getItem(`bancoiq_proximo_bloco_${idContaLocal()}`);
-      const v = bruto ? JSON.parse(bruto) : null;
-      // So vale o bloco gravado HOJE (grade do Planejamento); vencido nao manda.
-      if (v?.disciplina && v?.data === isoHoje()) return v.disciplina as string;
-    } catch {}
-    return dados.disciplina_do_dia as string | undefined;
-  })();
+  const [blocoCronograma, setBlocoCronograma] = useState<string>("");
+  useEffect(() => {
+    const ler = () => {
+      try {
+        for (const dono of [`user:${idContaLocal()}`, `aluno:${alunoLocal()}`]) {
+          const v = JSON.parse(localStorage.getItem(`bancoiq_proximo_bloco_${dono}`) || "null");
+          // Fonte única é o cronograma (page.tsx): aceita o bloco vigente
+          // dele; bloco de dia já passado sem cronograma não manda.
+          if (v?.disciplina && (v.cronograma || !v.data || v.data === isoHoje())) {
+            setBlocoCronograma(v.disciplina); return;
+          }
+        }
+      } catch {}
+    };
+    ler();
+    const aoEvento = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d?.disciplina) setBlocoCronograma(d.disciplina);
+    };
+    window.addEventListener("bancoiq:proximo-bloco", aoEvento);
+    window.addEventListener("storage", ler);
+    return () => { window.removeEventListener("bancoiq:proximo-bloco", aoEvento);
+      window.removeEventListener("storage", ler); };
+  }, []);
+  const materiaDoDia = blocoCronograma || (dados.disciplina_do_dia as string | undefined);
   const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
   const totalEst = dados.total_estimado || 0;
   return (
@@ -252,11 +267,11 @@ export function TelaHoje({ api, authToken, acoes }: {
     </div>
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "bg-violet-600 text-white" : "bg-white"}`}>
+        <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
           <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
           <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
             <span className={`min-w-0 break-words font-mono text-[26px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
-            <span className={`min-w-0 break-words text-xs ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.dica}</span>
+            <span className={`min-w-0 break-words text-xs leading-snug ${c.destaque ? "text-violet-100" : "text-slate-500"}`}>{c.dica}</span>
           </div>
         </div>
       ))}
@@ -310,7 +325,7 @@ export function TelaHoje({ api, authToken, acoes }: {
             Rumo de hoje
           </div>
           <div className="mt-1 text-lg font-bold text-slate-900">
-{materiaDoDia ? `Matéria do dia: ${rotuloDisciplina(materiaDoDia)}` : "Fila do dia"}
+Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
@@ -614,8 +629,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
         <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600" />
         Abrindo {abrindoTopico}…</p>
-      <div className="mt-4 space-y-3" aria-hidden="true">
-        {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />)}
+      <div className="mt-3 space-y-2" aria-hidden="true">
+        {[0, 1].map((i) => <div key={i} className="h-11 animate-pulse rounded-xl bg-slate-100" />)}
       </div>
     </div>);
 
@@ -944,8 +959,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
         <div className="mt-4 flex items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar disciplina ou tópico: licitação, crase, art. 5º…"
-            aria-label="Buscar disciplina ou tópico"
+            placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
+            aria-label="Filtrar disciplinas e tópicos"
             className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
           {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
@@ -982,7 +997,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       </div>
       {carregando
         ? <div className="space-y-3" aria-label="carregando">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />)}
+            {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-2xl bg-white" />)}
           </div>
         : visiveis.length === 0
           ? <div className="rounded-2xl bg-white px-5 py-10 text-center shadow-sm">
@@ -1048,6 +1063,53 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
 }
 
 // ------------------------------------------------------------ busca global
+/** Texto exibível: sem caracteres de controle/invisíveis, espaços únicos.
+ *  O título em si nunca é cortado nem reescrito. */
+const limparTexto = (v: unknown): string => String(v ?? "")
+  .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, " ")
+  .replace(/\s+/g, " ").trim();
+const semAcento = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Relevância: título exato > título contém > detalhe contém; sem duplicados. */
+function ordenarRelevantes<T>(itens: T[], termo: string,
+    titulo: (x: T) => string, detalhe: (x: T) => string, chave: (x: T) => string): T[] {
+  const t = semAcento(termo);
+  const vistos = new Set<string>(); const unicos: T[] = [];
+  for (const item of itens || []) {
+    const k = chave(item);
+    if (vistos.has(k)) continue;
+    vistos.add(k); unicos.push(item);
+  }
+  const pontos = (x: T) => {
+    const tit = semAcento(limparTexto(titulo(x)));
+    if (tit === t) return 0;
+    if (tit.startsWith(t)) return 1;
+    if (tit.includes(t)) return 2;
+    if (semAcento(limparTexto(detalhe(x))).includes(t)) return 3;
+    return 4;
+  };
+  return unicos.map((x, i) => ({ x, i, p: pontos(x) }))
+    .sort((a, b) => a.p - b.p || a.i - b.i).slice(0, 8).map(({ x }) => x);
+}
+function normalizarBusca(j: any, termo: string) {
+  const lista = (v: any) => Array.isArray(v) ? v : [];
+  return {
+    topicos: ordenarRelevantes(lista(j?.topicos), termo,
+      (t: any) => rotuloTopico(t), (t: any) => rotuloDisciplina(t.disciplina || ""),
+      (t: any) => `t|${t.disciplina}|${t.topico}`),
+    leis: ordenarRelevantes(lista(j?.leis), termo,
+      (l: any) => l.titulo || "", (l: any) => l.trecho || "",
+      (l: any) => `l|${l.key}|${l.linha ?? ""}`),
+    questoes: ordenarRelevantes(lista(j?.questoes), termo,
+      (q: any) => `${q.disciplina || ""} ${q.topico || ""}`, (q: any) => q.trecho || "",
+      (q: any) => `q|${q.id}`),
+    anotacoes: ordenarRelevantes(lista(j?.anotacoes), termo,
+      (a: any) => a.texto || a.nota || "", (a: any) => `${a.rotulo || ""} ${a.nota || ""}`,
+      (a: any) => `a|${a.grupo}`),
+    mapas: ordenarRelevantes(lista(j?.mapas), termo,
+      (m: any) => m.titulo || "", (m: any) => m.disciplina || "",
+      (m: any) => `m|${m.id}`),
+  };
+}
 export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   api: string; authToken: string; aberta: boolean; fechar: () => void;
   acoes: AcoesCockpit;
@@ -1057,6 +1119,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   const [resultados, setResultados] = useState<any>(null);
   const [buscando, setBuscando] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pedidoRef = useRef(0);
 
   useEffect(() => {
     if (aberta) { setTermo(""); setResultados(null);
@@ -1064,12 +1127,15 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   }, [aberta]);
 
   useEffect(() => {
-    if (!aberta || termo.trim().length < 2) { setResultados(null); return; }
+    const limpo = limparTexto(termo);
+    if (!aberta || limpo.length < 2) { setResultados(null); setBuscando(false); return; }
     setBuscando(true);
+    const pedido = ++pedidoRef.current;
     const t = setTimeout(() => {
-      chamar(`/busca?q=${encodeURIComponent(termo.trim())}`)
-        .then(setResultados).catch(() => setResultados(null))
-        .finally(() => setBuscando(false));
+      chamar(`/busca?q=${encodeURIComponent(limpo)}`)
+        .then((j) => { if (pedidoRef.current === pedido) setResultados(normalizarBusca(j, limpo)); })
+        .catch(() => { if (pedidoRef.current === pedido) setResultados(null); })
+        .finally(() => { if (pedidoRef.current === pedido) setBuscando(false); });
     }, 300);
     return () => clearTimeout(t);
   }, [termo, aberta, chamar]);
@@ -1088,8 +1154,8 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
       <button onClick={() => fn && ir(fn)} disabled={!fn}
         title={fn ? undefined : "Este item não tem tela de destino"}
         className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-default disabled:opacity-70 disabled:hover:bg-transparent">
-        <span className="block break-words text-sm font-semibold text-slate-900">{titulo}</span>
-        {detalhe && <span className="mt-0.5 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{detalhe}</span>}
+        <span className="block break-words text-sm font-semibold leading-snug text-slate-900">{limparTexto(titulo)}</span>
+        {limparTexto(detalhe) && <span className="mt-1 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{limparTexto(detalhe)}</span>}
         {!fn && <span className="mt-0.5 block text-xs text-slate-400">sem tela de destino para este item</span>}
       </button>
     </li>
@@ -1100,10 +1166,10 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
       <div role="dialog" aria-modal="true" aria-label="Busca global"
         className="mx-auto max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-5"
         onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3">
-          <Search size={18} className="shrink-0 text-slate-400" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5">
+          <Search size={18} className="shrink-0 text-slate-400" aria-hidden />
           <input ref={inputRef} value={termo}
-            onChange={(e) => setTermo(e.target.value)}
+            onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
             onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />
@@ -1139,12 +1205,12 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
                  : ml ? () => acoes.onLei(ml[1], ml[2] ? Number(ml[2]) : null) : undefined);
           })}
           {secao("Mapas mentais", resultados.mapas, (m: any) =>
-            linha(`m-${m.id}`, String(m.titulo || "Mapa mental").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " "), rotuloDisciplina(m.disciplina || ""), () => acoes.onMapas()))}
+            linha(`m-${m.id}`, limparTexto(m.titulo) || "Mapa mental", rotuloDisciplina(m.disciplina || ""), () => acoes.onMapas()))}
         </>}
-        <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
-          <BookOpen size={14} /> Atalho: Ctrl+K em qualquer tela.
-          <ListChecks size={14} className="ml-2" /> Questão abre no gabarito comentado.
-          <CheckCircle2 size={14} className="ml-2" /> Grifo leva à lei ou à questão.
+        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs leading-5 text-slate-500">
+          <span className="inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden /> Atalho: Ctrl+K em qualquer tela.</span>
+          <span className="inline-flex items-center gap-1.5"><ListChecks size={14} aria-hidden /> Questão abre no gabarito comentado.</span>
+          <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} aria-hidden /> Grifo leva à lei ou à questão.</span>
         </p>
       </div>
     </div>

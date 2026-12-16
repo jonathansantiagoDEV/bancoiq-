@@ -54,6 +54,13 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   const unidadeSingular = unidadeReal === "questões" ? "questão"
     : unidadeReal === "erros" ? "erro" : "resposta";
   const fmt = (n: number) => n.toLocaleString("pt-BR");
+  const fmtPct = (v: number) => {
+    if (!total || v <= 0) return "0%";
+    const pct = v / total * 100;
+    if (pct < 0.5) return "<1%";
+    if (pct < 10) return `${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+    return `${Math.round(pct)}%`;
+  };
   return (
     <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -61,22 +68,27 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
         {total > 0 && <div className="text-xs font-semibold text-slate-500">
           {fmt(total)} {total === 1 ? unidadeSingular : unidadeReal} no total</div>}
       </div>
-      {total === 0 ? <p className="mt-2 text-sm leading-6 text-slate-500">{empty}</p> : (
+      {total === 0 ? <div className="mt-3 flex items-center gap-3">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden className="shrink-0">
+            <circle cx="26" cy="26" r="21" fill="none" stroke="#cbd5e1" strokeWidth="7" strokeDasharray="4 5" />
+          </svg>
+          <p className="min-w-0 text-sm leading-6 text-slate-500">{empty}</p>
+        </div> : (
         <div className="mt-3 flex flex-col items-center gap-3">
           <div className="relative shrink-0">
             <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
               {visible.length === 1
                 ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="var(--superficie,#fff)" strokeWidth={2.5}
                     onMouseEnter={() => setHover(data.indexOf(visible[0]))} onMouseLeave={() => setHover(null)}>
-                    <title>{`${visible[0].label}: ${visible[0].value} (100%)`}</title></circle>
+                    <title>{`${visible[0].label}: ${fmt(visible[0].value)} (100%)`}</title></circle>
                 : data.map((d, i) => d.value <= 0 ? null : (() => {
                     const a0 = acc / total * Math.PI * 2; acc += d.value; const a1 = acc / total * Math.PI * 2;
                     const meio = (a0 + a1) / 2, rn = R * 0.8;
                     return <g key={`${d.label}-${i}`}>
                       <path d={arc(C, C, hover === i ? R + 3 : R, a0, a1)} fill={d.color}
-                        stroke="var(--superficie,#fff)" strokeWidth={2.5}
+                        stroke="var(--superficie,#fff)" strokeWidth={d.value / total < 0.02 ? 1 : 2.5}
                         onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                        <title>{`${i + 1}. ${d.label}: ${d.value} (${Math.round(d.value / total * 100)}%)`}</title></path>
+                        <title>{`${i + 1}. ${d.label}: ${fmt(d.value)} (${fmtPct(d.value)})`}</title></path>
                       {d.value / total >= 0.07 && <text x={C + rn * Math.sin(meio)} y={C - rn * Math.cos(meio)}
                         textAnchor="middle" dominantBaseline="central" pointerEvents="none"
                         fontSize="11" fontWeight="800" fill={textoNaFatia(d.color)}>{i + 1}</text>}
@@ -88,7 +100,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
                 <div className="text-xl font-extrabold leading-none tabular-nums text-slate-900">
-                  {shown ? `${Math.round(shown.value / total * 100)}%` : fmt(total)}</div>
+                  {shown ? fmtPct(shown.value) : fmt(total)}</div>
                 <div title={shown ? shown.label : unidadeReal}
                   className="mx-auto mt-1 line-clamp-2 max-w-[68px] break-words text-[11px] font-semibold leading-tight text-slate-600">
                   {shown ? shown.label : unidadeReal}</div>
@@ -98,15 +110,16 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
           <ul className="w-full min-w-0 flex-1 space-y-1 text-sm">
             {data.map((d, i) => (
               <li key={`${d.label}-${i}`}>
-                <button type="button" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+                <button type="button" disabled={d.value === 0}
+                  onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                   onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "opacity-55" : ""}`}>
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-55" : ""}`}>
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded text-[11px] font-extrabold"
                     style={{ background: d.color, color: textoNaFatia(d.color), boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }}>{i + 1}</span>
                   <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
                   <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>
-                  <span className="w-10 shrink-0 text-right tabular-nums text-slate-500">{Math.round(d.value / total * 100)}%</span>
+                  <span className="w-11 shrink-0 text-right tabular-nums text-slate-500">{fmtPct(d.value)}</span>
                 </button>
               </li>
             ))}

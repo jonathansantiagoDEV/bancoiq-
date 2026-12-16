@@ -1218,3 +1218,70 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 .conteudo-interno section{min-width:0;}
 .conteudo-interno img,.conteudo-interno table{max-width:100%;}
 .barra-topo{backdrop-filter:none;}
+
+/* ===== Correções 16/12 noite (auditoria): menu, rodapé, destaques =====
+   Menu lateral: 224px, fonte 15px e itens enxutos para Quadro de
+   erros e Importar caberem sem rolar em telas comuns; rótulo nunca
+   truncado (quebra em 2 linhas se precisar). Um destaque só: o item
+   ativo (fundo suave); hover não desloca nem engorda o nome. */
+@media(min-width:1024px){
+  .sidebar-app:not(.sidebar-recolhida){width:224px;}
+  .sidebar-app .menu-item{font-size:15px;line-height:21px;padding-top:5px;padding-bottom:5px;}
+}
+.sidebar-app{overflow:visible;}
+.sidebar-app>nav{overflow-x:hidden;overflow-y:auto;}
+.sidebar-app .menu-item{gap:10px;margin-right:0;}
+.sidebar-app .menu-nome{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:break-word;}
+.menu-item:hover{transform:none;}
+.menu-item:hover .menu-nome{font-weight:inherit;}
+.menu-item.ativo{box-shadow:none;font-weight:650;}
+.menu-item.ativo svg{color:inherit;}
+.sidebar-app nav>div{margin-top:12px;}
+.sidebar-app nav>div:first-child{margin-top:2px;}
+.sidebar-app .menu-grupo{padding-top:0;padding-bottom:4px;}
+.sidebar-app>div:first-child{padding-top:16px;padding-bottom:10px;}
+.sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
+/* badge de revisões: canto do item recolhido, nunca sobre o ícone */
+.sidebar-recolhida .menu-badge{position:absolute;top:-4px;right:-4px;z-index:2;
+  min-width:18px;padding:0 4px;font-size:10.5px;line-height:16px;}
+.sidebar-app .menu-badge{margin-left:auto;}
+/* telas baixas: compacta até caber o menu inteiro (17 itens) */
+@media(max-height:860px){
+  .sidebar-app .menu-item{font-size:14px;line-height:20px;padding-top:3.5px;padding-bottom:3.5px;}
+  .sidebar-app nav>div{margin-top:8px;}
+  .sidebar-app>div:first-child{padding-top:10px;padding-bottom:6px;}
+  .sidebar-app>div:last-child{padding-top:8px;padding-bottom:8px;}
+}
+@media(max-height:720px){
+  .sidebar-app .menu-item{font-size:13.5px;line-height:19px;padding-top:3px;padding-bottom:3px;}
+  .sidebar-app .menu-grupo{display:none;}
+  .sidebar-app nav>div{margin-top:6px;}
+}
+/* Rodapé flutuante: começa DEPOIS da sidebar (não cobre o Entrar),
+   largura útil centrada sem vazio enorme, chevron nunca cortado. */
+.barra-rodape{overflow:visible;}
+.barra-rodape>div:last-child{border-radius:22px;overflow:hidden;}
+.barra-rodape button{flex-shrink:0;}
+.barra-rodape button svg{flex-shrink:0;}
+@media(min-width:1024px){
+  .barra-rodape{left:240px;right:16px;max-width:1180px;margin-left:auto;margin-right:auto;}
+  main.app-shell:has(aside.sidebar-recolhida) .barra-rodape{left:88px;}
+}
+/* centro útil: conteúdo não estica sem fim em monitor largo */
+.conteudo-interno{max-width:1500px;margin-left:auto;margin-right:auto;}
+@media(min-width:1024px){.conteudo-interno{padding-bottom:28px;}}
+/* gráfico de disciplinas: hover legível nos dois temas */
+.grafico-disciplina:hover{background-color:#f1eafd;}
+.grafico-disciplina:hover .text-slate-700{color:#3b0764;}
+html.dark .grafico-disciplina:hover{background-color:#2a2145;}
+html.dark .grafico-disciplina:hover .text-slate-700{color:#ffffff;}
+html.dark .grafico-disciplina:hover b{color:#ffffff;}
+/* KPI roxo da Hoje: hover nunca apaga o texto branco */
+.kpi-destaque:hover{color:#fff;}
+.kpi-destaque:hover *{color:#fff !important;}
+/* menu inferior: pílula e rótulo cabem em 360px sem truncar */
+@media(max-width:1023px){
+  nav[aria-label="Menu"] button>span:first-child{width:48px;}
+  nav[aria-label="Menu"] button>span:last-child{white-space:normal;overflow:visible;
+    text-overflow:clip;font-size:11px;letter-spacing:-.01em;}
+}
