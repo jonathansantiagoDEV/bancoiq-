@@ -1351,7 +1351,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         clicar no relógio da barra abre o mesmo painel do círculo. */}
     <div onMouseEnter={()=>setBarraRecolhida(false)} onFocus={()=>setBarraRecolhida(false)}
          className="barra-rodape fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 text-slate-900 backdrop-blur transition-all duration-500 dark:border-white/15 dark:bg-[#1b1433]/95 dark:text-white lg:block"
-         style={{ paddingBottom: "env(safe-area-inset-bottom)", left: larguraSidebar,
+         style={{ paddingBottom: "env(safe-area-inset-bottom)", ["--sidebar-w" as string]: `${larguraSidebar}px`,
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}

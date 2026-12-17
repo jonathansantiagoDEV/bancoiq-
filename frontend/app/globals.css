@@ -1405,3 +1405,38 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
   .sidebar-app .menu-grupo{font-size:12px!important;}
   .sidebar-app nav>div{margin-top:6px;}
 }
+
+/* ===== Rodape alinhado ao conteudo + fade suave (17/12, print John) =====
+   Causa do desalinhamento: .barra-rodape tinha max-width:1180px com
+   margin auto (centrada numa largura propria) e left inline da sidebar,
+   enquanto o conteudo usa .conteudo-interno max-width:1500px centrado
+   apos a sidebar com padding lateral 20px (24px em 2xl). Resultado:
+   rodape comecava deslocado a direita do card acima.
+   Agora o rodape usa EXATAMENTE a mesma geometria do conteudo:
+   left = sidebar + padding + sobra de centralizacao dos 1500px;
+   right = padding + mesma sobra. Bordas do rodape = bordas do card. */
+:root{--sidebar-w:272px;--conteudo-pad:20px;}
+@media(min-width:1536px){:root{--conteudo-pad:24px;}}
+@media(min-width:1024px){
+  .barra-rodape{
+    left:calc(var(--sidebar-w) + var(--conteudo-pad)
+      + max(0px,(100vw - var(--sidebar-w) - 1500px)/2));
+    right:calc(var(--conteudo-pad)
+      + max(0px,(100vw - var(--sidebar-w) - 1500px)/2));
+    max-width:none;margin-left:0;margin-right:0;
+  }
+}
+/* Corte suave no fim da rolagem: o texto esmaece num gradiente para
+   a cor do fundo antes de chegar ao rodape, sem linha seca cortando
+   a frase ao meio. Overlay sem capturar clique, abaixo do rodape. */
+main.app-shell::after{
+  content:"";position:fixed;left:0;right:0;z-index:25;pointer-events:none;
+  bottom:calc(84px + env(safe-area-inset-bottom));height:72px;
+  background:linear-gradient(to bottom,transparent,var(--fundo) 82%);
+}
+@media(min-width:1024px){
+  main.app-shell::after{
+    left:272px;bottom:calc(var(--rodape-h) + 28px);height:88px;}
+  main.app-shell:has(aside.sidebar-recolhida)::after{left:72px;}
+}
+main.app-shell.em-prova::after{display:none;}
