@@ -109,7 +109,25 @@ const MAPEADAS_BLOQUEADAS: ProvaBloqueada[] = [
   "nivel": "medio",
   "data_prova": "27/07/2025",
   "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
-  "url_oficial": "https://www.concursosfcc.com.br/"
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mpepi124/index.html"
+ },
+ {
+  "ano": 2025,
+  "orgao": "TRT6 (PE)",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "16/02/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt6r124/index.html"
+ },
+ {
+  "ano": 2025,
+  "orgao": "TRT15 (Campinas)",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "30/03/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt15124/index.html"
  },
  {
   "ano": 2025,
@@ -130,19 +148,46 @@ const MAPEADAS_BLOQUEADAS: ProvaBloqueada[] = [
   "url_oficial": "https://www.concursosfcc.com.br/concursos/trt2r124/index.html"
  },
  {
-  "ano": 2025,
-  "orgao": "TRT15 (Campinas)",
-  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
-  "nivel": "superior",
-  "data_prova": "30/03/2025",
+  "ano": 2024,
+  "orgao": "Ministério Público do Amazonas",
+  "cargo": "Agente de Apoio - Administrativo",
+  "nivel": "medio",
+  "data_prova": "03/03/2024",
   "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
-  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt15124/index.html"
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mpeam123/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "Tribunal de Justiça de Alagoas",
+  "cargo": "Técnico Judiciário - Área Judiciária",
+  "nivel": "medio",
+  "data_prova": "14/07/2024",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/tjual124/"
+ },
+ {
+  "ano": 2024,
+  "orgao": "Prefeitura do Jaboatão dos Guararapes",
+  "cargo": "Assistente em Suporte à Gestão",
+  "nivel": "medio",
+  "data_prova": "",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/pmjag124/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "CETESB (SP)",
+  "cargo": "Técnico Administrativo",
+  "nivel": "medio",
+  "data_prova": "17/03/2024",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/"
  },
  {
   "ano": 2024,
   "orgao": "TRT7 (CE)",
-  "cargo": "Técnico Judiciário - Área Administrativa",
-  "nivel": "medio",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
   "data_prova": "01/09/2024",
   "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
   "url_oficial": "https://www.concursosfcc.com.br/concursos/trt7r124/index.html"
@@ -150,20 +195,29 @@ const MAPEADAS_BLOQUEADAS: ProvaBloqueada[] = [
  {
   "ano": 2024,
   "orgao": "TRT11 (AM/RR)",
-  "cargo": "Técnico Judiciário - Área Administrativa",
-  "nivel": "medio",
-  "data_prova": "",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "04/02/2024",
   "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
   "url_oficial": "https://www.concursosfcc.com.br/concursos/trt11123/index.html"
  },
  {
   "ano": 2024,
   "orgao": "TRT20 (SE)",
-  "cargo": "Técnico Judiciário - Área Administrativa",
-  "nivel": "medio",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
   "data_prova": "",
   "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
-  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt2r124/index.html"
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt20124/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "TRF3",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "28/07/2024",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trf3r124/edital_de_abertura.pdf"
  }
 ];
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
