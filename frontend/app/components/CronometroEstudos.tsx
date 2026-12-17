@@ -29,8 +29,8 @@ const CHAVE_RECOLHIDA = "bancoiq_cronometro_recolhida";
 
 interface PrefsAlerta { som: boolean; avisoMin: number } // avisoMin 0 = sem aviso antecipado
 const PREFS_PADRAO: PrefsAlerta = { som: true, avisoMin: 5 };
-const TAM = 72;          // diâmetro no desktop (menor: tampa menos conteúdo)
-const TAM_MOBILE = 58;   // diâmetro real no celular (sem scale: arrasto 1:1)
+const TAM = 86;          // diâmetro no desktop: tempo + rótulo cabem sem corte
+const TAM_MOBILE = 74;   // diâmetro real no celular (sem scale: arrasto 1:1)
 
 // Dock inicial/reset: canto inferior direito COM respiro acima do
 // rodapé/menu inferior (a lib pousava colada na reserva, sobre o
@@ -949,7 +949,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
   // anel de progresso (SVG)
   const R = 36, CIRC = 2 * Math.PI * R;
-  const tamIcone = tamAtual() < 70 ? 14 : 17;
+  const tamIcone = tamAtual() < 80 ? 15 : 18;
   const icone = fim ? <CheckCircle2 size={tamIcone}/> : fase?.tipo === "pausa" ? <Coffee size={tamIcone}/>
     : fase?.tipo === "reta-final" ? <Flag size={tamIcone}/> : fase ? <BookOpen size={tamIcone}/> : <Timer size={tamIcone}/>;
 
@@ -1305,11 +1305,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         title="Expandir cronômetro"
         onClick={() => alternarRecolhida(false)}
         className={`fixed z-[80] flex select-none flex-col items-center justify-center gap-0 rounded-full text-white ring-1 ring-violet-300/60 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${explosao ? "cronometro-explodindo" : ""}`}
-        style={{ width: 46, height: 46, background: fundoBolinha, boxShadow: sombraBolinha,
+        style={{ width: 54, height: 54, background: fundoBolinha, boxShadow: sombraBolinha,
           left: posClamp.x + tam / 2 < vw / 2 ? (vw >= 1024 ? larguraSidebar + 16 : 16) : vw - 62,
           top: Math.min(Math.max(8, posClamp.y), Math.max(8, vh - 54 - reservaInferior)) }}>
         {icone}
-        <span className="whitespace-nowrap font-mono text-[9px] font-bold leading-none">
+        <span className="whitespace-nowrap font-mono font-bold leading-none"
+          style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7 ? 9.5 : 11 }}>
           {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
       </button>
@@ -1339,14 +1340,19 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </svg>
         {/* miolo sem ponteiros sobre o texto: ícone, tempo e rótulo
             empilhados com folga — "ESTUDAR" cabe inteiro no celular */}
-        <span className="cronometro-miolo absolute inset-0 flex flex-col items-center justify-center px-1 text-center" style={{ gap: tam < 70 ? 1 : 2 }}>
+        <span aria-hidden className="cronometro-ponteiros">
+          <span className="ponteiro ponteiro-hora"/><span className="ponteiro ponteiro-minuto"/>
+          <span className="ponteiro-centro"/>
+        </span>
+        <span className="cronometro-miolo absolute inset-0 z-10 flex flex-col items-center justify-center px-1 text-center" style={{ gap: 2 }}>
           <span aria-hidden className="leading-none text-white">{icone}</span>
-          <span className="whitespace-nowrap font-mono font-bold leading-none text-white"
-            style={{ fontSize: tam < 70 ? 12.5 : 14.5 }}>
+          <span className="whitespace-nowrap font-mono font-bold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
+            style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7
+              ? (tam < 80 ? 12 : 13.5) : (tam < 80 ? 15.5 : 17) }}>
             {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
           </span>
-          <span className="max-w-[82%] whitespace-nowrap font-bold uppercase leading-none text-white/90"
-            style={{ fontSize: tam < 70 ? 7.5 : 9, letterSpacing: "0" }}>
+          <span className="max-w-[86%] whitespace-nowrap font-bold uppercase leading-none text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
+            style={{ fontSize: tam < 80 ? 8.5 : 9.5, letterSpacing: "0.04em" }}>
             {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
           </span>
         </span>
@@ -1354,18 +1360,18 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </button>
       {/* satélites: sempre visíveis no toque, aparecem no hover/foco
           do desktop; ficam do lado de dentro da tela */}
-      <span className={`absolute flex flex-col gap-1 ${posClamp.x + tam / 2 > vw / 2 ? "left-0" : "right-0"} top-0`}>
+      <span className={`absolute top-1 flex flex-col gap-1.5 ${posClamp.x + tam / 2 > vw / 2 ? "right-full mr-1.5" : "left-full ml-1.5"}`}>
         <button type="button" tabIndex={modalExterno || painel ? -1 : 0}
           aria-label="Recolocar bolinha no canto seguro" title="Recolocar no canto"
           onClick={recolocarNoDock}
-          className="pointer-events-auto grid h-7 w-7 place-items-center rounded-full bg-slate-950 text-white opacity-100 shadow-lg ring-1 ring-white/60 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          <Crosshair size={15}/>
+          className="pointer-events-auto grid h-6 w-6 place-items-center rounded-full bg-violet-950/80 text-white opacity-100 shadow-lg ring-1 ring-white/50 backdrop-blur transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <Crosshair size={13}/>
         </button>
         <button type="button" tabIndex={modalExterno || painel ? -1 : 0}
           aria-label="Recolher bolinha do cronômetro" title="Recolher bolinha"
           onClick={() => alternarRecolhida(true)}
-          className="pointer-events-auto grid h-7 w-7 place-items-center rounded-full bg-slate-950 text-white opacity-100 shadow-lg ring-1 ring-white/60 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          <Minimize2 size={15}/>
+          className="pointer-events-auto grid h-6 w-6 place-items-center rounded-full bg-violet-950/80 text-white opacity-100 shadow-lg ring-1 ring-white/50 backdrop-blur transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <Minimize2 size={13}/>
         </button>
       </span>
     </div>

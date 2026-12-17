@@ -167,6 +167,13 @@ const ROTA_POR_TELA: Record<View,string> = { painel:"hoje", topicos:"disciplinas
 const TELA_POR_ROTA: Record<string,View> = Object.fromEntries(
   Object.entries(ROTA_POR_TELA).map(([tela,rota])=>[rota,tela as View]));
 const rotaDoHash = () => { try{ return window.location.hash.replace(/^#\/?/,"").split(/[/?]/)[0].toLowerCase(); }catch{ return ""; } };
+/* Persistência de onde ele estava (F5 não volta ao início):
+   hash manda; sem hash, a última tela guardada neste aparelho. */
+const telaGuardada = (): View | null => { try{
+  const t = localStorage.getItem("bancoiq_ultima_tela") || "";
+  return (Object.keys(ROTA_POR_TELA) as View[]).includes(t as View) ? t as View : null;
+}catch{ return null; } };
+const telaInicial = (): View => TELA_POR_ROTA[rotaDoHash()] || telaGuardada() || "painel";
 /* ===== Timer de sessões: page observa o estado do cronômetro (bolinha)
    e grava o tempo líquido no log que Sessões/Planejamento leem
    (bancoiq_sessoes_log_<dono>, minutos por dia). Ao encerrar/concluir,
@@ -190,7 +197,7 @@ const fmtMinutos = (min:number) => min<1 ? "0 min" : min<60 ? `${Math.floor(min)
   : `${Math.floor(min/60)}h${String(Math.floor(min%60)).padStart(2,"0")}`;
 
 export default function Home() {
- const [view,setView] = useState<View>(()=>{ try{ return TELA_POR_ROTA[rotaDoHash()] || "painel"; }catch{ return "painel"; } });
+ const [view,setView] = useState<View>(()=>{ try{ return telaInicial(); }catch{ return "painel"; } });
  const [menuMais,setMenuMais] = useState(false);
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
  const [loaded,setLoaded] = useState(false);
@@ -244,7 +251,8 @@ export default function Home() {
  const [poolAplicaModo,setPoolAplicaModo] = useState(false); // seleção vinda de Provas anteriores respeita só-erros/só-não-respondidas
  const [reviewMode,setReviewMode] = useState(false);
  const [showOptions,setShowOptions] = useState(false);
- const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">("arquivos");
+ const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">(()=>{ try{
+  const t=localStorage.getItem("bancoiq_acervo_aba"); return t==="mapas"||t==="lei" ? t : "arquivos"; }catch{ return "arquivos"; } });
  const [statsAt,setStatsAt] = useState<Date|null>(null);
  const [usuario,setUsuario] = useState<Usuario|null>(null);
  const [authToken,setAuthToken] = useState("");
@@ -275,7 +283,11 @@ export default function Home() {
  const [revisaoMsg,setRevisaoMsg] = useState("");
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [tourAberto,setTourAberto] = useState(false); // tour guiado (botão ?)
- const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{ return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1"; }catch{ return true; } });
+ const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{
+  if(rotaDoHash()==="inicio") return true;
+  if(TELA_POR_ROTA[rotaDoHash()]) return false;
+  return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1";
+}catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return localStorage.getItem("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
  const alternarSidebar = () => setSidebarRecolhida(v=>{ try{ localStorage.setItem("bancoiq_sidebar_recolhida", v?"0":"1"); }catch{} return !v; });
@@ -519,7 +531,52 @@ export default function Home() {
    window.addEventListener("hashchange",aplicar);
    return ()=>window.removeEventListener("hashchange",aplicar);
  },[]);
- useEffect(()=>{ rolarParaTopo({top:0,behavior:"instant" as ScrollBehavior}); },[view]);
+ const viewRef = useRef(view); viewRef.current = view;
+ const primeiraTelaRef = useRef(true);
+ const usuarioRolouRef = useRef(false);
+ // Trocar de tela pelo menu volta ao topo; recarregar (F5) fica onde estava.
+ useEffect(()=>{
+   if(primeiraTelaRef.current){ primeiraTelaRef.current=false; return; }
+   rolarParaTopo({top:0,behavior:"instant" as ScrollBehavior});
+ },[view]);
+ // Guarda a posição de rolagem de cada tela e restaura no F5.
+ useEffect(()=>{
+   if(mostrarLanding) return;
+   const area = document.getElementById("conteudo-app");
+   if(!area) return;
+   let pendente = 0;
+   const salvar = () => { try{ sessionStorage.setItem(`bancoiq_scroll_${viewRef.current}`, String(area.scrollTop)); }catch{} };
+   const aoRolar = () => { if(pendente) return;
+     pendente = window.setTimeout(()=>{ pendente=0; salvar(); },150); };
+   const aoInteragir = () => { usuarioRolouRef.current = true; };
+   area.addEventListener("scroll",aoRolar,{passive:true});
+   area.addEventListener("wheel",aoInteragir,{passive:true});
+   area.addEventListener("touchmove",aoInteragir,{passive:true});
+   window.addEventListener("pagehide",salvar);
+   return ()=>{ area.removeEventListener("scroll",aoRolar);
+     area.removeEventListener("wheel",aoInteragir);
+     area.removeEventListener("touchmove",aoInteragir);
+     window.removeEventListener("pagehide",salvar);
+     if(pendente) window.clearTimeout(pendente); };
+ },[mostrarLanding,view]);
+ useEffect(()=>{ // restaura a rolagem da tela inicial (conteúdo chega async)
+   if(mostrarLanding) return;
+   let alvo = 0;
+   try{ alvo = Number(sessionStorage.getItem(`bancoiq_scroll_${view}`)||0); }catch{}
+   if(!alvo || alvo<40) return;
+   const tentativas = [0,250,700,1500,2600].map(ms=>window.setTimeout(()=>{
+     if(usuarioRolouRef.current) return;
+     const area = document.getElementById("conteudo-app");
+     if(area && area.scrollTop < alvo-4) area.scrollTo({top:alvo,behavior:"instant" as ScrollBehavior});
+   },ms));
+   return ()=>tentativas.forEach(t=>window.clearTimeout(t));
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
+ // Última tela/aba guardadas: F5 sem hash (PWA, link limpo) volta nela.
+ useEffect(()=>{ if(!mostrarLanding){ try{
+   localStorage.setItem("bancoiq_ultima_tela",view);
+   localStorage.setItem("bancoiq_acervo_aba",acervoTab);
+ }catch{} } },[view,acervoTab,mostrarLanding]);
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -621,6 +678,44 @@ export default function Home() {
    return ()=>window.clearInterval(t);
  },[view,loadStats]);
  useEffect(()=>{ setShowOptions(false); },[q?.id,phase]);
+
+ // Sessão de questões sobrevive ao F5: guarda a sessão em andamento
+ // neste aparelho (mesmo dono) e restaura na mesma questão.
+ const sessaoRestauradaRef = useRef(false);
+ useEffect(()=>{
+   if(!authChecked || sessaoRestauradaRef.current) return;
+   sessaoRestauradaRef.current = true;
+   try{
+     const bruto = JSON.parse(localStorage.getItem("bancoiq_sessao_questoes")||"null");
+     if(!bruto || bruto.dono!==donoOffline || !Array.isArray(bruto.sessionQuestions)
+        || !bruto.sessionQuestions.length || Date.now()-(bruto.savedAt||0) > 12*3600*1000) return;
+     setSessionQuestions(bruto.sessionQuestions);
+     setIndex(Math.min(Math.max(0,bruto.index||0), bruto.sessionQuestions.length-1));
+     setAnswersMap(bruto.answersMap||{}); setAttempts(bruto.attempts||[]);
+     if(bruto.subjectFilter) setSubjectFilter(bruto.subjectFilter);
+     setSelected(bruto.selected ?? null);
+     setPhase(bruto.phase==="feedback"||bruto.phase==="comment" ? bruto.phase : "answering");
+     setSeconds(typeof bruto.seconds==="number" ? bruto.seconds : LIMIT);
+     setReviewMode(!!bruto.reviewMode); setPoolTitle(bruto.poolTitle||"");
+     setSessionStartedAt(bruto.sessionStartedAt||Date.now());
+     setPaused(true); // volta pausado: F5 não come o tempo da questão
+     setStarted(true); setFinished(false);
+   }catch{}
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[authChecked]);
+ useEffect(()=>{
+   try{
+     if(started && !finished && sessionQuestions.length){
+       localStorage.setItem("bancoiq_sessao_questoes", JSON.stringify({
+         dono:donoOffline, savedAt:Date.now(), sessionQuestions, index,
+         answersMap, attempts, subjectFilter, selected, phase, seconds,
+         reviewMode, poolTitle, sessionStartedAt }));
+     } else if(sessaoRestauradaRef.current && (finished || !started)){
+       localStorage.removeItem("bancoiq_sessao_questoes");
+     }
+   }catch{}
+ },[started,finished,sessionQuestions,index,answersMap,attempts,subjectFilter,
+    selected,phase,seconds,reviewMode,poolTitle,sessionStartedAt,donoOffline]);
 
  // O cronômetro só corre depois de "Iniciar" e enquanto a questão está aberta.
  // Pausado: o relógio para. Ao chegar em 00:00 a questão NÃO é encerrada:
@@ -747,6 +842,7 @@ export default function Home() {
  const depoisDeEntrar = (token:string, u:Usuario, contaNova=false) => {
    try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro(""); setMostrarLanding(false);
+   const voltaTela = telaGuardada(); if(voltaTela) setView(voltaTela);
    try{ localStorage.removeItem("bancoiq_visitante"); }catch{}
    if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
    // Login liberado na hora: a checagem de progresso/mapas de visitante
@@ -843,7 +939,8 @@ export default function Home() {
  };
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
-   try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante"); }catch{}
+   try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
+     localStorage.removeItem("bancoiq_ultima_tela"); localStorage.removeItem("bancoiq_sessao_questoes"); }catch{}
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
@@ -1437,7 +1534,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="flex items-center gap-1.5 text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12c</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12d</span></span>
       <span className="sidebar-subtitulo block whitespace-nowrap text-[11px] leading-snug text-slate-500">DPE-PB · Técnico</span>
      </span>
     </button>

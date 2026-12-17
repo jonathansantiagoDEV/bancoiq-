@@ -464,7 +464,7 @@ h1 { letter-spacing: -0.02em; }
   box-shadow:0 0 8px rgba(255,255,255,.9); }
 @keyframes ponteiroGira { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (hover:hover) {
-  .cronometro-circulo:hover .cronometro-miolo { transform: scale(1.09); }
+  .cronometro-circulo:hover .cronometro-miolo { transform: scale(1.04); }
   .cronometro-circulo:hover .cronometro-anel {
     filter: drop-shadow(0 0 7px rgba(255,255,255,.85)) brightness(1.12); }
   .cronometro-circulo:hover .cronometro-ponteiros { opacity:.9; }
