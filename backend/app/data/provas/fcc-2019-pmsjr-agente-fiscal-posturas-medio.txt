@@ -1,0 +1,23 @@
+Prova oficial FCC - Prefeitura de São José do Rio Preto (2019) - Agente Fiscal de Posturas - nível médio
+Questões oficiais de Direito do Consumidor aproveitadas para o edital DPE-PB Técnico, com gabarito oficial FCC (Tipo 001).
+Fonte oficial: https://www.concursosfcc.com.br/concursos/pmsjr119/provas/Prova-D02-Tipo-001-1.pdf | Gabarito: https://www.concursosfcc.com.br/concursos/pmsjr119/gabaritos/todos.html
+
+Questão 1 | Consumidor - Práticas abusivas e amostra grátis
+De acordo com o Código de Defesa do Consumidor, o consumidor que receber do fornecedor, em sua casa, determinado produto sem ter feito solicitação prévia
+  A) deverá devolvê-lo em até trinta dias úteis, sem a obrigação de seu pagamento, ou adquiri-lo, ficando o fornecedor, neste caso, obrigado a cobrar apenas a metade do valor de mercado.
+  B) deverá restituí-lo ao fornecedor no prazo máximo de sete dias úteis, sob pena de aceitação tácita, ficando obrigado ao seu pagamento.
+  C) ficará obrigado ao pagamento do produto caso não informe ao fornecedor, por escrito, em até trinta dias úteis, que não tem interesse em adquiri-lo.
+  D) não ficará obrigado ao seu pagamento, equiparando-se o produto recebido à amostra grátis.
+  E) deverá restituí-lo ao fornecedor no prazo máximo de trinta dias úteis ou adquiri-lo mediante pagamento do preço fixado pelo fornecedor, a fim de evitar eventual alegação de enriquecimento ilícito.
+Gabarito: D
+Comentário: Correta a D: enviar ou entregar ao consumidor, sem solicitação prévia, qualquer produto é prática abusiva, e os serviços prestados e os produtos remetidos ou entregues ao consumidor nessa hipótese equiparam-se às amostras grátis, inexistindo obrigação de pagamento, CDC art. 39, III e parágrafo único. Não há prazo de devolução nem aceitação tácita: os prazos de 7 e 30 dias das demais alternativas são invenção da banca.
+
+Questão 2 | Consumidor - Proteção contratual
+Em relação aos contratos que regulam as relações de consumo, o Código de Defesa do Consumidor estabelece:
+  A) A garantia contratual é complementar à legal e poderá ser conferida mediante termo escrito ou verbalmente.
+  B) O consumidor poderá desistir dos contratos, no prazo de dez dias, quando a contratação de fornecimento de produtos ocorrer fora do estabelecimento comercial, e os valores pagos serão devolvidos de imediato, porém não serão corrigidos monetariamente.
+  C) Os contratos não obrigarão os consumidores se não lhes for dada a oportunidade de tomar conhecimento prévio de seu conteúdo.
+  D) É permitido ao fornecedor inserir cláusula que o autorize a cancelar o contrato unilateralmente, ainda que não seja dado igual direito ao consumidor.
+  E) É permitida cláusula que estabeleça inversão do ônus da prova em prejuízo do consumidor, se este consentir expressamente.
+Gabarito: C
+Comentário: Correta a C, texto do CDC art. 46: os contratos que regulam as relações de consumo não obrigarão os consumidores se não lhes for dada a oportunidade de tomar conhecimento prévio de seu conteúdo, ou se os instrumentos forem redigidos de modo a dificultar a compreensão de seu sentido e alcance. A erra porque a garantia contratual é conferida mediante termo escrito, art. 50. B troca o prazo de arrependimento: são 7 dias, com devolução imediata e monetariamente atualizada, art. 49. D e E trazem cláusulas abusivas nulas de pleno direito, art. 51, VI e XI.
