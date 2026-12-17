@@ -7,7 +7,7 @@ Nunca apaga registros de source_files (arquivos-fonte) nem o texto extraído del
 from collections import Counter, defaultdict
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
-from ..models import Question, Attempt, SourceFile
+from ..models import Question, Attempt, RevisaoEspacada, SimuladoQuestao, SourceFile
 from . import curadoria as C
 
 COLUNAS_NOVAS = {
@@ -167,9 +167,43 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
         lista_grupos.append({"fica": fica.id, "removidas": sai, "disciplina": fica.subject,
                              "criterio": "quase iguais" if quase else "idênticas",
                              "enunciado": fica.statement[:160]})
-        # o histórico de respostas passa para a cópia que fica
+        # o histórico passa para a cópia que fica (P0.4: attempt, revisão
+        # espaçada e simulado — sem isto o delete dá IntegrityError de FK,
+        # inclusive na simulação). Colisão de unique com a mesma regra do
+        # P0.3: revisão mantém a etapa maior somando erros, concluída só se
+        # as duas; simulado não duplica e preserva a resposta já dada.
+        # Lógica repetida do main.py de propósito: extrair helper tocaria no
+        # P0.3 já publicado por poucas linhas.
         db.query(Attempt).filter(Attempt.question_id.in_(sai)).update(
             {Attempt.question_id: fica.id}, synchronize_session=False)
+        for rev in db.query(RevisaoEspacada).filter(
+                RevisaoEspacada.question_id.in_(sai)).all():
+            outra = (db.query(RevisaoEspacada)
+                     .filter_by(owner_id=rev.owner_id, question_id=fica.id).first())
+            if outra is None:
+                rev.question_id = fica.id
+            else:
+                if (rev.etapa or 0) > (outra.etapa or 0):
+                    outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
+                    outra.acertos_seguidos = rev.acertos_seguidos
+                outra.erros = (outra.erros or 0) + (rev.erros or 0)
+                outra.concluida = bool(outra.concluida and rev.concluida)
+                db.delete(rev)
+        for sq in db.query(SimuladoQuestao).filter(
+                SimuladoQuestao.question_id.in_(sai)).all():
+            outra_sq = (db.query(SimuladoQuestao)
+                        .filter_by(simulado_id=sq.simulado_id,
+                                   question_id=fica.id).first())
+            if outra_sq is None:
+                sq.question_id = fica.id
+            else:
+                if not outra_sq.resposta and sq.resposta:
+                    outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
+                    outra_sq.attempt_id = sq.attempt_id
+                outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar
+                                                or sq.marcada_revisar)
+                db.delete(sq)
+        db.flush()
         for x in qs:
             if x.id != fica.id:
                 db.delete(x)
