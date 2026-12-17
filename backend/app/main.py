@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado, EstadoConta
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -34,12 +34,41 @@ def extract_questions(*args, **kwargs):
     return _f(*args, **kwargs)
 from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
 
+
+_schema_garantido = False
+def _garantir_colunas_modelos():
+    """Tabela antiga sem coluna do modelo quebra endpoint em produção
+    (create_all não adiciona coluna). Garante uma vez por processo."""
+    global _schema_garantido
+    if _schema_garantido:
+        return
+    Base.metadata.create_all(bind=engine)
+    from sqlalchemy import inspect as _insp2, text as _text2
+    _insp2 = _insp2(engine)
+    _tabelas = set(_insp2.get_table_names())
+    with engine.begin() as _con2:
+        for _tabela in Base.metadata.sorted_tables:
+            if _tabela.name not in _tabelas:
+                continue
+            _existentes = {c["name"] for c in _insp2.get_columns(_tabela.name)}
+            for _col in _tabela.columns:
+                if _col.name in _existentes:
+                    continue
+                _tipo = _col.type.compile(dialect=engine.dialect)
+                _con2.execute(_text2(
+                    f'ALTER TABLE "{_tabela.name}" ADD COLUMN "{_col.name}" {_tipo}'))
+    _schema_garantido = True
+
 def _manutencao_boot():
     """Manutenção idempotente de subida (tabelas, colunas, seed, backfills).
     Roda em segundo plano: no cold start do Render gratuito, /health e o
     login respondem na hora em vez de esperar dezenas de idas ao Supabase.
     As tabelas já existem em produção; nada aqui apaga dados."""
     Base.metadata.create_all(bind=engine)
+    try:
+        _garantir_colunas_modelos()
+    except Exception:
+        logging.exception("Falha ao garantir colunas dos modelos")
     try:
         from .database import SessionLocal as _SL_banco
         with _SL_banco() as _db_banco:
@@ -531,6 +560,56 @@ def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), d
         db.add(CronometroEstado(owner_id=f"user:{user.id}", estado_json=bruto, atualizado_em_ms=quando))
     db.commit()
     return {"estado": estado, "atualizadoEm": quando, "aceito": True}
+
+
+# ------------------------------------------------- estado da conta
+# Tudo que o app guarda no aparelho (mural, planejamento, flashcards,
+# objetivos, tela/lei/questão em andamento, aparência...) sincroniza
+# pela conta: fez no PC, aparece no celular logado. Visitante: local.
+_ESTADO_NEGADAS = {"bancoiq_token","bancoiq_usuario","bancoiq_aluno","bancoiq_visitante"}
+def _estado_chave_ok(chave: str) -> bool:
+    import re as _re
+    if chave in _ESTADO_NEGADAS: return False
+    if any(chave.startswith(p) for p in ("bancoiq_lei_cache","bancoiq_hoje_cache","bancoiq_residuo","bancoiq_estado_meta","bancoiq_destaques","bancoiq_cronometro_estudos","bancoiq_cronometro_pos")):
+        return False
+    return bool(_re.fullmatch(r"bancoiq_[a-z0-9_]{1,80}", chave or ""))
+
+@app.get("/estado")
+def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    import json as _json
+    Base.metadata.create_all(bind=engine)
+    itens = {}
+    for row in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all():
+        try: valor = _json.loads(row.valor_json or "null")
+        except Exception: valor = None
+        itens[row.chave] = {"valor": valor, "atualizadoEm": int(row.atualizado_em_ms or 0)}
+    return {"itens": itens}
+
+@app.put("/estado")
+def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Mais recente vence por chave; escrita velha não sobrescreve."""
+    import json as _json
+    Base.metadata.create_all(bind=engine)
+    if len(data.itens or {}) > 80:
+        raise HTTPException(400, "Itens demais numa sincronização.")
+    rows = {r.chave: r for r in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all()}
+    for chave, item in (data.itens or {}).items():
+        if not _estado_chave_ok(chave):
+            continue
+        bruto = _json.dumps(item.valor, ensure_ascii=False)
+        if len(bruto) > 400000:
+            raise HTTPException(400, f"Item {chave} grande demais para sincronizar.")
+        quando = max(0, int(item.atualizadoEm or 0))
+        row = rows.get(chave)
+        if row and quando < int(row.atualizado_em_ms or 0):
+            continue
+        if row:
+            row.valor_json = bruto; row.atualizado_em_ms = quando
+        else:
+            row = EstadoConta(owner_id=f"user:{user.id}", chave=chave, valor_json=bruto, atualizado_em_ms=quando)
+            db.add(row); rows[chave] = row
+    db.commit()
+    return estado_ler(user, db)
 
 @app.post("/auth/reivindicar")
 def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -1436,11 +1515,13 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
 # e busca em lei, anotações, questões, mapas e tópicos.
 @app.get("/hoje")
 def tela_hoje(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    _garantir_colunas_modelos()
     return cockpit_svc.hoje(db, aluno)
 
 
 @app.get("/cockpit/topicos")
 def cockpit_topicos(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    _garantir_colunas_modelos()
     return cockpit_svc.listar_topicos(db, aluno)
 
 

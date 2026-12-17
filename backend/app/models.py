@@ -191,6 +191,19 @@ class CronometroEstado(Base):
     estado_json: Mapped[str] = mapped_column(Text, default="null")
     atualizado_em_ms: Mapped[int] = mapped_column(BigInteger, default=0)
 
+class EstadoConta(Base):
+    """Estado do app por conta (mural, planejamento, flashcards, tela,
+    preferências...): uma linha por chave, mais recente vence. O que já
+    tem tabela própria (questões, mapas, destaques, cronômetro) não
+    passa por aqui."""
+    __tablename__ = "estado_conta"
+    __table_args__ = (UniqueConstraint("owner_id", "chave"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True)
+    chave: Mapped[str] = mapped_column(String(120))
+    valor_json: Mapped[str] = mapped_column(Text, default="null")
+    atualizado_em_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+
 class AuthSession(Base):
     """Sessão de login: guarda só o SHA-256 do token (o token em si fica no aparelho)."""
     __tablename__ = "auth_sessions"

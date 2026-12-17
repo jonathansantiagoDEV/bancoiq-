@@ -177,6 +177,13 @@ class CronometroIn(BaseModel):
     estado: Optional[dict] = None  # None = encerrado (túmulo, não ressuscita)
     atualizadoEm: int = 0
 
+class EstadoItemIn(BaseModel):
+    valor: object = None
+    atualizadoEm: int = 0
+
+class EstadoIn(BaseModel):
+    itens: dict[str, EstadoItemIn] = {}
+
 class PreferenciasIn(BaseModel):
     tema: Optional[str] = None
     nome: Optional[str] = None

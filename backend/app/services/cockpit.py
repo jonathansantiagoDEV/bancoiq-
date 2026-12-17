@@ -62,7 +62,18 @@ CRONOGRAMA_SEMANA = {
 
 
 def _agora(agora=None):
-    return agora or datetime.utcnow()
+    return _sem_tz(agora) or datetime.utcnow()
+
+
+def _sem_tz(valor):
+    """Postgres pode devolver datetime com fuso; comparações com o
+    relógio ingênuo do app não podem quebrar a tela."""
+    if valor is None:
+        return None
+    try:
+        return valor.replace(tzinfo=None) if valor.tzinfo else valor
+    except AttributeError:
+        return None
 
 
 def _sem_acento(texto: str) -> str:
@@ -96,12 +107,14 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
     aluno, fila de revisão e última prática."""
     questoes = (db.query(Question.id, Question.subject, Question.topic)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
-                        Question.needs_review.isnot(True), Question.arquivada.isnot(True)).all())
+                        Question.needs_review.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
     for qid, disciplina, topico in questoes:
         # disciplina/tópico canônicos: apelido antigo ("Português") e
         # "Não classificado"/tópico=disciplina não viram tópicos à parte
+        disciplina = disciplina if isinstance(disciplina, str) else ""
+        topico = topico if isinstance(topico, str) else ""
         chave = (curadoria.disciplina_canonica(disciplina),
                  curadoria.topico_canonico(disciplina, topico))
         questao_topico[qid] = chave
@@ -126,6 +139,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
         t["acertos"] += 1 if ok else 0
         t["erros"] += 0 if ok else 1
         t["respondidas"].add(qid)
+        quando = _sem_tz(quando)
         if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
             t["ultima_pratica"] = quando
     for linha in (db.query(RevisaoEspacada)
@@ -134,15 +148,16 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
         if not chave:
             continue
         t = topicos[chave]
-        if linha.concluida:
+        vencimento = _sem_tz(getattr(linha, "vencimento", None))
+        if getattr(linha, "concluida", False):
             t["revisao_concluidas"] += 1
         else:
             t["revisao_ativas"] += 1
-            if linha.vencimento and linha.vencimento <= agora:
+            if vencimento and vencimento <= agora:
                 t["revisao_vencidas"] += 1
-            if linha.vencimento and (t["proxima_revisao"] is None
-                                     or linha.vencimento < t["proxima_revisao"]):
-                t["proxima_revisao"] = linha.vencimento
+            if vencimento and (t["proxima_revisao"] is None
+                               or vencimento < t["proxima_revisao"]):
+                t["proxima_revisao"] = vencimento
     return topicos
 
 
@@ -631,7 +646,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+                      Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
         if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
             _chave = _banco.chave_enunciado(q.statement)
@@ -719,7 +734,7 @@ def indice_busca(db: Session, dono: str) -> dict:
     questoes, vistos = [], set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+                      Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
         chave = _banco.chave_enunciado(q.statement)
         if chave and chave in vistos:

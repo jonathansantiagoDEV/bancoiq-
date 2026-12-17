@@ -35,8 +35,10 @@ function useLocal<T>(chave:string, inicial:T){
       if(e.type!=="storage" && d?.chave && d.chave!==chave) return; ler(); };
     window.addEventListener("storage",aoMudar);
     window.addEventListener("bancoiq:sessoes-log",aoMudar);
+    window.addEventListener("bancoiq:estado-sincronizado",aoMudar);
     return ()=>{ window.removeEventListener("storage",aoMudar);
-      window.removeEventListener("bancoiq:sessoes-log",aoMudar); }; },[chave]);
+      window.removeEventListener("bancoiq:sessoes-log",aoMudar);
+      window.removeEventListener("bancoiq:estado-sincronizado",aoMudar); }; },[chave]);
   const salvar = (v:T|((a:T)=>T)) => setValor(prev=>{ const n = typeof v==="function" ? (v as any)(prev) : v;
     try{ localStorage.setItem(chave, JSON.stringify(n)); }catch{} return n; });
   return [valor,salvar] as const;

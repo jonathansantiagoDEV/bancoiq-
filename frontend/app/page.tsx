@@ -20,6 +20,7 @@ import Landing from "./components/Landing";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
+import { sincronizarEstadoConta } from "./lib/estadoConta";
 import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
@@ -349,6 +350,57 @@ export default function Home() {
    return locais;
  },[donoOffline,usuario,authToken]);
  useEffect(()=>{ if(usuario && authToken) sincronizarCronograma(); },[usuario?.id,authToken]);
+ // Mesma conta, mesmo estado em qualquer aparelho: mural, planejamento,
+ // flashcards, objetivos, tela/lei/questão, aparência e preferências
+ // sincronizam pelo servidor (mais recente vence). Visitante: local.
+ const estadoInicialRef = useRef(false);
+ useEffect(()=>{
+   if(!usuario || !authToken) return;
+   const dono = `user:${usuario.id}`;
+   const rodada = async()=>{
+     const aplicadas = await sincronizarEstadoConta(API, authToken, dono);
+     if(!aplicadas.length) return;
+     if(aplicadas.includes("bancoiq_tema")){
+       const t = temaGuardado(); setTemaState(t); aplicarTema(t);
+     }
+     if(aplicadas.includes("bancoiq_aparencia")){
+       const pa = prefsAparenciaGuardadas(); setPrefsAparencia(pa); aplicarPrefsAparencia(pa);
+     }
+     if(aplicadas.includes("bancoiq_sidebar_recolhida")){
+       try{ setSidebarRecolhida(localStorage.getItem("bancoiq_sidebar_recolhida")==="1"); }catch{}
+     }
+     if(aplicadas.includes("bancoiq_concurso")){
+       try{ const c = JSON.parse(localStorage.getItem(`bancoiq_concurso_${dono}`)||"null");
+         if(concursoValido(c)) setConcurso(c); }catch{}
+     }
+     /* Primeira rodada após abrir/logar: se o outro aparelho deixou
+        tela, lei ou sessão de questões, recarrega uma vez para tudo
+        nascer no estado da conta (guardado p/ não repetir). */
+     if(!estadoInicialRef.current){
+       estadoInicialRef.current = true;
+       const continuidade = aplicadas.some(c=>["bancoiq_ultima_tela","bancoiq_acervo_aba",
+         "bancoiq_lei_estado_v1","bancoiq_sessao_questoes"].includes(c));
+       if(continuidade){
+         try{
+           const marca = `bancoiq_estado_reload_${dono}`;
+           const carimbo = aplicadas.slice().sort().join(",");
+           if(sessionStorage.getItem(marca)!==carimbo){
+             sessionStorage.setItem(marca,carimbo); window.location.reload(); return;
+           }
+         }catch{}
+       }
+     }
+   };
+   void rodada();
+   const t = window.setInterval(()=>{ if(!document.hidden) void rodada(); },20000);
+   const aoVoltar = ()=>{ if(!document.hidden) void rodada(); };
+   document.addEventListener("visibilitychange",aoVoltar);
+   window.addEventListener("focus",aoVoltar);
+   return ()=>{ window.clearInterval(t);
+     document.removeEventListener("visibilitychange",aoVoltar);
+     window.removeEventListener("focus",aoVoltar); };
+ },[usuario?.id,authToken]); // eslint-disable-line
+
  const pendentesOffline = filaOffline.filter(f=>f.estado==="pendente").length;
  const recusadasOffline = filaOffline.filter(f=>f.estado==="recusada").length;
 
@@ -1629,7 +1681,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12y</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12z</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
