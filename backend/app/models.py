@@ -165,7 +165,6 @@ class User(Base):
     email_verificado: Mapped[bool] = mapped_column(Boolean, default=False)
     tema: Mapped[str] = mapped_column(String(20), default="automatico")  # claro | escuro | automatico
     foto_perfil: Mapped[str] = mapped_column(Text, default="")  # data URL JPEG 256x256 (pequena)
-    concurso_json: Mapped[str] = mapped_column(Text, default="")  # concurso da conta (nome/cargo/banca/data/matérias) em JSON
     # Aceite dos termos de uso: versão aceita + quando (vazio = ainda não
     # registrado; contas antigas não são bloqueadas, a tela pede o aceite).
     termos_versao: Mapped[str] = mapped_column(String(20), default="")

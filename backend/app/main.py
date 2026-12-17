@@ -76,8 +76,6 @@ def _manutencao_boot():
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
                 if "termos_aceitos_em" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
-                if "concurso_json" not in _cols_user:
-                    _con.execute(_text("ALTER TABLE users ADD COLUMN concurso_json TEXT DEFAULT ''"))
     except Exception:
         logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
     if settings.seed_acervo:
@@ -249,16 +247,8 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
-def _concurso_da_conta(u) -> dict | None:
-    import json as _json
-    try:
-        c = _json.loads(getattr(u, "concurso_json", "") or "")
-        return c if isinstance(c, dict) and c.get("nome") else None
-    except Exception:
-        return None
-
 def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u))
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -420,7 +410,7 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
-    return user
+    return _usuario_out(user)
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
@@ -443,21 +433,6 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             if len(foto) > 400_000:  # ~300 KB de imagem já redimensionada
                 raise HTTPException(400, "Foto muito grande. Escolha uma imagem menor.")
         user.foto_perfil = foto
-    if data.concurso is not None:
-        import json as _json
-        c = data.concurso or {}
-        materias = [str(m).strip()[:80] for m in (c.get("materias") or []) if str(m).strip()][:30]
-        limpo = {
-            "nome": str(c.get("nome") or "").strip()[:80],
-            "cargo": str(c.get("cargo") or "").strip()[:80],
-            "banca": str(c.get("banca") or "").strip()[:40],
-            "dataProva": str(c.get("dataProva") or "").strip()[:10],
-            "materias": materias,
-            "preset": str(c.get("preset") or "").strip()[:20],
-        }
-        if not limpo["nome"]:
-            raise HTTPException(400, "Informe o nome do concurso.")
-        user.concurso_json = _json.dumps(limpo, ensure_ascii=False)
     db.commit()
     return _usuario_out(user)
 
@@ -1919,8 +1894,7 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)
-        or lei_seca.texto_com_historico(row.content)))
+        or lei_seca.texto_fragmentado(row.content)))
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
@@ -1949,8 +1923,7 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)
-        or lei_seca.texto_com_historico(row.content)))
+        or lei_seca.texto_fragmentado(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
         row = _refresh_legal(db, entry)
     if not row or not row.content:
