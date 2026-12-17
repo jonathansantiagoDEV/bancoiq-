@@ -682,11 +682,11 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
   // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
   return <div data-marcador-ui className="sticky top-2 z-40 max-w-full">
     <div className="flex justify-end">
-      <button type="button" aria-expanded={aberto}
+      <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
         className={`flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-sm font-bold shadow-sm transition ${
           aberto ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"}`}>
-        <MessageSquareText size={18} /> Comentários
+        <MessageSquareText size={18} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
