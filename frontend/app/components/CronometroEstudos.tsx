@@ -560,11 +560,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const empurrar = useCallback((e: EstadoCronometro | null, quando: number) => {
     if (!logado) return;
     if (pushTimer.current) window.clearTimeout(pushTimer.current);
-    pushTimer.current = window.setTimeout(() => {
-      fetch(`${api}/cronometro`, { method: "PUT",
+    const tentar = (tentativa: number) => {
+      fetch(`${api}/cronometro`, { method: "PUT", keepalive: true,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
         body: JSON.stringify({ estado: e, atualizadoEm: quando }) })
-        .then(r => r.ok ? r.json() : null)
+        .then(async r => {
+          if (!r.ok) throw new Error(String(r.status));
+          return r.json();
+        })
         .then(d => { // escrita perdeu p/ estado mais novo de outro aparelho: adota
           if (d && d.aceito === false && d.atualizadoEm > quando) {
             if (estadoValido(d.estado)) {
@@ -577,8 +580,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               try { localStorage.removeItem(chaveEstado); } catch {}
             }
           }
-        }).catch(() => {});
-    }, 350);
+        })
+        .catch(() => {
+          // Servidor acordando/rede oscilando não pode perder a
+          // migração do estado pausado: tenta de novo sozinho.
+          if (tentativa < 4) window.setTimeout(() => tentar(tentativa + 1), 1500 * (tentativa + 1));
+        });
+    };
+    pushTimer.current = window.setTimeout(() => tentar(0), 150);
   }, [logado, api, authToken, chaveEstado]);
   const salvar = useCallback((e: EstadoCronometro | null, carimbar = true) => {
     const quando = Date.now();
@@ -615,19 +624,36 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               estadoRef.current = null; setEstado(null);
               try { localStorage.removeItem(chaveEstado); } catch {}
             }
-          } else if (local && tsLocal > tsRemoto) {
-            empurrar(local, tsLocal); // este aparelho está mais novo: sobe
+          } else if (local && tsLocal >= tsRemoto) {
+            /* Migração automática: estado antigo deste aparelho (de
+               antes da sincronia, sem atualizadoEm) sobe para a conta
+               sem o aluno precisar tocar em nada. Conta ainda vazia
+               (tsRemoto 0) ou sessão iniciada depois do registro
+               remoto: carimba agora e sobe. Túmulo remoto mais novo
+               que o início da sessão já foi adotado acima, então
+               sessão encerrada em outro aparelho não ressuscita. */
+            const legado = !local.atualizadoEm;
+            if (!legado && tsLocal === tsRemoto) return; // já sincronizado
+            const quando = legado ? Date.now() : tsLocal;
+            const subir = legado ? { ...local, atualizadoEm: quando } : local;
+            if (legado) {
+              estadoRef.current = subir; setEstado(subir);
+              try { localStorage.setItem(chaveEstado, JSON.stringify(subir)); } catch {}
+            }
+            empurrar(subir, quando);
           }
         }).catch(() => {});
     };
-    const t0 = window.setTimeout(puxar, 600);
-    const t = window.setInterval(puxar, 20000);
+    puxar();
+    const t = window.setInterval(puxar, 5000);
     const aoVoltar = () => { if (document.visibilityState === "visible") puxar(); };
     document.addEventListener("visibilitychange", aoVoltar);
     window.addEventListener("focus", puxar);
-    return () => { vivo = false; window.clearTimeout(t0); window.clearInterval(t);
+    window.addEventListener("online", puxar);
+    return () => { vivo = false; window.clearInterval(t);
       document.removeEventListener("visibilitychange", aoVoltar);
-      window.removeEventListener("focus", puxar); };
+      window.removeEventListener("focus", puxar);
+      window.removeEventListener("online", puxar); };
   }, [logado, api, authToken, chaveEstado, empurrar]);
 
   // Carrega o estado salvo e atravessa fases que venceram com a aba fechada.
