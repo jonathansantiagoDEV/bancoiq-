@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
+import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concurso } from "../lib/concurso";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
 
 export type TelaNova = "objetivos"|"planejamento"|"sessoes"|"mural"|"estante"|"flashcards"|"vespera"|"revisoes";
@@ -20,8 +21,8 @@ type Props = {
       quando passar, Planejamento usa isto em vez da grade local. */
   proximoBloco?: { disciplina:string; minutos?:number; motivo?:string } | string;
   disciplinaDoDia?: string;
+  concurso?: Concurso | null;
 };
-const PROVA = new Date("2027-02-28T08:00:00-03:00");
 const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
 const titulo = "text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
 const sub = "mt-1 text-sm leading-6 text-slate-500";
@@ -109,7 +110,7 @@ function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legen
     {legenda && <p className="mt-2.5 text-xs leading-5 text-slate-500">{legenda}</p>}
   </div>;
 }
-const diasAteProva = () => Math.max(0, Math.ceil((PROVA.getTime()-Date.now())/86400000));
+const diasAteProva = (c?: Concurso | null) => diasDoConcurso(c ?? null);
 
 export default function TelasNovas(p:Props){
   const [revisao,setRevisao] = useState<any>(null);
@@ -120,7 +121,7 @@ export default function TelasNovas(p:Props){
     fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h}).then(r=>r.ok?r.json():null)
       .then(d=>setSimulados(d?.simulados??[])).catch(()=>setSimulados([]));
   },[p.api,p.authToken]); // eslint-disable-line
-  const dias = diasAteProva();
+  const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
   const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
   const topicos = useMemo(()=>new Set(p.questions.map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]);
@@ -135,7 +136,7 @@ export default function TelasNovas(p:Props){
 
   if(p.tela==="planejamento") return <Planejamento {...p} dias={dias}/>;
   if(p.tela==="sessoes") return <Sessoes {...p} acerto={acerto}/>;
-  if(p.tela==="mural") return <Mural dono={p.dono} authToken={p.authToken}/>;
+  if(p.tela==="mural") return <Mural dono={p.dono} authToken={p.authToken} concurso={p.concurso}/>;
   if(p.tela==="estante") return <Estante {...p}/>;
   if(p.tela==="flashcards") return <Flashcards {...p}/>;
   if(p.tela==="vespera") return <Vespera {...p} dias={dias}/>;
@@ -202,10 +203,9 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-700">
             <Target size={16} className="shrink-0"/> Objetivo principal</div>
           <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
-            Técnico da Defensoria — DPE-PB</div>
+            {rotuloConcurso(p.concurso ?? null)}</div>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-            Prova em 28/02/2027, banca FCC. Meta: 32 a 34 acertos nas 40
-            de Conhecimentos Específicos.</p>
+            {p.concurso?.dataProva ? `Prova em ${dataProvaBR(p.concurso)}` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("painel")}
               className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
@@ -311,7 +311,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         <p className="mt-2.5 text-xs text-slate-500">{p.questions.length} {plural(p.questions.length,"questão","questões")} no acervo · contagem por questão distinta.</p></div>
       <div className={card}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
-          <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até 28/02/2027 ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
+          <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até {dataProvaBR(p.concurso ?? null) || "a prova"} ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
           <li>Em 3h por dia: até <b>{p.dias*3}h</b> de estudo líquido.</li>
           <li>Planejamento em blocos de 50 min + 10 de descanso, dentro das 3h do dia.</li>
         </ul>
@@ -603,7 +603,7 @@ function Sessoes(p:Props & {acerto:number|null}){
 }
 
 type Tarefa = { id:number; texto:string; feita:boolean; data:string };
-function Mural({dono,authToken}:{dono:string;authToken:string}){
+function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?:Concurso|null}){
   const [tarefasBrutas,setTarefas] = useLocal<Tarefa[]>(`bancoiq_mural_${dono}`,[]);
   const tarefas = tarefasBrutas.filter(t=>!/^TESTE AUDITORIA/i.test(t.texto));
   const [nova,setNova] = useState(""); const [busca,setBusca] = useState("");
@@ -667,8 +667,8 @@ function Mural({dono,authToken}:{dono:string;authToken:string}){
       </div>
       <div className={card}>
         <Calendario selecionado={diaSel} onSelecionar={setDiaSel} contagens={contagens}
-          destaque="2027-02-28"
-          legenda="Toque num dia para ver e adicionar tarefas dele. Ponto = dia com tarefa; vermelho = prova em 28/02/2027."/>
+          destaque={concurso?.dataProva || ""}
+          legenda={`Toque num dia para ver e adicionar tarefas dele. Ponto = dia com tarefa${concurso?.dataProva ? `; vermelho = prova em ${dataProvaBR(concurso)}` : ""}.`}/>
         {tarefas.filter(t=>!t.feita).length>0 && <div className="mt-4 border-t border-slate-100 pt-3">
           <div className="text-sm font-bold text-slate-900">Próximas abertas</div>
           <ul className="mt-2 space-y-1.5">{tarefas.filter(t=>!t.feita).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,5).map(t=>
@@ -1237,7 +1237,7 @@ function Vespera(p:Props & {dias:number}){
             <div className="text-xl font-extrabold text-slate-900">{aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
               {aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
-              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova (28/02/2027). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
+              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova ({dataProvaBR(p.concurso ?? null)}). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
@@ -1328,8 +1328,8 @@ function Revisoes(p:Props & {revisao:any}){
       </div>
       <div className={card}>
         <Calendario selecionado={diaSel} onSelecionar={setDiaSel} contagens={contagens}
-          destaque="2027-02-28"
-          legenda={`Ponto = revisão vencida ou próxima agendada. Vermelho = prova em 28/02/2027.${diaSel===isoDia(new Date())?" Você está vendo hoje.":` Dia selecionado: ${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR")}.`}`}/>
+          destaque={p.concurso?.dataProva || ""}
+          legenda={`Ponto = revisão vencida ou próxima agendada.${p.concurso?.dataProva ? ` Vermelho = prova em ${dataProvaBR(p.concurso)}.` : ""}${diaSel===isoDia(new Date())?" Você está vendo hoje.":` Dia selecionado: ${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR")}.`}`}/>
       </div>
     </div>
   </div>;

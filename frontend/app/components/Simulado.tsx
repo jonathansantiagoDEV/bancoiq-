@@ -89,8 +89,8 @@ const limparContextoOrfao = (texto: string | undefined, temContexto: boolean) =>
   return { texto: t, orfao: t !== original };
 };
 
-export default function Simulado({ api, authToken, onRevisarErros, onEntregue, onAbandonar }:
-  { api: string; authToken?: string;
+export default function Simulado({ api, authToken, onRevisarErros, onEntregue, onAbandonar, concurso = null }:
+  { api: string; authToken?: string; concurso?: { nome: string; cargo: string; banca: string; materias: string[] } | null;
     onRevisarErros: (ids: number[], title: string) => void; onEntregue?: () => void;
     /** NOVO (opcional): pai deve liberar a sidebar ao abandonar. Sem ele,
         caímos no onEntregue existente para não prender o usuário. */
@@ -531,18 +531,18 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
     <div className={`${card} sm:p-6`}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-700">
-        <AlarmClock size={16} className="shrink-0" /> Simulado estilo prova · DPE-PB Técnico (FCC)</div>
+        <AlarmClock size={16} className="shrink-0" /> Simulado estilo prova{concurso ? ` · ${[concurso.nome, concurso.cargo].filter(Boolean).join(" ")}${concurso.banca ? ` (${concurso.banca})` : ""}` : ""}</div>
       <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h1>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Gerais · 20 questões · peso 1</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">Língua Portuguesa, Legislação da Defensoria e Conhecimentos Jurídicos e Institucionais. Vale até 20 pontos.</p></div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">{concurso?.materias?.length ? concurso.materias.slice(0, 3).join(", ") : "Conhecimentos gerais do seu edital"}. Vale até 20 pontos.</p></div>
         <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Específicos · 40 questões · peso 2</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">Administração Pública, Consumidor, Constitucional, Administrativo, Direitos Humanos e grupos vulneráveis. Vale até 80 pontos.</p></div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">{(concurso?.materias?.length ?? 0) > 3 ? concurso!.materias.slice(3).join(", ") : "Conhecimentos específicos do seu edital"}. Vale até 80 pontos.</p></div>
       </div>
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-600">
         <li>Sem correção durante a prova e sem pausa no relógio — igual ao dia real. Ao zerar o tempo, entrega sozinho.</li>
         <li>Questão em branco conta como erro. Você pode marcar para revisar e trocar resposta até entregar.</li>
-        <li>A montagem prioriza <b>questões oficiais FCC</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
+        <li>A montagem prioriza <b>questões oficiais da banca</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
         <li>Ao entregar, as respostas ficam registradas no seu estudo e os erros vão para a revisão espaçada. Como visitante, o registro fica neste navegador — com conta, acompanha você em qualquer aparelho.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}

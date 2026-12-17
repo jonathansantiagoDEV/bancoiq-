@@ -68,10 +68,16 @@ def _manutencao_boot():
                     _con.execute(_text("ALTER TABLE users ADD COLUMN foto_perfil TEXT DEFAULT ''"))
             # Aceite de termos (idempotente, sem apagar conta existente)
             with engine.begin() as _con:
+                # P0.1: contas existentes ficam NÃO verificadas (default falso);
+                # o vínculo pelo Google pede a senha atual uma vez.
+                if "email_verificado" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN email_verificado BOOLEAN DEFAULT FALSE"))
                 if "termos_versao" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
                 if "termos_aceitos_em" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
+                if "concurso_json" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN concurso_json TEXT DEFAULT ''"))
     except Exception:
         logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
     if settings.seed_acervo:
@@ -243,8 +249,16 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
+def _concurso_da_conta(u) -> dict | None:
+    import json as _json
+    try:
+        c = _json.loads(getattr(u, "concurso_json", "") or "")
+        return c if isinstance(c, dict) and c.get("nome") else None
+    except Exception:
+        return None
+
 def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)))
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -289,6 +303,9 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
 
 class _SupabaseGoogleIn(_BaseModel):
     access_token: str
+    # Só no vínculo (conta com senha e e-mail ainda não verificado): a senha
+    # atual prova que a conta local é da mesma pessoa do Google. P0.1.
+    senha_atual: str = ""
 
 @app.post("/auth/supabase-google", response_model=AuthOut)
 def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db)):
@@ -298,7 +315,13 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db
     access_token; aqui validamos no próprio Supabase e entramos na conta
     BancoIQ do MESMO e-mail (cria se não existir) — a conta atual do John,
     com todo o progresso, é preservada. Sem SUPABASE_URL/ANON_KEY no
-    servidor, responde 501 honesto em vez de fingir que funciona."""
+    servidor, responde 501 honesto em vez de fingir que funciona.
+
+    P0.1: exige provider Google e e-mail confirmado no Supabase. Se a conta
+    local existe com senha e e-mail NÃO verificado, não entra direto (um
+    estranho pode ter cadastrado o e-mail alheio): pede a senha atual uma
+    vez para vincular (409 "VINCULAR: ..."); com a senha certa, marca
+    verificado e entra na MESMA conta."""
     if not settings.supabase_url or not settings.supabase_anon_key:
         raise HTTPException(501, "Login com Google ainda não ativado no servidor. Use e-mail e senha por enquanto.")
     import httpx as _httpx
@@ -314,13 +337,31 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db
     email = auth_svc.normalizar_email(info.get("email") or "")
     if not auth_svc.email_valido(email):
         raise HTTPException(401, "A conta Google não informou um e-mail válido.")
+    # P0.1: só aceita login que veio mesmo do Google, com e-mail confirmado.
+    app_meta = info.get("app_metadata") or {}
+    providers = {str(app_meta.get("provider") or "").lower()}
+    providers |= {str(i.get("provider") or "").lower()
+                  for i in (info.get("identities") or []) if isinstance(i, dict)}
+    if "google" not in providers:
+        raise HTTPException(401, "Este login não veio do Google. Use o botão Continuar com o Google ou entre com e-mail e senha.")
+    if not (info.get("email_confirmed_at") or info.get("confirmed_at")):
+        raise HTTPException(401, "O e-mail desta conta Google ainda não foi confirmado. Confirme o e-mail e tente de novo, ou entre com e-mail e senha.")
     meta = info.get("user_metadata") or {}
     nome = str(meta.get("full_name") or meta.get("name") or "").strip()[:80]
     user = db.query(User).filter_by(email=email).first()
     if user is None:
-        user = User(email=email, name=nome,
+        user = User(email=email, name=nome, email_verificado=True,
                     password_hash=auth_svc.hash_senha(auth_svc.secrets.token_urlsafe(32)))
         db.add(user); db.commit(); db.refresh(user)
+    elif not getattr(user, "email_verificado", False):
+        # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
+        if not auth_svc.conferir_senha(data.senha_atual or "", user.password_hash):
+            raise HTTPException(409, "VINCULAR: Já existe uma conta com este e-mail e senha. "
+                                     "Para vincular o Google a ela, informe a senha atual da conta uma única vez.")
+        user.email_verificado = True
+        if nome and not (user.name or "").strip():
+            user.name = nome
+        db.commit()
     elif nome and not (user.name or "").strip():
         user.name = nome; db.commit()
     token, expira = auth_svc.criar_sessao(db, user)
@@ -379,7 +420,7 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
-    return _usuario_out(user)
+    return user
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
@@ -402,6 +443,21 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             if len(foto) > 400_000:  # ~300 KB de imagem já redimensionada
                 raise HTTPException(400, "Foto muito grande. Escolha uma imagem menor.")
         user.foto_perfil = foto
+    if data.concurso is not None:
+        import json as _json
+        c = data.concurso or {}
+        materias = [str(m).strip()[:80] for m in (c.get("materias") or []) if str(m).strip()][:30]
+        limpo = {
+            "nome": str(c.get("nome") or "").strip()[:80],
+            "cargo": str(c.get("cargo") or "").strip()[:80],
+            "banca": str(c.get("banca") or "").strip()[:40],
+            "dataProva": str(c.get("dataProva") or "").strip()[:10],
+            "materias": materias,
+            "preset": str(c.get("preset") or "").strip()[:20],
+        }
+        if not limpo["nome"]:
+            raise HTTPException(400, "Informe o nome do concurso.")
+        user.concurso_json = _json.dumps(limpo, ensure_ascii=False)
     db.commit()
     return _usuario_out(user)
 
@@ -1863,7 +1919,8 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)))
+        or lei_seca.texto_fragmentado(row.content)
+        or lei_seca.texto_com_historico(row.content)))
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
@@ -1892,7 +1949,8 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)))
+        or lei_seca.texto_fragmentado(row.content)
+        or lei_seca.texto_com_historico(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
         row = _refresh_legal(db, entry)
     if not row or not row.content:

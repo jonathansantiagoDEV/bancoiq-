@@ -160,6 +160,7 @@ class UsuarioOut(BaseModel):
     foto: str = ""
     termos_versao: str = ""
     termos_aceitos: bool = False
+    concurso: Optional[dict] = None
 
 class AuthOut(BaseModel):
     token: str
@@ -176,6 +177,7 @@ class PreferenciasIn(BaseModel):
     tema: Optional[str] = None
     nome: Optional[str] = None
     foto: Optional[str] = None  # data URL JPEG/PNG pequena; "" remove
+    concurso: Optional[dict] = None  # concurso configurável da conta
 
 class SimuladoIn(BaseModel):
     # Só para teste interno (cronômetro/entrega automática); a tela nunca

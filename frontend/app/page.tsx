@@ -20,10 +20,11 @@ import Landing from "./components/Landing";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
+import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
-// Disciplinas do edital do Técnico da DPE-PB, na ordem oficial
-const EDITAL = ["Língua Portuguesa","Legislação da Defensoria","Conhecimentos Jurídicos e Institucionais","Administração Pública Aplicada às Defensorias","Direito do Consumidor","Direito Constitucional","Direito Administrativo","Direitos Humanos","Direito da Criança e do Adolescente","Direito do Idoso","Direito da Pessoa com Deficiência","Direito da Mulher","Direito da Pessoa em Situação de Rua","A classificar"];
+// Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
+// John ou o edital que outro usuário montar); "A classificar" fecha a lista.
 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
@@ -55,7 +56,7 @@ function alunoId(){
 const comAluno = (url:string) => `${url}${url.includes("?")?"&":"?"}aluno=${alunoId()}`;
 // Conta: com login, o progresso é da conta (qualquer dispositivo); sem login,
 // continua o id local deste aparelho. O token fica guardado no aparelho.
-type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string };
+type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string; concurso?:Concurso|null };
 type Tema = "claro"|"escuro"|"automatico";
 const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
 function aplicarTema(pref:Tema){
@@ -267,11 +268,16 @@ export default function Home() {
  const [authChecked,setAuthChecked] = useState(()=>{ try{
    return !localStorage.getItem("bancoiq_token")
      || !!JSON.parse(localStorage.getItem("bancoiq_usuario")||"null")?.id; }catch{ return true; } });
+ const [concurso,setConcurso] = useState<Concurso|null>(null);
+ const [concursoAberto,setConcursoAberto] = useState(false);
+ const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
+ const EDITAL = useMemo(()=>[...((concurso?.materias?.length?concurso.materias:MATERIAS_GENERICAS)),"A classificar"],[concurso]);
  const [authModal,setAuthModal] = useState(false);
  const [authMode,setAuthMode] = useState<"entrar"|"criar">("entrar");
  const [authNome,setAuthNome] = useState("");
  const [authEmail,setAuthEmail] = useState("");
  const [authSenha,setAuthSenha] = useState("");
+ const [googleVinculo,setGoogleVinculo] = useState(""); // access_token aguardando a senha atual p/ vincular (P0.1)
  const [authErro,setAuthErro] = useState("");
  const [authBusy,setAuthBusy] = useState(false);
  const [servidorAquecendo,setServidorAquecendo] = useState(false); // cold start do plano gratuito
@@ -351,7 +357,7 @@ export default function Home() {
    : pacote?.questoes.length ? pacote.questoes : [];
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile]);
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
  const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
@@ -587,6 +593,26 @@ export default function Home() {
    localStorage.setItem("bancoiq_ultima_tela",view);
    localStorage.setItem("bancoiq_acervo_aba",acervoTab);
  }catch{} } },[view,acervoTab,mostrarLanding]);
+ // Concurso da conta: salvo no servidor (logado) ou neste aparelho
+ // (visitante). Conta existente sem configuração mantém o preset DPE-PB
+ // (concurso do John); conta nova escolhe/configura o próprio edital.
+ useEffect(()=>{
+   if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); return; }
+   try{
+     const dono = usuario ? `user:${usuario.id}` : "visitante";
+     const salvo = JSON.parse(localStorage.getItem(`bancoiq_concurso_${dono}`)||"null");
+     if(concursoValido(salvo)){ setConcurso(salvo); return; }
+   }catch{}
+   if(usuario && (!usuario.criado_em || usuario.criado_em < "2026-12-18")) setConcurso(CONCURSO_DPE);
+   else if(usuario) setConcursoAberto(true);
+   else setConcurso(null);
+ },[usuario?.id, usuario?.concurso]); // eslint-disable-line
+ const salvarConcurso = async (c:Concurso) => {
+   setConcurso(c); setConcursoAberto(false);
+   try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(c)); }catch{}
+   if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:c})}).catch(()=>{});
+ };
+ const abrirConcurso = () => { setConcursoForm({nome:concurso?.nome||"",cargo:concurso?.cargo||"",banca:concurso?.banca||"",dataProva:concurso?.dataProva||"",materias:(concurso?.materias||[]).join("\n")}); setConcursoAberto(true); };
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -594,9 +620,9 @@ export default function Home() {
      if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
      else window.history.pushState(null,"",desejado); } }catch{}
    rotaInicialRef.current = false;
-   document.title = mostrarLanding ? "BancoIQ — DPE-PB · Técnico da Defensoria"
+   document.title = mostrarLanding ? (concurso ? `BancoIQ — ${rotuloConcurso(concurso)}` : "BancoIQ — seu concurso, um dia de cada vez")
      : `${shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "BancoIQ"} · BancoIQ`;
- },[view,mostrarLanding]);
+ },[view,mostrarLanding,concurso]);
  // Simulado em prova: estado real via /simulados/atual (mesmo endpoint da
  // tela) para esconder sidebar/barra/bolinha durante a prova.
  useEffect(()=>{
@@ -896,10 +922,26 @@ export default function Home() {
        if(!r.ok) throw new Error(data.detail || "Não foi possível entrar com o Google.");
        depoisDeEntrar(data.token, data.usuario, false);
      }catch(e){ setAuthMode("entrar"); setAuthModal(true);
-       setAuthErro(e instanceof Error ? e.message : "Não foi possível entrar com o Google. Tente e-mail e senha."); }
+       const msg = e instanceof Error ? e.message : "Não foi possível entrar com o Google. Tente e-mail e senha.";
+       // P0.1: conta com senha e e-mail não verificado pede a senha atual 1x.
+       if(msg.startsWith("VINCULAR:")){ setGoogleVinculo(sbToken); setAuthErro(msg.replace(/^VINCULAR:\s*/,"")); }
+       else setAuthErro(msg); }
    })();
    // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+ const vincularGoogle = async () => {
+   if(authBusy || !googleVinculo) return;
+   setAuthBusy(true); setAuthErro("");
+   try{
+     const r = await fetch(`${API}/auth/supabase-google`,{method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({access_token:googleVinculo,senha_atual:authSenha})});
+     const data = await r.json().catch(()=>({}));
+     if(!r.ok) throw new Error(String(data.detail || "Não foi possível vincular. Confira a senha atual.").replace(/^VINCULAR:\s*/,""));
+     setGoogleVinculo("");
+     depoisDeEntrar(data.token, data.usuario, false);
+   }catch(e){ setAuthErro(e instanceof Error ? e.message : "Não foi possível vincular. Confira a senha atual."); }
+   finally{ setAuthBusy(false); }
+ };
  const enviarAuth = async () => {
    if(authBusy) return;
    setAuthErro("");
@@ -1070,7 +1112,7 @@ export default function Home() {
    img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
    img.src = url;
  };
- const disciplinaDoDia = proximoBloco?.disciplina || ""; // fonte única: grade do Planejamento
+ const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || proximoBloco?.disciplina || "";
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -1255,6 +1297,36 @@ export default function Home() {
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
  </div>;
 
+ const modalConcurso = concursoAberto && (
+  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso">
+   <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+    <h2 className="text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
+    <p className="mt-1 text-sm leading-6 text-slate-500">A plataforma se organiza pelo seu edital: matérias, objetivos, contagem até a prova e simulado. Dá para trocar depois em Minha conta.</p>
+    <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
+      <span className="block font-extrabold text-slate-900">DPE-PB · Técnico da Defensoria</span>
+      <span className="text-sm text-slate-500">Banca FCC · prova em 28/02/2027 · edital já mapeado</span>
+    </button>
+    <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); if(!concursoForm.nome.trim()) return;
+      salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias:concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean)});}}>
+     <label className="block text-sm font-semibold text-slate-700">Outro concurso — nome/órgão
+      <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <div className="grid grid-cols-2 gap-3">
+      <label className="block text-sm font-semibold text-slate-700">Cargo
+       <input value={concursoForm.cargo} onChange={e=>setConcursoForm(f=>({...f,cargo:e.target.value}))} placeholder="Ex.: Analista de TI" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+      <label className="block text-sm font-semibold text-slate-700">Banca
+       <input value={concursoForm.banca} onChange={e=>setConcursoForm(f=>({...f,banca:e.target.value}))} placeholder="Ex.: FGV" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     </div>
+     <label className="block text-sm font-semibold text-slate-700">Data da prova
+      <input type="date" value={concursoForm.dataProva} onChange={e=>setConcursoForm(f=>({...f,dataProva:e.target.value}))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <label className="block text-sm font-semibold text-slate-700">Matérias do edital (uma por linha)
+      <textarea rows={5} value={concursoForm.materias} onChange={e=>setConcursoForm(f=>({...f,materias:e.target.value}))} placeholder={"Língua Portuguesa\nRaciocínio Lógico\nInformática"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <div className="flex gap-2 pt-1">
+      <button type="submit" className="flex-1 rounded-full bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">Salvar meu concurso</button>
+      {concurso && <button type="button" onClick={()=>setConcursoAberto(false)} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>}
+     </div>
+    </form>
+   </div>
+  </div>);
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
    <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
@@ -1262,7 +1334,7 @@ export default function Home() {
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute -right-1 -top-1 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">BancoIQ</div>
-     <div className="text-xs text-slate-500">DPE-PB · Técnico da Defensoria · grátis, sem plano</div>
+     <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Seu concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
     </div>}
     {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
@@ -1338,6 +1410,11 @@ export default function Home() {
         </div>
         <p className="mt-2 text-xs leading-5 text-slate-500">A foto é recortada em quadrado e reduzida no aparelho antes de salvar na conta (limite de 15 MB por imagem).</p>
         {contaMsg && <p role="status" className="mt-2 text-sm font-medium text-emerald-700">{contaMsg}</p>}
+       </section>
+       <section className="conta-secao rounded-2xl p-5">
+        <div className="text-sm font-semibold text-slate-700">Meu concurso</div>
+        <p className="mt-1 text-sm text-slate-500">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
+        <button onClick={abrirConcurso} className="mt-3 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{concurso?"Trocar de concurso":"Configurar meu concurso"}</button>
        </section>
        <button onClick={sair} className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800 sm:hidden"><LogOut size={16}/> Sair da conta</button>
       </div>}
@@ -1470,18 +1547,18 @@ export default function Home() {
      <h3 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
      
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
-      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
-      <button onClick={()=>{setAuthMode("criar");setAuthErro("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
+      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
+      <button onClick={()=>{setAuthMode("criar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
      </div>
      {GOOGLE_ATIVO && <button type="button" onClick={entrarComGoogle} className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50">
        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.8-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
        Continuar com o Google</button>}
-     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); enviarAuth();}}>
+     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); googleVinculo ? vincularGoogle() : enviarAuth();}}>
       {authMode==="criar" && <label className="block text-sm font-medium text-slate-700">Nome (opcional)
         <input type="text" autoComplete="name" value={authNome} onChange={e=>setAuthNome(e.target.value)} placeholder="Como quer ser chamado" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>}
-      <label className="block text-sm font-medium text-slate-700">E-mail
-        <input type="email" required autoComplete="email" inputMode="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="voce@exemplo.com" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
-      <label className="block text-sm font-medium text-slate-700">Senha
+      {!googleVinculo && <label className="block text-sm font-medium text-slate-700">E-mail
+        <input type="email" required autoComplete="email" inputMode="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="voce@exemplo.com" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>}
+      <label className="block text-sm font-medium text-slate-700">{googleVinculo ? "Senha atual da conta" : "Senha"}
         <span className="relative mt-1 block">
          <input type={mostrarSenha?"text":"password"} required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
          <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
@@ -1501,7 +1578,7 @@ export default function Home() {
           <span>Li e aceito os <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Tudo grátis, sem plano e sem cadeado.</span>
         </label>
         {mostrarLegal==="termos" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
-          <p><b>Termos de uso (resumo simples).</b> O BancoIQ é uma ferramenta gratuita de estudo para o concurso da DPE-PB. Não promete aprovação nem substitui o edital oficial.</p>
+          <p><b>Termos de uso (resumo simples).</b> O BancoIQ é uma ferramenta gratuita de estudo para concursos. Não promete aprovação nem substitui o edital oficial.</p>
           <p>Você é responsável pelo material que importa e pela sua senha. Questões oficiais são identificadas com selo; gabarito que não consta na fonte não é inventado.</p>
           <p>Podemos corrigir erros e melhorar o serviço sem aviso. Se algo sair do ar, seu estudo offline neste aparelho continua.</p>
         </div>}
@@ -1512,7 +1589,7 @@ export default function Home() {
         </div>}
       </div>}
       {authErro && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
      </form>
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano e sem cadeado.</p>
@@ -1537,22 +1614,22 @@ export default function Home() {
     </div>
    </div>
   </div>);
- if(mostrarLanding) return <><Landing logado={!!usuario} nomeUsuario={usuario?.nome||""}
+ if(mostrarLanding) return <><Landing concurso={concurso} logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
-  {authModal && modalConta}{visitanteDialog}</>;
+  {authModal && modalConta}{modalConcurso}{visitanteDialog}</>;
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
   <aside onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"}`}>
-   <div className={`flex shrink-0 items-center gap-3 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-5"}`}>
+   <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do BancoIQ" aria-label="Página inicial do BancoIQ"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
-     <span className="sidebar-texto min-w-0 flex-1">
-      <span className="flex items-center gap-1.5 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12j</span></span>
-      <span className="sidebar-subtitulo block whitespace-nowrap text-[12px] leading-snug text-slate-500">DPE-PB · Técnico</span>
+     <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12k</span></span>
+      <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1789,7 +1866,7 @@ export default function Home() {
     </div></>}
    </>}
 
-   {view==="simulado" && <Simulado key={authToken||"visitante"} api={API} authToken={authToken} onRevisarErros={redoQuestions} onEntregue={()=>{setEmProvaSimulado(false);loadStats();loadHistory();}} onAbandonar={()=>setEmProvaSimulado(false)}/>}
+   {view==="simulado" && <Simulado concurso={concurso} key={authToken||"visitante"} api={API} authToken={authToken} onRevisarErros={redoQuestions} onEntregue={()=>{setEmProvaSimulado(false);loadStats();loadHistory();}} onAbandonar={()=>setEmProvaSimulado(false)}/>}
 
    {view==="provas" && <ProvasAnteriores api={API} authToken={authToken} history={history} onMontar={montarSessaoProvas}/>}
 
@@ -1866,7 +1943,7 @@ export default function Home() {
     </div></>}
 
    {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
-    <TelasNovas tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
+    <TelasNovas concurso={concurso} tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
       urlComAluno={comAluno} stats={apiStats} questions={base} sources={sources} history={historyEfetivo}
       disciplinas={EDITAL} ir={(v)=>{setView(v as View); rolarParaTopo({top:0});}}
       revisarQuestoes={redoQuestions}
@@ -1916,7 +1993,7 @@ export default function Home() {
    </div>
   </div>
 
- {authModal && modalConta}
+ {authModal && modalConta}{modalConcurso}
  {visitanteDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">

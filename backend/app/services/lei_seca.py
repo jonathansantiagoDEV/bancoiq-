@@ -214,15 +214,80 @@ def _pdf_to_text(raw: bytes) -> str:
         if re.match(r"^PRE[ÂA]MBULO\b", l, re.I):
             inicio = i
             break
-    return reflow_text("\n".join(linhas[inicio:]))
+    return limpar_historico_texto(reflow_text("\n".join(linhas[inicio:])))
+
+def _remover_revogados(soup) -> None:
+    """Remove redações históricas/revogadas do texto compilado do Planalto.
+
+    O Planalto mantém TODAS as redações anteriores no HTML: as revogadas
+    vêm tachadas, ora com <strike>/<s>/<del>, ora só com CSS inline
+    (style="text-decoration:line-through" num <span>). Remover só as tags
+    deixava as versões via CSS no texto — a LGPD mostrava o art. 5º, VIII
+    quatro vezes (original, MP 869/2018, MP 1.317/2025 e a vigente).
+    Só a redação vigente (sem tachado) fica."""
+    for tag in soup.find_all(["strike", "s", "del"]):
+        tag.decompose()
+    for tag in list(soup.find_all(True)):
+        if tag.attrs is None or tag.parent is None:
+            continue  # já removido junto com um ancestral tachado
+        estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
+        if "line-through" in estilo:
+            tag.decompose()
+
+
+_ROTULO_TRECHO_RE = re.compile(
+    r"^(Art\.?\s*\d+[º°o]?(?:-[A-Z])?|[IVXLC]+(?:-[A-Z])?|§\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo [úu]nico)(?=[\s\-–—.])", re.I)
+
+
+def limpar_historico_texto(text: str) -> str:
+    """Última passada: mesmo artigo/inciso/§ em linhas seguidas é redação
+    histórica que escapou do tachado (ex.: CF art. 170, IX vazio + vigente;
+    ADCT art. 83 incluído + redação nova). No Planalto a vigente é a ÚLTIMA,
+    então a anterior cai. Parágrafo único/alínea ficam fora: repetem de
+    forma legítima em artigos vizinhos."""
+    import difflib
+    linhas = [l for l in (text or "").split("\n")]
+    out = []
+    for i, linha in enumerate(linhas):
+        atual = linha.strip()
+        proxima = linhas[i + 1].strip() if i + 1 < len(linhas) else ""
+        ma, mb = _ROTULO_TRECHO_RE.match(atual), _ROTULO_TRECHO_RE.match(proxima)
+        if (ma and mb and ma.group(1).lower() == mb.group(1).lower()
+                and not atual.lower().startswith("par")):
+            historica = (
+                len(atual) <= len(ma.group(1)) + 3  # resíduo vazio do tachado
+                or "(reda" in atual.lower() or "(reda" in proxima.lower()
+                or "(inclu" in atual.lower()
+                or difflib.SequenceMatcher(None, atual, proxima).ratio() > 0.5)
+            if historica:
+                continue
+        if out and atual and out[-1].strip() == atual:
+            continue  # linha idêntica repetida em seguida
+        out.append(linha)
+    return "\n".join(out)
+
+
+def texto_com_historico(content: str) -> bool:
+    """Cópia guardada com redações históricas repetidas (antes da correção
+    do tachado via CSS): mesmo rótulo (artigo/inciso/§) em linhas seguidas,
+    com anotação de redação nova numa delas. Tratada como vencida para
+    baixar de novo já só com a redação vigente."""
+    linhas = [l.strip() for l in (content or "").split("\n") if l.strip()]
+    for a, b in zip(linhas, linhas[1:]):
+        ma, mb = _ROTULO_TRECHO_RE.match(a), _ROTULO_TRECHO_RE.match(b)
+        if ma and mb and ma.group(1).lower() == mb.group(1).lower() and (
+                "(reda" in a.lower() or "(reda" in b.lower()):
+            return True
+    return False
+
 
 def html_to_text(html: str) -> str:
-    """Converte a página do Planalto em texto corrido. Remove trechos revogados (tachados)."""
+    """Converte a página do Planalto em texto corrido, só com a redação
+    vigente de cada trecho (históricas tachadas fora)."""
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
-    for tag in soup.find_all(["strike", "s", "del"]):
-        tag.decompose()
+    _remover_revogados(soup)
     for br in soup.find_all("br"):
         br.replace_with("\x02")
     blocks = soup.find_all(["p", "h1", "h2", "h3", "h4", "li", "div", "td"])
@@ -245,7 +310,7 @@ def html_to_text(html: str) -> str:
     for l in lines:
         if not out or out[-1] != l:
             out.append(l)
-    return reflow_text("\n".join(out))
+    return limpar_historico_texto(reflow_text("\n".join(out)))
 
 def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     """Baixa da fonte principal; se vier incompleta (sem o marcador),

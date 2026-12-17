@@ -3,23 +3,23 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
 
 // Página inicial pública do BancoIQ: aparece para quem ainda não entrou
-// e ao sair da conta. Textos próprios, foco no edital da DPE-PB e tudo
+// e ao sair da conta. Textos próprios, foco no edital de cada aluno e tudo
 // gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
 // Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
 const DISCIPLINAS = [
   ["Língua Portuguesa", "Interpretação, crase, concordância e regência: 30 min todo dia."],
-  ["Legislação da Defensoria", "LC 80/1994, funções institucionais e a Defensoria da Paraíba."],
   ["Direito Constitucional", "Art. 5º, organização do Estado e competências: lei seca diária."],
   ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
   ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
-  ["Direito do Consumidor", "CDC na prática da Defensoria: práticas abusivas e prazos."],
-  ["Direito da Criança e do Adolescente", "ECA: medidas de proteção, ato infracional e prazos."],
-  ["Direito da Pessoa com Deficiência", "LBI: acessibilidade, atendimento prioritário e direitos."],
+  ["Direito do Consumidor", "CDC na prática: práticas abusivas, defeitos e prazos."],
+  ["Raciocínio Lógico", "Proposições, conjuntos e sequências sem decorar fórmula solta."],
+  ["Informática", "Sistemas, redes, segurança e pacote de escritório do edital."],
+  ["Sua matéria específica", "Monte o edital do seu concurso e a plataforma se organiza por ele."],
 ] as const;
 
 const ROTA = [
-  ["Edital mapeado", "Cada disciplina e tópico do Técnico da Defensoria no seu lugar.", Layers],
+  ["Edital mapeado", "Cada disciplina e tópico do seu edital no seu lugar, do seu concurso.", Layers],
   ["Hoje, sem pensar", "A fila do dia monta suas 3 horas: revisão, matéria e Português.", Compass],
   ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com a lei e o artigo de cada resposta.", ListChecks],
   ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
@@ -31,7 +31,7 @@ const MODULOS = [
   ["Planejamento", "Ciclo, semana ou dia, com metas e blocos de 50 + 10 minutos. Ex.: hoje, 30 de Português, 75 da matéria principal, 60 de manutenção.", CalendarRange],
   ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
   ["Flashcards dos seus erros", "Errou um prazo? Vira card frente/verso e volta em 1, 3, 7 e 15 dias até você acertar sem pensar.", NotebookTabs],
-  ["Objetivos e sessões", "Contagem até 28/02/2027, constância da semana e tempo líquido real — cronômetro de 3h com pausas.", Target],
+  ["Objetivos e sessões", "Contagem até a data da sua prova, constância da semana e tempo líquido real — cronômetro de 3h com pausas.", Target],
 ] as const;
 
 function useRevelar() {
@@ -56,13 +56,13 @@ function useRevelar() {
   return ref;
 }
 
-export default function Landing({ onCriar, onEntrar, onVisitante, logado = false, nomeUsuario = "", onVoltarApp }: {
-  onCriar: () => void; onEntrar: () => void; onVisitante: () => void;
+export default function Landing({ onCriar, onEntrar, onVisitante, logado = false, nomeUsuario = "", onVoltarApp, concurso = null }: {
+  onCriar: () => void; onEntrar: () => void; onVisitante: () => void; concurso?: { nome: string; cargo: string; dataProva: string } | null;
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
-  const [dias] = useState(() => Math.max(0, Math.ceil(
-    (new Date("2027-02-28T08:00:00-03:00").getTime() - Date.now()) / 86400000)));
+  const [dias] = useState(() => concurso?.dataProva ? Math.max(0, Math.ceil(
+    (new Date(`${concurso.dataProva}T08:00:00-03:00`).getTime() - Date.now()) / 86400000)) : 0);
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
   return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
@@ -71,7 +71,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Banco<span className="text-violet-400">IQ</span></span>
-        <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">DPE-PB · Técnico da Defensoria</span>
+        <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Para qualquer concurso"}</span>
       </div>
       <nav className="flex items-center gap-2">
         <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
@@ -91,10 +91,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <Sparkles size={14} /> Tudo grátis, sem plano e sem cadeado
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.35rem]">
-          Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">Defensoria</span>, um dia de cada vez.
+          Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões FCC comentadas, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
+          Questões comentadas da sua banca, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -217,7 +217,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
-        <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o Técnico da Defensoria da DPE-PB</span>
+        <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o seu concurso</span>
         <span className="flex gap-2">
           {logado
             ? <button onClick={onVoltarApp} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Voltar ao estudo</button>
