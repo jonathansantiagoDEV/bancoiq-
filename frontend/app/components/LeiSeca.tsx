@@ -53,6 +53,57 @@ const gravarEstadoLei = (patch: Partial<EstadoLeiSalvo>) => { try {
   localStorage.setItem(CHAVE_ESTADO_LEI,
     JSON.stringify({ ...atual, ...patch, savedAt: Date.now() })); } catch {} };
 
+/* Cache local vencido: cópia guardada antes da correção do tachado
+   repetia redações históricas (LGPD art. 5º, VIII 4x) até clicar em
+   Atualizar. Agora a cópia é validada ao ler: com histórico/duplicado
+   ela é limpa na hora (só a vigente, que no Planalto é a última) e
+   o refresh automático substitui pelo texto oficial, sem clique. */
+const ROTULO_TRECHO = /^(Art\.?\s*\d+[º°o]?(?:-[A-Z])?|[IVXLC]+(?:-[A-Z])?|§\s*\d+[º°o]?(?:-[A-Z])?)(?=[\s\-–—.])/i;
+const textoComHistorico = (text: string) => {
+  const linhas = (text || "").split("\n").map(l => l.trim()).filter(Boolean);
+  return linhas.some((a, i) => {
+    const b = linhas[i + 1]; if (!b) return false;
+    const ma = ROTULO_TRECHO.exec(a), mb = ROTULO_TRECHO.exec(b);
+    return !!(ma && mb && ma[1].toLowerCase() === mb[1].toLowerCase()
+      && (/\(reda/i.test(a) || /\(reda/i.test(b) || /\(inclu/i.test(a)));
+  });
+};
+const limparHistoricoLocal = (text: string) => {
+  const linhas = (text || "").split("\n");
+  return linhas.filter((linha, i) => {
+    const atual = linha.trim(), proxima = (linhas[i + 1] || "").trim();
+    const ma = ROTULO_TRECHO.exec(atual), mb = ROTULO_TRECHO.exec(proxima);
+    if (ma && mb && ma[1].toLowerCase() === mb[1].toLowerCase()
+      && (/\(reda/i.test(atual) || /\(reda/i.test(proxima) || /\(inclu/i.test(atual)
+        || atual.length <= ma[1].length + 3)) return false;
+    return !(atual && atual === (linhas[i - 1] || "").trim());
+  }).join("\n");
+};
+const CHAVE_CACHE_LEI = (key: string) => `bancoiq_lei_cache_v2_${key}`;
+const lerCacheLei = (key: string): { law: Law | null; vencido: boolean } => {
+  try {
+    // geração antiga (sem validação): migra já limpa e purga a chave velha
+    const antiga = localStorage.getItem(`bancoiq_lei_cache_${key}`);
+    if (antiga) {
+      localStorage.removeItem(`bancoiq_lei_cache_${key}`);
+      if (!localStorage.getItem(CHAVE_CACHE_LEI(key))) {
+        const velha = JSON.parse(antiga) as Law | null;
+        if (velha?.text) {
+          const limpo = { ...velha, text: limparHistoricoLocal(velha.text) };
+          try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(limpo)); } catch {}
+          return { law: limpo, vencido: true };
+        }
+      }
+    }
+    const cache = JSON.parse(localStorage.getItem(CHAVE_CACHE_LEI(key)) || "null") as Law | null;
+    if (!cache?.text) return { law: null, vencido: false };
+    if (!textoComHistorico(cache.text)) return { law: cache, vencido: false };
+    const limpo = { ...cache, text: limparHistoricoLocal(cache.text) };
+    try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(limpo)); } catch {}
+    return { law: limpo, vencido: true };
+  } catch { return { law: null, vencido: false }; }
+};
+
 export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { key: string; linha?: number | null; nonce: number } | null }) {
   const [catalog, setCatalog] = useState<Group[] | null>(null);
   const [catalogErro, setCatalogErro] = useState("");
@@ -131,27 +182,31 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
-  // P0.2: gerar por IA e atualizar a lei exigem login no servidor
-  const tokenLogin = () => { try { return localStorage.getItem("bancoiq_token") || ""; } catch { return ""; } };
   const call = async (key: string, path = "", init?: RequestInit, manter = false) => {
     setLoading(key); setErr(null); setCarregandoSeg(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
       () => setCarregandoSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
     try {
-      const tk = tokenLogin();
-      const r = await fetch(`${api}/lei-seca/${key}${path}`,
-        tk ? { ...init, headers: { ...(init?.headers || {}), Authorization: `Bearer ${tk}` } } : init);
-      const j = await r.json();
+      let r = await fetch(`${api}/lei-seca/${key}${path}`, init);
+      let j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
+      // cópia do servidor ainda com histórico: refresh automático, sem clique
+      if (!path && j?.text && textoComHistorico(j.text)) {
+        try {
+          const r2 = await fetch(`${api}/lei-seca/${key}/refresh`, { method: "POST" });
+          const j2 = await r2.json();
+          if (r2.ok && j2?.text) j = j2;
+        } catch {}
+        if (textoComHistorico(j.text)) j = { ...j, text: limparHistoricoLocal(j.text) };
+      }
       setLaw(j);
       if (!manter) { setBusca(""); setArts(""); setFiltroAtivo(""); setSessao(null); }
       setPdfMsg(""); setGerarMsg(""); loadCatalog();
-      try { localStorage.setItem(`bancoiq_lei_cache_${key}`, JSON.stringify(j)); } catch {}
+      try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
     } catch (e) {
       // sem rede/servidor: mostra a cópia guardada neste aparelho, se houver
-      let cache: Law | null = null;
-      try { cache = JSON.parse(localStorage.getItem(`bancoiq_lei_cache_${key}`) || "null"); } catch {}
+      const { law: cache } = lerCacheLei(key);
       if (cache && !path) { setLaw({ ...cache, warning: "Mostrando a cópia guardada neste aparelho (servidor sem responder agora)." }); }
       else { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
     }
@@ -160,11 +215,13 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const openLaw = (key: string, manter = false) => {
     // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
     if (!manter) { scrollSalvoRef.current = 0; usuarioMexeuScrollRef.current = false; }
-    let cache: Law | null = null;
-    try { cache = JSON.parse(localStorage.getItem(`bancoiq_lei_cache_${key}`) || "null"); } catch {}
+    const { law: cache, vencido } = lerCacheLei(key);
     if (cache) { setLaw(cache); setErr(null);
       if (!manter) { setBusca(""); setFiltroAtivo(""); } }
     else { setLaw(null); setErr({ key, msg: "" }); }
+    // cache vencido já foi limpo/migrado na leitura; busca a vigente no
+    // servidor sem Atualizar manual (refresh forçado exige login/admin)
+    void vencido;
     call(key, "", undefined, manter);
   };
   // Busca global / cockpit: abrir direto na lei pedida.
@@ -279,10 +336,8 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     try {
       // streaming: cada questão entra na tela assim que fica pronta,
       // sem esperar o lote inteiro (antes: 1-3min olhando "Gerando…")
-      const tk = tokenLogin();
-      if (!tk) throw new Error("Entre para usar a geração de questões por IA.");
       const r = await fetch(`${api}/lei-seca/${law.key}/questoes/stream`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir, novo }) });
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));

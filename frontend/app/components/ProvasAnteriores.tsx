@@ -26,8 +26,146 @@ type ProvaCatalogo = {
   disciplinas: { nome: string; questoes: number }[];
   ja_no_acervo: boolean; questoes_no_acervo: number;
 };
-type Catalogo = { total: number; anos: number[]; niveis: { medio: number; superior: number }; provas: ProvaCatalogo[] };
+type ProvaBloqueada = { ano: number; orgao: string; cargo: string; nivel: string; data_prova?: string; motivo: string; url_oficial: string };
+type Catalogo = { total: number; anos: number[]; niveis: { medio: number; superior: number }; provas: ProvaCatalogo[]; };
 
+const MAPEADAS_BLOQUEADAS: ProvaBloqueada[] = [
+ {
+  "ano": 2026,
+  "orgao": "Tribunal de Justiça do Ceará",
+  "cargo": "Técnico Judiciário - Área Judiciária",
+  "nivel": "medio",
+  "data_prova": "09/08/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/tjuce125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Ministério Público de Alagoas",
+  "cargo": "Técnico do Ministério Público",
+  "nivel": "medio",
+  "data_prova": "17/05/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mpeal125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Ministério Público de Sergipe",
+  "cargo": "Técnico do Ministério Público - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "11/01/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mpese125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Ministério Público do Amapá",
+  "cargo": "Técnico Ministerial - Apoio Administrativo",
+  "nivel": "medio",
+  "data_prova": "18/01/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mpeap125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Assembleia Legislativa de Mato Grosso do Sul",
+  "cargo": "Técnico Legislativo - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "29/03/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/alems125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Assembleia Legislativa de Roraima",
+  "cargo": "Técnico Legislativo - Assistente Legislativo",
+  "nivel": "medio",
+  "data_prova": "28/06/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/alerr125/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Câmara Municipal de Presidente Prudente",
+  "cargo": "Técnico Legislativo",
+  "nivel": "medio",
+  "data_prova": "12/07/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/cmprp126/index.html"
+ },
+ {
+  "ano": 2026,
+  "orgao": "Manaus Previdência",
+  "cargo": "Técnico Previdenciário - Administrativa",
+  "nivel": "medio",
+  "data_prova": "06/12/2026",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/mprev126/index.html"
+ },
+ {
+  "ano": 2025,
+  "orgao": "Ministério Público do Piauí",
+  "cargo": "Técnico Ministerial - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "27/07/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/"
+ },
+ {
+  "ano": 2025,
+  "orgao": "TRT1 (RJ)",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "25/05/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt1r124/index.html"
+ },
+ {
+  "ano": 2025,
+  "orgao": "TRT2 (SP)",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "03/08/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt2r124/index.html"
+ },
+ {
+  "ano": 2025,
+  "orgao": "TRT15 (Campinas)",
+  "cargo": "Técnico Judiciário - Área Administrativa (hoje exige superior)",
+  "nivel": "superior",
+  "data_prova": "30/03/2025",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt15124/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "TRT7 (CE)",
+  "cargo": "Técnico Judiciário - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "01/09/2024",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt7r124/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "TRT11 (AM/RR)",
+  "cargo": "Técnico Judiciário - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt11123/index.html"
+ },
+ {
+  "ano": 2024,
+  "orgao": "TRT20 (SE)",
+  "cargo": "Técnico Judiciário - Área Administrativa",
+  "nivel": "medio",
+  "data_prova": "",
+  "motivo": "Caderno e gabarito não estão públicos na FCC hoje (só janela de recursos/portal do candidato com login); URLs antigas de prova/gabarito respondem 404.",
+  "url_oficial": "https://www.concursosfcc.com.br/concursos/trt2r124/index.html"
+ }
+];
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
 const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
   const ctrl = new AbortController();
@@ -269,6 +407,16 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           </button>}
         </div>)}
       </div>
+      {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
+        <div className="font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
+        <p className="mt-1 text-sm leading-6 text-amber-900">Estas provas de nível médio/técnico existem e foram mapeadas, mas a FCC hoje só expõe caderno e gabarito na janela de recursos e/ou no portal do candidato, com login. Sem caderno + gabarito públicos oficiais eu não importo nem invento gabarito — por isso o catálogo importável para em 2023. Se alguma voltar a ficar pública na fonte oficial, ela entra aqui para importar.</p>
+        <ul className="mt-3 space-y-2">
+          {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
+            <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
+            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" className="font-semibold text-violet-700 underline">Página oficial FCC</a></span>
+          </li>)}
+        </ul>
+      </div>}
       <p className="mt-4 text-xs leading-5 text-slate-500">O catálogo é curado com provas oficiais públicas da FCC relevantes ao seu edital — não é uma busca infinita na internet. Prova nova entra quando o catálogo for atualizado.</p>
     </div>
 
