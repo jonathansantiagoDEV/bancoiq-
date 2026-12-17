@@ -120,6 +120,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const [zoom, setZoom] = useState(120);
   const [filtroAtivo, setFiltroAtivo] = useState("");
   const [qtdGeradas, setQtdGeradas] = useState(10);
+  const [menuQtd, setMenuQtd] = useState<"" | "banco" | "ia">("");
   const [gerando, setGerando] = useState(false);
   const [gerandoSeg, setGerandoSeg] = useState(0);
   const [geradasChegaram, setGeradasChegaram] = useState(0);
@@ -324,9 +325,9 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   };
   // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
   const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
-  const gerarQuestoes = async (completar = false, novo = false) => {
+  const gerarQuestoes = async (completar = false, novo = false, qtdOverride?: number) => {
     if (!law || !selecaoGeracao) return;
-    const pedir = completar && faltamGeradas > 0 ? faltamGeradas : qtdGeradas;
+    const pedir = completar && faltamGeradas > 0 ? faltamGeradas : (qtdOverride ?? qtdGeradas);
     setGerando(true); setGerarMsg(""); setGerandoSeg(0); setGeradasChegaram(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
@@ -389,25 +390,25 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   // Banco do Spider: pré-geradas e etiquetadas por artigo, instantâneo.
   // Só entrega questão do artigo/trecho selecionado; se faltar, avisa e
   // oferece completar por IA (nunca questão de outro artigo disfarçada).
-  const buscarBanco = async (novas = false) => {
+  const buscarBanco = async (novas = false, qtdOverride?: number) => {
     if (!law || !selecaoGeracao) return;
     setGerando(true); setGerarMsg(""); setBancoSemQuestao(false);
     try {
       const excluir = novas && sessao ? sessao.questions.map(q => q.id).filter(Boolean) : [];
       const r = await fetch(`${api}/lei-seca/${law.key}/questoes/banco`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdGeradas, excluir_ids: excluir }) });
+        body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdOverride ?? qtdGeradas, excluir_ids: excluir }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.detail || "Falha ao buscar no banco");
       if (!j.questions?.length) {
-        setSessao(null); setFaltamGeradas(qtdGeradas); setBancoSemQuestao(true);
+        setSessao(null); setFaltamGeradas(qtdOverride ?? qtdGeradas); setBancoSemQuestao(true);
         setGerarMsg(j.aviso || "O banco de inéditas ainda não tem questão desta seleção.");
         return;
       }
       setSessao({ id: `${law.key}-banco-${Date.now()}`, labels: j.labels || [],
         questions: j.questions, fonte: "banco" });
       setQAtual(0); setRespostasGeradas({});
-      setFaltamGeradas(Math.max(0, j.faltam ?? (qtdGeradas - j.questions.length)));
+      setFaltamGeradas(Math.max(0, j.faltam ?? ((qtdOverride ?? qtdGeradas) - j.questions.length)));
       setGerarMsg(j.aviso || "");
     } catch (e: any) {
       setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
@@ -510,21 +511,18 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
         {selecaoGeracao && <>
-          <span className="ml-1 flex items-center gap-1" aria-label="Quantidade de questões">
-            {[5, 10, 20].map(n => <button key={n} type="button" aria-pressed={qtdGeradas === n}
-              onClick={() => setQtdGeradas(n)}
-              className={`min-h-[38px] min-w-[38px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
-          </span>
-          <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
-            title="Questões do banco de inéditas: pré-geradas, etiquetadas por artigo, instantâneo sem esperar IA"
-            aria-label="Questões do banco de inéditas"
-            className="flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
-            <Library size={16} /> Inéditas</button>
-          <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
-            title="Gerar por IA: a IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
-            aria-label="Gerar questões por IA"
-            className="flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
-            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar IA"}</button>
+          {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-emerald-600"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
+          <span key={tipo} className="relative shrink-0">
+            <button type="button" disabled={gerando} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
+              onClick={() => setMenuQtd(menuQtd === tipo ? "" : tipo)} title={titulo} aria-label={titulo}
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-full ${cor} px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50`}>
+              {tipo === "banco" ? <Library size={16} /> : <Sparkles size={16} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={14} /></button>
+            {menuQtd === tipo && <span role="menu" aria-label="Quantidade de questões" className="absolute bottom-full left-1/2 z-40 mb-1.5 flex -translate-x-1/2 items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-lg">
+              {[5, 10, 20].map(n => <button key={n} type="button" role="menuitem" aria-pressed={qtdGeradas === n} title={`${n} questões`}
+                onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
+                className={`min-h-[38px] min-w-[42px] rounded-full px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>{n}</button>)}
+            </span>}
+          </span>))}
         </>}
       </div>}
       {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
