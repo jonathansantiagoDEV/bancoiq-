@@ -447,7 +447,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
       scrollSalvoRef.current = 0;
       try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
-      className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
+      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700"><ChevronLeft size={16} /> Voltar à lista</button>
     <div className="mt-2 flex min-w-0 items-start gap-2 text-lg font-bold"><Scale size={18} className="mt-1 shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
@@ -536,7 +536,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
         <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
         <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
-          className="ml-auto min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-blue-700 shadow-sm">Ver lei toda</button>
+          className="ml-auto flex min-h-[44px] items-center rounded-full border border-blue-200 bg-white px-4 text-sm font-bold text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700">Ver lei toda</button>
       </p>}
       {pdfMsg && <p className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
       {sessao ? (() => {

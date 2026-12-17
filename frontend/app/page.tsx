@@ -1628,7 +1628,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12n</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12o</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1684,15 +1684,15 @@ export default function Home() {
   </header>
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
    <div className="conteudo-interno w-full px-3 pb-32 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pb-36 lg:pt-6 2xl:px-6">
-   {!emProvaSimulado && <div className="barra-topo sticky top-0 z-30 mb-2.5 hidden items-center gap-2 px-1 py-1.5 lg:flex">
+   {!emProvaSimulado && <div className="barra-topo sticky top-0 z-30 mb-2.5 hidden grid-cols-[1fr_auto_1fr] items-center gap-2 px-1 py-1.5 lg:grid">
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
-     className="flex min-h-[38px] min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3.5 text-left text-[13.5px] text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700">
+     className="col-start-2 flex min-h-[38px] w-[min(560px,60vw)] min-w-0 items-center gap-2 justify-self-center rounded-full border border-slate-200 bg-white/95 px-3.5 text-left text-[13.5px] text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700">
      <Search size={17} className="shrink-0 text-slate-400"/>
      <span className="min-w-0 flex-1 truncate">Buscar lei, questão, tópico, mapa…</span>
      <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 sm:block">Ctrl+K</span>
     </button>
     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
-     className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50">
+     className="col-start-3 grid h-[38px] w-[38px] shrink-0 place-items-center justify-self-end rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50">
      <CircleHelp size={19}/>
     </button>
    </div>}
