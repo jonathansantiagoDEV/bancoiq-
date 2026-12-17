@@ -4,12 +4,12 @@ import { ShieldCheck, AlertTriangle } from "lucide-react";
 
 type Relatorio = {
   aplicado: boolean; antes_total: number; duplicadas_removidas: number; grupos_com_duplicata: number;
-  grupos_com_gabarito_divergente: number; campos_limpos: number; depois_total: number; depois_validas: number;
+  grupos_com_gabarito_divergente: number; questoes_curadoria_conflito?: number; campos_limpos: number; depois_total: number; depois_validas: number;
   com_problema: number; motivos_problema: Record<string, number>;
   por_disciplina: { disciplina: string; questoes: number; recuperadas?: number; comentario_a_revisar?: number }[];
   antes_ativas?: number; recuperadas?: number; comentarios_recuperados?: number; com_selo_comentario?: number;
   problemas_por_motivo?: { motivo: string; questoes: number; ids: number[] }[];
-  grupos_duplicadas?: { fica: number; removidas: number[]; disciplina: string; criterio: string; enunciado: string }[];
+  grupos_duplicadas?: { fica: number; removidas: number[]; conflito?: boolean; ids?: number[]; gabaritos?: string[]; disciplina: string; criterio: string; enunciado: string }[];
   mapa_conversao: { rotulo_antigo: string; destino: Record<string, number> }[];
   a_classificar: { id: number; numero: string | null; rotulo_antigo: string; enunciado: string }[];
   exemplos_duplicatas: { id_mantido: number; copias: number; disciplina: string; enunciado: string; gabaritos_divergentes: boolean }[];
@@ -77,8 +77,8 @@ export default function Curadoria({ api, authToken = "", onChange }: { api: stri
     } catch (e: any) { setErro(e.message || "Não foi possível gravar o gabarito."); }
     setMarcando(null);
   };
-  const aguardando = (probs ?? []).filter(p => p.sem_gabarito);
-  const outros = (probs ?? []).filter(p => !p.sem_gabarito);
+  const aguardando = (probs ?? []).filter(p => p.sem_gabarito || /gabarito conflitante/i.test(p.motivos || ""));
+  const outros = (probs ?? []).filter(p => !p.sem_gabarito && !/gabarito conflitante/i.test(p.motivos || ""));
 
   const rodar = async (aplicar: boolean) => {
     setBusy(true); setErro("");
@@ -105,14 +105,14 @@ export default function Curadoria({ api, authToken = "", onChange }: { api: stri
         {(rel.comentarios_recuperados ?? 0) > 0 && <>, <b>{fmtMilhar(rel.comentarios_recuperados ?? 0)}</b> {plural(rel.comentarios_recuperados ?? 0,"comentário completado","comentários completados")} a partir do arquivo original</>}
         {rel.com_problema > 0 && <>; <b>{fmtMilhar(rel.com_problema)}</b> {plural(rel.com_problema,"continua","continuam")} com problema</>}.
         {(rel.com_selo_comentario ?? 0) > 0 && <> {fmtMilhar(rel.com_selo_comentario ?? 0)} {plural(rel.com_selo_comentario ?? 0,"questão está","questões estão")} no banco com o selo “comentário a revisar”.</>}
-        {rel.grupos_com_gabarito_divergente > 0 && <> Atenção: {fmtMilhar(rel.grupos_com_gabarito_divergente)} {plural(rel.grupos_com_gabarito_divergente,"questão tinha","questões tinham")} cópias com gabaritos diferentes (ficou a de comentário mais completo).</>}
+        {rel.grupos_com_gabarito_divergente > 0 && <> Atenção: {fmtMilhar(rel.grupos_com_gabarito_divergente)} {plural(rel.grupos_com_gabarito_divergente,"questão tinha","questões tinham")} cópias com gabaritos diferentes (nenhuma foi removida: as cópias foram para a Curadoria para você decidir a letra certa).</>}
       </div>
       <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Questões por disciplina</summary>
       <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[420px] text-xs"><thead><tr className="text-left text-slate-500"><th className="py-1">Disciplina (edital)</th><th className="py-1 text-right">No banco</th><th className="py-1 text-right">Recuperadas</th><th className="py-1 text-right">Coment. a revisar</th></tr></thead>
         <tbody>{rel.por_disciplina.map(d => <tr key={d.disciplina} className="border-t border-slate-100"><td className="py-1 pr-2">{nomeExibicao(d.disciplina)}</td><td className={`py-1 text-right font-semibold tabular-nums ${d.questoes === 0 ? "text-red-600" : ""}`}>{fmtMilhar(d.questoes)}</td><td className="py-1 text-right tabular-nums">{fmtMilhar(d.recuperadas ?? 0)}</td><td className="py-1 text-right tabular-nums">{fmtMilhar(d.comentario_a_revisar ?? 0)}</td></tr>)}</tbody></table></div></details>
       {(rel.problemas_por_motivo ?? []).length > 0 && <div className="text-xs text-slate-600"><b>Ainda com problema, por motivo:</b><ul className="mt-1 space-y-1">{rel.problemas_por_motivo!.map(m => <li key={m.motivo} className="break-words">{nomeExibicao(m.motivo)}: {fmtMilhar(m.questoes)} {plural(m.questoes,"questão","questões")} (Q{m.ids.join(", Q")}{m.questoes > m.ids.length ? "…" : ""})</li>)}</ul></div>}
       {(rel.grupos_duplicadas ?? []).length > 0 && <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Grupos de repetidas encontrados ({fmtMilhar(rel.grupos_duplicadas!.length)})</summary>
-        <ul className="mt-2 space-y-1 text-xs">{rel.grupos_duplicadas!.map(g => <li key={g.fica} className="break-words">Ficou Q{g.fica}, saiu Q{g.removidas.join(", Q")} · {nomeExibicao(g.criterio)} · {nomeExibicao(g.disciplina)}: {g.enunciado}</li>)}</ul></details>}
+        <ul className="mt-2 space-y-1 text-xs">{rel.grupos_duplicadas!.map(g => <li key={g.fica} className="break-words">{g.conflito ? <>Gabarito conflitante ({(g.gabaritos ?? []).join(" × ")}): Q{(g.ids ?? []).join(", Q")} foram para a Curadoria, nenhuma removida</> : <>Ficou Q{g.fica}, saiu Q{g.removidas.join(", Q")}</>} · {nomeExibicao(g.criterio)} · {nomeExibicao(g.disciplina)}: {g.enunciado}</li>)}</ul></details>}
       <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Mapa de conversão dos rótulos antigos</summary>
         <ul className="mt-2 space-y-1 text-xs">{rel.mapa_conversao.map(m => <li key={m.rotulo_antigo}><span className="text-slate-500">{nomeExibicao(m.rotulo_antigo)}</span> → {Object.entries(m.destino).map(([d, n]) => `${nomeExibicao(d)} (${fmtMilhar(n)})`).join(", ")}</li>)}</ul></details>
       {rel.a_classificar.length > 0 && <details><summary className="cursor-pointer text-xs font-semibold text-slate-700">Questões em “A classificar” ({fmtMilhar(rel.a_classificar.length)})</summary>
@@ -121,11 +121,11 @@ export default function Curadoria({ api, authToken = "", onChange }: { api: stri
 
     {aguardando.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Aguardando gabarito ({fmtMilhar(aguardando.length)})</div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões foram lidas do arquivo, mas o gabarito não estava nele — e o sistema não inventa resposta. Selecione a alternativa correta para a questão entrar no acervo. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões estão sem gabarito no arquivo ou têm cópias com gabaritos diferentes — e o sistema não inventa nem escolhe resposta. Selecione a alternativa correta em cada cópia; no conflito, depois de decidir, rode “Filtrar questões repetidas” de novo para mesclar. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
       {aviso && <p className="mt-2 break-words rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">{limpaCopy(aviso)}</p>}
       <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{aguardando.map(p =>
         <div key={p.id} className="py-3 text-xs">
-          <div className="break-words font-semibold text-amber-800">Q{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {nomeExibicao(p.disciplina)}{p.arquivo ? ` · ${nomeArquivo(p.arquivo)}` : ""}</div>
+          <div className="break-words font-semibold text-amber-800">Q{p.id}{p.numero ? ` (questão ${p.numero} do arquivo)` : ""} · {nomeExibicao(p.disciplina)}{p.arquivo ? ` · ${nomeArquivo(p.arquivo)}` : ""}{p.motivos ? ` · ${nomeExibicao(p.motivos)}` : ""}{p.gabarito ? ` · gabarito atual: ${p.gabarito}` : ""}</div>
           <div className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{p.enunciado}</div>
           <div className="mt-2 space-y-1">{["A", "B", "C", "D", "E"].map(L => {
             const texto = p.alternativas?.[L];

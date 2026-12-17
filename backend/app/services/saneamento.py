@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from ..models import Question, Attempt, RevisaoEspacada, SimuladoQuestao, SourceFile
 from . import curadoria as C
 
+MOTIVO_CONFLITO = "gabarito conflitante"  # P1.5: cópias com gabaritos diferentes
+
 COLUNAS_NOVAS = {
     "needs_review": "BOOLEAN DEFAULT FALSE",
     "review_reasons": "TEXT DEFAULT ''",
@@ -64,6 +66,10 @@ def revalidar(qs: list[Question]) -> None:
             continue  # arquivada não volta ao acervo por revalidação (P0.3)
         d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option, "explanation": q.explanation}
         p, a = C.problemas(d), C.avisos(d)
+        # P1.5: marcar gabarito numa cópia não a libera sozinha enquanto o
+        # conflito com a duplicata não for resolvido e o saneamento rodar.
+        if MOTIVO_CONFLITO in (q.review_reasons or ""):
+            p = p + [MOTIVO_CONFLITO + ": cópias com gabaritos diferentes — decidir na Curadoria e rodar o saneamento de novo"]
         q.needs_review = bool(p)
         q.review_reasons = "; ".join(p + a)
 
@@ -157,14 +163,35 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
 
     # 2) duplicatas (depois da limpeza)
     grupos = _grupos_duplicadas(todas)
-    removidas, conflitos, lista_grupos = 0, 0, []
+    removidas, conflitos, curadoria_conflito, lista_grupos = 0, 0, 0, []
     ids_removidos: set[int] = set()
     for qs in grupos:
+        gabaritos = sorted({x.correct_option for x in qs if x.correct_option})
+        quase = len({C.chave(x.statement, C.opcoes_de(x)) for x in qs}) > 1
+        if len(gabaritos) > 1:
+            # P1.5: gabaritos preenchidos e diferentes = NÃO mesclar nem
+            # apagar (o aluno pode ficar estudando a resposta errada). Todas
+            # as cópias do grupo vão para a Curadoria, histórico intacto em
+            # cada uma; quem decide a letra certa é o dono, não o sistema.
+            # Gabarito vazio + preenchido não entra aqui: é complementação.
+            conflitos += 1
+            curadoria_conflito += len(qs)
+            motivo = (f"{MOTIVO_CONFLITO}: cópias com gabaritos diferentes "
+                      f"({', '.join(gabaritos)}) — decidir na Curadoria")
+            for x in qs:
+                x.needs_review = True
+                x.review_reasons = "; ".join(
+                    [r for r in (x.review_reasons or "").split("; ") if r] + [motivo])
+            lista_grupos.append({"fica": qs[0].id, "removidas": [], "conflito": True,
+                                 "ids": [x.id for x in qs], "gabaritos": gabaritos,
+                                 "disciplina": qs[0].subject,
+                                 "criterio": "quase iguais" if quase else "idênticas",
+                                 "enunciado": qs[0].statement[:160]})
+            continue
         fica = _melhor(qs)
         sai = [x.id for x in qs if x.id != fica.id]
-        conflitos += 1 if len({x.correct_option for x in qs if x.correct_option}) > 1 else 0
-        quase = len({C.chave(x.statement, C.opcoes_de(x)) for x in qs}) > 1
-        lista_grupos.append({"fica": fica.id, "removidas": sai, "disciplina": fica.subject,
+        lista_grupos.append({"fica": fica.id, "removidas": sai, "conflito": False,
+                             "disciplina": fica.subject,
                              "criterio": "quase iguais" if quase else "idênticas",
                              "enunciado": fica.statement[:160]})
         # o histórico passa para a cópia que fica (P0.4: attempt, revisão
@@ -243,9 +270,10 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
                            for k, v in sorted(mapa.items(), key=lambda kv: -sum(kv[1].values()))],
         "a_classificar": [{"id": q.id, "numero": q.source_question_number, "rotulo_antigo": q.original_subject,
                            "enunciado": q.statement[:160]} for q in ativas if q.subject == C.A_CLASSIFICAR],
-        "exemplos_duplicatas": [{"id_mantido": g["fica"], "copias": len(g["removidas"]) + 1, "disciplina": g["disciplina"],
-                                 "enunciado": g["enunciado"], "gabaritos_divergentes": False} for g in lista_grupos[:15]],
+        "exemplos_duplicatas": [{"id_mantido": g["fica"], "copias": len(g.get("ids") or g["removidas"]) + (0 if g.get("ids") else 1), "disciplina": g["disciplina"],
+                                 "enunciado": g["enunciado"], "gabaritos_divergentes": bool(g.get("conflito"))} for g in lista_grupos[:15]],
         "grupos_com_gabarito_divergente": conflitos,
+        "questoes_curadoria_conflito": curadoria_conflito,
     }
     if aplicar:
         db.commit()
