@@ -441,14 +441,14 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const current = (catalog ?? []).flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
-  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
+  const card = "min-w-0 rounded-2xl bg-white p-3 shadow-sm sm:p-3.5";
 
   if (law || err) return <div className={card}>
     <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
       scrollSalvoRef.current = 0;
       try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
-      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700"><ChevronLeft size={16} /> Voltar à lista</button>
-    <div className="mt-2 flex min-w-0 items-start gap-2 text-lg font-bold"><Scale size={18} className="mt-1 shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
+      className="flex min-h-[38px] items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-[13px] font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700"><ChevronLeft size={15} /> Voltar à lista</button>
+    <div className="mt-1.5 flex min-w-0 items-center gap-2 text-base font-bold"><Scale size={18} className="mt-1 shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
       {law ? "Atualizando o texto na fonte oficial…" : "Abrindo a lei…"} {carregandoSeg}s</p>
@@ -464,8 +464,8 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
-        className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner">
-        <label className="flex min-h-[48px] min-w-0 flex-1 basis-[220px] items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
+        className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-inner">
+        <label className="flex min-h-[40px] min-w-0 flex-1 basis-[220px] items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input value={busca} onChange={e => setBusca(e.target.value)}
             placeholder="Buscar texto ou trecho: 5 XXIII, 37 §6, 5-10…"
@@ -476,25 +476,24 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         </label>
         <div className="flex items-center gap-0.5 rounded-xl bg-white px-1 shadow-sm" aria-label="Tamanho da letra">
           <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
-            className="grid h-11 w-10 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
+            className="grid h-9 w-9 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
           <span className="w-11 text-center text-xs font-bold text-slate-500">{zoom}%</span>
           <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
-            className="grid h-11 w-10 place-items-center rounded-lg text-lg font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
+            className="grid h-9 w-9 place-items-center rounded-lg text-lg font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
         </div>
         <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({})} title="Gerar PDF da lei toda"
-          className="flex min-h-[48px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
+          className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
           <FileDown size={16} /> <span className="hidden sm:inline">PDF da lei</span><span className="sm:hidden">PDF</span>
         </button>
       </form>
-      <p className="mt-1.5 px-1 text-xs text-slate-400">Ex.: <span className="font-semibold">5 caput</span> · <span className="font-semibold">5 XXII, XXIII</span> · <span className="font-semibold">37 §6</span> · <span className="font-semibold">5, 37</span> · <span className="font-semibold">5-10</span> · ou digite um termo</p>
-      {(buscaArtigos || term || filtroAtivo || arts.trim()) && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      {(buscaArtigos || term || filtroAtivo || arts.trim()) && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px]">
         {buscaArtigos && <>
           <button type="button" onClick={() => setFiltroAtivo(busca.trim())}
-            className="min-h-[44px] rounded-full bg-blue-600 px-4 font-semibold text-white shadow-sm">Mostrar só {temPartes ? "esse trecho" : `art. ${busca.trim()}`}</button>
+            className="min-h-[38px] rounded-full bg-blue-600 px-3.5 font-semibold text-white shadow-sm">Mostrar só {temPartes ? "esse trecho" : `art. ${busca.trim()}`}</button>
           <button type="button" onClick={() => goArt()}
-            className="min-h-[44px] rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700">{temPartes ? "Ir ao trecho" : `Ir ao art. ${buscaArtigos.keys[0].num}`}</button>
+            className="min-h-[38px] rounded-full border border-slate-300 bg-white px-3.5 font-semibold text-slate-700">{temPartes ? "Ir ao trecho" : `Ir ao art. ${buscaArtigos.keys[0].num}`}</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: busca.trim() })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
+            className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF {temPartes ? "desses trechos" : "desses artigos"}</button>
         </>}
         {!buscaArtigos && term && <>
           <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
@@ -503,7 +502,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
             className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">↓</button>
           <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ term })}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF dos artigos com “{term}”</button>
+            className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> PDF dos artigos com “{term}”</button>
         </>}
         {arts.trim() && <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: arts })}
           className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
@@ -514,17 +513,17 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           <span className="ml-1 flex items-center gap-1" aria-label="Quantidade de questões">
             {[5, 10, 20].map(n => <button key={n} type="button" aria-pressed={qtdGeradas === n}
               onClick={() => setQtdGeradas(n)}
-              className={`min-h-[44px] min-w-[44px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
+              className={`min-h-[38px] min-w-[38px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
           </span>
           <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
             title="Questões do banco de inéditas: pré-geradas, etiquetadas por artigo, instantâneo sem esperar IA"
             aria-label="Questões do banco de inéditas"
-            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-3.5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+            className="flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
             <Library size={16} /> Inéditas</button>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
             title="Gerar por IA: a IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
             aria-label="Gerar questões por IA"
-            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-3.5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+            className="flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
             <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar IA"}</button>
         </>}
       </div>}
@@ -535,10 +534,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
           className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
           <Sparkles size={14} /> Gerar por IA</button>}
       </p>}
-      {filtro && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+      {filtro && <p className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-900">
         <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
         <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
-          className="ml-auto flex min-h-[44px] items-center rounded-full border border-blue-200 bg-white px-4 text-sm font-bold text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700">Ver lei toda</button>
+          className="ml-auto flex min-h-[38px] items-center rounded-full border border-blue-200 bg-white px-3.5 text-sm font-bold text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700">Ver lei toda</button>
       </p>}
       {pdfMsg && <p className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
       {sessao ? (() => {
@@ -551,7 +550,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
         return <div className="mt-3">
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSessao(null)}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">
+              className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 text-sm font-bold text-slate-700">
               <ArrowLeft size={16} /> Voltar à lei</button>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${sessao.fonte === "banco" ? "bg-emerald-100 text-emerald-800" : "bg-violet-100 text-violet-800"}`}>
               {sessao.fonte === "banco" ? "BANCO DE INÉDITAS · INÉDITAS — não são oficiais FCC"
@@ -630,8 +629,8 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       })() : <>
       <div className="relative z-30"><BarraComentarios superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>
       <PainelDestaques prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="relative z-0 mt-2 max-h-[640px] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800 [scrollbar-gutter:stable]">
-        <div className="relative min-h-full p-4 pr-7">
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="relative z-0 mt-1.5 max-h-[max(420px,calc(100dvh-330px))] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-slate-100 bg-slate-50 text-slate-800 [scrollbar-gutter:stable]">
+        <div className="relative min-h-full p-3 pr-6">
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
           <p id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>

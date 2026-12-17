@@ -1628,7 +1628,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12p</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12q</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1873,7 +1873,7 @@ export default function Home() {
    {view==="erros" && <ErrorBoard key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")} onIrParaMapas={()=>{setAcervoTab("mapas"); setView("acervo");}} onReview={reviewQuestion} onRedo={redoQuestions}/>}
 
    {view==="acervo" && <>
-    <div><h1 className="titulo-tela">Acervo</h1>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="titulo-tela">Acervo</h1>
     <p className="mt-1 text-sm leading-6 text-slate-600">{apiQuestions.length?plural(apiQuestions.length,"questão","questões")+" no seu banco":"Seu banco de questões, mapas mentais e lei seca."}{!usuario?" Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.":""}</p></div>
     <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}</div>
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
