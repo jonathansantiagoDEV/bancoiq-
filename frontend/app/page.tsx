@@ -1287,9 +1287,9 @@ export default function Home() {
    questoesOnline={apiQuestions} onBaixar={baixarPacoteOffline} onApagar={apagarPacoteOffline}
    onSincronizar={sincronizarOffline}
    onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
- const demoBanner = bancoStatus && !bancoStatus.base_ativada && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4">
+ const demoBanner = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4">
    <div className="min-w-0 max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
-   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital ({plural(bancoStatus.questoes_base,"questão","questões")}) ou importe o seu material.</p></div>
+   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} ou importe o seu material.</p></div>
    <div className="flex shrink-0 flex-wrap gap-2">
      <button onClick={ativarBase} disabled={ativandoBase} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
      <button onClick={()=>setView("importar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Importar meu material</button>
@@ -1681,7 +1681,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.13</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.13b</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1841,7 +1841,7 @@ export default function Home() {
     </div>
    </>}
 
-   {view==="topicos" && <>{demoBanner}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina}/></>}
+   {view==="topicos" && <>{demoBanner}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
 
    {view==="resolver" && <>
     {demoBanner}
@@ -1978,6 +1978,7 @@ export default function Home() {
    </>}
 
    {view==="importar" && <>
+    {demoBanner}
     <div><h1 className="titulo-tela">Importar materiais</h1>
     <p className="mt-1 text-sm leading-6 text-slate-600">Adicione provas, simulados e cadernos ao seu acervo. Arquivo repetido é recusado sem duplicar questões.</p></div>
     <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}

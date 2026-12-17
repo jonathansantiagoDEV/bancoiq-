@@ -475,8 +475,8 @@ Fila do dia
 }
 
 // --------------------------------------------------------------- Tópicos
-export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }: {
-  api: string; authToken: string; acoes: AcoesCockpit;
+export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, onAtivarBase, ativandoBase }: {
+  api: string; authToken: string; acoes: AcoesCockpit; onAtivarBase?: () => void; ativandoBase?: boolean;
   abrir: { disciplina: string; topico: string; nonce: number } | null;
   disciplinaInicial?: { nome: string; nonce: number } | null;
 }) {
@@ -1073,9 +1073,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                   : <>Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</>}</div>
               <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-600">
                 {listaEfetiva.length === 0 && !erro
-                  ? "Por isso ainda não há disciplinas nem tópicos aqui. Adicione o acervo base grátis no aviso acima, importe seu material ou crie um tópico personalizado."
+                  ? "Por isso ainda não há disciplinas nem tópicos aqui. Adicione o acervo base grátis no botão abaixo, importe seu material ou crie um tópico personalizado."
                   : "Confira a escrita, limpe os filtros ou crie esse tópico como personalizado — grátis, sem cadeado."}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {listaEfetiva.length === 0 && !erro && onAtivarBase &&
+                  <button onClick={onAtivarBase} disabled={ativandoBase}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                    {ativandoBase ? "Adicionando…" : "Adicionar acervo base grátis"}</button>}
                 <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); rolarParaTopo({ top: 0, behavior: "smooth" }); }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
                   <Plus size={16} /> Criar como personalizado</button>
