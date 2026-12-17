@@ -192,6 +192,30 @@ export function TelaHoje({ api, authToken, acoes }: {
                              : e.message));
   }, [chamar, authToken]);
   useEffect(() => { carregar(); }, [carregar]);
+  const [blocoCronograma, setBlocoCronograma] = useState<string>("");
+  useEffect(() => {
+    const ler = () => {
+      try {
+        for (const dono of [`user:${idContaLocal()}`, `aluno:${alunoLocal()}`]) {
+          const v = JSON.parse(localStorage.getItem(`bancoiq_proximo_bloco_${dono}`) || "null");
+          // Fonte única é o cronograma (page.tsx): aceita o bloco vigente
+          // dele; bloco de dia já passado sem cronograma não manda.
+          if (v?.disciplina && (v.cronograma || !v.data || v.data === isoHoje())) {
+            setBlocoCronograma(v.disciplina); return;
+          }
+        }
+      } catch {}
+    };
+    ler();
+    const aoEvento = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d?.disciplina) setBlocoCronograma(d.disciplina);
+    };
+    window.addEventListener("bancoiq:proximo-bloco", aoEvento);
+    window.addEventListener("storage", ler);
+    return () => { window.removeEventListener("bancoiq:proximo-bloco", aoEvento);
+      window.removeEventListener("storage", ler); };
+  }, []);
 
   const concluirGrifo = async (item: ItemRevisao) => {
     try {
@@ -230,30 +254,6 @@ export function TelaHoje({ api, authToken, acoes }: {
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const [blocoCronograma, setBlocoCronograma] = useState<string>("");
-  useEffect(() => {
-    const ler = () => {
-      try {
-        for (const dono of [`user:${idContaLocal()}`, `aluno:${alunoLocal()}`]) {
-          const v = JSON.parse(localStorage.getItem(`bancoiq_proximo_bloco_${dono}`) || "null");
-          // Fonte única é o cronograma (page.tsx): aceita o bloco vigente
-          // dele; bloco de dia já passado sem cronograma não manda.
-          if (v?.disciplina && (v.cronograma || !v.data || v.data === isoHoje())) {
-            setBlocoCronograma(v.disciplina); return;
-          }
-        }
-      } catch {}
-    };
-    ler();
-    const aoEvento = (e: Event) => {
-      const d = (e as CustomEvent).detail;
-      if (d?.disciplina) setBlocoCronograma(d.disciplina);
-    };
-    window.addEventListener("bancoiq:proximo-bloco", aoEvento);
-    window.addEventListener("storage", ler);
-    return () => { window.removeEventListener("bancoiq:proximo-bloco", aoEvento);
-      window.removeEventListener("storage", ler); };
-  }, []);
   const materiaDoDia = blocoCronograma || (dados.disciplina_do_dia as string | undefined);
   const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
   const totalEst = dados.total_estimado || 0;

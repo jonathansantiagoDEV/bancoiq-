@@ -22,13 +22,13 @@ export const RESERVA_INFERIOR_DESKTOP = 90; // barra flutuante: 60 + 14 + respir
 export const RESERVA_INFERIOR_MOBILE = 92;  // menu inferior + safe-area + respiro
 export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
   const desktop = vw >= 1024;
-  const minX = desktop ? Math.max(8, larguraSidebar + 8) : 8;
-  const minY = 8;
+  const minX = desktop ? Math.max(12, larguraSidebar + 12) : 12;
+  const minY = 12;
   const reservaInferior = desktop ? RESERVA_INFERIOR_DESKTOP : RESERVA_INFERIOR_MOBILE;
   return {
     minX,
     minY,
-    maxX: Math.max(minX, vw - tam - 8),
+    maxX: Math.max(minX, vw - tam - 12),
     maxY: Math.max(minY, vh - tam - reservaInferior),
   };
 }
@@ -111,7 +111,7 @@ export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, l
 
 // A bolinha (quadrado tam×tam em `pos`) cobre algum retângulo?
 // Margem extra para o alvo continuar tocável ao redor dela.
-export function sobrepoeAlgum(pos: Ponto, tam: number, obstaculos: Retangulo[], margem = 6): boolean {
+export function sobrepoeAlgum(pos: Ponto, tam: number, obstaculos: Retangulo[], margem = 10): boolean {
   return obstaculos.some(o =>
     pos.x - margem < o.x + o.largura && pos.x + tam + margem > o.x
     && pos.y - margem < o.y + o.altura && pos.y + tam + margem > o.y);
@@ -128,7 +128,7 @@ export function posicaoSemSobreposicao(
 ): Ponto {
   const atual = limitarPosicao(pos, l);
   if (!obstaculos.length || !sobrepoeAlgum(atual, tam, obstaculos)) return atual;
-  const passo = 14;
+  const passo = 8;
   let melhor: Ponto | null = null;
   let melhorCusto = Infinity;
   const avaliar = (c: Ponto) => {
@@ -145,5 +145,18 @@ export function posicaoSemSobreposicao(
   for (let y = l.minY; y <= l.maxY; y += passo) avaliar({ x: l.maxX, y });
   avaliar({ x: l.maxX, y: l.maxY });
   avaliar({ x: l.minX, y: l.minY });
-  return melhor ?? { x: l.maxX, y: l.maxY };
+  if (melhor) return melhor;
+  let menor: Ponto = { x: l.maxX, y: l.maxY }; let menorArea = Infinity;
+  for (let x = l.minX; x <= l.maxX; x += passo) {
+    for (let y = l.minY; y <= l.maxY; y += passo) {
+      let area = 0;
+      for (const o of obstaculos) {
+        const ox = Math.max(0, Math.min(x + tam, o.x + o.largura) - Math.max(x, o.x));
+        const oy = Math.max(0, Math.min(y + tam, o.y + o.altura) - Math.max(y, o.y));
+        area += ox * oy;
+      }
+      if (area < menorArea) { menorArea = area; menor = { x, y }; }
+    }
+  }
+  return menor;
 }

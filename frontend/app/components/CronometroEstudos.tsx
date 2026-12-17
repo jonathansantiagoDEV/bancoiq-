@@ -1205,7 +1205,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         onClick={() => { if (Date.now() > cliqueSuprimidoAte.current) alternarPainel(); }}
         onContextMenu={e => e.preventDefault()}
         tabIndex={modalExterno || painel ? -1 : 0}
-        className={`cronometro-circulo pointer-events-auto absolute inset-0 select-none rounded-full ring-1 ring-violet-300/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${arrastando ? "scale-110 cursor-grabbing" : "cursor-pointer"} ${alerta10 && !modalExterno ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
+        className={`cronometro-circulo pointer-events-auto absolute inset-0 select-none rounded-full ring-1 ring-violet-300/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${arrastando ? "cursor-grabbing" : "cursor-pointer"} ${alerta10 && !modalExterno ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
         style={{ width: tam, height: tam, touchAction: "none",
           background: fundoBolinha, boxShadow: sombraBolinha,
           ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s` } : {}) }}>
@@ -1226,7 +1226,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
           </span>
           <span className="max-w-[82%] whitespace-nowrap font-bold uppercase leading-none text-white/90"
-            style={{ fontSize: tam < 70 ? 8.5 : 10.5, letterSpacing: "0.02em" }}>
+            style={{ fontSize: tam < 70 ? 8 : 10, letterSpacing: "0" }}>
             {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
           </span>
         </span>
@@ -1234,7 +1234,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </button>
       {/* satélites: sempre visíveis no toque, aparecem no hover/foco
           do desktop; ficam do lado de dentro da tela */}
-      <span className={`absolute flex flex-col gap-1 ${posClamp.x + tam / 2 > vw / 2 ? "-left-2" : "-right-2"} -top-2`}>
+      <span className={`absolute flex flex-col gap-1 ${posClamp.x + tam / 2 > vw / 2 ? "left-0" : "right-0"} top-0`}>
         <button type="button" tabIndex={modalExterno || painel ? -1 : 0}
           aria-label="Recolocar bolinha no canto seguro" title="Recolocar no canto"
           onClick={recolocarNoDock}
@@ -1268,28 +1268,21 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <div aria-hidden onClick={fecharPainel}
         className="fixed inset-0 z-[60] bg-slate-950/45 backdrop-blur-[2px]"/>
       <div role="dialog" aria-label="Cronômetro de estudos" data-cronometro-painel
-        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} bola-calor fixed z-[70] overflow-hidden rounded-full shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40`}
-        style={{ left: bolaLeft, top: bolaTop, width: diametro, height: diametro,
+        className={`cronometro-painel ${fechandoPainel ? "cronometro-painel-fechando" : ""} bola-calor fixed z-[70] overflow-hidden rounded-[28px] shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40`}
+        style={{ left: bolaLeft, top: bolaTop, width: diametro, maxHeight: vh - reservaInferior - 16,
           background: fundoBolaGigante,
           boxShadow: calor.chamas ? calor.brilho : "0 24px 60px rgba(46,16,101,0.5)",
           transformOrigin: `${posClamp.x + tam / 2 - bolaLeft}px ${posClamp.y + tam / 2 - bolaTop}px` }}>
-        <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" aria-hidden>
-          <circle cx="50" cy="50" r="48.2" fill="none" strokeWidth="1.6" stroke="rgba(255,255,255,0.22)"/>
-          <circle cx="50" cy="50" r="48.2" fill="none" stroke={cor.anel} strokeWidth="1.6"
-            strokeLinecap="round" strokeDasharray={2 * Math.PI * 48.2}
-            strokeDashoffset={2 * Math.PI * 48.2 * (1 - Math.min(1, Math.max(0, fracaoFase)))}
-            style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
-        </svg>
         <button aria-label="Fechar painel" title="Fechar" onClick={fecharPainel}
-          className="absolute right-[11%] top-[8%] z-20 grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={18}/></button>
+          className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={18}/></button>
         <button aria-label="Recolocar bolinha no canto seguro" title="Recolocar bolinha no canto"
           onClick={() => { fecharPainel(); recolocarNoDock(); }}
-          className="absolute left-[2%] top-1/2 z-20 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={16}/></button>
+          className="absolute left-3 top-3 z-20 grid h-8 w-8 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={16}/></button>
         <button aria-label="Recolher bolinha do cronômetro" title="Recolher bolinha"
           onClick={() => { fecharPainel(); alternarRecolhida(true); }}
-          className="absolute right-[2%] top-1/2 z-20 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Minimize2 size={16}/></button>
+          className="absolute right-14 top-3 z-20 grid h-8 w-8 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Minimize2 size={16}/></button>
 
-        <div className="bola-conteudo absolute left-1/2 top-1/2 flex h-[88%] w-[72%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-hidden text-center">
+        <div className="bola-conteudo relative flex max-h-[inherit] w-full flex-col items-center overflow-hidden px-5 pb-4 pt-12 text-center sm:px-7">
           {/* cabeçalho fixo */}
           <div className="w-full shrink-0 px-3">
             {diametro >= 400 && <div className="font-bold uppercase tracking-[0.18em] text-white/70" style={{ fontSize: Math.max(11, Math.min(14, diametro * 0.03)) }}>Cronômetro</div>}
@@ -1305,8 +1298,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
 
           {/* miolo rolável: fases, progresso e a seção da aba ativa.
               Ajustes/Editar rolam aqui dentro, toggles inteiros. */}
-          <div className="mt-1.5 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-2 pt-0.5"
-            style={{ scrollbarWidth: "thin" }}>
+          <div className="sem-barra-rolagem mt-1.5 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-0.5 pb-2 pt-0.5">
             <div className="font-semibold text-white/80" style={{ fontSize: Math.max(13, Math.min(17, diametro * 0.034)) }}>
               {semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ")
                 : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
