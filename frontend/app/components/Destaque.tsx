@@ -644,8 +644,8 @@ const DICAS: Record<string, string> = {
   pesquisar: "Digite um termo e destaque todas as ocorrências visíveis de uma vez.",
 };
 
-export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
-  { superficie: string; rotulo?: string; prefixoBusca: string }) {
+export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaixa = false }:
+  { superficie: string; rotulo?: string; prefixoBusca: string; emFaixa?: boolean }) {
   usarVersao();
   const [aberto, setAberto] = useState(false);
   const [termo, setTermo] = useState("");
@@ -680,17 +680,17 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca }:
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
   // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
-  return <div data-marcador-ui className="sticky top-2 z-40 max-w-full">
+  return <div data-marcador-ui className={emFaixa ? "relative z-40 shrink-0" : "sticky top-2 z-40 max-w-full"}>
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-sm font-bold shadow-sm transition ${
+        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "min-h-[40px] px-3.5"} items-center gap-1.5 rounded-full text-sm font-bold shadow-sm transition ${
           aberto ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"}`}>
         <MessageSquareText size={18} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className="mt-2 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur">
+      className={`${emFaixa ? "absolute right-0 top-full z-50 mt-2 w-[min(92vw,560px)]" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Comentários</span>
         <button type="button" onClick={fechar}

@@ -5,7 +5,9 @@ e atualizado sob demanda. Assim a lei seca é sempre a versão compilada vigente
 Normas estaduais (PB) não têm URL fixa aqui: use PUT /lei-seca/{key} para informar o link ou colar o texto.
 """
 import gzip
+import os
 import re
+import time
 import urllib.error
 import urllib.request
 from bs4 import BeautifulSoup
@@ -38,7 +40,7 @@ CATALOG = [
         {**L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"), "marker": "Art. 250"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Administrativo", "topics": [
-        L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/L14133.htm"),
+        {**L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/l14133.htm"), "marker": "Art. 194"},
         L("l8429", "Lei nº 8.429/1992 – Improbidade Administrativa", f"{P}/leis/l8429.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direitos Humanos", "topics": [
@@ -88,19 +90,19 @@ def _baixar_bytes(url: str) -> bytes:
     total = None
     codificado_gzip = False
     ultimo_erro = None
-    for tentativa in range(10):
+    for tentativa in range(6):
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
                                  "Chrome/126.0 Safari/537.36",
                    "Accept": "text/html,application/pdf,*/*",
-                   "Accept-Encoding": "gzip"}
+                   "Accept-Encoding": "gzip" if tentativa % 2 == 0 else "identity"}
         if dados:
             # Range sobre a mesma representação (gzip continua gzip):
             # retoma os bytes comprimidos e só descomprime no fim.
             headers["Range"] = f"bytes={len(dados)}-"
         try:
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=45) as r:
+            with urllib.request.urlopen(req, timeout=20) as r:
                 status = getattr(r, "status", 200)
                 if dados and status == 200:
                     dados = bytearray()  # servidor ignorou o Range: recomeça
@@ -127,6 +129,7 @@ def _baixar_bytes(url: str) -> bytes:
             ultimo_erro = exc
             if isinstance(exc, ValueError) and "grande demais" in str(exc):
                 raise
+            time.sleep(min(0.5 * (tentativa + 1), 2.0))
     raise ValueError(f"Não consegui baixar o texto completo: {ultimo_erro}")
 
 def download(url: str) -> str:
@@ -337,5 +340,16 @@ def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
             return text
         except Exception as exc:
             erros.append(f"{alvo}: {exc}")
+    # Reserva embutida (texto oficial do Planalto guardado no repo):
+    # o Planalto fecha a conexão de forma intermitente para o servidor
+    # e, sem cache, a Lei 14.133 simplesmente não abria. A fonte
+    # principal continua sendo tentada primeiro a cada refresh.
+    reserva = os.path.join(os.path.dirname(__file__), "..", "data",
+                           f"lei-{key[1:] if key.startswith('l') else key}-reserva.txt")
+    if key and os.path.exists(reserva):
+        with open(reserva, encoding="utf-8") as fh:
+            text = fh.read()
+        if len(text) > 500 and (not marker or marker in text):
+            return text
     raise ValueError("Não consegui o texto completo em nenhuma fonte oficial. "
                      + " | ".join(erros))
