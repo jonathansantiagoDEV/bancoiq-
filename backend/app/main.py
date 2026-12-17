@@ -276,6 +276,24 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
+def _ip_da_requisicao(request: Request) -> str:
+    """IP real do cliente atrás do proxy do Render (P1.6).
+
+    O Render acrescenta o IP do cliente ao FIM do X-Forwarded-For; o
+    começo da cadeia é o que o cliente mandou e pode ser forjado, então
+    o valor confiável é o ÚLTIMO elemento. Sem o header (rodando local,
+    sem proxy), vale o endereço da conexão — local, quem forjar o
+    header só escapa do próprio limite de teste. Valor inválido no fim
+    da cadeia cai para o endereço da conexão, nunca para o forjado."""
+    import ipaddress as _ipaddress
+    cadeia = (request.headers.get("x-forwarded-for") or "").split(",")
+    ultimo = cadeia[-1].strip() if cadeia else ""
+    try:
+        return str(_ipaddress.ip_address(ultimo))
+    except ValueError:
+        return request.client.host if request.client else "?"
+
+
 def _usuario_out(u: User) -> UsuarioOut:
     return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)))
 
@@ -308,15 +326,14 @@ def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
 @app.post("/auth/entrar", response_model=AuthOut)
 def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     email = auth_svc.normalizar_email(data.email)
-    ip = request.client.host if request.client else "?"
-    chave = f"{email}|{ip}"
-    if auth_svc.login_bloqueado(chave):
+    ip = _ip_da_requisicao(request)
+    if auth_svc.login_bloqueado(email, ip):
         raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
     user = db.query(User).filter_by(email=email).first()
     if not auth_svc.conferir_ou_queimar(data.senha or "", user):
-        auth_svc.registrar_falha(chave)
+        auth_svc.registrar_falha(email, ip)
         raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
-    auth_svc.limpar_falhas(chave)
+    auth_svc.limpar_falhas(email, ip)
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
@@ -327,7 +344,7 @@ class _SupabaseGoogleIn(_BaseModel):
     senha_atual: str = ""
 
 @app.post("/auth/supabase-google", response_model=AuthOut)
-def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db)):
+def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Session = Depends(get_db)):
     """Login com Google via Supabase Auth.
 
     O frontend autentica no Supabase (provider Google) e manda o
@@ -374,9 +391,17 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db
         db.add(user); db.commit(); db.refresh(user)
     elif not getattr(user, "email_verificado", False):
         # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
+        # P1.6: mesmo freio do login — senha atual errada repetida pausa
+        # a origem; sem senha é só o pedido de vínculo, não conta falha.
+        ip = _ip_da_requisicao(request)
+        if auth_svc.login_bloqueado(email, ip):
+            raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
         if not auth_svc.conferir_senha(data.senha_atual or "", user.password_hash):
+            if data.senha_atual:
+                auth_svc.registrar_falha(email, ip)
             raise HTTPException(409, "VINCULAR: Já existe uma conta com este e-mail e senha. "
                                      "Para vincular o Google a ela, informe a senha atual da conta uma única vez.")
+        auth_svc.limpar_falhas(email, ip)
         user.email_verificado = True
         if nome and not (user.name or "").strip():
             user.name = nome
@@ -399,7 +424,7 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
     "entrega": "indisponivel" (igual para qualquer e-mail) diz a
     verdade em vez de fingir envio."""
     email = auth_svc.normalizar_email(data.email)
-    ip = request.client.host if request.client else "?"
+    ip = _ip_da_requisicao(request)  # P1.6: IP real, não o do proxy
     chave = f"{email}|{ip}"
     configurado = auth_svc.email_configurado()
     if not auth_svc.reset_bloqueado(chave):

@@ -3,9 +3,10 @@
 - Senha: scrypt com salt aleatório (nunca texto puro, nunca logada).
 - Token de sessão: aleatório longo; no banco fica só o SHA-256 dele.
   Logout apaga a sessão (revoga). Validade de 90 dias.
-- Limite de tentativas de login em memória (por e-mail + IP): proteção
-  básica contra chute de senha. Em mais de uma instância do backend o
-  limite vale por instância — suficiente para o uso pessoal atual.
+- Limite de tentativas de login em memória (conta, conta+IP e IP — P1.6):
+  proteção básica contra chute de senha sem trancar o dono pelo ataque
+  de outro. Em mais de uma instância do backend o limite vale por
+  instância — suficiente para o uso pessoal atual.
 """
 import hashlib
 import hmac
@@ -92,24 +93,56 @@ def revogar_token(db, token: str) -> None:
 
 
 # ------------------------------------------------- limite de tentativas
-_MAX_FALHAS = 8
+# P1.6: três camadas na mesma janela de 10 min, em memória do processo
+# (reiniciar zera a janela, mesmo padrão do teto de uso do P0.2).
+# Antes era só e-mail|IP com o IP do proxy do Render — igual para todo
+# mundo — e 8 erros de um atacante trancavam o dono junto.
+# - conta+IP 8: quem erra repetido da mesma origem pausa; o dono, de
+#   outro IP e com a senha certa, entra normal.
+# - conta 30: força bruta distribuída (muitos IPs) desacelera para no
+#   máximo 30 chutes/10min na conta. O preço: sob ataque sustentado o
+#   dono também espera a janela deslizar (até 10 min, nunca tranca
+#   indefinida — tentativa bloqueada não renova a janela). Login pelo
+#   Google já vinculado não passa por aqui e segue como saída.
+# - IP 30: um IP chutando muitas contas (spraying) pausa, sem bloquear
+#   quem vem de outro IP.
+_MAX_FALHAS_PAR = 8
+_MAX_FALHAS_CONTA = 30
+_MAX_FALHAS_IP = 30
 _JANELA_SEG = 10 * 60
 _falhas: dict[str, list[float]] = {}
 
 
-def login_bloqueado(chave: str) -> bool:
+def _chaves(email: str, ip: str) -> tuple[tuple[str, int], ...]:
+    return ((f"par:{email}|{ip}", _MAX_FALHAS_PAR),
+            (f"conta:{email}", _MAX_FALHAS_CONTA),
+            (f"ip:{ip}", _MAX_FALHAS_IP))
+
+
+def login_bloqueado(email: str, ip: str) -> bool:
     agora = time.time()
-    recentes = [t for t in _falhas.get(chave, []) if agora - t < _JANELA_SEG]
-    _falhas[chave] = recentes
-    return len(recentes) >= _MAX_FALHAS
+    bloqueado = False
+    for chave, teto in _chaves(email, ip):
+        recentes = [t for t in _falhas.get(chave, []) if agora - t < _JANELA_SEG]
+        if recentes:
+            _falhas[chave] = recentes
+        else:
+            _falhas.pop(chave, None)
+        bloqueado = bloqueado or len(recentes) >= teto
+    return bloqueado
 
 
-def registrar_falha(chave: str) -> None:
-    _falhas.setdefault(chave, []).append(time.time())
+def registrar_falha(email: str, ip: str) -> None:
+    agora = time.time()
+    for chave, _teto in _chaves(email, ip):
+        _falhas.setdefault(chave, []).append(agora)
 
 
-def limpar_falhas(chave: str) -> None:
-    _falhas.pop(chave, None)
+def limpar_falhas(email: str, ip: str) -> None:
+    # Acerto zera conta e par; o contador do IP fica (é evidência de
+    # spraying daquela origem, não do dono).
+    _falhas.pop(f"conta:{email}", None)
+    _falhas.pop(f"par:{email}|{ip}", None)
 
 
 # ------------------------------------------- recuperação de senha + termos
