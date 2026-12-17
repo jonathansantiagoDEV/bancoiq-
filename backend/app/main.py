@@ -660,7 +660,7 @@ def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) 
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
     for f in targets:
-        qs = db.query(Question).filter_by(source_file_id=f.id).all()
+        qs = db.query(Question).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).all()
         applied += answer_key.apply_key(qs, key)
         saneamento.revalidar(qs)
         names.append(f.original_name)
@@ -681,7 +681,7 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid))
-            qs = db.query(Question).filter_by(source_file_id=record.id).all()
+            qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
             db.commit()
@@ -690,6 +690,15 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
 
 
 def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
+    """Transação única (P0.3): ou reprocessa inteiro, ou nada muda."""
+    try:
+        return _build_questions(db, record, permitir_ia)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
     if answer_key.key_base(record.original_name):
         return link_answer_file(db, record, permitir_ia)
@@ -703,8 +712,10 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     # respostas já dadas nas questões antigas deste arquivo: guardadas pela chave do enunciado
     old_attempts: dict[str, list[int]] = {}
     old_meta: dict[str, dict] = {}
+    antigas: list[tuple[str, Question]] = []
     if old_ids:
         for oq in db.query(Question).filter(Question.id.in_(old_ids)).all():
+            antigas.append((curadoria.chave(oq.statement, curadoria.opcoes_de(oq)), oq))
             k = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
             old_attempts.setdefault(k, []).extend(a for (a,) in db.query(Attempt.id).filter_by(question_id=oq.id).all())
             # etiqueta de prova da questão antiga sobrevive ao reprocessar
@@ -717,16 +728,20 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     for xid, stmt, oa, ob, oc, od, oe in (db.query(
             Question.id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e)
-            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]))
+            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
+                    Question.arquivada.isnot(True))
             .yield_per(500)):
         existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = xid
     novas: list[tuple[str, Question]] = []
+    alvo_por_chave: dict[str, int] = {}  # chave -> questão que fica (nova ou já existente)
     duplicadas = problemas = 0
     for q in parsed["questions"]:
         saneamento.curar(q, record.extracted_text or "")
         k = curadoria.chave(q["statement"], q["options"])
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
+            if k in existentes:
+                alvo_por_chave.setdefault(k, existentes[k])
             continue
         o = q["options"]
         problemas += 1 if q["problems"] else 0
@@ -746,13 +761,52 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
         db.add(nq)
         novas.append((k, nq))
     db.flush()
+    for k, nq in novas:
+        alvo_por_chave[k] = nq.id
     if old_ids:
-        # o histórico de respostas passa para a questão nova equivalente; o que não tiver par é apagado
-        for k, nq in novas:
-            if old_attempts.get(k):
-                db.query(Attempt).filter(Attempt.id.in_(old_attempts[k])).update({Attempt.question_id: nq.id}, synchronize_session=False)
-        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
-        db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
+        # P0.3: histórico (attempt, revisão espaçada, simulado) passa para a
+        # questão equivalente que fica — nova ou já existente em outro
+        # arquivo. Sem par, questão com histórico é arquivada (não destruída);
+        # sem par e sem histórico, apaga. Colisão de unique: revisão mantém a
+        # mais avançada somando erros; simulado não duplica a questão e
+        # preserva a resposta já dada.
+        for k, oq in antigas:
+            alvo = alvo_por_chave.get(k)
+            if alvo and alvo != oq.id:
+                db.query(Attempt).filter_by(question_id=oq.id).update(
+                    {Attempt.question_id: alvo}, synchronize_session=False)
+                for rev in db.query(RevisaoEspacada).filter_by(question_id=oq.id).all():
+                    outra = (db.query(RevisaoEspacada)
+                             .filter_by(owner_id=rev.owner_id, question_id=alvo).first())
+                    if outra is None:
+                        rev.question_id = alvo
+                    else:
+                        if (rev.etapa or 0) > (outra.etapa or 0):
+                            outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
+                            outra.acertos_seguidos = rev.acertos_seguidos
+                        outra.erros = (outra.erros or 0) + (rev.erros or 0)
+                        outra.concluida = bool(outra.concluida and rev.concluida)
+                        db.delete(rev)
+                for sq in db.query(SimuladoQuestao).filter_by(question_id=oq.id).all():
+                    outra_sq = (db.query(SimuladoQuestao)
+                                .filter_by(simulado_id=sq.simulado_id, question_id=alvo).first())
+                    if outra_sq is None:
+                        sq.question_id = alvo
+                    else:
+                        if not outra_sq.resposta and sq.resposta:
+                            outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
+                            outra_sq.attempt_id = sq.attempt_id
+                        outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar or sq.marcada_revisar)
+                        db.delete(sq)
+                db.flush()
+                db.delete(oq)
+            elif (db.query(Attempt.id).filter_by(question_id=oq.id).first()
+                  or db.query(RevisaoEspacada.id).filter_by(question_id=oq.id).first()
+                  or db.query(SimuladoQuestao.id).filter_by(question_id=oq.id).first()):
+                oq.arquivada = True
+            else:
+                db.delete(oq)
+        db.flush()
     validas = len(novas) - problemas
     pendentes = sum(1 for _, x in novas if not x.correct_option
                     and "alternativas faltando" not in (x.review_reasons or "")
@@ -766,7 +820,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     from_key = apply_pending_key(db, record) if novas else 0
     if from_key:
         # gabarito separado pode liberar questões que estavam aguardando
-        qs = db.query(Question).filter_by(source_file_id=record.id).all()
+        qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
         parsed = {**parsed,
                   "found": sum(1 for x in qs if not x.needs_review),
                   "pending_answer": sum(1 for x in qs if not x.correct_option
@@ -976,9 +1030,9 @@ def imports_status():
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
-    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
@@ -1627,7 +1681,7 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 @app.get("/stats", response_model=StatsOut)
 def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
@@ -1698,7 +1752,7 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 
 @app.get("/questions", response_model=list[QuestionOut])
 def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True))
+    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
 
 
@@ -1728,7 +1782,7 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
-    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
+    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
@@ -1772,7 +1826,7 @@ def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db:
 @app.get("/acervo/problemas")
 def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).order_by(Question.id).all()
+    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
     return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
                  numero=q.source_question_number, disciplina=q.subject,
@@ -1808,7 +1862,7 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
 def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
     cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
-        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).group_by(Question.subject).all())
+        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.subject).all())
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]

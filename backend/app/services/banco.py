@@ -76,10 +76,10 @@ def status(db: Session, dono: str) -> dict:
     from sqlalchemy import func
     pessoal = (db.query(func.count(Question.id))
                .filter(Question.owner_id == dono,
-                       Question.needs_review.isnot(True)).scalar() or 0)
+                       Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     base = (db.query(func.count(Question.id))
             .filter(Question.owner_id == OWNER_BASE,
-                    Question.needs_review.isnot(True)).scalar() or 0)
+                    Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     ativada = base_ativada(db, dono)
     return {"base_ativada": ativada, "questoes_pessoais": pessoal,
             "questoes_base": base,

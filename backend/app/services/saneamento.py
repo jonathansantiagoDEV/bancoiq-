@@ -14,6 +14,7 @@ COLUNAS_NOVAS = {
     "needs_review": "BOOLEAN DEFAULT FALSE",
     "review_reasons": "TEXT DEFAULT ''",
     "original_subject": "VARCHAR(160) DEFAULT ''",
+    "arquivada": "BOOLEAN DEFAULT FALSE",  # P0.3: histórico sem par no reprocessar
 }
 
 
@@ -28,6 +29,7 @@ def garantir_colunas(engine) -> None:
             if nome not in existentes:
                 con.execute(text(f"ALTER TABLE questions ADD COLUMN {nome} {tipo}"))
         con.execute(text("UPDATE questions SET needs_review = FALSE WHERE needs_review IS NULL"))
+        con.execute(text("UPDATE questions SET arquivada = FALSE WHERE arquivada IS NULL"))
 
 
 def curar(q: dict, fonte: str | None = None) -> dict:
@@ -58,6 +60,8 @@ def motivos(q: dict) -> str:
 def revalidar(qs: list[Question]) -> None:
     """Recalcula 'com problema' depois que um gabarito separado foi aplicado."""
     for q in qs:
+        if getattr(q, "arquivada", False):
+            continue  # arquivada não volta ao acervo por revalidação (P0.3)
         d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option, "explanation": q.explanation}
         p, a = C.problemas(d), C.avisos(d)
         q.needs_review = bool(p)
@@ -123,7 +127,8 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
 
 
 def sanear(db: Session, owner: str, aplicar: bool) -> dict:
-    todas = db.query(Question).filter_by(owner_id=owner).order_by(Question.id).all()
+    todas = (db.query(Question).filter_by(owner_id=owner)
+             .filter(Question.arquivada.isnot(True)).order_by(Question.id).all())  # arquivada fora do saneamento (P0.3)
     fontes = {f.id: f.extracted_text or "" for f in db.query(SourceFile).filter_by(owner_id=owner).all()}
     antes_total = len(todas)
     antes_ativas = sum(1 for q in todas if not q.needs_review)

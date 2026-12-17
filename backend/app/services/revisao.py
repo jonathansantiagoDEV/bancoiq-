@@ -113,7 +113,7 @@ def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
               .join(Question, Question.id == RevisaoEspacada.question_id)
               .filter(RevisaoEspacada.owner_id == dono,
                       RevisaoEspacada.concluida.isnot(True),
-                      Question.needs_review.isnot(True))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
               .all())
     vencidas, proximas = [], []

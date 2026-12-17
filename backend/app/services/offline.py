@@ -68,7 +68,7 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
     q = (db.query(Question)
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
-                 Question.needs_review.isnot(True),
+                 Question.needs_review.isnot(True), Question.arquivada.isnot(True),
                  Question.correct_option.isnot(None)))
     if disciplina:
         q = q.filter(Question.subject == disciplina)

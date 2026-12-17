@@ -96,7 +96,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
     aluno, fila de revisão e última prática."""
     questoes = (db.query(Question.id, Question.subject, Question.topic)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
-                        Question.needs_review.isnot(True)).all())
+                        Question.needs_review.isnot(True), Question.arquivada.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
     for qid, disciplina, topico in questoes:
@@ -631,7 +631,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
             _chave = _banco.chave_enunciado(q.statement)
@@ -719,7 +719,7 @@ def indice_busca(db: Session, dono: str) -> dict:
     questoes, vistos = [], set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         chave = _banco.chave_enunciado(q.statement)
         if chave and chave in vistos:

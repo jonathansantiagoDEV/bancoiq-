@@ -223,7 +223,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
     # fora do simulado. Contexto órfão (instrução sem texto-base) fora.
     pool_bruto = (db.query(Question)
             .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
-                    Question.needs_review.isnot(True),
+                    Question.needs_review.isnot(True), Question.arquivada.isnot(True),
                     Question.correct_option.isnot(None))
             .all())
     pool_filtrado = [q for q in pool_bruto

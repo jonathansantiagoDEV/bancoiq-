@@ -316,7 +316,7 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
                sempre: tuple = ()) -> list[dict]:
     coluna = DIMENSOES[dimensao]
     q = (db.query(coluna, func.count(Question.id))
-         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
+         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
         q = q.filter(Question.fonte == "oficial_fcc")
@@ -345,7 +345,7 @@ def facetas(db: Session, owner: str, filtros: dict) -> dict:
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
     base = (db.query(Question.id)
-            .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True)))
+            .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     ids = [i for (i,) in aplicar_filtros(base, filtros).order_by(Question.id).all()]
     fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES)
     anos = _contagens(db, owner, filtros, "ano")
