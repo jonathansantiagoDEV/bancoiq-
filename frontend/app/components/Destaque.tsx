@@ -680,7 +680,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
   // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
-  return <div data-marcador-ui className={emFaixa ? "relative z-40 shrink-0" : "sticky top-2 z-40 max-w-full"}>
+  return <div data-marcador-ui className={emFaixa ? "static z-40 shrink-0" : "sticky top-2 z-40 max-w-full"}>
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
@@ -690,7 +690,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute right-0 top-full z-50 mt-2 w-[min(92vw,560px)]" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
+      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-auto max-w-[560px]" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Comentários</span>
         <button type="button" onClick={fechar}

@@ -453,52 +453,47 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const card = "min-w-0 rounded-2xl bg-white p-3 shadow-sm sm:p-3.5";
 
   if (law || err) return <div className={card}>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5">
     <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
       scrollSalvoRef.current = 0;
       try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
       className="flex min-h-[44px] min-w-[185px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700"><ChevronLeft size={16} /> Voltar à lista</button>
-    {law && (buscaArtigos || term || filtroAtivo || arts.trim()) && <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
-        {buscaArtigos && <>
-          <button type="button" onClick={() => setFiltroAtivo(busca.trim())}
-            className="min-h-[38px] rounded-full bg-blue-600 px-3.5 font-semibold text-white shadow-sm">Mostrar só {temPartes ? "esse trecho" : `art. ${busca.trim()}`}</button>
-          <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ articles: busca.trim() })}
-            title={temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`} aria-label={temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`}
-            className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> {temPartes ? busca.trim() : `art. ${busca.trim()}`}</button>
-        </>}
+    {law && <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+        <button type="button" disabled={!buscaArtigos} onClick={() => buscaArtigos && setFiltroAtivo(busca.trim())}
+          title={buscaArtigos ? "Mostrar só os artigos/trechos digitados" : "Digite um artigo ou trecho na busca (ex.: 5,11) para mostrar só ele"}
+          className="min-h-[38px] rounded-full bg-blue-600 px-3.5 font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">Mostrar só {buscaArtigos ? (temPartes ? "esse trecho" : `art. ${busca.trim()}`) : "art."}</button>
+        <button type="button" disabled={pdfBusy || !(buscaArtigos || term || arts.trim())}
+          onClick={() => arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : gerarPdf({ term })}
+          title={buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Digite um artigo/trecho ou marque artigos para gerar o PDF deles"}
+          aria-label="PDF dos artigos selecionados"
+          className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> {buscaArtigos ? (temPartes ? busca.trim() : `art. ${busca.trim()}`) : term ? `“${term.length > 14 ? term.slice(0, 14) + "…" : term}”` : arts.trim() ? `art. (${fmtMilhar(selected.size)})` : "art."}</button>
         {!buscaArtigos && term && <>
           <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
             className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">↑</button>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
             className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 bg-white font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">↓</button>
-          <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({ term })}
-            title={`PDF dos artigos com “${term}”`} aria-label={`PDF dos artigos com “${term}”`}
-            className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> “{term.length > 14 ? term.slice(0, 14) + "…" : term}”</button>
         </>}
-        {arts.trim() && <button type="button" disabled={pdfBusy} title={`PDF dos artigos marcados (${fmtMilhar(selected.size)})`} aria-label={`PDF dos artigos marcados (${fmtMilhar(selected.size)})`} onClick={() => gerarPdf({ articles: arts })}
-          className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
-          <FileDown size={16} /> art. ({fmtMilhar(selected.size)})</button>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
-        {selecaoGeracao && <>
-          {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-emerald-600"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
+        {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-emerald-600"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
           <span key={tipo} className="relative shrink-0">
-            <button type="button" disabled={gerando} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
-              onClick={() => setMenuQtd(menuQtd === tipo ? "" : tipo)} title={titulo} aria-label={titulo}
-              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-full ${cor} px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50`}>
+            <button type="button" disabled={gerando || !selecaoGeracao} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
+              onClick={() => setMenuQtd(menuQtd === tipo ? "" : tipo)}
+              title={selecaoGeracao ? titulo : "Selecione um artigo/trecho (busca ou caixinhas) para criar questões dele"}
+              aria-label={selecaoGeracao ? titulo : `${rotulo} — selecione um artigo ou trecho primeiro`}
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-full ${cor} px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40`}>
               {tipo === "banco" ? <Library size={16} /> : <Sparkles size={16} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={14} /></button>
-            {menuQtd === tipo && <span role="menu" aria-label="Quantidade de questões" className="absolute left-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-lg">
+            {menuQtd === tipo && selecaoGeracao && <span role="menu" aria-label="Quantidade de questões" className="absolute left-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-lg">
               {[5, 10, 20].map(n => <button key={n} type="button" role="menuitem" aria-pressed={qtdGeradas === n} title={`${n} questões`}
                 onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
                 className={`min-h-[38px] min-w-[42px] rounded-full px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>{n}</button>)}
             </span>}
           </span>))}
-        </>}
       </div>}
-    {law && <div className="relative z-30"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>}
-    {filtro && <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); }}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-white text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700" title="Ver lei toda" aria-label="Ver lei toda"><BookOpen size={18} /></button>}
+    {law && <div className="z-30"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>}
+    {law && <button type="button" disabled={!filtro} onClick={() => { setFiltroAtivo(""); setBusca(""); }}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-white text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40" title={filtro ? "Ver lei toda" : "Ver lei toda (sem filtro ativo)"} aria-label="Ver lei toda"><BookOpen size={18} /></button>}
     </div>
     <div className="mt-2 flex min-w-0 items-center gap-2 text-xl font-extrabold leading-tight sm:text-2xl"><Scale size={22} className="shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
