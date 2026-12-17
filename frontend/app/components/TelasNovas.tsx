@@ -41,6 +41,14 @@ function useLocal<T>(chave:string, inicial:T){
   return [valor,salvar] as const;
 }
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
+/** Percentual único em todas as telas: abaixo de 1% é sempre "<1%"
+ *  (nunca "0,5%" num lugar e "1%" em outro para o mesmo valor);
+ *  de 1% para cima, inteiro arredondado. */
+const fmtPct = (v: number) => !Number.isFinite(v) || v <= 0 ? "0%"
+  : v < 1 ? "<1%" : `${Math.round(v)}%`;
+/** Só a primeira letra maiúscula (pt-BR: "17 de dezembro de 2026",
+ *  nunca "17 de Dezembro De 2026" do capitalize palavra a palavra). */
+const maiusculaInicial = (v: string) => v ? v.charAt(0).toUpperCase() + v.slice(1) : v;
 const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const nomeArquivoLimpo = (nome: string) => {
   const semExt = (nome || "Arquivo importado").replace(/\.[a-z0-9]{2,5}$/i, "");
@@ -75,7 +83,7 @@ function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legen
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 font-bold text-slate-900">
         <CalendarDays size={18} className="shrink-0 text-violet-700" />
-        <span className="capitalize">{cursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
+        <span>{maiusculaInicial(cursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }))}</span>
       </div>
       <div className="flex items-center gap-1">
         <button onClick={() => mover(-1)} aria-label="Mês anterior" className="grid h-8 w-8 place-items-center rounded-full border border-slate-300 text-slate-700 hover:bg-violet-50"><ChevronLeft size={16} /></button>
@@ -154,8 +162,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
   const cobertura = p.topicos ? p.topicosPraticados/p.topicos*100 : 0;
-  const coberturaTxt = cobertura > 0 && cobertura < 0.5 ? "<1%"
-    : `${cobertura.toLocaleString("pt-BR", { maximumFractionDigits: cobertura < 10 ? 1 : 0 })}%`;
+  const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
@@ -349,8 +356,7 @@ function Planejamento(p:Props & {dias:number}){
     ["dia","Grade por dia","Cronograma oficial dia a dia (76 dias): principal, manutenção e Português de cada data.","Dia perdido empurra para hoje, sem dobrar a carga."],
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
-  const barraTxt = (valor:number,meta:number)=>{ const v=barra(valor,meta);
-    return v>0&&v<0.5?"<1%":`${Math.round(v)}%`; };
+  const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
   const _vigente = diaVigente(isoLocal(), concluidosCronograma(p.dono));
   const disciplinaHoje = _vigente?.disciplinaPrincipal || gradePadrao[hojeIdx];
   const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
@@ -420,7 +426,7 @@ function Planejamento(p:Props & {dias:number}){
             onClick={()=>alternarFeito(d)}
             className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
-          <div className="min-w-0 flex-1"><div className="line-clamp-2 break-words text-sm font-semibold leading-snug" title={d}>{d}</div>
+          <div className="min-w-0 flex-1"><div className="titulo-assunto titulo-assunto-2 text-sm font-semibold leading-snug" title={d}>{d}</div>
           <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
           <button onClick={()=>estudar(d)} className="shrink-0 rounded-full border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
@@ -446,7 +452,7 @@ function Planejamento(p:Props & {dias:number}){
               const faltaMin = Math.max(0,metaHoras*60-minutosSemana);
               const faltaQ = Math.max(0,metas.questoes-questoesSemana);
               return faltaMin===0&&faltaQ===0 ? "Metas da semana fechadas. O resto é revisão e erro."
-                : <>Faltam <b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b> e <b>{faltaQ} {plural(faltaQ,"questão","questões")}</b> em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {Math.ceil(faltaMin/diasRestantes)} min e {Math.ceil(faltaQ/diasRestantes)} questões por dia.</>; })()}
+                : <>Faltam <b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b> e <b>{faltaQ} {plural(faltaQ,"questão","questões")}</b> em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {Math.ceil(faltaMin/diasRestantes)} min e {Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")} por dia.</>; })()}
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -540,7 +546,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         ["Últimos 30 dias",fmt(soma(30)),soma(30)?"tempo registrado":"sem tempo registrado no mês"],
         ["Dias seguidos",String(seguidos),seguidos?"com tempo registrado":"registre hoje para começar a sequência"],
         ["Tentativas",String(tentativas),"respostas contando repetições"],
-        ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?(distintas>0&&distintas/p.questions.length<0.005?"<1% do acervo já visto":`${Math.round(distintas/p.questions.length*100)}% do acervo já visto`):"acervo vazio"],
+        ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
         ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?`${p.stats?.correct??0} certas em ${tentativas} tentativas`:"nasce da primeira questão"],
         ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)}min${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
   return <div className="space-y-4">
@@ -641,7 +647,7 @@ function Mural({dono,authToken}:{dono:string;authToken:string}){
             className="w-full rounded-full border border-slate-200 py-3 pl-11 pr-11 text-sm"/>
           {busca && <button onClick={()=>setBusca("")} aria-label="Limpar busca"
             className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15}/></button>}</div>
-        <p className="mt-3 text-xs font-semibold text-slate-500">{buscando?`Busca em todos os dias · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")}`:`${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})} · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")} · ${visiveis.filter(t=>t.feita).length} ${plural(visiveis.filter(t=>t.feita).length,"concluída","concluídas")}`}</p>
+        <p className="mt-3 text-xs font-semibold text-slate-500">{buscando?`Busca em todos os dias · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")}`:`${maiusculaInicial(new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")} · ${visiveis.filter(t=>t.feita).length} ${plural(visiveis.filter(t=>t.feita).length,"concluída","concluídas")}`}</p>
         {visiveis.length===0 ? <div className="py-5 text-center">
           <p className="text-sm leading-6 text-slate-600">{buscando?<span>Nenhuma tarefa com esse texto. <button onClick={()=>setBusca("")} className="font-bold text-violet-700 underline">Limpar a busca</button></span>:tarefas.length?"Nada neste dia. Toque em outro dia no calendário, adicione acima ou pegue uma pronta:":"Nenhuma tarefa ainda. Pegue uma pronta ou adicione a sua acima — fica no dia selecionado."}</p>
           {!buscando && <div className="mt-3 flex flex-wrap justify-center gap-1.5">
@@ -701,7 +707,7 @@ function Estante(p:Props){
     </div>
     {porDisciplina.length>0 && <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-bold">Questões por disciplina · {p.questions.length} no acervo</div>
+        <div className="font-bold">Questões por disciplina · {p.questions.length} {plural(p.questions.length,"questão","questões")} no acervo</div>
         <span className="relative">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
           <input value={buscaDisc} onChange={e=>setBuscaDisc(e.target.value)} placeholder="Buscar disciplina"
@@ -1104,7 +1110,7 @@ function Flashcards(p:Props){
       : estudando && cardAtual
       ? <div className="mx-auto w-full max-w-2xl">
           <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-600">
-            <span>Card {(idx%baralho.length)+1} de {baralho.length} · {vencidos} vencidos hoje</span>
+            <span>Card {(idx%baralho.length)+1} de {baralho.length} · {vencidos} {plural(vencidos,"vencido","vencidos")} hoje</span>
             <button onClick={()=>setEstudando(false)} className="font-bold text-violet-700 underline">Voltar ao baralho</button></div>
           <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full rounded-full bg-violet-600 transition-all"
@@ -1182,7 +1188,7 @@ function Flashcards(p:Props){
             {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).slice(0,60).map(c=><li key={c.id}
               className="card-interativo flex min-h-[96px] flex-col rounded-2xl bg-white p-4 shadow-sm">
               <span className="flex items-center justify-between gap-2">
-                <span className="line-clamp-2 min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{c.disciplina}</span>
+                <span className="titulo-assunto titulo-assunto-2 min-w-0 text-xs font-bold uppercase tracking-wider text-violet-700" title={c.disciplina}>{c.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">{(c as CardManual).tipo ? {prazo:"prazo seco",lei:"lei",conceito:"conceito",excecao:"pegadinha"}[(c as CardManual).tipo!] || c.origem : c.origem}</span></span>
               <span className={`mt-2 whitespace-pre-line break-words text-sm font-semibold leading-6 text-slate-900 ${expandido===c.id?"":"line-clamp-4"}`}><TextoFormatado texto={c.frente}/></span>
               {c.frente.length>220 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}

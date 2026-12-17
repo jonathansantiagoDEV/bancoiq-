@@ -170,19 +170,19 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
             <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= passo ? "bg-violet-600" : "bg-slate-200 dark:bg-white/15"}`} />
           ))}
         </div>
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex flex-nowrap items-center gap-1.5 sm:gap-2">
           <button onClick={fechar}
-            className="rounded-full px-3 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10">
+            className="tour-pular shrink-0 whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10 sm:px-3">
             Pular tour
           </button>
-          <span className="flex-1" />
+          <span className="min-w-0 flex-1" />
           <button onClick={() => setPasso(p => Math.max(p - 1, 0))} disabled={passo === 0}
-            className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">
-            <ChevronLeft size={16} /> Voltar
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-60 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10 sm:px-4">
+            <ChevronLeft size={16} className="shrink-0" /> Voltar
           </button>
           <button data-tour-proximo
             onClick={() => ultimo ? fechar() : setPasso(p => p + 1)}
-            className="inline-flex min-h-[42px] items-center gap-1 rounded-full bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700">
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700 sm:px-5">
             {ultimo ? "Concluir" : "Próximo"} {!ultimo && <ChevronRight size={16} />}
           </button>
         </div>

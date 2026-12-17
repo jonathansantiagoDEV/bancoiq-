@@ -190,7 +190,7 @@ const fmtMinutos = (min:number) => min<1 ? "0 min" : min<60 ? `${Math.floor(min)
   : `${Math.floor(min/60)}h${String(Math.floor(min%60)).padStart(2,"0")}`;
 
 export default function Home() {
- const [view,setView] = useState<View>("painel");
+ const [view,setView] = useState<View>(()=>{ try{ return TELA_POR_ROTA[rotaDoHash()] || "painel"; }catch{ return "painel"; } });
  const [menuMais,setMenuMais] = useState(false);
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
  const [loaded,setLoaded] = useState(false);
@@ -276,6 +276,7 @@ export default function Home() {
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [tourAberto,setTourAberto] = useState(false); // tour guiado (botão ?)
  const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{ return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1"; }catch{ return true; } });
+ const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return localStorage.getItem("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
  const alternarSidebar = () => setSidebarRecolhida(v=>{ try{ localStorage.setItem("bancoiq_sidebar_recolhida", v?"0":"1"); }catch{} return !v; });
  const [bancoStatus,setBancoStatus] = useState<{base_ativada:boolean;questoes_pessoais:number;questoes_base:number;total:number}|null>(null);
@@ -847,7 +848,53 @@ export default function Home() {
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
  };
- const entrarComoVisitante = () => { try{ localStorage.setItem("bancoiq_visitante","1"); }catch{} setMostrarLanding(false); };
+ const residuoVisitante = () => {
+   // Dado antigo de visitante NESTE aparelho (teste ou uso anterior):
+   // respostas no servidor sob o id local + chaves locais do visitante.
+   let respostas = Math.max(apiStats?.attempts ?? 0, history?.answered_ids?.length ?? 0);
+   let local = false;
+   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
+     if(/_aluno:|_visitante($|_)|bancoiq_topicos_custom_visitante/.test(k)
+        && !/bancoiq_(token|usuario|visitante)$/.test(k)){
+       const v=localStorage.getItem(k)||"";
+       if(v && v!=="[]" && v!=="{}" && v!=="0") local=true; } } }catch{}
+   return { tem: respostas>0 || local, respostas };
+ };
+ const entrarComoVisitante = () => {
+   // Visitante novo não herda resíduo em silêncio: se este aparelho já
+   // tem dados de visitante, a pessoa escolhe começar zerada ou
+   // continuar com os dados deste aparelho (rotulados como tais).
+   try{ if(!usuario && !authToken && localStorage.getItem("bancoiq_visitante")!=="1"){
+     const r = residuoVisitante();
+     if(r.tem){ setVisitanteEscolha({respostas:r.respostas}); return; } } }catch{}
+   try{ localStorage.setItem("bancoiq_visitante","1"); }catch{}
+   setVisitanteEscolha(null); setAuthModal(false); setMostrarLanding(false);
+ };
+ const continuarComDadosDoAparelho = () => {
+   try{ localStorage.setItem("bancoiq_visitante","1"); }catch{}
+   setVisitanteEscolha(null); setAuthModal(false); setMostrarLanding(false);
+ };
+ const comecarVisitanteZerado = () => {
+   // Novo id de visitante = progresso zerado de verdade. NADA é
+   // apagado: o dado antigo fica no servidor sob o id anterior e as
+   // chaves locais são guardadas com outro prefixo (recuperáveis),
+   // só deixam de ser carregadas. Conta (user:) não é tocada.
+   try{
+     const carimbo = Date.now();
+     const chaves:string[] = [];
+     for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
+       if(/_aluno:|_visitante($|_)|bancoiq_topicos_custom_visitante/.test(k)
+          && k!=="bancoiq_visitante") chaves.push(k); }
+     chaves.forEach(k=>{ const v=localStorage.getItem(k);
+       if(v!==null){ localStorage.setItem(`bancoiq_residuo_guardado_${carimbo}_${k}`, v);
+         localStorage.removeItem(k); } });
+     const novo = (crypto as any).randomUUID ? crypto.randomUUID().replace(/-/g,"")
+       : Math.random().toString(36).slice(2)+Date.now().toString(36);
+     localStorage.setItem("bancoiq_aluno", novo);
+     localStorage.setItem("bancoiq_visitante","1");
+   }catch{}
+   window.location.reload();
+ };
  const trazerProgresso = async () => {
    try{
      const r = await fetch(`${API}/auth/reivindicar`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({aluno:alunoId()})});
@@ -932,7 +979,7 @@ export default function Home() {
      await salvarPacote({ dono:donoOffline, disciplina:dados.disciplina||"", nivel:dados.nivel||"",
        total:dados.total, tamanhoBytes:dados.tamanho_bytes, baixadoEm:dados.baixado_em, questoes:dados.questoes });
      await recarregarOffline();
-     setOfflineMsg(`Pacote baixado: ${dados.total} questões neste aparelho, com gabarito comentado. Você pode estudar sem internet; as respostas serão sincronizadas quando a conexão voltar.`);
+     setOfflineMsg(`Pacote baixado: ${plural(dados.total,"questão","questões")} neste aparelho, com gabarito comentado. Você pode estudar sem internet; as respostas serão sincronizadas quando a conexão voltar.`);
    }catch(e){
      setOfflineMsg(e instanceof TypeError
        ? "Sem conexão com o servidor para baixar o pacote. Conecte e tente de novo."
@@ -1222,7 +1269,7 @@ export default function Home() {
             ["Questões pessoais importadas", bancoStatus?bancoStatus.questoes_pessoais.toLocaleString("pt-BR"):"sem dados"],
             ["Arquivos importados", sources.length.toLocaleString("pt-BR")],
             ["Respostas registradas", apiStats?apiStats.attempts.toLocaleString("pt-BR"):"sem dados"],
-            ["Pacote offline neste aparelho", pacote?`${pacote.questoes.length.toLocaleString("pt-BR")} questões`:"nenhum baixado"],
+            ["Pacote offline neste aparelho", pacote?plural(pacote.questoes.length,"questão","questões"):"nenhum baixado"],
             ["Preferências e sessão salvas", fmtBytes(usoArmazenamento?.local)]] as const).map(([rotulo,valor])=>
           <div key={rotulo} className="flex flex-wrap justify-between gap-2 border-b border-slate-200/60 pb-2 last:border-0 last:pb-0">
            <dt className="text-slate-500">{rotulo}</dt><dd className="font-semibold text-slate-800">{valor}</dd>
@@ -1360,10 +1407,26 @@ export default function Home() {
     </>}
    </div>
   </div>);
+ const visitanteDialog = visitanteEscolha && (
+  <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/50 p-4" onClick={()=>setVisitanteEscolha(null)}>
+   <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <h3 className="text-center text-lg font-bold text-slate-900">Este aparelho já tem dados de visitante</h3>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">
+      {visitanteEscolha.respostas>0
+        ? <>Encontramos <b>{plural(visitanteEscolha.respostas,"resposta registrada","respostas registradas")}</b> como visitante neste aparelho. </>
+        : <>Encontramos progresso guardado como visitante neste aparelho. </>}
+      Você pode continuar com esses dados — eles ficam rotulados como <b>dados deste aparelho</b> — ou começar como visitante novo, zerado. Nada é apagado: o dado antigo fica guardado e só deixa de ser carregado.</p>
+    <div className="mt-6 grid gap-2.5">
+     <button autoFocus onClick={comecarVisitanteZerado} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Começar zerado (visitante novo)</button>
+     <button onClick={continuarComDadosDoAparelho} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar com os dados deste aparelho</button>
+     <button onClick={()=>setVisitanteEscolha(null)} className="px-4 py-1.5 text-xs font-semibold text-slate-500 underline-offset-4 hover:underline">Voltar</button>
+    </div>
+   </div>
+  </div>);
  if(mostrarLanding) return <><Landing logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
-  {authModal && modalConta}</>;
+  {authModal && modalConta}{visitanteDialog}</>;
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} larguraSidebar={sidebarRecolhida?72:224} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
@@ -1374,7 +1437,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
-      <span className="block truncate whitespace-nowrap text-[11px] leading-tight text-slate-500" title="DPE-PB · Técnico da Defensoria">DPE-PB · Técnico</span>
+      <span className="sidebar-subtitulo block text-[11px] leading-snug text-slate-500">DPE-PB · Técnico da Defensoria · v17.12</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1406,7 +1469,7 @@ export default function Home() {
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block truncate text-[13px] font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
-      <span className="block truncate text-[11px] leading-tight text-white/75">{usuario ? "Minha conta" : "Visitante neste aparelho"}</span>
+      <span className="sidebar-subtitulo block text-[11px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
    </div>
@@ -1428,7 +1491,7 @@ export default function Home() {
    </div>
   </header>
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[224px]"}`}>
-   <div className="conteudo-interno w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pb-10 lg:pt-6 2xl:px-6">
+   <div className="conteudo-interno w-full px-3 pb-32 pt-4 sm:px-5 sm:pt-5 lg:px-5 lg:pb-36 lg:pt-6 2xl:px-6">
    {!emProvaSimulado && <div className="barra-topo sticky top-0 z-30 mb-3.5 hidden items-center gap-2 px-1 py-2 lg:flex">
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-full border border-slate-200 bg-white/95 px-4 text-left text-sm text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700">
@@ -1547,7 +1610,7 @@ export default function Home() {
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
@@ -1556,7 +1619,7 @@ export default function Home() {
        <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({fmtNum(availableCount)})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Modo
-       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-40"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({historyEfetivo?pool.filter(x=>historyEfetivo.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({historyEfetivo?pool.filter(x=>!historyEfetivo.answered_ids.includes(x.id)).length:"…"})</option></select>
+       <select value={sessionMode} onChange={e=>setSessionMode(e.target.value as any)} disabled={!!poolIds && !poolAplicaModo} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-70"><option value="all">Todas as questões</option><option value="erros">Só meus erros ({historyEfetivo?pool.filter(x=>historyEfetivo.error_ids.includes(x.id)).length:"…"})</option><option value="nao">Só não respondidas ({historyEfetivo?pool.filter(x=>!historyEfetivo.answered_ids.includes(x.id)).length:"…"})</option></select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Nível
        <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos ({nivelCounts.all})</option><option value="medio">Médio ({nivelCounts.medio})</option><option value="superior">Superior ({nivelCounts.superior})</option></select>
@@ -1657,7 +1720,7 @@ export default function Home() {
        if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
        return <>
         <p className="mt-2 text-xs text-slate-500" role="status">{plural(filtradas.length,"questão","questões")}{termo?" na busca":""} · página {pagina} de {totalPaginas}</p>
-        <div className="mt-1 divide-y divide-slate-100">{visiveis.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700">{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>
+        <div className="mt-1 divide-y divide-slate-100">{visiveis.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-400" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>Q{x.id}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700" title={x.statement}>{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>
         {totalPaginas>1&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
          <button disabled={pagina<=1} onClick={()=>setAcervoPagina(pagina-1)} className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ChevronLeft size={16}/> Anterior</button>
          <span className="text-sm tabular-nums text-slate-500">{fmtNum((pagina-1)*porPagina+1)}–{fmtNum(Math.min(filtradas.length,pagina*porPagina))} de {fmtNum(filtradas.length)}</span>
@@ -1739,12 +1802,13 @@ export default function Home() {
   </div>
 
  {authModal && modalConta}
+ {visitanteDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
-    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{claimCount} respostas</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
+    <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{plural(claimCount,"resposta","respostas")}</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
      <button autoFocus onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
@@ -1812,7 +1876,7 @@ export default function Home() {
   <nav aria-label="Menu" className={`menu-inferior fixed inset-x-0 bottom-0 z-40 border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-cols-5">
     {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
-    <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
+    <button onClick={()=>setMenuMais(true)} aria-haspopup="dialog" aria-current={!["painel","topicos","resolver","acervo"].includes(view)?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${!["painel","topicos","resolver","acervo"].includes(view)?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${!["painel","topicos","resolver","acervo"].includes(view)?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;

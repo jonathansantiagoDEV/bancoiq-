@@ -29,6 +29,10 @@ cada questão vira UMA tentativa no histórico — branco conta como erro —
 e alimenta estatísticas e revisão espaçada como o treino, sem duplicar:
 entregar de novo devolve o mesmo resultado sem gerar tentativa nova.
 Abandonar (com confirmação na tela) não registra tentativa nenhuma.
+
+Legado: simulado iniciado no formato anterior (70 questões / 3h30)
+termina como começou — prazo, composição e nota máxima gravados são
+respeitados; só simulado NOVO nasce em 60 questões / 3h.
 """
 import hashlib
 import json
@@ -41,7 +45,12 @@ from sqlalchemy.orm import Session
 from ..models import Attempt, Question, Simulado, SimuladoQuestao
 from . import curadoria, revisao as revisao_svc
 
-DURACAO_PADRAO = 3 * 60 * 60  # 3 horas, como no edital
+DURACAO_PADRAO = 3 * 60 * 60  # 3 horas, como no edital (simulado NOVO)
+# Simulado antigo já em andamento no formato anterior (70 questões /
+# 3h30) NÃO é cortado no meio: ele termina com o prazo e a composição
+# gravados. O teto legado só existe para prazo absurdo (ex.: o bug das
+# 6h) não virar prova infinita — nunca para encurtar prova em curso.
+DURACAO_LEGADO_MAX = 3 * 60 * 60 + 30 * 60  # 3h30, formato anterior
 
 # Cotas por disciplina (aproximação do edital — ver docstring).
 COTAS = {
@@ -65,6 +74,8 @@ COTAS = {
 }
 PESOS = {"gerais": 1, "especificos": 2}
 TOTAIS = {"gerais": 20, "especificos": 40}
+TOTAL_QUESTOES = sum(TOTAIS.values())  # 60, como no edital
+assert all(sum(c.values()) == TOTAIS[b] for b, c in COTAS.items())
 ROTULOS = {"gerais": "Conhecimentos Gerais", "especificos": "Conhecimentos Específicos"}
 _FONTE_PRIORIDADE = {"oficial_fcc": 0, "inedita": 1, "material_john": 2, "": 3}
 
@@ -80,25 +91,35 @@ def _iso_z(dt: datetime | None) -> str | None:
     return dt.isoformat() + "Z" if dt else None
 
 
+def duracao_efetiva(simulado: Simulado) -> int:
+    """Duração gravada da prova, com teto legado: simulado novo nasce
+    com 3h (criar limita), antigo em andamento mantém os 3h30 dele, e
+    duração absurda (bug das 6h) é aparada em 3h30 — nunca abaixo do
+    que a prova em curso prometeu."""
+    return min(simulado.duracao_segundos or DURACAO_PADRAO,
+               DURACAO_LEGADO_MAX)
+
+
 def prazo_efetivo(simulado: Simulado) -> datetime | None:
-    """Prazo real da prova: nunca além de iniciado + duração (3h).
-    Corrige também simulado antigo gravado com prazo maior."""
+    """Prazo real da prova: nunca além de iniciado + duração gravada
+    (3h no formato atual; 3h30 no legado em andamento)."""
     if not simulado.prazo_em:
         return None
     if simulado.iniciado_em and simulado.duracao_segundos:
         teto = simulado.iniciado_em + timedelta(
-            seconds=min(simulado.duracao_segundos, DURACAO_PADRAO))
+            seconds=duracao_efetiva(simulado))
         return min(simulado.prazo_em, teto)
     return simulado.prazo_em
 
 
 def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
-    """Persiste o prazo corrigido se o gravado passar de 3h da largada."""
+    """Persiste o prazo corrigido só se o gravado passar do teto legado
+    (3h30 da largada). Prova antiga de 3h30 em andamento fica intacta."""
     efetivo = prazo_efetivo(simulado)
     if efetivo and simulado.prazo_em and efetivo < simulado.prazo_em:
         simulado.prazo_em = efetivo
-        if (simulado.duracao_segundos or 0) > DURACAO_PADRAO:
-            simulado.duracao_segundos = DURACAO_PADRAO
+        if (simulado.duracao_segundos or 0) > DURACAO_LEGADO_MAX:
+            simulado.duracao_segundos = DURACAO_LEGADO_MAX
         db.commit()
         db.refresh(simulado)
     return simulado
@@ -205,9 +226,27 @@ def montar(db: Session, dono: str, owner_acervo: str,
                     Question.needs_review.isnot(True),
                     Question.correct_option.isnot(None))
             .all())
-    pool = [q for q in pool_bruto
+    pool_filtrado = [q for q in pool_bruto
             if curadoria.disciplina_canonica(q.subject) in disciplinas
             and not contexto_orfao(q.statement)]
+    # Dedupe por enunciado normalizado: a mesma questão pode existir em
+    # duas linhas (acervo pessoal + base compartilhada, ids diferentes)
+    # e entrava duas vezes na mesma prova. Fica a de fonte prioritária
+    # (oficial primeiro), desempate pelo menor id. Enunciado vazio não
+    # deduplica (sem texto não dá para afirmar que é a mesma questão).
+    pool = []
+    enunciados_vistos: set[str] = set()
+    duplicadas_removidas = 0
+    for q in sorted(pool_filtrado,
+                    key=lambda x: (_FONTE_PRIORIDADE.get(x.fonte or "", 3),
+                                   x.id)):
+        chave = curadoria.norm(q.statement)
+        if chave and chave in enunciados_vistos:
+            duplicadas_removidas += 1
+            continue
+        if chave:
+            enunciados_vistos.add(chave)
+        pool.append(q)
     excluidas_orfao = sum(1 for q in pool_bruto
                           if curadoria.disciplina_canonica(q.subject) in disciplinas
                           and contexto_orfao(q.statement))
@@ -258,7 +297,9 @@ def montar(db: Session, dono: str, owner_acervo: str,
             "disciplinas": detalhe, "completado_com": completado,
         }
     composicao["total"] = len(escolhidas)
+    composicao["esperado"] = TOTAL_QUESTOES
     composicao["excluidas_contexto_orfao"] = excluidas_orfao
+    composicao["duplicadas_removidas"] = duplicadas_removidas
     return _agrupar_contextos(escolhidas), composicao
 
 
@@ -305,10 +346,12 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         "iniciado_em": _iso_z(simulado.iniciado_em),
         "prazo_em": _iso_z(prazo_efetivo(simulado)),
         "entregue_em": _iso_z(simulado.entregue_em),
-        "duracao_segundos": min(simulado.duracao_segundos or DURACAO_PADRAO,
-                                DURACAO_PADRAO),
+        # duração/restante da prova COMO ELA COMEÇOU: novo 3h, legado
+        # em andamento 3h30 (total/composição idem, vindos dos itens e
+        # dos campos gravados — nada é reescrito para 60 no meio).
+        "duracao_segundos": duracao_efetiva(simulado),
         "restante_segundos": max(0, min(
-            DURACAO_PADRAO,
+            duracao_efetiva(simulado),
             int((prazo_efetivo(simulado) - agora).total_seconds())))
         if simulado.status == "em_andamento" and prazo_efetivo(simulado) else 0,
         "tempo_usado_segundos": simulado.tempo_usado_segundos,
@@ -385,10 +428,10 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     agora = _agora(agora)
     itens = _itens(db, simulado)
     total = len(itens) or 1
-    tempo_usado = min(simulado.duracao_segundos,
+    tempo_usado = min(duracao_efetiva(simulado),
                       max(0, int((agora - simulado.iniciado_em).total_seconds())))
     if tempo_esgotado:
-        tempo_usado = simulado.duracao_segundos
+        tempo_usado = duracao_efetiva(simulado)
     por_questao = tempo_usado // total  # tempo médio, p/ estatística não zerar
     acertos = {"gerais": 0, "especificos": 0}
     for item, q in itens:

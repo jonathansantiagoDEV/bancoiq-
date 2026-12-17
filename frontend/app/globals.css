@@ -164,10 +164,10 @@ pre, table { max-width: 100%; }
 @keyframes cronometroCresce {
   from { transform: scale(.16); opacity: .4; border-radius: 50%; }
   60% { opacity: 1; }
-  to { transform: scale(1); opacity: 1; border-radius: 50%; }
+  to { transform: scale(1); opacity: 1; border-radius: 28px; }
 }
 @keyframes cronometroRecolhe {
-  from { transform: scale(1); opacity: 1; border-radius: 50%; }
+  from { transform: scale(1); opacity: 1; border-radius: 28px; }
   to { transform: scale(.16); opacity: .4; border-radius: 50%; }
 }
 .cronometro-painel { animation: cronometroCresce .38s cubic-bezier(.22,1.15,.36,1) both;
@@ -1285,3 +1285,65 @@ html.dark .grafico-disciplina:hover b{color:#ffffff;}
   nav[aria-label="Menu"] button>span:last-child{white-space:normal;overflow:visible;
     text-overflow:clip;font-size:11px;letter-spacing:-.01em;}
 }
+
+/* ===== Lote 17/12: rodapé, disabled, sigla, título, menu =====
+   Rodapé fixo nunca cobre o fim da rolagem: respiro inferior
+   generoso dentro da área que rola (todas as telas do shell),
+   além da margem que já reserva a altura da barra/menu inferior.
+   Vale também para âncoras/scrollIntoView (scroll-padding). */
+.conteudo-interno{padding-bottom:calc(112px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){
+  .conteudo-interno{padding-bottom:calc(var(--rodape-h) + 72px);}
+}
+main.app-shell>.conteudo-app{
+  scroll-padding-bottom:calc(128px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{scroll-padding-bottom:calc(var(--rodape-h) + 88px);}
+}
+html{scroll-padding-bottom:calc(128px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){html{scroll-padding-bottom:calc(var(--rodape-h) + 88px);}}
+
+/* Desabilitado com cara de desabilitado em qualquer tela: apagado,
+   dessaturado, sem sombra/hover — nunca parecendo ativo. */
+button:disabled,select:disabled,input:disabled,textarea:disabled,
+[aria-disabled="true"]{
+  cursor:not-allowed !important;opacity:.5;filter:saturate(.3);
+  box-shadow:none !important;}
+button:disabled:hover{transform:none !important;}
+select:disabled{background-color:#f1f5f9;color:#94a3b8;}
+html.dark select:disabled{background-color:#1e1836;color:#8b84a8;}
+
+/* Sigla da disciplina (ECA/CJI/…): contraste forte nos dois temas. */
+.sigla-disciplina{
+  background-color:#ede9fe;color:#4c1d95;
+  border:1px solid rgba(109,40,217,.28);white-space:nowrap;}
+html.dark .sigla-disciplina{
+  background-color:#3b2a6e;color:#f5f3ff;
+  border-color:rgba(196,181,253,.45);}
+
+/* Título de assunto cortado sempre com reticências (nunca corte seco),
+   com o título inteiro no title= do elemento. */
+.titulo-assunto{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+  overflow:hidden;text-overflow:ellipsis;overflow-wrap:break-word;}
+.titulo-assunto-2{-webkit-line-clamp:2;}
+
+/* Filtro de disciplinas: select nunca transborda a coluna. */
+.filtro-disciplina{max-width:100%;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Subtítulo lateral inteiro (quebra em 2 linhas, sem truncar). */
+.sidebar-app .sidebar-subtitulo{
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;}
+
+/* Um item de menu destacado por vez: sem fundo em item não ativo
+   (hover só onde há hover de verdade; foco não vira "selecionado"). */
+.sidebar-app .menu-item:not(.ativo){background-color:transparent;}
+@media(hover:none){
+  .sidebar-app .menu-item:not(.ativo):hover{background-color:transparent;}
+}
+.sidebar-app .menu-item:focus-visible{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
+nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
+  background-color:transparent;}
+
+/* Tour: Pular/Voltar/Próximo nunca quebram em duas linhas. */
+.tour-pular{white-space:nowrap;flex-shrink:0;}

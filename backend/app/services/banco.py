@@ -16,6 +16,7 @@ Visitante antigo com respostas registradas também mantém a base.
 from datetime import datetime
 from sqlalchemy.orm import Session
 from ..models import Attempt, BancoUsuario, Question, User
+from . import curadoria
 
 OWNER_BASE = "local-dev"
 _MARCADOR = "__migracao_banco_usuario__"
@@ -83,3 +84,100 @@ def status(db: Session, dono: str) -> dict:
     return {"base_ativada": ativada, "questoes_pessoais": pessoal,
             "questoes_base": base,
             "total": pessoal + (base if ativada else 0)}
+
+
+# ------------------------------------------- sessão filtrada e dedupe
+# Diagnóstico da mistura "Direitos Humanos trazendo Idoso/Administrativo"
+# e da mesma questão duplicada na sessão/busca:
+# 1) O filtro de disciplina NÃO é frouxo nem completa com outra matéria
+#    (metadados.aplicar_filtros casa apelidos exatos da disciplina
+#    canônica; a tela Resolver filtra subject === filtro). Questão de
+#    outro conteúdo numa sessão filtrada é classificação gravada
+#    (subject errado na linha) ou seleção por ids ativa (poolIds) —
+#    não é este serviço completando a sessão.
+# 2) Duplicidade: com a base ativada, owners_visiveis devolve
+#    [dono, OWNER_BASE]; a mesma questão importada no acervo pessoal e
+#    presente na base são DUAS linhas (ids diferentes, mesmo enunciado)
+#    e apareciam duas vezes na sessão e na busca.
+# As guardas abaixo são a regra única para sessão e busca: disciplina
+# pedida é exata (canônica), falta de questão é declarada (nunca
+# completada com outra disciplina) e duplicata cai por id e por
+# enunciado normalizado. São funções puras sobre objetos Question ou
+# dicts equivalentes, para a rota aplicar sem mudar o contrato.
+
+def chave_enunciado(statement: str | None) -> str:
+    """Enunciado normalizado (minúsculas, sem acento/pontuação) — a
+    chave de duplicata entre linhas de donos diferentes."""
+    return curadoria.norm(statement)
+
+
+def _campo(questao, nome: str):
+    return questao.get(nome) if isinstance(questao, dict) \
+        else getattr(questao, nome, None)
+
+
+def deduplicar_questoes(questoes: list) -> list:
+    """Remove repetidas por id e por enunciado normalizado, mantendo a
+    primeira ocorrência e a ordem. Enunciado vazio só deduplica por id
+    (sem texto não dá para afirmar que é a mesma questão)."""
+    saida = []
+    ids_vistos: set = set()
+    enunciados_vistos: set[str] = set()
+    for q in questoes or []:
+        qid = _campo(q, "id")
+        if qid is not None and qid in ids_vistos:
+            continue
+        chave = chave_enunciado(_campo(q, "statement")
+                                or _campo(q, "trecho") or "")
+        if chave and chave in enunciados_vistos:
+            continue
+        if qid is not None:
+            ids_vistos.add(qid)
+        if chave:
+            enunciados_vistos.add(chave)
+        saida.append(q)
+    return saida
+
+
+def filtrar_disciplina(questoes: list, disciplina: str) -> list:
+    """Só a disciplina pedida (comparação canônica: apelido antigo
+    conta como a disciplina do edital). NUNCA completa com outra."""
+    alvo = curadoria.disciplina_canonica(disciplina)
+    return [q for q in questoes or []
+            if curadoria.disciplina_canonica(
+                _campo(q, "subject") or _campo(q, "disciplina") or "")
+            == alvo]
+
+
+def montar_sessao_filtrada(questoes: list, disciplina: str,
+                           tamanho: int = 0) -> dict:
+    """Sessão de UMA disciplina, deduplicada, com a falta explícita.
+
+    tamanho=0 (ou maior que o acervo da disciplina) devolve tudo que
+    existe dela. Se faltar questão, `faltam` diz quantas e
+    `completado_com` fica vazio de propósito: sessão filtrada não é
+    completada com outra disciplina sem o aluno pedir e ver o aviso.
+    Quem chama numa rota de lista pode devolver só ["questoes"] (a
+    sessão sai mais curta, nunca misturada); quem tem tela para aviso
+    usa `faltam`."""
+    da_disciplina = deduplicar_questoes(
+        filtrar_disciplina(questoes, disciplina))
+    pedidas = int(tamanho or 0)
+    selecionadas = da_disciplina[:pedidas] if pedidas > 0 \
+        else da_disciplina
+    return {
+        "questoes": selecionadas,
+        "disciplina": curadoria.disciplina_canonica(disciplina),
+        "pedidas": pedidas or len(da_disciplina),
+        "entregues": len(selecionadas),
+        "disponiveis": len(da_disciplina),
+        "faltam": max(0, pedidas - len(selecionadas)) if pedidas else 0,
+        "completado_com": {},
+    }
+
+
+def deduplicar_resultados_busca(resultados: list) -> list:
+    """Busca global: mesma questão (id repetido ou enunciado/trecho
+    normalizado igual, ex.: cópia pessoal + cópia da base) aparece uma
+    vez só. Aceita dicts {id, trecho|statement} ou objetos Question."""
+    return deduplicar_questoes(resultados)

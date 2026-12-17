@@ -48,7 +48,12 @@ const alunoLocal = () => { try { return localStorage.getItem("bancoiq_aluno") ||
 // O servidor guarda UTC. Sem o "Z", o navegador lia o prazo como hora
 // local (UTC-3) e o cronômetro de 3h abria com 6h. Aceita com e sem Z
 // (servidor antigo) e nunca mostra mais que a duração da prova.
+// Formato atual (edital): 60 questões em 3h. Simulado antigo já em
+// andamento (70 questões / 3h30) termina como começou — o teto legado
+// abaixo só impede relógio absurdo, nunca encurta prova em curso.
 const DURACAO_MAX_SEGUNDOS = 3 * 60 * 60;
+const DURACAO_LEGADO_MAX_SEGUNDOS = 3 * 60 * 60 + 30 * 60;
+const TOTAL_QUESTOES = 60;
 const parseDataServidor = (v: string | null | undefined): number => {
   if (!v) return NaN;
   const comFuso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(v.trim()) ? v.trim() : `${v.trim()}Z`;
@@ -138,7 +143,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   useEffect(() => {
     if (!emProva || !simulado?.prazo_em) return;
     const prazo = parseDataServidor(simulado.prazo_em);
-    const teto = Math.min(simulado.duracao_segundos || DURACAO_MAX_SEGUNDOS, DURACAO_MAX_SEGUNDOS);
+    const teto = Math.min(simulado.duracao_segundos || DURACAO_MAX_SEGUNDOS, DURACAO_LEGADO_MAX_SEGUNDOS);
     if (typeof simulado.restante_segundos === "number")
       setRestante(Math.max(0, Math.min(teto, simulado.restante_segundos)));
     const tick = () => setRestante(Math.max(0, Math.min(teto, Math.round((prazo - Date.now()) / 1000))));
@@ -302,6 +307,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} {plural(comp.total ?? (r.total_gerais + r.total_especificos),"questão","questões")}
           {fontes ? <> ({fontes})</> : ""}{typeof comp.nao_respondidas === "number" ? <>, {comp.nao_respondidas} que você ainda não tinha respondido</> : ""}.
           {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
+          {(comp.total ?? (r.total_gerais + r.total_especificos)) !== TOTAL_QUESTOES
+            && <> Esta prova foi montada no formato anterior; as próximas são de 60 questões em 3 horas, como no edital.</>}
           {" "}As respostas ficam registradas no seu estudo: estatísticas por assunto e erros na revisão espaçada. Como visitante, esse registro fica neste navegador.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
@@ -368,6 +375,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     const marcadas = questoes.filter(x => x.marcada_revisar).length;
     const opcoes: Record<string, string> = { A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d, E: q.option_e };
     const urgente = restante <= 15 * 60;
+    const formatoLegado = questoes.length !== TOTAL_QUESTOES
+      || (simulado.duracao_segundos ?? DURACAO_MAX_SEGUNDOS) > DURACAO_MAX_SEGUNDOS;
     const temContexto = !!q.contexto?.trim();
     const bruto = q.enunciado || (temContexto && q.contexto && q.statement?.includes(q.contexto.trim().slice(0, 80))
       ? q.statement.replace(q.contexto.trim(), "") : q.statement);
@@ -388,6 +397,11 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         </span>
       </div>
       {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+      {formatoLegado && <p role="note" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+        Este simulado começou no formato anterior ({questoes.length} questões
+        {simulado.duracao_segundos ? <> em {tempoLegivel(simulado.duracao_segundos)}</> : ""}) e termina
+        como começou, sem perder respostas nem tempo. Os próximos já são no formato do edital:
+        60 questões (20 Gerais peso 1 + 40 Específicos peso 2) em 3 horas.</p>}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide opacity-80"><Timer size={14} className="shrink-0" /> Tempo restante</div>

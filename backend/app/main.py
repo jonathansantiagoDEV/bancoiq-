@@ -1658,8 +1658,15 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
-    q = db.query(Question.id).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
-    ids = [i for (i,) in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()]
+    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
+    # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
+    # cópia pessoal e na base não entra duas vezes na sessão.
+    _vistos: set = set(); ids = []
+    for _i, _st in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all():
+        _chave = banco_svc.chave_enunciado(_st)
+        if _chave and _chave in _vistos:
+            continue
+        _vistos.add(_chave); ids.append(_i)
     if modo != "all":
         dono = dono_sessao
         rows = (db.query(Attempt.question_id, Attempt.is_correct)

@@ -62,7 +62,29 @@ const SIGLAS: Record<string, string> = {
   "Direito da Pessoa com Deficiência": "PCD", "Direito da Mulher": "MULHER",
   "Direito da Pessoa em Situação de Rua": "RUA",
 };
-const sigla = (d: string) => SIGLAS[d] || d.split(" ").map((w) => w[0]).join("").slice(0, 4).toUpperCase();
+const semAcentoSigla = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const sigla = (d: string) => {
+  if (SIGLAS[d]) return SIGLAS[d];
+  const n = semAcentoSigla(d || "");
+  // Variantes do nome no acervo não podem virar sigla improvisada
+  // (ex.: "Direito da Criança e Adolescente" -> DCA, baixo contraste
+  // e fora do edital; o certo é ECA).
+  if (n.includes("crianca") || n.includes("adolescente")) return "ECA";
+  if (n.includes("conhecimentos juridicos")) return "CJI";
+  if (n.includes("administracao publica")) return "ADM";
+  if (n.includes("constitucional")) return "DCON";
+  if (n.includes("administrativo")) return "DADM";
+  if (n.includes("consumidor")) return "CDC";
+  if (n.includes("direitos humanos")) return "DH";
+  if (n.includes("deficiencia")) return "PCD";
+  if (n.includes("situacao de rua")) return "RUA";
+  if (n.includes("portuguesa")) return "PORT";
+  if (n.includes("legislacao")) return "LEG";
+  if (n.includes("idoso")) return "IDOSO";
+  if (n.includes("mulher")) return "MULHER";
+  return (d || "?").split(/\s+/).filter((w) => !/^(de|da|do|das|dos|e|a|o)$/i.test(w))
+    .map((w) => w[0]).join("").slice(0, 4).toUpperCase();
+};
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
 const ehNaoClassificado = (v: string) =>
   /não classificado|a classificar|sem classifica/i.test(v || "");
@@ -256,7 +278,11 @@ export function TelaHoje({ api, authToken, acoes }: {
   ];
   const materiaDoDia = blocoCronograma || (dados.disciplina_do_dia as string | undefined);
   const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
-  const totalEst = dados.total_estimado || 0;
+  const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
+  // A soma exibida é a dos blocos listados (não um total solto do
+  // backend que não fecha com a lista).
+  const totalEst = itens.length ? somaItens : (dados.total_estimado || 0);
+  const faltamFila = Math.max(0, metaMin - totalEst);
   return (
     <div className="space-y-3.5 sm:space-y-4">
     <div>
@@ -289,10 +315,14 @@ export function TelaHoje({ api, authToken, acoes }: {
               className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md">
               <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                  <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide text-violet-700">{sigla(d.disciplina)}</span>
+                  <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide" title={rotuloDisciplina(d.disciplina)}>{sigla(d.disciplina)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-bold leading-snug text-slate-900" title={rotuloDisciplina(d.disciplina)}>{rotuloDisciplina(d.disciplina)}</span>
-                    <span className="block break-words text-xs text-slate-500">{d.topicos} {plural(d.topicos,"tópico","tópicos")} · {d.questoes} {plural(d.questoes,"questão","questões")}</span>
+                    <span className="block break-words text-xs text-slate-500">{d.topicos > 0
+                      ? <>{d.topicos} {plural(d.topicos,"tópico","tópicos")} · {d.questoes} {plural(d.questoes,"questão","questões")}</>
+                      : d.questoes > 0
+                      ? <>{d.questoes} {plural(d.questoes,"questão","questões")} · assuntos a classificar</>
+                      : "sem questões ainda"}</span>
                   </span>
                 </div>
                 <span className="shrink-0 text-right">
@@ -309,7 +339,11 @@ export function TelaHoje({ api, authToken, acoes }: {
                      style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
               </div>
               <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
-                <span>{d.topicos_concluidos || 0} de {d.topicos} tópicos com score bom</span>
+                <span>{d.topicos > 0
+                  ? `${d.topicos_concluidos || 0} de ${d.topicos} ${plural(d.topicos,"tópico","tópicos")} com score bom`
+                  : d.questoes > 0
+                  ? "Questões aguardando classificação por assunto — dá para resolver normalmente"
+                  : "Importe questões para esta disciplina nascer"}</span>
                 {d.revisao_vencidas > 0 &&
                   <span className="font-bold text-red-600">{d.revisao_vencidas} {plural(d.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>}
               </div>
@@ -332,17 +366,31 @@ Fila do dia
           {totalEst} de {metaMin} min
         </div>
       </div>
-      <div className="mt-3 h-2 rounded-full bg-slate-100">
+      <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
+        aria-valuenow={Math.min(metaMin, totalEst)} aria-valuemin={0} aria-valuemax={metaMin}
+        aria-label={`Fila do dia: ${totalEst} de ${metaMin} minutos`}>
         <div className="h-2 rounded-full bg-violet-500"
              style={{ width: `${Math.min(100, totalEst / metaMin * 100)}%` }} />
       </div>
+      <p className="mt-2 text-xs leading-5 text-slate-500">
+        {itens.length
+          ? <>{totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
+              {faltamFila > 0
+                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h). A fila cobre
+                    revisões e tópicos fracos; o restante é o cronograma do dia — Português (30),
+                    principal (75), manutenção (60) e fechamento (15) — sem dobrar se o dia render menos.</>
+                : <> · a fila já fecha a meta de {metaMin} min de hoje.</>}</>
+          : <>0 de {metaMin} min na fila por enquanto · a meta de 3h é o cronograma do dia:
+              Português (30) + principal (75) + manutenção (60) + fechamento (15).</>}
+      </p>
       {itens.length === 0
         ? <div className="mt-4">
             <p className="text-sm leading-6 text-slate-600">
               Nada vencido e nenhum tópico fraco medido ainda. A fila de hoje
               nasce das suas respostas e revisões, não de chute.
               {materiaDoDia && <> Comece pela matéria do dia: <b>{rotuloDisciplina(materiaDoDia)}</b>.</>}
-              {disciplinas.length > 0 && <> Seu acervo tem {disciplinas.reduce((n,d)=>n+(d.questoes||0),0)} questões em {disciplinas.length} disciplinas.</>}
+              {disciplinas.length > 0 && (() => { const tot = disciplinas.reduce((n,d)=>n+(d.questoes||0),0);
+                return <> Seu acervo tem {tot} {plural(tot,"questão","questões")} em {disciplinas.length} {plural(disciplinas.length,"disciplina","disciplinas")}.</>; })()}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {materiaDoDia && acoes.onDisciplina &&
@@ -576,10 +624,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex h-full min-h-[92px] w-full min-w-0 items-center gap-3 sm:w-[calc(50%-5px)] xl:w-[calc(33.333%-7px)] rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        className="group flex h-full min-h-[92px] w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
         <ScoreAnel score={t.score} status={t.status} tamanho={56} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
-          <span className="line-clamp-3 break-words text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900">
+          <span className="titulo-assunto text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900" title={titulo}>
             {titulo}
           </span>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
@@ -663,7 +711,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 <button disabled={!detalhe.sessao_ids.length}
                   onClick={() => acoes.onQuestoes(detalhe.sessao_ids,
                     `${detalhe.disciplina} · ${detalhe.topico}`)}
-                  className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">
+                  className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:hover:bg-slate-200">
                   <Play size={16} /> Resolver questões do tópico
                 </button>
                 {detalhe.erros_ids.length > 0 &&
@@ -721,7 +769,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                 className="mt-3 max-h-56 w-full resize-y rounded-xl border border-slate-300 p-3 text-base leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 sm:text-sm" />
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button onClick={salvarNota} disabled={salvandoNota || nota === notaSalva}
-                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
+                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none">
                   {salvandoNota ? "Salvando…" : nota === notaSalva ? "Nota salva" : "Salvar nota"}
                 </button>
                 <span className="text-xs text-slate-400">
@@ -876,7 +924,19 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
     ...[...new Set(custom.map(c => c.disciplina))]
       .filter(d => !disciplinas.some((x: any) => x.disciplina === d))
       .map(d => ({ disciplina: d, topicos: custom.filter(c => c.disciplina === d).length,
-        score_medio: null }))];
+        score_medio: null }))]
+    .map((d: any) => {
+      // Contagem coerente: tópico só conta se estiver classificado;
+      // questão sem assunto entra como "a classificar", nunca como
+      // "0 tópicos" solto ao lado de dezenas de questões.
+      const daDisc = listaEfetiva.filter(t => t.disciplina === d.disciplina);
+      const classif = daDisc.filter(t => !ehNaoClassificado(t.topico));
+      const semAssunto = daDisc.filter(t => ehNaoClassificado(t.topico));
+      return { ...d,
+        topicos: classif.length || d.topicos || 0,
+        questoes: daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0),
+        questoesSemAssunto: semAssunto.reduce((n, t) => n + t.questoes, 0) };
+    });
   const criarNova = () => {
     const d = novaDisciplina.trim(), t = novoTopico.trim();
     if (!d || !t) return;
@@ -956,25 +1016,29 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
             </div>
           </form>)}
         {customMsg && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{customMsg}</p>}
-        <div className="mt-4 flex items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
-          <Search size={18} className="shrink-0 text-slate-400" />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)}
-            placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
-            aria-label="Filtrar disciplinas e tópicos"
-            className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
-          {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
-            <X size={16} /></button>}
-        </div>
-        <div className="mt-3 grid gap-3 sm:max-w-md">
-          <label className="block text-sm font-medium text-slate-700">Disciplina
+        <div className="mt-4 grid min-w-0 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
+          <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
+            <Search size={18} className="shrink-0 text-slate-400" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)}
+              placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
+              aria-label="Filtrar disciplinas e tópicos"
+              className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
+            {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
+              <X size={16} /></button>}
+          </div>
+          <label className="block min-w-0 text-sm font-medium text-slate-700">Disciplina
             <select value={filtroDisciplina}
               onChange={(e) => setFiltroDisciplina(e.target.value)}
-              className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-              <option value="todas">Todas</option>
+              className="filtro-disciplina mt-1 block w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              <option value="todas">Todas as disciplinas</option>
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
-                  {rotuloDisciplina(d.disciplina)} ({d.topicos} {plural(d.topicos,"tópico","tópicos")}
+                  {rotuloDisciplina(d.disciplina)} ({d.topicos > 0
+                    ? `${d.topicos} ${plural(d.topicos,"tópico","tópicos")} · ${d.questoes} ${plural(d.questoes,"questão","questões")}`
+                    : d.questoes > 0
+                    ? `${d.questoes} ${plural(d.questoes,"questão","questões")} · a classificar`
+                    : "sem questões"}
                   {d.score_medio !== null && d.score_medio !== undefined ? ` · score ${d.score_medio}` : ""})
                 </option>
               ))}
@@ -987,7 +1051,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} sem assunto`:""}`}
+            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1020,14 +1084,14 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                   {gruposTopicos.map((g) => (
                     <section key={g.disciplina} aria-label={g.disciplina}>
                       <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className="rounded-lg bg-violet-100 px-2 py-1 text-[11px] font-extrabold tracking-wide text-violet-800">{sigla(g.disciplina)}</span>
+                        <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
                         <span className="text-xs font-medium text-slate-500">
                           {g.topicos.length}{g.total > g.topicos.length ? ` de ${g.total}` : ""} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
-                      <div className="flex flex-wrap items-stretch gap-2.5">
+                      <div className="grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                         {g.topicos.map((t) => cardTopico(t))}
                       </div>
                     </section>))}
@@ -1047,12 +1111,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
                         {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado. Ficam recolhidos para não esconder os tópicos do edital.
                       </p>
                     </div>
-                    <button onClick={() => setMostrarSemClasse((v) => !v)} aria-expanded={mostrarSemClasse || buscando}
+                    {!(buscando || filtroDisciplina !== "todas") &&
+                    <button onClick={() => setMostrarSemClasse((v) => !v)} aria-expanded={mostrarSemClasse}
                       className="shrink-0 rounded-full border border-violet-300 bg-white px-4 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100">
-                      {mostrarSemClasse || buscando ? "Recolher" : "Ver grupos"}
-                    </button>
+                      {mostrarSemClasse ? "Recolher" : "Ver grupos"}
+                    </button>}
                   </div>
-                  {(mostrarSemClasse || buscando) &&
+                  {(mostrarSemClasse || buscando || filtroDisciplina !== "todas") &&
                     <div className="mt-3 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
@@ -1153,7 +1218,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
     <li key={chave}>
       <button onClick={() => fn && ir(fn)} disabled={!fn}
         title={fn ? undefined : "Este item não tem tela de destino"}
-        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-default disabled:opacity-70 disabled:hover:bg-transparent">
+        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale disabled:hover:bg-transparent">
         <span className="block break-words text-sm font-semibold leading-snug text-slate-900">{limparTexto(titulo)}</span>
         {limparTexto(detalhe) && <span className="mt-1 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{limparTexto(detalhe)}</span>}
         {!fn && <span className="mt-0.5 block text-xs text-slate-400">sem tela de destino para este item</span>}

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
                       MapaMental, NotaTopico, Question, RevisaoEspacada)
-from . import curadoria, lei_seca, revisao as revisao_svc
+from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
 
@@ -627,13 +627,20 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
                 "mapas": [], "leis": [], "topicos": []}
     alvo = _sem_acento(termo)
     questoes = []
+    _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
         if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
+            _chave = _banco.chave_enunciado(q.statement)
+            if _chave and _chave in _enunciados_vistos:
+                continue
+            _enunciados_vistos.add(_chave)
+            # topic cru igual à disciplina vira "Idoso - Idoso" na tela
+            _topico = "" if (q.topic or "").strip().lower() == (q.subject or "").strip().lower() else q.topic
             questoes.append({"id": q.id, "disciplina": q.subject,
-                             "topico": q.topic,
+                             "topico": _topico,
                              "trecho": (q.statement or "")[:220]})
             if len(questoes) >= limite:
                 break
