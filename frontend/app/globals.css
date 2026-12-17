@@ -1367,3 +1367,41 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
 @media(max-height:720px){
   .sidebar-app .menu-item{font-size:14.5px;line-height:20px;padding-top:3.5px;padding-bottom:3.5px;}
 }
+
+
+/* ===== Menu lateral letra maior proporcional (17/12, pedido John) =====
+   Antes: sidebar 248px, item 16.5px (15.5/14.5 telas baixas).
+   Agora: sidebar 272px, item 18.5px, grupo 13px, marca 20px,
+   conta/tema proporcionais. Espacamentos compactados para o menu
+   inteiro caber na altura sem voltar a letra miuda:
+   17 itens x 35px + grupos/cabecalho/rodape ~= 830px (900px ok);
+   <=860px: item 17.5px compacto; <=720px: 16.5px, nunca abaixo. */
+@media(min-width:1024px){
+  .sidebar-app:not(.sidebar-recolhida){width:272px;}
+  .sidebar-app .menu-item{font-size:18.5px;line-height:25px;
+    padding-top:5px;padding-bottom:5px;gap:12px;}
+  .sidebar-app .menu-grupo{font-size:13px!important;padding-top:2px;padding-bottom:4px;}
+  .sidebar-app nav>div{margin-top:10px;}
+  .sidebar-app nav>div:first-child{margin-top:2px;}
+  .sidebar-app>div:first-child{padding-top:14px;padding-bottom:10px;}
+  .sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
+  .barra-rodape{left:288px;}
+  /* marca, subtitulo, tema e conta proporcionais a letra nova */
+  .sidebar-app .sidebar-texto>span:first-child{font-size:20px!important;}
+  .sidebar-app .sidebar-subtitulo{font-size:13px!important;}
+  .sidebar-app>div:last-child>button{font-size:15.5px;}
+  .sidebar-app>div:last-child .sidebar-texto>span:first-child{font-size:15.5px!important;}
+}
+@media(max-height:860px){
+  .sidebar-app .menu-item{font-size:17.5px;line-height:23px;
+    padding-top:4px;padding-bottom:4px;}
+  .sidebar-app nav>div{margin-top:8px;}
+  .sidebar-app>div:first-child{padding-top:10px;padding-bottom:6px;}
+  .sidebar-app>div:last-child{padding-top:8px;padding-bottom:8px;}
+}
+@media(max-height:720px){
+  .sidebar-app .menu-item{font-size:16.5px;line-height:22px;
+    padding-top:3px;padding-bottom:3px;}
+  .sidebar-app .menu-grupo{font-size:12px!important;}
+  .sidebar-app nav>div{margin-top:6px;}
+}
