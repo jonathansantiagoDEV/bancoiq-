@@ -161,15 +161,19 @@ pre, table { max-width: 100%; }
 
 /* Cronômetro: a bolinha CRESCE virando uma bola gigante (círculo
    de verdade, itens dentro) e recolhe de volta ao fechar. */
+/* Sem morph de border-radius: animação com fill both vencendo o raio
+   do cartão já transformou o painel em oval cortando abas/botões.
+   O cartão nasce e morre com raio de 28px, só escala/opacidade. */
 @keyframes cronometroCresce {
-  from { transform: scale(.16); opacity: .4; border-radius: 50%; }
+  from { transform: scale(.16); opacity: .4; }
   60% { opacity: 1; }
-  to { transform: scale(1); opacity: 1; border-radius: 28px; }
+  to { transform: scale(1); opacity: 1; }
 }
 @keyframes cronometroRecolhe {
-  from { transform: scale(1); opacity: 1; border-radius: 28px; }
-  to { transform: scale(.16); opacity: .4; border-radius: 50%; }
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(.16); opacity: .4; }
 }
+.cronometro-cartao { border-radius: 28px !important; overflow: hidden; }
 .cronometro-painel { animation: cronometroCresce .38s cubic-bezier(.22,1.15,.36,1) both;
   background: #ffffff; }
 .dark .cronometro-painel { background: #16213a; }

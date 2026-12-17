@@ -21,7 +21,9 @@ import {
 } from "../lib/bolinhaFisica";
 
 const CHAVE = "bancoiq_cronometro_estudos";
-const CHAVE_POS = "bancoiq_cronometro_pos";
+// v2: posição legada (meio da tela/fora da borda) não é herdada;
+   // a bolinha renasce no dock seguro e a escolha nova é respeitada.
+const CHAVE_POS = "bancoiq_cronometro_pos_v2";
 const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 const CHAVE_RECOLHIDA = "bancoiq_cronometro_recolhida";
 
@@ -353,8 +355,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }
       else fecharPainel();
     };
-    document.addEventListener("keydown", aoTeclar);
-    return () => document.removeEventListener("keydown", aoTeclar);
+    document.addEventListener("keydown", aoTeclar, true);
+    return () => document.removeEventListener("keydown", aoTeclar, true);
   }, [painel, telaCheia, fecharPainel]);
   useEffect(() => {
     if (!painel) return;
@@ -538,7 +540,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
     } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_POS) || "null");
-      if (p && typeof p.x === "number" && typeof p.y === "number") {
+      if (!p || typeof p.x !== "number" || typeof p.y !== "number") {
+        const dock = posicaoDockSegura(window.innerWidth, window.innerHeight, tamAtual(), larguraSidebar);
+        setPosViva(dock);
+        try { localStorage.setItem(CHAVE_POS, JSON.stringify(dock)); } catch {}
+      } else {
         // Resgate: posição salva sob a sidebar, fora da área útil ou
         // pousada no centro da tela (legado) volta para o dock
         // inferior direito, sem tampar o conteúdo.
@@ -646,7 +652,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         'a[href], button, input, select, textarea, summary, label[for], [role="button"], [role="tab"], [role="link"], [contenteditable="true"]'))
         .filter(el => !el.closest("[data-cronometro-flutuante]")
           && !el.closest("[data-cronometro-painel]")
-          && !(el as HTMLButtonElement).disabled
           && getComputedStyle(el as HTMLElement).visibility !== "hidden")
         .map(el => el.getBoundingClientRect())
         .filter(r => r.width > 0 && r.height > 0
@@ -672,7 +677,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     };
     const agendar = () => {
       if (timer != null) window.clearTimeout(timer);
-      timer = window.setTimeout(verificar, 300);
+      timer = window.setTimeout(verificar, 120);
     };
     const inicial = window.setTimeout(verificar, 250);
     const tardia = window.setTimeout(verificar, 1400);
@@ -1175,18 +1180,20 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         com especificidade maior + !important nos campos. */}
     <style>{`
       @keyframes cronometroCartaoCresce {
-        from { transform: scale(.18); opacity: .35; border-radius: 999px; }
+        from { transform: scale(.18); opacity: .35; }
         60% { opacity: 1; }
-        to { transform: scale(1); opacity: 1; border-radius: 28px; }
+        to { transform: scale(1); opacity: 1; }
       }
       @keyframes cronometroCartaoRecolhe {
-        from { transform: scale(1); opacity: 1; border-radius: 28px; }
-        to { transform: scale(.18); opacity: .35; border-radius: 999px; }
+        from { transform: scale(1); opacity: 1; }
+        to { transform: scale(.18); opacity: .35; }
       }
+      .cronometro-cartao { border-radius: 28px !important; }
       .cronometro-cartao .bola-conteudo select,
       .cronometro-cartao .bola-conteudo input,
       .cronometro-cartao .bola-conteudo textarea {
-        color: #0f172a !important; background-color: #ffffff !important;
+        color: #0f172a !important; -webkit-text-fill-color: #0f172a !important;
+        background-color: #ffffff !important; opacity: 1 !important;
         color-scheme: light;
       }
       .cronometro-cartao .bola-conteudo select option {
@@ -1395,7 +1402,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           transformOrigin: `${origemX}px ${origemY}` }}>
         <div className="bola-conteudo flex min-h-0 w-full flex-1 flex-col px-5 pb-4 pt-3 sm:px-7">
           {/* barra de ações em fluxo: nada absoluto sobre o conteúdo */}
-          <div className="flex w-full shrink-0 items-center justify-between gap-2">
+          <div className="relative z-10 flex w-full shrink-0 items-center justify-between gap-2">
             <button aria-label="Recolocar bolinha no canto seguro" title="Recolocar bolinha no canto"
               onClick={() => { fecharPainel(); recolocarNoDock(); }}
               className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/40 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={17}/></button>

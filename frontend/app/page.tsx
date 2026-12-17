@@ -1436,8 +1436,9 @@ export default function Home() {
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
-      <span className="block text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ</span>
-      <span className="sidebar-subtitulo block text-[11px] leading-snug text-slate-500">DPE-PB · Técnico da Defensoria · v17.12</span>
+      <span className="flex items-center gap-1.5 text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12b</span></span>
+      <span className="sidebar-subtitulo block whitespace-nowrap text-[11px] leading-snug text-slate-500">DPE-PB · Técnico</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
