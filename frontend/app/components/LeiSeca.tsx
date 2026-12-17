@@ -131,13 +131,17 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
+  // P0.2: gerar por IA e atualizar a lei exigem login no servidor
+  const tokenLogin = () => { try { return localStorage.getItem("bancoiq_token") || ""; } catch { return ""; } };
   const call = async (key: string, path = "", init?: RequestInit, manter = false) => {
     setLoading(key); setErr(null); setCarregandoSeg(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
       () => setCarregandoSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
     try {
-      const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
+      const tk = tokenLogin();
+      const r = await fetch(`${api}/lei-seca/${key}${path}`,
+        tk ? { ...init, headers: { ...(init?.headers || {}), Authorization: `Bearer ${tk}` } } : init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
       setLaw(j);
@@ -275,8 +279,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     try {
       // streaming: cada questão entra na tela assim que fica pronta,
       // sem esperar o lote inteiro (antes: 1-3min olhando "Gerando…")
+      const tk = tokenLogin();
+      if (!tk) throw new Error("Entre para usar a geração de questões por IA.");
       const r = await fetch(`${api}/lei-seca/${law.key}/questoes/stream`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir, novo }) });
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));

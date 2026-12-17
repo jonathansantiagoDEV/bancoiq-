@@ -30,7 +30,8 @@ def _better(a: dict, b: dict) -> bool:
     return (a["with_answer"], a["found"]) > (b["with_answer"], b["found"])
 
 
-def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, str, str]:
+def extract_questions(text: str, path: Path | None, suffix: str,
+                      permitir_ia: bool = True) -> tuple[dict, str, str]:
     """Retorna (resultado, método, aviso)."""
     suffix = (suffix or "").lower()
     heur = parse_questions(text or "")
@@ -48,7 +49,8 @@ def extract_questions(text: str, path: Path | None, suffix: str) -> tuple[dict, 
                     "ligar com segurança à questão (páginas puladas na impressão); nesses casos o "
                     "gabarito não é chutado.") if sem else ""
             return lay, "leitor de layout", warn
-    mode = (settings.ai_mode or "auto").lower()
+    # P0.2: visitante importa sem gastar cota de IA (só leitor automático)
+    mode = (settings.ai_mode or "auto").lower() if permitir_ia else "never"
     if mode == "never" or not ai_extract.available():
         return heur, "leitor automático", ""
     is_image = suffix in IMAGE_SUFFIXES

@@ -160,8 +160,37 @@ from pydantic import BaseModel as _BaseModel
 class _LerIn(_BaseModel):
     texto: str
 
+# P0.2: recurso pago/limitado (áudio, IA, download de lei) só com login e
+# com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
+# a cota. Tetos generosos p/ o uso real (estudar 3h ouvindo enunciados;
+# gerar lotes de questões) e baixos p/ abuso. Memória do processo, mesmo
+# padrão do limite de login em services/auth.py; reiniciar zera a janela.
+_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30}  # por hora, por usuário
+_uso_recente: dict[str, list[float]] = {}
+
+def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+    h = (authorization or "").strip()
+    token = h[7:].strip() if h.lower().startswith("bearer ") else ""
+    user = auth_svc.usuario_do_token(db, token) if token else None
+    if not user:
+        raise HTTPException(401, "Entre para usar este recurso.")
+    return user
+
+def _limitar_uso(user: User, recurso: str) -> None:
+    import time as _time
+    agora = _time.time()
+    chave = f"{recurso}|user:{user.id}"
+    recentes = [t for t in _uso_recente.get(chave, []) if agora - t < 3600]
+    if len(recentes) >= _LIMITES_USO[recurso]:
+        _uso_recente[chave] = recentes
+        raise HTTPException(429, "Limite de uso deste recurso atingido por agora. "
+                                 "Espere um pouco e tente de novo.")
+    recentes.append(agora)
+    _uso_recente[chave] = recentes
+
 @app.post("/leitura/ler")
-async def leitura_ler(data: _LerIn):
+async def leitura_ler(data: _LerIn, user: User = Depends(_exigir_login)):
+    _limitar_uso(user, "leitura")
     try:
         audio, media = await leitura_voz.ler_texto(data.texto)
     except ValueError:
@@ -591,7 +620,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
 
-def _extract(record: SourceFile) -> None:
+def _extract(record: SourceFile, permitir_ia: bool = True) -> None:
     """(Re)extrai o texto do arquivo guardado, se ele ainda existir no disco."""
     path = Path(record.stored_path)
     if not path.exists():
@@ -599,7 +628,7 @@ def _extract(record: SourceFile) -> None:
     try:
         # se a IA vai ler as páginas escaneadas como imagem, não faz OCR antes (era trabalho em dobro)
         skip_ocr = False
-        if path.suffix.lower() == ".pdf" and ai_extract.available() and (settings.ai_mode or "auto").lower() != "never":
+        if permitir_ia and path.suffix.lower() == ".pdf" and ai_extract.available() and (settings.ai_mode or "auto").lower() != "never":
             import fitz
             total = len(fitz.open(path))
             skip_ocr = total > 0 and len(scanned_pdf_pages(path)) >= total / 2  # mesma regra do pipeline
@@ -611,9 +640,9 @@ def _extract(record: SourceFile) -> None:
         record.extracted_text, record.status = f"[Falha na extração: {exc}]", ImportStatus.failed
 
 
-def _key_from(record: SourceFile) -> dict[int, str]:
+def _key_from(record: SourceFile, permitir_ia: bool = True) -> dict[int, str]:
     key = answer_key.extract_key(record.extracted_text or "")
-    if len(key) < 3 and ai_extract.available() and (record.extracted_text or "").strip():
+    if permitir_ia and len(key) < 3 and ai_extract.available() and (record.extracted_text or "").strip():
         try:
             key = ai_extract.extract_answer_key(record.extracted_text) or key
         except Exception:
@@ -621,10 +650,10 @@ def _key_from(record: SourceFile) -> dict[int, str]:
     return key
 
 
-def link_answer_file(db: Session, record: SourceFile) -> dict:
+def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
     """Arquivo "X_gabarito": guarda e aplica nas questões de "X" (se já estiver no acervo)."""
     base = answer_key.key_base(record.original_name)
-    key = _key_from(record)
+    key = _key_from(record, permitir_ia)
     record.status = ImportStatus.completed if key else ImportStatus.needs_review
     targets = [f for f in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all()
                if f.id != record.id and answer_key.key_base(f.original_name) is None
@@ -660,12 +689,12 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
     return 0
 
 
-def build_questions(db: Session, record: SourceFile) -> dict:
+def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
     if answer_key.key_base(record.original_name):
-        return link_answer_file(db, record)
+        return link_answer_file(db, record, permitir_ia)
     path = Path(record.stored_path)
-    parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix)
+    parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix, permitir_ia=permitir_ia)
     old_ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=record.id).all()]
     if old_ids and not parsed["found"]:
         # não apaga o que já existia se a nova leitura não encontrou nada
@@ -838,12 +867,16 @@ async def import_file(file: UploadFile = File(...),
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
     tmp, digest, _tamanho = await _receber_upload(file, settings.max_upload_mb)
+    # P0.2: visitante importa com o leitor automático; a IA (cota paga) só
+    # entra para quem está logado.
     return await _importar_arquivo(tmp, digest, file.filename or "",
-                                   file.content_type or "", meta, db, mover=True, dono=dono)
+                                   file.content_type or "", meta, db, mover=True, dono=dono,
+                                   permitir_ia=dono.startswith("user:"))
 
 
 async def _importar_arquivo(origem: Path, digest: str, filename: str, content_type: str,
-                            meta: dict, db: Session, mover: bool, dono: str = OWNER) -> ImportOut:
+                            meta: dict, db: Session, mover: bool, dono: str = OWNER,
+                            permitir_ia: bool = True) -> ImportOut:
     """Núcleo da importação, reusado pelo upload manual e pelo catálogo de
     provas oficiais (busca automática). Mesmas regras nos dois caminhos:
     dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline.
@@ -910,17 +943,17 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
         existing.stored_path = str(target)
         if metadados.tem_metadados(meta):
             metadados.aplicar_no_arquivo(existing, meta)
-        await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
+        await run_in_threadpool(_extract, existing, permitir_ia)  # antes travava o servidor inteiro durante a leitura
         db.commit()
-        parsed = await run_in_threadpool(build_questions, db, existing)
+        parsed = await run_in_threadpool(build_questions, db, existing, permitir_ia)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
     _guardar()
     record = SourceFile(owner_id=dono, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     if metadados.tem_metadados(meta):
         metadados.aplicar_no_arquivo(record, meta)
-    await run_in_threadpool(_extract, record)
+    await run_in_threadpool(_extract, record, permitir_ia)
     db.add(record); db.commit(); db.refresh(record)
-    parsed = await run_in_threadpool(build_questions, db, record)
+    parsed = await run_in_threadpool(build_questions, db, record, permitir_ia)
     return _import_out(record, parsed)
 
 @app.get("/imports/status")
@@ -1102,8 +1135,9 @@ def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
 def reparse(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     f = _arquivo_gerenciavel(db, file_id, aluno)
-    _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
-    parsed = build_questions(db, f)  # num "_gabarito", reaplica o gabarito
+    permitir_ia = aluno.startswith("user:")  # P0.2: IA só logado
+    _extract(f, permitir_ia)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
+    parsed = build_questions(db, f, permitir_ia)  # num "_gabarito", reaplica o gabarito
     return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
@@ -1908,7 +1942,11 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": warning}
 
 @app.post("/lei-seca/{key}/refresh")
-def legal_refresh(key: str, db: Session = Depends(get_db)):
+def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):
+    # P0.2: baixar a lei de novo força download no servidor e muda o texto
+    # compartilhado — só o dono do acervo (mesma regra do PUT /lei-seca).
+    if not _eh_admin(db, f"user:{user.id}"):
+        raise HTTPException(403, "Atualizar o texto oficial da lei é só para o dono do acervo.")
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
@@ -1934,8 +1972,11 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
 
 
 @app.post("/lei-seca/{key}/questoes")
-async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
+async def legal_generate_questions(key: str, data: GerarQuestoesIn,
+                                   user: User = Depends(_exigir_login),
+                                   db: Session = Depends(get_db)):
     """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
+    _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
     entry, row = _lei_para_questoes(db, key, data)
     try:
         return await run_in_threadpool(
@@ -1963,10 +2004,13 @@ def legal_bank_questions(key: str, data: GerarQuestoesIn):
         raise HTTPException(400, str(exc))
 
 @app.post("/lei-seca/{key}/questoes/stream")
-def legal_generate_questions_stream(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
+def legal_generate_questions_stream(key: str, data: GerarQuestoesIn,
+                                    user: User = Depends(_exigir_login),
+                                    db: Session = Depends(get_db)):
     """Mesma geração, em streaming NDJSON: cada questão chega assim que
     fica pronta, sem esperar o lote inteiro (era 1-3min de espera)."""
     import json as _json
+    _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
     entry, row = _lei_para_questoes(db, key, data)
     titulo, conteudo = entry["title"], row.content
 

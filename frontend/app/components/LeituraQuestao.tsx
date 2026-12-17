@@ -68,11 +68,16 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
     try {
       let url = urlsRef.current.get(chave);
       if (!url) {
+        // P0.2: áudio gerado no servidor só com login
+        const token = (() => { try { return localStorage.getItem("bancoiq_token") || ""; } catch { return ""; } })();
+        if (!token) { setErro("Entre para usar a leitura em áudio."); setEstado("parado"); return; }
         const r = await fetch(`${api}/leitura/ler`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ texto }),
         });
+        if (r.status === 401) { setErro("Entre para usar a leitura em áudio."); setEstado("parado"); return; }
+        if (r.status === 429) { setErro("Limite de leitura em áudio atingido por agora. Espere um pouco."); setEstado("parado"); return; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const blob = await r.blob();
         if (!blob.size) throw new Error("áudio vazio");
