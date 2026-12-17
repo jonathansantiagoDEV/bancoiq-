@@ -208,6 +208,7 @@ type Segmento = { scope: string; rotulo: string; inicio: number; fim: number; te
 const registro = new Map<HTMLElement, { scope: string; text: string; rotulo: string }>();
 let barra: { segmentos: Segmento[]; grupoExistente?: string; top: number; left: number; abaixo: boolean } | null = null;
 let listenersInstalados = false;
+let ultimaAssinatura = "";
 
 /* ferramenta ativa da barra "Comentários" (global: uma superfície por vez) */
 export type Ferramenta = "selecionar" | "mao" | TipoAnotacao | "apagador" | "pesquisar";
@@ -245,9 +246,22 @@ function capturarSelecao() {
       depois: info.text.slice(fim, fim + 40) });
   });
   if (!segmentos.length || segmentos.reduce((s, x) => s + x.texto.length, 0) < 2) return;
-  // selecionar texto numa alternativa NUNCA marca a resposta: engole o clique desta seleção
+  // mesma seleção recapturada (ex.: touchend do toque seguinte, com a seleção
+  // ainda viva): não reinstala o supressor — era isso que engolia o clique na
+  // alternativa e obrigava a clicar fora antes de responder
+  const assinatura = segmentos.map(x => `${x.scope}:${x.inicio}-${x.fim}`).join("|");
+  if (assinatura === ultimaAssinatura && barra) return;
+  ultimaAssinatura = assinatura;
+  // selecionar texto numa alternativa NUNCA marca a resposta: engole só o
+  // clique que encerra ESTA seleção e cai dentro do trecho selecionado.
+  // Clique em outro controle (alternativa, botão) nunca é engolido.
+  const ancora = range.commonAncestorContainer;
   const suprimir = (e: Event) => {
-    if ((e.target as HTMLElement)?.closest?.("[data-marcador-ui]")) return; // clique na barra vale
+    const alvo = e.target as Node | null;
+    if ((alvo as HTMLElement)?.closest?.("[data-marcador-ui]")) return; // clique na barra vale
+    const dentroDoTrecho = !!alvo && (ancora === alvo || ancora.contains(alvo) ||
+      (alvo instanceof Element && alvo.contains(ancora)));
+    if (!dentroDoTrecho) return;
     e.stopPropagation(); e.preventDefault();
   };
   document.addEventListener("click", suprimir, { capture: true, once: true });
@@ -279,8 +293,17 @@ function instalarListeners() {
         !/INPUT|TEXTAREA/.test((e.target as HTMLElement)?.tagName || "")) { e.preventDefault(); desfazer(); }
     if (e.key === "Escape" && barra) { barra = null; avisar(); }
   });
-  document.addEventListener("mousedown", e => {
-    if (barra && !(e.target as HTMLElement)?.closest?.("[data-marcador-ui]")) { barra = null; avisar(); }
+  // pointerdown (mouse E toque) fora da barra: fecha a barra e limpa a
+  // seleção na hora, para o clique/toque seguinte executar no mesmo gesto
+  // (alternativa responde sem precisar clicar fora antes) e para o
+  // mouseup/touchend não recapturar a seleção velha e reabrir a barra
+  document.addEventListener("pointerdown", e => {
+    if ((e.target as HTMLElement)?.closest?.("[data-marcador-ui]")) return;
+    const sel = window.getSelection();
+    const tinhaSelecao = !!sel && !sel.isCollapsed;
+    if (!barra && !tinhaSelecao) return;
+    if (barra) { barra = null; avisar(); }
+    if (tinhaSelecao) { try { sel!.removeAllRanges(); } catch {} ultimaAssinatura = ""; }
   });
 }
 
