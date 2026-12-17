@@ -14,6 +14,7 @@ Score do tópico (0-100), composição sempre mostrada ao aluno:
   (<=1d:15, <=3d:12, <=7d:9, <=15d:5, <=30d:2, depois 0).
 """
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta
 
@@ -701,3 +702,72 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
                 break
     return {"termo": termo, "questoes": questoes, "anotacoes": anotacoes,
             "mapas": mapas, "leis": leis[:limite], "topicos": topicos}
+
+
+# Índice da busca global: o cliente pré-carrega uma vez e busca local
+# (instantâneo, sem esperar o servidor a cada tecla). Cache de
+# processo por dono (3 min) para o pré-carregamento não varrer o
+# banco inteiro a cada abertura do site.
+_INDICE_CACHE: dict = {}
+_INDICE_TTL = 180
+
+def indice_busca(db: Session, dono: str) -> dict:
+    agora = time.monotonic()
+    guardado = _INDICE_CACHE.get(dono)
+    if guardado and agora - guardado[0] < _INDICE_TTL:
+        return guardado[1]
+    questoes, vistos = [], set()
+    for q in (db.query(Question)
+              .filter(Question.owner_id.in_(_owners(db, dono)),
+                      Question.needs_review.isnot(True))
+              .order_by(Question.id.asc()).all()):
+        chave = _banco.chave_enunciado(q.statement)
+        if chave and chave in vistos:
+            continue
+        vistos.add(chave)
+        topico = "" if (q.topic or "").strip().lower() == (q.subject or "").strip().lower() else q.topic
+        questoes.append({"id": q.id, "disciplina": q.subject,
+                         "topico": topico, "trecho": (q.statement or "")[:220]})
+    anotacoes, grupos = [], set()
+    for d in (db.query(DestaqueTexto)
+              .filter(DestaqueTexto.owner_id == dono)
+              .order_by(DestaqueTexto.atualizado_em.desc()).limit(1000).all()):
+        grupo = d.grupo or d.client_id
+        if grupo in grupos:
+            continue
+        grupos.add(grupo)
+        anotacoes.append({"client_id": d.client_id, "grupo": grupo,
+                          "scope": d.scope, "cor": d.cor,
+                          "tipo": getattr(d, "tipo", None) or "destaque",
+                          "texto": (d.texto or "")[:220],
+                          "nota": (d.nota or "")[:160], "rotulo": d.rotulo or ""})
+    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
+              "disciplina": m.disciplina}
+             for m in db.query(MapaMental)
+             .filter(MapaMental.owner_id == dono).all()]
+    leis = []
+    textos = {row.key: row for row in db.query(LegalText)
+              .filter(LegalText.owner_id == OWNER_ACERVO).all()}
+    for grupo in lei_seca.CATALOG:
+        for entrada in grupo["topics"]:
+            titulo = entrada["title"]
+            leis.append({"key": entrada["key"], "titulo": titulo,
+                         "trecho": "", "linha": None})
+            row = textos.get("cf88" if entrada["key"] == "cf88-b" else entrada["key"])
+            if row and row.content:
+                for idx, paragrafo in enumerate(
+                        lei_seca.reflow_text(row.content).split("\n")):
+                    if paragrafo.strip():
+                        leis.append({"key": entrada["key"], "titulo": titulo,
+                                     "linha": idx, "trecho": paragrafo[:220]})
+            if len(leis) >= 8000:
+                break
+        if len(leis) >= 8000:
+            break
+    agora_dt = _agora()
+    topicos = [_topico_out(t, agora_dt)
+               for t in _dados_topicos(db, dono, agora_dt).values()]
+    dados = {"questoes": questoes, "anotacoes": anotacoes, "mapas": mapas,
+             "leis": leis, "topicos": topicos}
+    _INDICE_CACHE[dono] = (agora, dados)
+    return dados

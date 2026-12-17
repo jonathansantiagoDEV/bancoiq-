@@ -1175,6 +1175,50 @@ function normalizarBusca(j: any, termo: string) {
       (m: any) => `m|${m.id}`),
   };
 }
+/* Busca imediata: índice pré-carregado uma vez (questões, leis,
+   tópicos, mapas, grifos) e filtro local a cada tecla — sem esperar
+   o servidor. Sem índice ainda, cai para /busca com debounce curto
+   e cache por termo (apagar/repetir é instantâneo). */
+type ItemIndice = { item: any; palheiro: string };
+type IndiceBusca = Record<"questoes"|"leis"|"topicos"|"mapas"|"anotacoes", ItemIndice[]>;
+let indiceCache: { chave: string; dados: IndiceBusca } | null = null;
+let indicePromessa: Promise<IndiceBusca | null> | null = null;
+const resultadosCache = new Map<string, any>();
+function montarIndice(j: any): IndiceBusca {
+  const prep = (lista: any[], texto: (x: any) => string): ItemIndice[] =>
+    (Array.isArray(lista) ? lista : []).map((item) => ({ item, palheiro: semAcento(texto(item)) }));
+  return {
+    questoes: prep(j?.questoes, (q) => `${q.disciplina || ""} ${q.topico || ""} ${q.trecho || ""}`),
+    leis: prep(j?.leis, (l) => `${l.titulo || ""} ${l.trecho || ""}`),
+    topicos: prep(j?.topicos, (t) => `${t.disciplina || ""} ${t.topico || ""}`),
+    mapas: prep(j?.mapas, (m) => `${m.titulo || ""} ${m.disciplina || ""}`),
+    anotacoes: prep(j?.anotacoes, (a) => `${a.texto || ""} ${a.nota || ""} ${a.rotulo || ""}`),
+  };
+}
+function buscarNoIndice(indice: IndiceBusca, termo: string) {
+  const alvo = semAcento(termo);
+  const filtrar = (itens: ItemIndice[], limite = 24) => {
+    const achados: any[] = [];
+    for (const { item, palheiro } of itens) {
+      if (palheiro.includes(alvo)) { achados.push(item); if (achados.length >= limite) break; }
+    }
+    return achados;
+  };
+  // leis: título que casa vem antes do trecho que casa (1 por lei)
+  const leisTitulo = filtrar(indice.leis.filter(({ item }) => !item.trecho), 8);
+  const chavesTitulo = new Set(leisTitulo.map((l) => l.key));
+  const leisTrecho: any[] = []; const leisVistas = new Set<string>();
+  for (const { item, palheiro } of indice.leis) {
+    if (!item.trecho || chavesTitulo.has(item.key) || leisVistas.has(item.key)) continue;
+    if (palheiro.includes(alvo)) { leisVistas.add(item.key); leisTrecho.push(item); }
+    if (leisTrecho.length >= 8) break;
+  }
+  return normalizarBusca({
+    questoes: filtrar(indice.questoes), leis: [...leisTitulo, ...leisTrecho],
+    topicos: filtrar(indice.topicos), mapas: filtrar(indice.mapas),
+    anotacoes: filtrar(indice.anotacoes),
+  }, termo);
+}
 export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   api: string; authToken: string; aberta: boolean; fechar: () => void;
   acoes: AcoesCockpit;
@@ -1186,6 +1230,25 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   const inputRef = useRef<HTMLInputElement>(null);
   const pedidoRef = useRef(0);
 
+  const [indicePronto, setIndicePronto] = useState(false);
+  // Pré-carrega o índice em segundo plano (não compete com a abertura).
+  useEffect(() => {
+    const chave = `${api}|${authToken || "visitante"}`;
+    if (indiceCache?.chave === chave) { setIndicePronto(true); return; }
+    let vivo = true;
+    const t = setTimeout(() => {
+      if (!indicePromessa) {
+        indicePromessa = chamar("/busca/indice")
+          .then((j) => { const dados = montarIndice(j);
+            indiceCache = { chave, dados }; return dados; })
+          .catch(() => null)
+          .finally(() => { indicePromessa = null; });
+      }
+      indicePromessa.then((dados) => { if (vivo && dados) setIndicePronto(true); });
+    }, 900);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [api, authToken, chamar]);
+
   useEffect(() => {
     if (aberta) { setTermo(""); setResultados(null);
       setTimeout(() => inputRef.current?.focus(), 50); }
@@ -1194,16 +1257,30 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   useEffect(() => {
     const limpo = limparTexto(termo);
     if (!aberta || limpo.length < 2) { setResultados(null); setBuscando(false); return; }
+    // Índice local: resultado na mesma tecla, sem rede.
+    if (indicePronto && indiceCache) {
+      setResultados(buscarNoIndice(indiceCache.dados, limpo));
+      setBuscando(false);
+      return;
+    }
+    const chaveCache = semAcento(limpo);
+    const guardado = resultadosCache.get(chaveCache);
+    if (guardado) { setResultados(guardado); setBuscando(false); return; }
+    // Sem índice ainda: servidor com debounce curto, mantendo o
+    // resultado anterior na tela (sem piscar "Buscando…").
     setBuscando(true);
     const pedido = ++pedidoRef.current;
     const t = setTimeout(() => {
       chamar(`/busca?q=${encodeURIComponent(limpo)}`)
-        .then((j) => { if (pedidoRef.current === pedido) setResultados(normalizarBusca(j, limpo)); })
-        .catch(() => { if (pedidoRef.current === pedido) setResultados(null); })
+        .then((j) => { const r = normalizarBusca(j, limpo);
+          resultadosCache.set(chaveCache, r);
+          if (pedidoRef.current === pedido) setResultados(r); })
+        .catch(() => { if (pedidoRef.current === pedido && !resultados) setResultados(null); })
         .finally(() => { if (pedidoRef.current === pedido) setBuscando(false); });
-    }, 300);
+    }, 60);
     return () => clearTimeout(t);
-  }, [termo, aberta, chamar]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termo, aberta, chamar, indicePronto]);
 
   if (!aberta) return null;
   const ir = (fn: () => void) => { fechar(); fn(); };
@@ -1243,7 +1320,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
             <X size={18} />
           </button>
         </div>
-        {buscando && <p className="mt-3 text-sm text-slate-500">Buscando…</p>}
+        {buscando && !resultados && <p className="mt-3 text-sm text-slate-500">Buscando…</p>}
         {!buscando && termo.trim().length >= 2 && resultados &&
           !resultados.questoes.length && !resultados.anotacoes.length &&
           !resultados.mapas.length && !resultados.leis.length &&

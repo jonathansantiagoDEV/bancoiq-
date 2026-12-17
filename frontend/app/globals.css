@@ -1351,3 +1351,19 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
 
 /* Tour: Pular/Voltar/Próximo nunca quebram em duas linhas. */
 .tour-pular{white-space:nowrap;flex-shrink:0;}
+
+/* ===== Menu lateral maior/legível + busca do topo menor (17/12) =====
+   Sidebar 248px, item 16.5px: rótulo inteiro sem truncar e menu
+   cabendo; telas baixas compactam sem voltar a letra miúda. */
+@media(min-width:1024px){
+  .sidebar-app:not(.sidebar-recolhida){width:248px;}
+  .sidebar-app .menu-item{font-size:16.5px;line-height:23px;padding-top:6.5px;padding-bottom:6.5px;}
+  .sidebar-app .menu-grupo{font-size:12px;}
+  .barra-rodape{left:264px;}
+}
+@media(max-height:860px){
+  .sidebar-app .menu-item{font-size:15.5px;line-height:22px;padding-top:4.5px;padding-bottom:4.5px;}
+}
+@media(max-height:720px){
+  .sidebar-app .menu-item{font-size:14.5px;line-height:20px;padding-top:3.5px;padding-bottom:3.5px;}
+}

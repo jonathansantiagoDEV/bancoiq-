@@ -1401,6 +1401,11 @@ def busca_global(q: str = Query("", max_length=120),
     return cockpit_svc.busca(db, aluno, q)
 
 
+@app.get("/busca/indice")
+def busca_indice(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return cockpit_svc.indice_busca(db, aluno)
+
+
 # ------------------------------------------- sessões de estudo (cronômetro)
 # O cronômetro avisa iniciar/encerrar e o servidor grava a sessão com a
 # duração calculada aqui (não aceita duração pronta do aparelho).

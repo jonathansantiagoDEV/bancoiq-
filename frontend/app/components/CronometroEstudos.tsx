@@ -1315,22 +1315,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </span>
         {aviso && <span aria-hidden className="absolute -right-1 -top-1 h-3.5 w-3.5 animate-ping rounded-full bg-amber-400"/>}
       </button>
-      {/* satélites: sempre visíveis no toque, aparecem no hover/foco
-          do desktop; ficam do lado de dentro da tela */}
-      <span className={`absolute top-1 flex flex-col gap-1.5 ${posClamp.x + tam / 2 > vw / 2 ? "right-full mr-1.5" : "left-full ml-1.5"}`}>
-        <button type="button" tabIndex={modalExterno || painel ? -1 : 0}
-          aria-label="Recolocar bolinha no canto seguro" title="Recolocar no canto"
-          onClick={recolocarNoDock}
-          className="pointer-events-auto grid h-6 w-6 place-items-center rounded-full bg-violet-950/80 text-white opacity-100 shadow-lg ring-1 ring-white/50 backdrop-blur transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          <Crosshair size={13}/>
-        </button>
-        <button type="button" tabIndex={modalExterno || painel ? -1 : 0}
-          aria-label="Recolher bolinha do cronômetro" title="Recolher bolinha"
-          onClick={() => alternarRecolhida(true)}
-          className="pointer-events-auto grid h-6 w-6 place-items-center rounded-full bg-violet-950/80 text-white opacity-100 shadow-lg ring-1 ring-white/50 backdrop-blur transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          <Minimize2 size={13}/>
-        </button>
-      </span>
+      {/* sem satélites ao lado da bolinha (pedido do John):
+          recolocar/recolher ficam no painel e no rodapé */}
     </div>
     )}
 
