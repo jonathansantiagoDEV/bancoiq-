@@ -657,25 +657,25 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
   const fechar = () => { setAberto(false); setMsg(""); definirFerramenta("selecionar");
     if (superficieAtiva === superficie) superficieAtiva = ""; };
   const abrir = () => { setAberto(true); superficieAtiva = superficie; };
-  const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; Icone: any }[] }[] = [
+  const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; Icone: any; cor: string }[] }[] = [
     { titulo: "Navegar", ferramentas: [
-      { id: "mao", rotulo: "Mão", Icone: Hand },
-      { id: "selecionar", rotulo: "Selecionar", Icone: MousePointer2 } ] },
+      { id: "mao", rotulo: "Mão", Icone: Hand, cor: "text-sky-500" },
+      { id: "selecionar", rotulo: "Selecionar", Icone: MousePointer2, cor: "text-violet-500" } ] },
     { titulo: "Texto", ferramentas: [
-      { id: "destaque", rotulo: "Destaque", Icone: Highlighter },
-      { id: "sublinhado", rotulo: "Sublinhado", Icone: Underline },
-      { id: "tachado", rotulo: "Tachado", Icone: Strikethrough },
-      { id: "ondulado", rotulo: "Ondulado", Icone: Waves } ] },
+      { id: "destaque", rotulo: "Destaque", Icone: Highlighter, cor: "text-amber-500" },
+      { id: "sublinhado", rotulo: "Sublinhado", Icone: Underline, cor: "text-emerald-500" },
+      { id: "tachado", rotulo: "Tachado", Icone: Strikethrough, cor: "text-rose-500" },
+      { id: "ondulado", rotulo: "Ondulado", Icone: Waves, cor: "text-cyan-500" } ] },
     { titulo: "Comentário", ferramentas: [
-      { id: "nota", rotulo: "Nota", Icone: StickyNote },
-      { id: "caixa", rotulo: "Caixa de texto", Icone: SquareDashed },
-      { id: "balao", rotulo: "Balão", Icone: MessageSquare } ] },
+      { id: "nota", rotulo: "Nota", Icone: StickyNote, cor: "text-yellow-500" },
+      { id: "caixa", rotulo: "Caixa de texto", Icone: SquareDashed, cor: "text-indigo-500" },
+      { id: "balao", rotulo: "Balão", Icone: MessageSquare, cor: "text-fuchsia-500" } ] },
     { titulo: "Desenho", ferramentas: [
-      { id: "desenho", rotulo: "Lápis", Icone: Pencil },
-      { id: "area", rotulo: "Destacar área", Icone: Square },
-      { id: "apagador", rotulo: "Apagador", Icone: Eraser } ] },
+      { id: "desenho", rotulo: "Lápis", Icone: Pencil, cor: "text-orange-500" },
+      { id: "area", rotulo: "Destacar área", Icone: Square, cor: "text-teal-500" },
+      { id: "apagador", rotulo: "Apagador", Icone: Eraser, cor: "text-pink-500" } ] },
     { titulo: "Buscar", ferramentas: [
-      { id: "pesquisar", rotulo: "Pesquisar & destacar", Icone: Search } ] },
+      { id: "pesquisar", rotulo: "Pesquisar & destacar", Icone: Search, cor: "text-blue-500" } ] },
   ];
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
@@ -690,32 +690,32 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-auto max-w-[560px]" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
+      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Comentários</span>
         <button type="button" onClick={fechar}
           className="flex min-h-[40px] items-center gap-1 rounded-full bg-slate-900 px-3.5 text-sm font-bold text-white">
           <X size={16} /> Fechar</button>
       </div>
-      <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
+      <div className="flex max-w-full flex-wrap items-stretch gap-1 overflow-x-auto pb-1 sm:flex-nowrap">
         {grupos.map((g, gi) => <div key={g.titulo}
-          className={`flex max-w-full flex-wrap items-stretch gap-1 ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
-          {g.ferramentas.map(({ id, rotulo: r, Icone }) => <button key={id} type="button"
+          className={`flex max-w-full shrink-0 flex-wrap items-stretch gap-1 sm:flex-nowrap ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
+          {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
             aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
             className={`flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight transition ${
-              ferramenta === id ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300" : "text-slate-600 hover:bg-slate-50"}`}>
-            <Icone size={20} /> {r}
+              ferramenta === id ? "bg-violet-100 text-violet-800 ring-2 ring-violet-400 dark:bg-violet-500/25 dark:text-violet-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"}`}>
+            <Icone size={20} className={cor} /> {r}
           </button>)}
         </div>)}
-        <div className="flex items-stretch gap-1 border-l border-slate-200 pl-1">
+        <div className="flex shrink-0 items-stretch gap-1 border-l border-slate-200 pl-1">
           <button type="button" disabled={!historico.length} title="Desfazer última anotação"
             onClick={desfazer}
             className="flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50 disabled:opacity-35">
-            <Undo2 size={20} /> Desfazer</button>
+            <Undo2 size={20} className="text-red-500" /> Desfazer</button>
         </div>
       </div>
-      {mostraCores && <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+      {mostraCores && <div className="mt-1 flex flex-wrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 sm:flex-nowrap">
         <span className="text-xs font-bold text-slate-500">Cor:</span>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
