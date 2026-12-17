@@ -1442,3 +1442,12 @@ main.app-shell::after{
   main.app-shell:has(aside.sidebar-recolhida)::after{left:72px;}
 }
 main.app-shell.em-prova::after{display:none;}
+
+/* Rotulo Acervo no topo (print John): mesma fonte do sistema,
+   proporcional ao menu (18.5px) e a busca (38px de altura),
+   alinhado verticalmente com a barra de pesquisa. */
+.rotulo-acervo-topo{
+  display:inline-flex;align-items:center;height:38px;
+  font-family:inherit;font-size:17px;line-height:1;font-weight:600;
+  letter-spacing:-.01em;color:var(--texto-2);white-space:nowrap;
+}
