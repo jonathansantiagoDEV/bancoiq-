@@ -100,6 +100,7 @@ export interface EstadoCronometro {
   modo?: ModoTimer;
   disciplina?: string;          // disciplina escolhida no rodapé
   atividade?: string;           // questões/flashcards/revisão (timer dinâmico)
+  atualizadoEm?: number;        // última mudança (sincronia entre aparelhos)
 }
 
 export const fasesDe = (e: EstadoCronometro): Fase[] =>

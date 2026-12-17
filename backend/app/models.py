@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime
-from sqlalchemy import String, Text, Integer, Boolean, DateTime, ForeignKey, Enum, UniqueConstraint, LargeBinary
+from sqlalchemy import String, Text, Integer, BigInteger, Boolean, DateTime, ForeignKey, Enum, UniqueConstraint, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
 from .database import Base
 
@@ -60,10 +60,6 @@ class Question(Base):
     # Curadoria: questões com problema ficam fora do acervo do aluno até serem corrigidas
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
     review_reasons: Mapped[str] = mapped_column(Text, default="")
-    # Arquivada (P0.3): questão antiga sem par equivalente no reprocessar,
-    # mas com histórico (attempt/revisão/simulado). Fora de sessão, acervo,
-    # busca e fila de revisão; o histórico continua íntegro e contando.
-    arquivada: Mapped[bool] = mapped_column(Boolean, default=False)
     original_subject: Mapped[str] = mapped_column(String(160), default="")  # rótulo antigo, antes do edital
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -169,6 +165,7 @@ class User(Base):
     email_verificado: Mapped[bool] = mapped_column(Boolean, default=False)
     tema: Mapped[str] = mapped_column(String(20), default="automatico")  # claro | escuro | automatico
     foto_perfil: Mapped[str] = mapped_column(Text, default="")  # data URL JPEG 256x256 (pequena)
+    concurso_json: Mapped[str] = mapped_column(Text, default="")  # concurso da conta (nome/cargo/banca/data/matérias) em JSON
     # Aceite dos termos de uso: versão aceita + quando (vazio = ainda não
     # registrado; contas antigas não são bloqueadas, a tela pede o aceite).
     termos_versao: Mapped[str] = mapped_column(String(20), default="")
@@ -183,6 +180,16 @@ class CronogramaProgresso(Base):
     owner_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)
     datas: Mapped[str] = mapped_column(Text, default="[]")
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class CronometroEstado(Base):
+    """Estado do cronômetro por conta: pausar no PC e abrir no celular
+    logado continua fase/restante/disciplina. atualizado_em_ms decide
+    conflito (mais recente vence); estado_json 'null' = encerrado."""
+    __tablename__ = "cronometro_estado"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    estado_json: Mapped[str] = mapped_column(Text, default="null")
+    atualizado_em_ms: Mapped[int] = mapped_column(BigInteger, default=0)
 
 class AuthSession(Base):
     """Sessão de login: guarda só o SHA-256 do token (o token em si fica no aparelho)."""

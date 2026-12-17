@@ -304,11 +304,11 @@ function somExplosao() {
 const duracaoFaseAtual = (e: EstadoCronometro | null) =>
   e && !concluido(e) ? duracaoFase(e.faseIdx, fasesDe(e)) : 0;
 
-export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", disciplinas = [], onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false }: {
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", disciplinas = [], onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false, api = "", authToken = "" }: {
   silencioso?: boolean; disciplinaAtual?: string; disciplinas?: string[];
   recolherBarraAuto?: boolean;
   onQuestao?: (disciplina: string) => void; onRevisao?: () => void;
-  larguraSidebar?: number; dono?: string;
+  larguraSidebar?: number; dono?: string; api?: string; authToken?: string;
 }) {
   const [estado, setEstado] = useState<EstadoCronometro | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
@@ -551,13 +551,84 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const posRef = useRef<Ponto | null>(null);
 
   const chaveEstado = `${CHAVE}_${dono}`;
-  const salvar = useCallback((e: EstadoCronometro | null) => {
-    estadoRef.current = e; setEstado(e);
+  // Sincronia por conta: pausar no PC, abrir logado no celular continua
+  // fase/restante/disciplina. Visitante fica só local. Conflito: o
+  // atualizadoEm mais recente vence, nunca zera.
+  const logado = dono.startsWith("user:") && !!api && !!authToken;
+  const tumuloRef = useRef(0); // quando encerrou (p/ não ressuscitar)
+  const pushTimer = useRef<number | null>(null);
+  const empurrar = useCallback((e: EstadoCronometro | null, quando: number) => {
+    if (!logado) return;
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => {
+      fetch(`${api}/cronometro`, { method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ estado: e, atualizadoEm: quando }) })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { // escrita perdeu p/ estado mais novo de outro aparelho: adota
+          if (d && d.aceito === false && d.atualizadoEm > quando) {
+            if (estadoValido(d.estado)) {
+              const { estado: atual } = avancar(d.estado, Date.now());
+              estadoRef.current = atual; setEstado(atual);
+              try { localStorage.setItem(chaveEstado, JSON.stringify(atual)); } catch {}
+            } else if (d.estado === null) {
+              tumuloRef.current = d.atualizadoEm;
+              estadoRef.current = null; setEstado(null);
+              try { localStorage.removeItem(chaveEstado); } catch {}
+            }
+          }
+        }).catch(() => {});
+    }, 350);
+  }, [logado, api, authToken, chaveEstado]);
+  const salvar = useCallback((e: EstadoCronometro | null, carimbar = true) => {
+    const quando = Date.now();
+    const final = e && carimbar ? { ...e, atualizadoEm: quando } : e;
+    if (!final && carimbar) tumuloRef.current = quando;
+    estadoRef.current = final; setEstado(final);
     try {
-      if (e) localStorage.setItem(chaveEstado, JSON.stringify(e));
+      if (final) localStorage.setItem(chaveEstado, JSON.stringify(final));
       else localStorage.removeItem(chaveEstado);
     } catch {}
-  }, [chaveEstado]);
+    if (carimbar) empurrar(final, final?.atualizadoEm ?? quando);
+  }, [chaveEstado, empurrar]);
+  // Puxa o estado da conta ao entrar e ao voltar p/ a tela/periodicamente:
+  // o mais recente (PC ou celular) vence.
+  useEffect(() => {
+    if (!logado) return;
+    let vivo = true;
+    const puxar = () => {
+      fetch(`${api}/cronometro`, { headers: { Authorization: `Bearer ${authToken}` } })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (!vivo || !d) return;
+          const local = estadoRef.current;
+          const tsLocal = local?.atualizadoEm || local?.iniciadoEm || tumuloRef.current || 0;
+          const tsRemoto = Number(d.atualizadoEm) || 0;
+          if (tsRemoto > tsLocal) {
+            if (estadoValido(d.estado)) {
+              const { estado: atual } = avancar({ ...d.estado, atualizadoEm: tsRemoto }, Date.now());
+              estadoRef.current = atual; setEstado(atual);
+              if (atual.disciplina) setDisciplinaSel(atual.disciplina);
+              try { localStorage.setItem(chaveEstado, JSON.stringify(atual)); } catch {}
+            } else if (d.estado === null && local) {
+              tumuloRef.current = tsRemoto;
+              estadoRef.current = null; setEstado(null);
+              try { localStorage.removeItem(chaveEstado); } catch {}
+            }
+          } else if (local && tsLocal > tsRemoto) {
+            empurrar(local, tsLocal); // este aparelho está mais novo: sobe
+          }
+        }).catch(() => {});
+    };
+    const t0 = window.setTimeout(puxar, 600);
+    const t = window.setInterval(puxar, 20000);
+    const aoVoltar = () => { if (document.visibilityState === "visible") puxar(); };
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", puxar);
+    return () => { vivo = false; window.clearTimeout(t0); window.clearInterval(t);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", puxar); };
+  }, [logado, api, authToken, chaveEstado, empurrar]);
 
   // Carrega o estado salvo e atravessa fases que venceram com a aba fechada.
   useEffect(() => {
@@ -579,7 +650,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
       if (estadoValido(bruto)) {
         const { estado: atual, entrouEm } = avancar(bruto, Date.now());
-        salvar(atual);
+        salvar(atual, false);
         if (entrouEm.length && !concluido(atual)) {
           setAviso(`Você voltou na fase: ${fasesDe(atual)[atual.faseIdx].rotulo}.`);
         } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < fasesDe(bruto).length)) {

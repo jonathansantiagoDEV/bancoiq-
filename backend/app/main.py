@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
-from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
+from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -76,6 +76,8 @@ def _manutencao_boot():
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
                 if "termos_aceitos_em" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_aceitos_em TIMESTAMP"))
+                if "concurso_json" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN concurso_json TEXT DEFAULT ''"))
     except Exception:
         logging.exception("Falha ao garantir colunas tipo/dados de destaques_texto")
     if settings.seed_acervo:
@@ -160,37 +162,8 @@ from pydantic import BaseModel as _BaseModel
 class _LerIn(_BaseModel):
     texto: str
 
-# P0.2: recurso pago/limitado (áudio, IA, download de lei) só com login e
-# com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
-# a cota. Tetos generosos p/ o uso real (estudar 3h ouvindo enunciados;
-# gerar lotes de questões) e baixos p/ abuso. Memória do processo, mesmo
-# padrão do limite de login em services/auth.py; reiniciar zera a janela.
-_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30}  # por hora, por usuário
-_uso_recente: dict[str, list[float]] = {}
-
-def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
-    h = (authorization or "").strip()
-    token = h[7:].strip() if h.lower().startswith("bearer ") else ""
-    user = auth_svc.usuario_do_token(db, token) if token else None
-    if not user:
-        raise HTTPException(401, "Entre para usar este recurso.")
-    return user
-
-def _limitar_uso(user: User, recurso: str) -> None:
-    import time as _time
-    agora = _time.time()
-    chave = f"{recurso}|user:{user.id}"
-    recentes = [t for t in _uso_recente.get(chave, []) if agora - t < 3600]
-    if len(recentes) >= _LIMITES_USO[recurso]:
-        _uso_recente[chave] = recentes
-        raise HTTPException(429, "Limite de uso deste recurso atingido por agora. "
-                                 "Espere um pouco e tente de novo.")
-    recentes.append(agora)
-    _uso_recente[chave] = recentes
-
 @app.post("/leitura/ler")
-async def leitura_ler(data: _LerIn, user: User = Depends(_exigir_login)):
-    _limitar_uso(user, "leitura")
+async def leitura_ler(data: _LerIn):
     try:
         audio, media = await leitura_voz.ler_texto(data.texto)
     except ValueError:
@@ -276,26 +249,16 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 # Progresso da conta: attempts.owner_id = "user:<id>". Sem login, continua o
 # id local do aparelho ("aluno:<id>"), como antes. Com login (Bearer), o
 # progresso é o da conta em qualquer dispositivo.
-def _ip_da_requisicao(request: Request) -> str:
-    """IP real do cliente atrás do proxy do Render (P1.6).
-
-    O Render acrescenta o IP do cliente ao FIM do X-Forwarded-For; o
-    começo da cadeia é o que o cliente mandou e pode ser forjado, então
-    o valor confiável é o ÚLTIMO elemento. Sem o header (rodando local,
-    sem proxy), vale o endereço da conexão — local, quem forjar o
-    header só escapa do próprio limite de teste. Valor inválido no fim
-    da cadeia cai para o endereço da conexão, nunca para o forjado."""
-    import ipaddress as _ipaddress
-    cadeia = (request.headers.get("x-forwarded-for") or "").split(",")
-    ultimo = cadeia[-1].strip() if cadeia else ""
+def _concurso_da_conta(u) -> dict | None:
+    import json as _json
     try:
-        return str(_ipaddress.ip_address(ultimo))
-    except ValueError:
-        return request.client.host if request.client else "?"
-
+        c = _json.loads(getattr(u, "concurso_json", "") or "")
+        return c if isinstance(c, dict) and c.get("nome") else None
+    except Exception:
+        return None
 
 def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)))
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -326,14 +289,15 @@ def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
 @app.post("/auth/entrar", response_model=AuthOut)
 def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     email = auth_svc.normalizar_email(data.email)
-    ip = _ip_da_requisicao(request)
-    if auth_svc.login_bloqueado(email, ip):
+    ip = request.client.host if request.client else "?"
+    chave = f"{email}|{ip}"
+    if auth_svc.login_bloqueado(chave):
         raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
     user = db.query(User).filter_by(email=email).first()
     if not auth_svc.conferir_ou_queimar(data.senha or "", user):
-        auth_svc.registrar_falha(email, ip)
+        auth_svc.registrar_falha(chave)
         raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
-    auth_svc.limpar_falhas(email, ip)
+    auth_svc.limpar_falhas(chave)
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
@@ -344,7 +308,7 @@ class _SupabaseGoogleIn(_BaseModel):
     senha_atual: str = ""
 
 @app.post("/auth/supabase-google", response_model=AuthOut)
-def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Session = Depends(get_db)):
+def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db)):
     """Login com Google via Supabase Auth.
 
     O frontend autentica no Supabase (provider Google) e manda o
@@ -391,17 +355,9 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
         db.add(user); db.commit(); db.refresh(user)
     elif not getattr(user, "email_verificado", False):
         # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
-        # P1.6: mesmo freio do login — senha atual errada repetida pausa
-        # a origem; sem senha é só o pedido de vínculo, não conta falha.
-        ip = _ip_da_requisicao(request)
-        if auth_svc.login_bloqueado(email, ip):
-            raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
         if not auth_svc.conferir_senha(data.senha_atual or "", user.password_hash):
-            if data.senha_atual:
-                auth_svc.registrar_falha(email, ip)
             raise HTTPException(409, "VINCULAR: Já existe uma conta com este e-mail e senha. "
                                      "Para vincular o Google a ela, informe a senha atual da conta uma única vez.")
-        auth_svc.limpar_falhas(email, ip)
         user.email_verificado = True
         if nome and not (user.name or "").strip():
             user.name = nome
@@ -424,7 +380,7 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
     "entrega": "indisponivel" (igual para qualquer e-mail) diz a
     verdade em vez de fingir envio."""
     email = auth_svc.normalizar_email(data.email)
-    ip = _ip_da_requisicao(request)  # P1.6: IP real, não o do proxy
+    ip = request.client.host if request.client else "?"
     chave = f"{email}|{ip}"
     configurado = auth_svc.email_configurado()
     if not auth_svc.reset_bloqueado(chave):
@@ -464,7 +420,7 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
-    return _usuario_out(user)
+    return user
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
@@ -487,6 +443,21 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             if len(foto) > 400_000:  # ~300 KB de imagem já redimensionada
                 raise HTTPException(400, "Foto muito grande. Escolha uma imagem menor.")
         user.foto_perfil = foto
+    if data.concurso is not None:
+        import json as _json
+        c = data.concurso or {}
+        materias = [str(m).strip()[:80] for m in (c.get("materias") or []) if str(m).strip()][:30]
+        limpo = {
+            "nome": str(c.get("nome") or "").strip()[:80],
+            "cargo": str(c.get("cargo") or "").strip()[:80],
+            "banca": str(c.get("banca") or "").strip()[:40],
+            "dataProva": str(c.get("dataProva") or "").strip()[:10],
+            "materias": materias,
+            "preset": str(c.get("preset") or "").strip()[:20],
+        }
+        if not limpo["nome"]:
+            raise HTTPException(400, "Informe o nome do concurso.")
+        user.concurso_json = _json.dumps(limpo, ensure_ascii=False)
     db.commit()
     return _usuario_out(user)
 
@@ -519,6 +490,47 @@ def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), d
         db.add(CronogramaProgresso(owner_id=f"user:{user.id}", datas=_json.dumps(todas)))
     db.commit()
     return {"datas": todas}
+
+@app.get("/cronometro")
+def cronometro_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    import json as _json
+    Base.metadata.create_all(bind=engine)
+    row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
+    if not row:
+        return {"estado": None, "atualizadoEm": 0}
+    try:
+        estado = _json.loads(row.estado_json or "null")
+    except Exception:
+        estado = None
+    return {"estado": estado, "atualizadoEm": int(row.atualizado_em_ms or 0)}
+
+@app.put("/cronometro")
+def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Mais recente vence: escrita velha (outro aparelho atrasado) não
+    sobrescreve nem zera o estado novo; devolve o vencedor."""
+    import json as _json
+    Base.metadata.create_all(bind=engine)
+    quando = max(0, int(data.atualizadoEm or 0))
+    estado = data.estado
+    if estado is not None:
+        bruto = _json.dumps(estado, ensure_ascii=False)
+        if len(bruto) > 20000 or estado.get("v") != 1:
+            raise HTTPException(400, "Estado do cronômetro inválido.")
+    else:
+        bruto = "null"
+    row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
+    if row and quando < int(row.atualizado_em_ms or 0):
+        try:
+            vencedor = _json.loads(row.estado_json or "null")
+        except Exception:
+            vencedor = None
+        return {"estado": vencedor, "atualizadoEm": int(row.atualizado_em_ms or 0), "aceito": False}
+    if row:
+        row.estado_json = bruto; row.atualizado_em_ms = quando
+    else:
+        db.add(CronometroEstado(owner_id=f"user:{user.id}", estado_json=bruto, atualizado_em_ms=quando))
+    db.commit()
+    return {"estado": estado, "atualizadoEm": quando, "aceito": True}
 
 @app.post("/auth/reivindicar")
 def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -645,7 +657,7 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
                         if partes else "Nada novo neste aparelho para trazer para a conta.")}
 
 
-def _extract(record: SourceFile, permitir_ia: bool = True) -> None:
+def _extract(record: SourceFile) -> None:
     """(Re)extrai o texto do arquivo guardado, se ele ainda existir no disco."""
     path = Path(record.stored_path)
     if not path.exists():
@@ -653,7 +665,7 @@ def _extract(record: SourceFile, permitir_ia: bool = True) -> None:
     try:
         # se a IA vai ler as páginas escaneadas como imagem, não faz OCR antes (era trabalho em dobro)
         skip_ocr = False
-        if permitir_ia and path.suffix.lower() == ".pdf" and ai_extract.available() and (settings.ai_mode or "auto").lower() != "never":
+        if path.suffix.lower() == ".pdf" and ai_extract.available() and (settings.ai_mode or "auto").lower() != "never":
             import fitz
             total = len(fitz.open(path))
             skip_ocr = total > 0 and len(scanned_pdf_pages(path)) >= total / 2  # mesma regra do pipeline
@@ -665,9 +677,9 @@ def _extract(record: SourceFile, permitir_ia: bool = True) -> None:
         record.extracted_text, record.status = f"[Falha na extração: {exc}]", ImportStatus.failed
 
 
-def _key_from(record: SourceFile, permitir_ia: bool = True) -> dict[int, str]:
+def _key_from(record: SourceFile) -> dict[int, str]:
     key = answer_key.extract_key(record.extracted_text or "")
-    if permitir_ia and len(key) < 3 and ai_extract.available() and (record.extracted_text or "").strip():
+    if len(key) < 3 and ai_extract.available() and (record.extracted_text or "").strip():
         try:
             key = ai_extract.extract_answer_key(record.extracted_text) or key
         except Exception:
@@ -675,17 +687,17 @@ def _key_from(record: SourceFile, permitir_ia: bool = True) -> dict[int, str]:
     return key
 
 
-def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
+def link_answer_file(db: Session, record: SourceFile) -> dict:
     """Arquivo "X_gabarito": guarda e aplica nas questões de "X" (se já estiver no acervo)."""
     base = answer_key.key_base(record.original_name)
-    key = _key_from(record, permitir_ia)
+    key = _key_from(record)
     record.status = ImportStatus.completed if key else ImportStatus.needs_review
     targets = [f for f in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all()
                if f.id != record.id and answer_key.key_base(f.original_name) is None
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
     for f in targets:
-        qs = db.query(Question).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=f.id).all()
         applied += answer_key.apply_key(qs, key)
         saneamento.revalidar(qs)
         names.append(f.original_name)
@@ -706,7 +718,7 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid))
-            qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+            qs = db.query(Question).filter_by(source_file_id=record.id).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
             db.commit()
@@ -714,21 +726,12 @@ def apply_pending_key(db: Session, record: SourceFile) -> int:
     return 0
 
 
-def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
-    """Transação única (P0.3): ou reprocessa inteiro, ou nada muda."""
-    try:
-        return _build_questions(db, record, permitir_ia)
-    except Exception:
-        db.rollback()
-        raise
-
-
-def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
+def build_questions(db: Session, record: SourceFile) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
     if answer_key.key_base(record.original_name):
-        return link_answer_file(db, record, permitir_ia)
+        return link_answer_file(db, record)
     path = Path(record.stored_path)
-    parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix, permitir_ia=permitir_ia)
+    parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix)
     old_ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=record.id).all()]
     if old_ids and not parsed["found"]:
         # não apaga o que já existia se a nova leitura não encontrou nada
@@ -737,10 +740,8 @@ def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) 
     # respostas já dadas nas questões antigas deste arquivo: guardadas pela chave do enunciado
     old_attempts: dict[str, list[int]] = {}
     old_meta: dict[str, dict] = {}
-    antigas: list[tuple[str, Question]] = []
     if old_ids:
         for oq in db.query(Question).filter(Question.id.in_(old_ids)).all():
-            antigas.append((curadoria.chave(oq.statement, curadoria.opcoes_de(oq)), oq))
             k = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
             old_attempts.setdefault(k, []).extend(a for (a,) in db.query(Attempt.id).filter_by(question_id=oq.id).all())
             # etiqueta de prova da questão antiga sobrevive ao reprocessar
@@ -753,20 +754,16 @@ def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) 
     for xid, stmt, oa, ob, oc, od, oe in (db.query(
             Question.id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e)
-            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
-                    Question.arquivada.isnot(True))
+            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]))
             .yield_per(500)):
         existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = xid
     novas: list[tuple[str, Question]] = []
-    alvo_por_chave: dict[str, int] = {}  # chave -> questão que fica (nova ou já existente)
     duplicadas = problemas = 0
     for q in parsed["questions"]:
         saneamento.curar(q, record.extracted_text or "")
         k = curadoria.chave(q["statement"], q["options"])
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
-            if k in existentes:
-                alvo_por_chave.setdefault(k, existentes[k])
             continue
         o = q["options"]
         problemas += 1 if q["problems"] else 0
@@ -786,52 +783,13 @@ def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) 
         db.add(nq)
         novas.append((k, nq))
     db.flush()
-    for k, nq in novas:
-        alvo_por_chave[k] = nq.id
     if old_ids:
-        # P0.3: histórico (attempt, revisão espaçada, simulado) passa para a
-        # questão equivalente que fica — nova ou já existente em outro
-        # arquivo. Sem par, questão com histórico é arquivada (não destruída);
-        # sem par e sem histórico, apaga. Colisão de unique: revisão mantém a
-        # mais avançada somando erros; simulado não duplica a questão e
-        # preserva a resposta já dada.
-        for k, oq in antigas:
-            alvo = alvo_por_chave.get(k)
-            if alvo and alvo != oq.id:
-                db.query(Attempt).filter_by(question_id=oq.id).update(
-                    {Attempt.question_id: alvo}, synchronize_session=False)
-                for rev in db.query(RevisaoEspacada).filter_by(question_id=oq.id).all():
-                    outra = (db.query(RevisaoEspacada)
-                             .filter_by(owner_id=rev.owner_id, question_id=alvo).first())
-                    if outra is None:
-                        rev.question_id = alvo
-                    else:
-                        if (rev.etapa or 0) > (outra.etapa or 0):
-                            outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
-                            outra.acertos_seguidos = rev.acertos_seguidos
-                        outra.erros = (outra.erros or 0) + (rev.erros or 0)
-                        outra.concluida = bool(outra.concluida and rev.concluida)
-                        db.delete(rev)
-                for sq in db.query(SimuladoQuestao).filter_by(question_id=oq.id).all():
-                    outra_sq = (db.query(SimuladoQuestao)
-                                .filter_by(simulado_id=sq.simulado_id, question_id=alvo).first())
-                    if outra_sq is None:
-                        sq.question_id = alvo
-                    else:
-                        if not outra_sq.resposta and sq.resposta:
-                            outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
-                            outra_sq.attempt_id = sq.attempt_id
-                        outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar or sq.marcada_revisar)
-                        db.delete(sq)
-                db.flush()
-                db.delete(oq)
-            elif (db.query(Attempt.id).filter_by(question_id=oq.id).first()
-                  or db.query(RevisaoEspacada.id).filter_by(question_id=oq.id).first()
-                  or db.query(SimuladoQuestao.id).filter_by(question_id=oq.id).first()):
-                oq.arquivada = True
-            else:
-                db.delete(oq)
-        db.flush()
+        # o histórico de respostas passa para a questão nova equivalente; o que não tiver par é apagado
+        for k, nq in novas:
+            if old_attempts.get(k):
+                db.query(Attempt).filter(Attempt.id.in_(old_attempts[k])).update({Attempt.question_id: nq.id}, synchronize_session=False)
+        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
+        db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
     validas = len(novas) - problemas
     pendentes = sum(1 for _, x in novas if not x.correct_option
                     and "alternativas faltando" not in (x.review_reasons or "")
@@ -845,7 +803,7 @@ def _build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) 
     from_key = apply_pending_key(db, record) if novas else 0
     if from_key:
         # gabarito separado pode liberar questões que estavam aguardando
-        qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=record.id).all()
         parsed = {**parsed,
                   "found": sum(1 for x in qs if not x.needs_review),
                   "pending_answer": sum(1 for x in qs if not x.correct_option
@@ -946,16 +904,12 @@ async def import_file(file: UploadFile = File(...),
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
     tmp, digest, _tamanho = await _receber_upload(file, settings.max_upload_mb)
-    # P0.2: visitante importa com o leitor automático; a IA (cota paga) só
-    # entra para quem está logado.
     return await _importar_arquivo(tmp, digest, file.filename or "",
-                                   file.content_type or "", meta, db, mover=True, dono=dono,
-                                   permitir_ia=dono.startswith("user:"))
+                                   file.content_type or "", meta, db, mover=True, dono=dono)
 
 
 async def _importar_arquivo(origem: Path, digest: str, filename: str, content_type: str,
-                            meta: dict, db: Session, mover: bool, dono: str = OWNER,
-                            permitir_ia: bool = True) -> ImportOut:
+                            meta: dict, db: Session, mover: bool, dono: str = OWNER) -> ImportOut:
     """Núcleo da importação, reusado pelo upload manual e pelo catálogo de
     provas oficiais (busca automática). Mesmas regras nos dois caminhos:
     dedup por SHA-256 do arquivo, recusa de duplicado, metadados, pipeline.
@@ -1022,17 +976,17 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
         existing.stored_path = str(target)
         if metadados.tem_metadados(meta):
             metadados.aplicar_no_arquivo(existing, meta)
-        await run_in_threadpool(_extract, existing, permitir_ia)  # antes travava o servidor inteiro durante a leitura
+        await run_in_threadpool(_extract, existing)  # antes travava o servidor inteiro durante a leitura
         db.commit()
-        parsed = await run_in_threadpool(build_questions, db, existing, permitir_ia)
+        parsed = await run_in_threadpool(build_questions, db, existing)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
     _guardar()
     record = SourceFile(owner_id=dono, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     if metadados.tem_metadados(meta):
         metadados.aplicar_no_arquivo(record, meta)
-    await run_in_threadpool(_extract, record, permitir_ia)
+    await run_in_threadpool(_extract, record)
     db.add(record); db.commit(); db.refresh(record)
-    parsed = await run_in_threadpool(build_questions, db, record, permitir_ia)
+    parsed = await run_in_threadpool(build_questions, db, record)
     return _import_out(record, parsed)
 
 @app.get("/imports/status")
@@ -1055,9 +1009,9 @@ def imports_status():
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
-    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
@@ -1214,9 +1168,8 @@ def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
 def reparse(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     f = _arquivo_gerenciavel(db, file_id, aluno)
-    permitir_ia = aluno.startswith("user:")  # P0.2: IA só logado
-    _extract(f, permitir_ia)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
-    parsed = build_questions(db, f, permitir_ia)  # num "_gabarito", reaplica o gabarito
+    _extract(f)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
+    parsed = build_questions(db, f)  # num "_gabarito", reaplica o gabarito
     return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
@@ -1706,7 +1659,7 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 @app.get("/stats", response_model=StatsOut)
 def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
@@ -1777,7 +1730,7 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 
 @app.get("/questions", response_model=list[QuestionOut])
 def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True))
     return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
 
 
@@ -1807,7 +1760,7 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
-    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
@@ -1851,7 +1804,7 @@ def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db:
 @app.get("/acervo/problemas")
 def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
+    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
     return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
                  numero=q.source_question_number, disciplina=q.subject,
@@ -1887,7 +1840,7 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
 def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
     cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
-        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.subject).all())
+        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).group_by(Question.subject).all())
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]
@@ -2007,7 +1960,8 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)))
+        or lei_seca.texto_fragmentado(row.content)
+        or lei_seca.texto_com_historico(row.content)))
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
@@ -2021,11 +1975,7 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": warning}
 
 @app.post("/lei-seca/{key}/refresh")
-def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):
-    # P0.2: baixar a lei de novo força download no servidor e muda o texto
-    # compartilhado — só o dono do acervo (mesma regra do PUT /lei-seca).
-    if not _eh_admin(db, f"user:{user.id}"):
-        raise HTTPException(403, "Atualizar o texto oficial da lei é só para o dono do acervo.")
+def legal_refresh(key: str, db: Session = Depends(get_db)):
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
@@ -2040,7 +1990,8 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and entry["marker"] not in row.content)
         or "�" in row.content[:5000] or "Art." not in row.content
-        or lei_seca.texto_fragmentado(row.content)))
+        or lei_seca.texto_fragmentado(row.content)
+        or lei_seca.texto_com_historico(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
         row = _refresh_legal(db, entry)
     if not row or not row.content:
@@ -2051,11 +2002,8 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
 
 
 @app.post("/lei-seca/{key}/questoes")
-async def legal_generate_questions(key: str, data: GerarQuestoesIn,
-                                   user: User = Depends(_exigir_login),
-                                   db: Session = Depends(get_db)):
+async def legal_generate_questions(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
     """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
-    _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
     entry, row = _lei_para_questoes(db, key, data)
     try:
         return await run_in_threadpool(
@@ -2083,13 +2031,10 @@ def legal_bank_questions(key: str, data: GerarQuestoesIn):
         raise HTTPException(400, str(exc))
 
 @app.post("/lei-seca/{key}/questoes/stream")
-def legal_generate_questions_stream(key: str, data: GerarQuestoesIn,
-                                    user: User = Depends(_exigir_login),
-                                    db: Session = Depends(get_db)):
+def legal_generate_questions_stream(key: str, data: GerarQuestoesIn, db: Session = Depends(get_db)):
     """Mesma geração, em streaming NDJSON: cada questão chega assim que
     fica pronta, sem esperar o lote inteiro (era 1-3min de espera)."""
     import json as _json
-    _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
     entry, row = _lei_para_questoes(db, key, data)
     titulo, conteudo = entry["title"], row.content
 

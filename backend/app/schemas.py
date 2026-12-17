@@ -173,6 +173,10 @@ class ReivindicarIn(BaseModel):
 class CronogramaIn(BaseModel):
     datas: list[str] = []
 
+class CronometroIn(BaseModel):
+    estado: Optional[dict] = None  # None = encerrado (túmulo, não ressuscita)
+    atualizadoEm: int = 0
+
 class PreferenciasIn(BaseModel):
     tema: Optional[str] = None
     nome: Optional[str] = None
