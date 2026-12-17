@@ -36,6 +36,23 @@ const limpaCopy = (v: string) => (v || "")
   .replace(/\s{2,}/g, " ").trim();
 
 
+/* F5 no mesmo local exato: lei aberta, busca/filtro de trecho,
+   artigos marcados, ocorrência, rolagem interna da caixa do texto
+   e sessão de questões geradas ficam guardados neste aparelho.
+   Marcadores/anotações já persistem no Destaque (local + sync). */
+const CHAVE_ESTADO_LEI = "bancoiq_lei_estado_v1";
+type EstadoLeiSalvo = { key: string; busca?: string; filtroAtivo?: string;
+  arts?: string; ocorrencia?: number; scroll?: number;
+  sessao?: SessaoGerada | null; qAtual?: number;
+  respostasGeradas?: Record<number, string>; savedAt?: number };
+const lerEstadoLei = (): EstadoLeiSalvo | null => { try {
+  const v = JSON.parse(localStorage.getItem(CHAVE_ESTADO_LEI) || "null");
+  return v && typeof v.key === "string" && v.key ? v : null; } catch { return null; } };
+const gravarEstadoLei = (patch: Partial<EstadoLeiSalvo>) => { try {
+  const atual = lerEstadoLei() || ({} as EstadoLeiSalvo);
+  localStorage.setItem(CHAVE_ESTADO_LEI,
+    JSON.stringify({ ...atual, ...patch, savedAt: Date.now() })); } catch {} };
+
 export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { key: string; linha?: number | null; nonce: number } | null }) {
   const [catalog, setCatalog] = useState<Group[] | null>(null);
   const [catalogErro, setCatalogErro] = useState("");
@@ -64,6 +81,9 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
   const textRef = useRef<HTMLDivElement>(null);
   const pendenteRef = useRef<number | null>(null);
+  const scrollSalvoRef = useRef(0);
+  const usuarioMexeuScrollRef = useRef(false);
+  const restaurouLeiRef = useRef(false);
   const rolarAteLinha = useCallback((linha: number, destaqueId?: string) => {
     // A lei tem milhares de parágrafos: o elemento pode demorar a entrar
     // no DOM. Retenta por até ~6s em vez de desistir no topo (busca
@@ -111,7 +131,7 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
-  const call = async (key: string, path = "", init?: RequestInit) => {
+  const call = async (key: string, path = "", init?: RequestInit, manter = false) => {
     setLoading(key); setErr(null); setCarregandoSeg(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
@@ -120,7 +140,9 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       const r = await fetch(`${api}/lei-seca/${key}${path}`, init);
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
-      setLaw(j); setBusca(""); setArts(""); setFiltroAtivo(""); setPdfMsg(""); setSessao(null); setGerarMsg(""); loadCatalog();
+      setLaw(j);
+      if (!manter) { setBusca(""); setArts(""); setFiltroAtivo(""); setSessao(null); }
+      setPdfMsg(""); setGerarMsg(""); loadCatalog();
       try { localStorage.setItem(`bancoiq_lei_cache_${key}`, JSON.stringify(j)); } catch {}
     } catch (e) {
       // sem rede/servidor: mostra a cópia guardada neste aparelho, se houver
@@ -131,13 +153,15 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     }
     finally { window.clearInterval(relogio); setLoading(null); }
   };
-  const openLaw = (key: string) => {
+  const openLaw = (key: string, manter = false) => {
     // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
+    if (!manter) { scrollSalvoRef.current = 0; usuarioMexeuScrollRef.current = false; }
     let cache: Law | null = null;
     try { cache = JSON.parse(localStorage.getItem(`bancoiq_lei_cache_${key}`) || "null"); } catch {}
-    if (cache) { setLaw(cache); setErr(null); setBusca(""); setFiltroAtivo(""); }
+    if (cache) { setLaw(cache); setErr(null);
+      if (!manter) { setBusca(""); setFiltroAtivo(""); } }
     else { setLaw(null); setErr({ key, msg: "" }); }
-    call(key);
+    call(key, "", undefined, manter);
   };
   // Busca global / cockpit: abrir direto na lei pedida.
   useEffect(() => { if (abrirLei) {
@@ -146,6 +170,28 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
       openLaw(abrirLei.key);
     } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrirLei?.nonce]);
+  // Restaura o local exato no F5/login (abrirLei explícito manda mais).
+  useEffect(() => {
+    if (restaurouLeiRef.current) return;
+    restaurouLeiRef.current = true;
+    if (abrirLei) return;
+    const salvo = lerEstadoLei();
+    if (!salvo) return;
+    setBusca(salvo.busca || ""); setFiltroAtivo(salvo.filtroAtivo || "");
+    setArts(salvo.arts || ""); setOcorrencia(salvo.ocorrencia || 0);
+    if (salvo.sessao) { setSessao(salvo.sessao); setQAtual(salvo.qAtual || 0);
+      setRespostasGeradas(salvo.respostasGeradas || {}); }
+    scrollSalvoRef.current = salvo.scroll || 0;
+    usuarioMexeuScrollRef.current = false;
+    openLaw(salvo.key, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Salva o local exato a cada mudança (sem apagar na abertura).
+  useEffect(() => {
+    if (!law?.key) return;
+    gravarEstadoLei({ key: law.key, busca, filtroAtivo, arts, ocorrencia,
+      sessao, qAtual, respostasGeradas });
+  }, [law?.key, busca, filtroAtivo, arts, ocorrencia, sessao, qAtual, respostasGeradas]);
   const lines = useMemo(() => law ? reflow(law.text) : [], [law]);
   const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
   // UM campo tudo-em-um: "5, 37" / "5-10" = artigos; "5 XXIII" / "5 caput" / "37 §6" = trechos; resto = texto
@@ -162,7 +208,43 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
     if (!t) return base;
     return base.filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
   }, [lines, term, filtro]);
-  useEffect(() => { setOcorrencia(0); }, [busca, filtroAtivo]);
+  const primeiraBuscaRef = useRef(true);
+  useEffect(() => { // não zera a ocorrência restaurada na abertura
+    if (primeiraBuscaRef.current) { primeiraBuscaRef.current = false; return; }
+    setOcorrencia(0); }, [busca, filtroAtivo]);
+  // Rolagem interna da caixa: salva ao rolar e restaura no F5
+  // (conteúdo/filtro chegam async: tenta por alguns segundos,
+  // até o John rolar manualmente).
+  useEffect(() => {
+    const caixa = textRef.current;
+    if (!caixa || !law?.key) return;
+    let pendente = 0;
+    const salvarScroll = () => gravarEstadoLei({ key: law.key, scroll: caixa.scrollTop });
+    const aoRolar = () => { if (pendente) return;
+      pendente = window.setTimeout(() => { pendente = 0; salvarScroll(); }, 150); };
+    const aoMexer = () => { usuarioMexeuScrollRef.current = true; };
+    caixa.addEventListener("scroll", aoRolar, { passive: true });
+    caixa.addEventListener("wheel", aoMexer, { passive: true });
+    caixa.addEventListener("touchmove", aoMexer, { passive: true });
+    window.addEventListener("pagehide", salvarScroll);
+    return () => { caixa.removeEventListener("scroll", aoRolar);
+      caixa.removeEventListener("wheel", aoMexer);
+      caixa.removeEventListener("touchmove", aoMexer);
+      window.removeEventListener("pagehide", salvarScroll);
+      if (pendente) window.clearTimeout(pendente); };
+  }, [law?.key, sessao]);
+  useEffect(() => {
+    const alvo = scrollSalvoRef.current;
+    if (!law?.key || !alvo || alvo < 20) return;
+    const tentativas = [0, 200, 600, 1300, 2400, 4000].map(ms =>
+      window.setTimeout(() => {
+        if (usuarioMexeuScrollRef.current) return;
+        const caixa = textRef.current;
+        if (caixa && Math.abs(caixa.scrollTop - alvo) > 4)
+          caixa.scrollTo({ top: alvo, behavior: "instant" as ScrollBehavior });
+      }, ms));
+    return () => tentativas.forEach(t => window.clearTimeout(t));
+  }, [law?.key, shown.length, filtroAtivo, sessao]);
   const irOcorrencia = (delta: number) => {
     if (!shown.length) return;
     const n = ((ocorrencia + delta) % shown.length + shown.length) % shown.length;
@@ -301,7 +383,10 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
 
   if (law || err) return <div className={card}>
-    <button onClick={() => { setLaw(null); setErr(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
+    <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
+      scrollSalvoRef.current = 0;
+      try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
+      className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><ChevronLeft size={14} /> Voltar à lista</button>
     <div className="mt-2 flex min-w-0 items-start gap-2 text-lg font-bold"><Scale size={18} className="mt-1 shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>

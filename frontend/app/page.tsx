@@ -254,9 +254,19 @@ export default function Home() {
  const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">(()=>{ try{
   const t=localStorage.getItem("bancoiq_acervo_aba"); return t==="mapas"||t==="lei" ? t : "arquivos"; }catch{ return "arquivos"; } });
  const [statsAt,setStatsAt] = useState<Date|null>(null);
- const [usuario,setUsuario] = useState<Usuario|null>(null);
- const [authToken,setAuthToken] = useState("");
- const [authChecked,setAuthChecked] = useState(false);
+ // Login sem piscar: a conta guardada neste aparelho já nasce no
+ // primeiro render (nada de visitante -> logado piscando e trocando
+ // o dono no meio da restauração de tela/sessão/cronômetro).
+ const [usuario,setUsuario] = useState<Usuario|null>(()=>{ try{
+   if(!localStorage.getItem("bancoiq_token")) return null;
+   const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+   return u && u.id ? u : null; }catch{ return null; } });
+ const [authToken,setAuthToken] = useState(()=>{ try{
+   const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+   return u && u.id ? (localStorage.getItem("bancoiq_token")||"") : ""; }catch{ return ""; } });
+ const [authChecked,setAuthChecked] = useState(()=>{ try{
+   return !localStorage.getItem("bancoiq_token")
+     || !!JSON.parse(localStorage.getItem("bancoiq_usuario")||"null")?.id; }catch{ return true; } });
  const [authModal,setAuthModal] = useState(false);
  const [authMode,setAuthMode] = useState<"entrar"|"criar">("entrar");
  const [authNome,setAuthNome] = useState("");
@@ -687,7 +697,9 @@ export default function Home() {
    sessaoRestauradaRef.current = true;
    try{
      const bruto = JSON.parse(localStorage.getItem("bancoiq_sessao_questoes")||"null");
-     if(!bruto || bruto.dono!==donoOffline || !Array.isArray(bruto.sessionQuestions)
+     const donoCompativel = bruto?.dono===donoOffline
+       || (String(bruto?.dono||"").startsWith("aluno:") && donoOffline.startsWith("user:"));
+     if(!bruto || !donoCompativel || !Array.isArray(bruto.sessionQuestions)
         || !bruto.sessionQuestions.length || Date.now()-(bruto.savedAt||0) > 12*3600*1000) return;
      setSessionQuestions(bruto.sessionQuestions);
      setIndex(Math.min(Math.max(0,bruto.index||0), bruto.sessionQuestions.length-1));
@@ -697,8 +709,10 @@ export default function Home() {
      setPhase(bruto.phase==="feedback"||bruto.phase==="comment" ? bruto.phase : "answering");
      setSeconds(typeof bruto.seconds==="number" ? bruto.seconds : LIMIT);
      setReviewMode(!!bruto.reviewMode); setPoolTitle(bruto.poolTitle||"");
-     setSessionStartedAt(bruto.sessionStartedAt||Date.now());
-     setPaused(true); // volta pausado: F5 não come o tempo da questão
+     // tempo decorrido sem contar o tempo do F5/login
+     setSessionStartedAt(typeof bruto.elapsedSegundos==="number"
+       ? Date.now()-bruto.elapsedSegundos*1000 : (bruto.sessionStartedAt||Date.now()));
+     setPaused(bruto.paused!==false); // como estava: pausado volta pausado, contando volta contando do mesmo segundo
      setStarted(true); setFinished(false);
    }catch{}
    // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -708,14 +722,17 @@ export default function Home() {
      if(started && !finished && sessionQuestions.length){
        localStorage.setItem("bancoiq_sessao_questoes", JSON.stringify({
          dono:donoOffline, savedAt:Date.now(), sessionQuestions, index,
-         answersMap, attempts, subjectFilter, selected, phase, seconds,
+         answersMap, attempts, subjectFilter, selected, phase, seconds, paused,
+         elapsedSegundos: sessionStartedAt ? Math.max(0,Math.round((Date.now()-sessionStartedAt)/1000)) : 0,
          reviewMode, poolTitle, sessionStartedAt }));
-     } else if(sessaoRestauradaRef.current && (finished || !started)){
+     } else if(sessaoRestauradaRef.current && finished){
+       // só apaga ao concluir/encerrar de verdade; nunca por ainda
+       // não ter restaurado (era isso que comia a sessão no login)
        localStorage.removeItem("bancoiq_sessao_questoes");
      }
    }catch{}
  },[started,finished,sessionQuestions,index,answersMap,attempts,subjectFilter,
-    selected,phase,seconds,reviewMode,poolTitle,sessionStartedAt,donoOffline]);
+    selected,phase,seconds,paused,reviewMode,poolTitle,sessionStartedAt,donoOffline]);
 
  // O cronômetro só corre depois de "Iniciar" e enquanto a questão está aberta.
  // Pausado: o relógio para. Ao chegar em 00:00 a questão NÃO é encerrada:
@@ -1534,7 +1551,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="flex items-center gap-1.5 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12g</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.12h</span></span>
       <span className="sidebar-subtitulo block whitespace-nowrap text-[12px] leading-snug text-slate-500">DPE-PB · Técnico</span>
      </span>
     </button>

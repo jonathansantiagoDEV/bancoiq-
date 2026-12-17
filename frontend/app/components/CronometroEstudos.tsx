@@ -5,7 +5,7 @@
 // força, a bolinha segue com inércia quicando nas bordas até parar
 // (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown } from "lucide-react";
+import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown, PictureInPicture2 } from "lucide-react";
 import {
   FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase, fasesDe, metaDe,
   CONFIG_TIMER_PADRAO, configTimerValida, fasesDaConfig, metaDaConfig,
@@ -104,6 +104,23 @@ function falarAviso(texto: string) {
     if (voz) u.voice = voz;
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+// Janela flutuante fora da página (Document Picture-in-Picture):
+// no Chrome/Edge de desktop ela fica por cima de outras abas e
+// programas, acompanhando o John nas pausas. Celular e outros
+// navegadores não permitem flutuar sobre outros apps: aí o
+// acompanhamento é título da guia + som/voz + notificação.
+const pipSuportadoNesteNavegador = () =>
+  typeof window !== "undefined" && "documentPictureInPicture" in window;
+const CHAVE_NOTIFICACOES = "bancoiq_timer_notificacoes";
+function notificarNavegador(titulo: string, corpo: string) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (localStorage.getItem(CHAVE_NOTIFICACOES) !== "1") return;
+    const n = new Notification(titulo, { body: corpo, tag: "bancoiq-cronometro" });
+    n.onclick = () => { try { window.focus(); n.close(); } catch {} };
   } catch {}
 }
 
@@ -324,6 +341,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const configRef = useRef(config); configRef.current = config;
   const [disciplinaSel, setDisciplinaSel] = useState("");
   const [telaCheia, setTelaCheia] = useState(false);
+  const [pipAberto, setPipAberto] = useState(false);
+  const [pipSuportado, setPipSuportado] = useState(false);
+  const [notificacoes, setNotificacoes] = useState(false);
+  const pipJanelaRef = useRef<Window | null>(null);
+  const pipElsRef = useRef<{ tempo: HTMLElement; fase: HTMLElement;
+    disciplina: HTMLElement; botao: HTMLButtonElement; barra: HTMLElement } | null>(null);
+  const acaoPipRef = useRef<() => void>(() => {});
   const [saidasFoco, setSaidasFoco] = useState(0);
   const ambienteRef = useRef<SomAmbienteAtivo | null>(null);
   const ambienteTipoRef = useRef<SomAmbiente>("nenhum");
@@ -455,6 +479,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (tipo === "aviso" && c.vozAviso)
       falarAviso(fraseAvisoAntecipado(5));
     if (tipo === "fim" && c.vozAviso) falarAviso("Sessão de estudo concluída.");
+    // Fora da página: notificação do navegador (só com permissão
+    // dele, ligada nos Alertas) ao fim do bloco e da pausa.
+    if (tipo === "pausa") notificarNavegador("BancoIQ · pausa",
+      "Bloco concluído. Pausa de 10 minutos: levante-se e hidrate-se.");
+    else if (tipo === "estudo" || tipo === "reta-final")
+      notificarNavegador("BancoIQ · voltar ao estudo",
+        tipo === "reta-final" ? "Reta final: 30 minutos para concluir."
+          : "Pausa encerrada. Início do próximo bloco de estudo.");
+    else if (tipo === "fim") notificarNavegador("BancoIQ · concluído",
+      "Meta de estudo concluída. Parabéns!");
   }, [dispararExplosaoVisual]);
   // Registro da sessão: minutos líquidos de estudo vão para
   // bancoiq_sessoes_log_<dono> (data local -> minutos), que Sessões e
@@ -528,7 +562,21 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // Carrega o estado salvo e atravessa fases que venceram com a aba fechada.
   useEffect(() => {
     try {
-      const bruto = JSON.parse(localStorage.getItem(chaveEstado) || localStorage.getItem(CHAVE) || "null");
+      let bruto = JSON.parse(localStorage.getItem(chaveEstado) || localStorage.getItem(CHAVE) || "null");
+      if (!estadoValido(bruto)) {
+        // Login não pode zerar o cronômetro: adota a sessão mais
+        // recente guardada sob outro dono neste aparelho (visitante
+        // que entrou na conta) com o mesmo tempo/fase.
+        let melhor: any = null;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || "";
+          if (!k.startsWith(`${CHAVE}_`)) continue;
+          try { const v = JSON.parse(localStorage.getItem(k) || "null");
+            if (estadoValido(v) && (!melhor || v.iniciadoEm > melhor.iniciadoEm)) melhor = v;
+          } catch {}
+        }
+        bruto = melhor;
+      }
       if (estadoValido(bruto)) {
         const { estado: atual, entrouEm } = avancar(bruto, Date.now());
         salvar(atual);
@@ -558,6 +606,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       localStorage.getItem(`bancoiq_timer_config_${dono}`) || "null"))); } catch {}
     try { setDisciplinaSel(localStorage.getItem(`bancoiq_timer_disciplina_${dono}`) || ""); } catch {}
     try { setRecolhida(localStorage.getItem(CHAVE_RECOLHIDA) === "1"); } catch {}
+    setPipSuportado(pipSuportadoNesteNavegador());
+    try { setNotificacoes(localStorage.getItem(CHAVE_NOTIFICACOES) === "1"
+      && "Notification" in window && Notification.permission === "granted"); } catch {}
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
@@ -789,6 +840,97 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   });
   const encerrar = () => { guardarOndeParei(estadoRef.current); salvar(null); fecharPainel(); setAviso(""); };
 
+  // Ação principal da janela flutuante: iniciar/pausar/retomar sem
+  // voltar para a página do BancoIQ.
+  acaoPipRef.current = () => {
+    desbloquearSom();
+    const e = estadoRef.current;
+    if (!e || concluido(e)) iniciar();
+    else if (e.rodando) { creditarEstudo(e, Date.now());
+      guardarOndeParei(e); salvar(pausar(e, Date.now())); }
+    else salvar(retomar(e, Date.now()));
+  };
+  const fecharJanelaFlutuante = useCallback(() => {
+    try { pipJanelaRef.current?.close(); } catch {}
+    pipJanelaRef.current = null; pipElsRef.current = null; setPipAberto(false);
+  }, []);
+  const alternarNotificacoes = useCallback(async () => {
+    if (notificacoes) {
+      setNotificacoes(false);
+      try { localStorage.setItem(CHAVE_NOTIFICACOES, "0"); } catch {}
+      return;
+    }
+    if (!("Notification" in window)) {
+      setAviso("Este navegador não suporta notificações. O acompanhamento fora da página fica pelo título da guia e pelo som/voz.");
+      return;
+    }
+    try {
+      const permissao = Notification.permission === "granted"
+        ? "granted" : await Notification.requestPermission();
+      if (permissao === "granted") {
+        setNotificacoes(true);
+        try { localStorage.setItem(CHAVE_NOTIFICACOES, "1"); } catch {}
+        setAviso("Notificações ligadas: aviso ao fim do bloco e da pausa, mesmo fora da página.");
+      } else setAviso("Permissão de notificação negada no navegador. Sem ela, o acompanhamento é título da guia + som/voz.");
+    } catch { setAviso("Não deu para pedir a permissão de notificação neste navegador."); }
+  }, [notificacoes]);
+  const abrirJanelaFlutuante = useCallback(async () => {
+    desbloquearSom();
+    if (pipJanelaRef.current && !pipJanelaRef.current.closed) {
+      fecharJanelaFlutuante(); return;
+    }
+    if (!pipSuportadoNesteNavegador()) {
+      // Fallback honesto: celular/outros navegadores não deixam a
+      // página flutuar sobre outros apps.
+      mudarConfig({ tituloGuia: true });
+      setAviso("Neste aparelho o navegador não permite janela flutuante sobre outros apps. Deixei o tempo no título da guia e, com as notificações ligadas, aviso ao fim do bloco e da pausa.");
+      if (!notificacoes) void alternarNotificacoes();
+      return;
+    }
+    try {
+      const dpip = (window as any).documentPictureInPicture;
+      const janela: Window = await dpip.requestWindow({ width: 320, height: 230 });
+      pipJanelaRef.current = janela;
+      const doc = janela.document;
+      doc.title = "Cronômetro · BancoIQ";
+      doc.body.style.cssText = "margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;"
+        + "background:linear-gradient(160deg,#4c1d95,#2e1065);color:#fff;"
+        + "display:flex;flex-direction:column;align-items:center;justify-content:center;"
+        + "gap:6px;height:100vh;padding:14px;box-sizing:border-box;text-align:center;overflow:hidden";
+      const disciplina = doc.createElement("div");
+      disciplina.style.cssText = "font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.75;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+      const faseEl = doc.createElement("div");
+      faseEl.style.cssText = "font-size:15px;font-weight:700;max-width:100%";
+      const tempo = doc.createElement("div");
+      tempo.style.cssText = "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:56px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums";
+      const trilho = doc.createElement("div");
+      trilho.style.cssText = "width:88%;height:8px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden";
+      const barra = doc.createElement("div");
+      barra.style.cssText = "height:100%;width:0%;border-radius:999px;background:#a78bfa;transition:width .5s linear";
+      trilho.appendChild(barra);
+      const botao = doc.createElement("button");
+      botao.type = "button";
+      botao.style.cssText = "margin-top:6px;min-height:44px;padding:10px 26px;border:0;border-radius:999px;"
+        + "background:#7c3aed;color:#fff;font-size:16px;font-weight:800;cursor:pointer";
+      botao.addEventListener("click", () => acaoPipRef.current());
+      const dica = doc.createElement("div");
+      dica.textContent = "Acompanha você fora do BancoIQ";
+      dica.style.cssText = "font-size:11px;opacity:.65";
+      doc.body.append(disciplina, faseEl, tempo, trilho, botao, dica);
+      pipElsRef.current = { tempo, fase: faseEl, disciplina, botao, barra };
+      janela.addEventListener("pagehide", () => {
+        if (pipJanelaRef.current === janela) {
+          pipJanelaRef.current = null; pipElsRef.current = null; setPipAberto(false);
+        }
+      });
+      setPipAberto(true);
+      setAviso("Janela flutuante aberta: ela acompanha você em outras abas e programas. Feche pelo X dela ou pelo botão de novo.");
+    } catch {
+      setAviso("Não deu para abrir a janela flutuante agora. Tente de novo pelo botão, com o BancoIQ em primeiro plano.");
+    }
+  }, [fecharJanelaFlutuante, mudarConfig, notificacoes, alternarNotificacoes]);
+  useEffect(() => () => { try { pipJanelaRef.current?.close(); } catch {} }, []);
+
   // Testar o alerta agora: animação e som, sem esperar
   // o bloco acabar. Editar para faltar 0:10 testa o caminho real.
   const testarAlerta = () => {
@@ -904,6 +1046,25 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx, fasesAtuais) : fim ? 1 : 0;
   const fracaoMeta = metaAtual ? estudado / metaAtual : 0;
 
+  // Sincroniza a janela flutuante a cada tick: relógio, fase,
+  // disciplina, barra e botão pausar/retomar sempre atuais.
+  useEffect(() => {
+    const els = pipElsRef.current, janela = pipJanelaRef.current;
+    if (!els || !janela || janela.closed) return;
+    els.disciplina.textContent = disciplinaTimer;
+    els.fase.textContent = fim ? "Sessão concluída"
+      : fase ? fase.rotulo : "Pronto para estudar";
+    els.tempo.textContent = fim ? fmtHoras(metaAtual)
+      : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
+      : fmtHoras(metaAtual);
+    els.tempo.style.color = corAlerta || "#ffffff";
+    els.barra.style.width = `${Math.round(Math.min(1, Math.max(0, fracaoMeta)) * 100)}%`;
+    els.barra.style.background = fase?.tipo === "pausa" ? "#34d399" : "#a78bfa";
+    els.botao.textContent = !estado || fim ? "▶ Iniciar"
+      : estado.rodando ? "⏸ Pausar" : "▶ Retomar";
+    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · BancoIQ`; } catch {}
+  });
+
   // anel de progresso (SVG)
   const R = 36, CIRC = 2 * Math.PI * R;
   const tamIcone = tamAtual() < 80 ? 15 : 18;
@@ -987,7 +1148,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <option value={10}>10 min</option>
         </select>
       </label>
-      <p className="text-[13px] leading-5 text-white/75">No simulado fica silencioso.</p>
+      <div className="w-full">
+        {interruptor("Notificação do navegador ao fim do bloco/pausa", notificacoes,
+          () => void alternarNotificacoes())}
+      </div>
+      <p className="text-[13px] leading-5 text-white/75">No simulado fica silencioso. A notificação só aparece com a permissão que você der ao navegador.</p>
     </div>
   );
 
@@ -1223,6 +1388,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <button aria-label="Cronômetro em tela cheia" onClick={() => setTelaCheia(true)}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
           <Maximize2 size={16}/></button>
+        <button aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
+          title={pipAberto ? "Fechar janela flutuante" : "Janela flutuante (acompanha fora do BancoIQ)"}
+          onClick={() => void abrirJanelaFlutuante()}
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-violet-50 dark:hover:bg-white/10 ${pipAberto ? "bg-violet-600 text-white hover:bg-violet-500 dark:hover:bg-violet-500" : "text-slate-700 dark:text-slate-100"}`}>
+          <PictureInPicture2 size={16}/></button>
         <button aria-label="Configurações do timer"
           onClick={() => { setVistaBola("ajustes"); if (!painel) alternarPainel(); }}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
@@ -1446,6 +1616,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               className="mx-auto mt-2.5 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-5 py-2 text-sm font-bold text-white hover:bg-white/25">
               <Maximize2 size={16}/> Tela cheia
             </button>
+            <button onClick={() => void abrirJanelaFlutuante()}
+              aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
+              className={`mx-auto mt-2 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold text-white ring-1 ring-white/25 ${pipAberto ? "bg-violet-600 hover:bg-violet-500" : "border border-white/35 bg-white/15 hover:bg-white/25"}`}>
+              <PictureInPicture2 size={16}/> {pipAberto ? "Fechar janela flutuante" : "Janela flutuante"}
+            </button>
+            <p className="mx-auto mt-1.5 max-w-sm text-center text-[12px] leading-5 text-white/70">
+              {pipSuportado
+                ? "No computador, a janela flutuante acompanha você em outras abas e programas, inclusive nas pausas."
+                : "Neste aparelho o navegador não deixa flutuar sobre outros apps: o acompanhamento é pelo título da guia, som/voz e notificação."}
+            </p>
           </div>
 
             {temMaisAbaixo && (
