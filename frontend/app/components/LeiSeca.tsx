@@ -129,6 +129,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const [carregandoSeg, setCarregandoSeg] = useState(0);
   const [faltamGeradas, setFaltamGeradas] = useState(0);
   const [gerarMsg, setGerarMsg] = useState("");
+  const [dicaLei, setDicaLei] = useState("");
+  const buscaLeiRef = useRef<HTMLInputElement>(null);
   const [bancoSemQuestao, setBancoSemQuestao] = useState(false);
   const [sessao, setSessao] = useState<SessaoGerada | null>(null);
   const [qAtual, setQAtual] = useState(0);
@@ -333,6 +335,12 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   };
   // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
   const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
+  // Botão nunca morto: sem artigo selecionado, clicar leva à busca com dica visível.
+  const pedirArtigo = (acao: string) => {
+    setDicaLei(`${acao}: digite o artigo ou trecho na busca abaixo (ex.: 5,11 ou 37 §6) ou marque as caixinhas dos artigos — aí clique de novo.`);
+    buscaLeiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => buscaLeiRef.current?.focus({ preventScroll: true }), 250);
+  };
   const gerarQuestoes = async (completar = false, novo = false, qtdOverride?: number) => {
     if (!law || !selecaoGeracao) return;
     const pedir = completar && faltamGeradas > 0 ? faltamGeradas : (qtdOverride ?? qtdGeradas);
@@ -459,14 +467,13 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
       className="flex min-h-[44px] min-w-[185px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700"><ChevronLeft size={16} /> Voltar à lista</button>
     {law && <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
-        <button type="button" disabled={!buscaArtigos} onClick={() => buscaArtigos && setFiltroAtivo(busca.trim())}
-          title={buscaArtigos ? "Mostrar só os artigos/trechos digitados" : "Digite um artigo ou trecho na busca (ex.: 5,11) para mostrar só ele"}
-          className="min-h-[38px] rounded-full bg-blue-600 px-3.5 font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">Mostrar só {buscaArtigos ? (temPartes ? "esse trecho" : `art. ${busca.trim()}`) : "art."}</button>
-        <button type="button" disabled={pdfBusy || !(buscaArtigos || term || arts.trim())}
-          onClick={() => arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : gerarPdf({ term })}
-          title={buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Digite um artigo/trecho ou marque artigos para gerar o PDF deles"}
-          aria-label="PDF dos artigos selecionados"
-          className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><FileDown size={16} /> {buscaArtigos ? (temPartes ? busca.trim() : `art. ${busca.trim()}`) : term ? `“${term.length > 14 ? term.slice(0, 14) + "…" : term}”` : arts.trim() ? `art. (${fmtMilhar(selected.size)})` : "art."}</button>
+        <button type="button" onClick={() => { if (buscaArtigos) { setDicaLei(""); setFiltroAtivo(busca.trim()); } else pedirArtigo("Mostrar só o artigo"); }}
+          title={buscaArtigos ? "Mostrar só os artigos/trechos digitados" : "Clique e digite o artigo/trecho para mostrar só ele"}
+          className="relative min-h-[38px] rounded-full bg-blue-600 px-3.5 font-semibold text-white shadow-sm transition hover:bg-blue-700">{!buscaArtigos && <span aria-hidden title="Selecione um artigo" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />}Mostrar só {buscaArtigos ? (temPartes ? "esse trecho" : `art. ${busca.trim()}`) : "art."}</button>
+        <button type="button" onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
+          title={buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Sem artigo selecionado: gera o PDF da lei toda"}
+          aria-label="PDF dos artigos selecionados ou da lei toda"
+          className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold text-slate-700 transition hover:border-violet-300 hover:text-violet-700"><FileDown size={16} /> {buscaArtigos ? (temPartes ? busca.trim() : `art. ${busca.trim()}`) : term ? `“${term.length > 14 ? term.slice(0, 14) + "…" : term}”` : arts.trim() ? `art. (${fmtMilhar(selected.size)})` : "lei toda"}</button>
         {!buscaArtigos && term && <>
           <span className="font-semibold text-slate-600">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
@@ -476,25 +483,27 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] px-2 text-xs font-semibold text-slate-500">desmarcar</button>}
+        {!selecaoGeracao && <span className="flex min-h-[38px] items-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-bold text-amber-800 ring-1 ring-amber-200"><span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" /> selecione um artigo</span>}
         {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-emerald-600"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
           <span key={tipo} className="relative shrink-0">
-            <button type="button" disabled={gerando || !selecaoGeracao} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
-              onClick={() => setMenuQtd(menuQtd === tipo ? "" : tipo)}
-              title={selecaoGeracao ? titulo : "Selecione um artigo/trecho (busca ou caixinhas) para criar questões dele"}
-              aria-label={selecaoGeracao ? titulo : `${rotulo} — selecione um artigo ou trecho primeiro`}
-              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-full ${cor} px-3 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40`}>
+            <button type="button" aria-haspopup="menu" aria-expanded={menuQtd === tipo}
+              onClick={() => { if (gerando) { setDicaLei("Já estou criando as questões… aguarde terminar."); return; } setMenuQtd(menuQtd === tipo ? "" : tipo); }}
+              title={selecaoGeracao ? titulo : `${rotulo}: clique, escolha a quantidade e depois o artigo/trecho`}
+              aria-label={titulo}
+              className={`relative flex min-h-[38px] items-center justify-center gap-1.5 rounded-full ${cor} px-3 text-sm font-bold text-white shadow-sm transition hover:brightness-110`}>{!selecaoGeracao && <span aria-hidden title="Selecione um artigo" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />}
               {tipo === "banco" ? <Library size={16} /> : <Sparkles size={16} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={14} /></button>
-            {menuQtd === tipo && selecaoGeracao && <span role="menu" aria-label="Quantidade de questões" className="absolute left-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-lg">
+            {menuQtd === tipo && <span role="menu" aria-label="Quantidade de questões" className="absolute left-0 top-full z-40 mt-1.5 flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-lg">
               {[5, 10, 20].map(n => <button key={n} type="button" role="menuitem" aria-pressed={qtdGeradas === n} title={`${n} questões`}
-                onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
+                onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
                 className={`min-h-[38px] min-w-[42px] rounded-full px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>{n}</button>)}
             </span>}
           </span>))}
       </div>}
     {law && <div className="z-30"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>}
-    {law && <button type="button" disabled={!filtro} onClick={() => { setFiltroAtivo(""); setBusca(""); }}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-white text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40" title={filtro ? "Ver lei toda" : "Ver lei toda (sem filtro ativo)"} aria-label="Ver lei toda"><BookOpen size={18} /></button>}
+    {law && <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-white text-blue-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={18} /></button>}
     </div>
+    {dicaLei && <p role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-900"><span className="min-w-0 flex-1">{dicaLei}</span><button type="button" aria-label="Fechar dica" onClick={() => setDicaLei("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-violet-100"><X size={15} /></button></p>}
     <div className="mt-2 flex min-w-0 items-center gap-2 text-xl font-extrabold leading-tight sm:text-2xl"><Scale size={22} className="shrink-0 text-blue-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
@@ -514,7 +523,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-inner">
         <label className="flex min-h-[40px] min-w-0 flex-1 basis-[220px] items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
           <Search size={18} className="shrink-0 text-slate-400" />
-          <input value={busca} onChange={e => setBusca(e.target.value)}
+          <input ref={buscaLeiRef} value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
             placeholder="Buscar texto ou trecho: 5 XXIII, 37 §6, 5-10…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
