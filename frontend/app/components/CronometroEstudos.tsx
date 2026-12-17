@@ -16,8 +16,8 @@ import {
 } from "../lib/cronometro";
 import {
   LARGURA_SIDEBAR, VELOCIDADE_MIN_INERCIA, limitarPosicao, limitesAreaUtil, passoFisica,
-  posicaoSemSobreposicao, resgatarPosicao, velocidadeDoArrasto,
-  type Limites, type Ponto, type Retangulo,
+  resgatarPosicao, velocidadeDoArrasto,
+  type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
 
 const CHAVE = "bancoiq_cronometro_estudos";
@@ -616,9 +616,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const limites = useCallback((): Limites => {
     const w = typeof window !== "undefined" ? window.innerWidth : 400;
     const h = typeof window !== "undefined" ? window.innerHeight : 700;
-    // Área útil: desktop exclui a sidebar e a barra de sessão;
-    // celular exclui o menu inferior. Arrasto/quique livres dentro
-    // dela; menu lateral/inferior nunca ficam sob a bolinha.
+    // Tela inteira: arrasto/quique/pouso livres em qualquer canto,
+    // inclusive sobre menu lateral e rodapé (bolinha por cima).
     return limitesAreaUtil(w, h, tamAtual(), larguraSidebar);
   }, [larguraSidebar]);
   const posPadrao = (): Ponto => posicaoDockSegura(
@@ -628,7 +627,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const posEstadoBruta = estado?.pos && typeof window !== "undefined"
     ? resgatarSegura(estado.pos, window.innerWidth, window.innerHeight, tamAtual(), larguraSidebar)
     : estado?.pos;
-  const posEstado = posEstadoBruta; // fora da área útil já virou dock no resgate
+  const posEstado = posEstadoBruta; // fora da tela já virou dock no resgate
   const pos = posViva ?? posEstado ?? posPadrao();
   const posClamp = limitarPosicao(pos, limites());
   posRef.current = posClamp;
@@ -640,55 +639,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     try { localStorage.setItem(CHAVE_POS, JSON.stringify(p)); } catch {}
   }, []);
 
-  // Pouso seguro: onde a bolinha para (soltar devagar, fim da
-  // inércia, reset ou rolagem que trouxe um botão para baixo dela),
-  // se houver elemento clicável embaixo ela desliza para o ponto
-  // livre mais próximo — botão nenhum fica inclicável sob ela.
-  // Passar por cima arrastando/quicando continua livre.
+  // Pouso livre (pedido do John): fica exatamente onde soltou/parou,
+  // inclusive sobre menu lateral ou rodapé. Recolocar/recolher nos
+  // satélites, na barra e no painel destravam qualquer pouso.
   const pousarSeguro = useCallback((destino: Ponto): Ponto => {
-    let obstaculos: Retangulo[] = [];
-    try {
-      obstaculos = Array.from(document.querySelectorAll(
-        'a[href], button, input, select, textarea, summary, label[for], [role="button"], [role="tab"], [role="link"], [contenteditable="true"]'))
-        .filter(el => !el.closest("[data-cronometro-flutuante]")
-          && !el.closest("[data-cronometro-painel]")
-          && getComputedStyle(el as HTMLElement).visibility !== "hidden")
-        .map(el => el.getBoundingClientRect())
-        .filter(r => r.width > 0 && r.height > 0
-          && r.bottom > 0 && r.right > 0
-          && r.top < window.innerHeight && r.left < window.innerWidth)
-        .map(r => ({ x: r.left, y: r.top, largura: r.width, altura: r.height }));
-    } catch {}
-    const seguro = posicaoSemSobreposicao(destino, limites(), tamAtual(), obstaculos);
-    setPosViva(seguro); salvarPos(seguro);
-    return seguro;
+    const livre = limitarPosicao(destino, limites());
+    setPosViva(livre); salvarPos(livre);
+    return livre;
   }, [limites, salvarPos]);
 
-  // Rolou a página e um botão foi parar sob a bolinha parada?
-  // Ela sai da frente sozinha (só quando não está sendo arrastada,
-  // voando, com painel aberto ou recolhida).
-  useEffect(() => {
-    let timer: number | null = null;
-    const verificar = () => {
-      timer = null;
-      if (gesto.current || inercia.current != null || painelRef.current
-        || recolhidaRef.current || modalExternoRef.current || !posRef.current) return;
-      pousarSeguro(posRef.current);
-    };
-    const agendar = () => {
-      if (timer != null) window.clearTimeout(timer);
-      timer = window.setTimeout(verificar, 120);
-    };
-    const inicial = window.setTimeout(verificar, 250);
-    const tardia = window.setTimeout(verificar, 1400);
-    document.addEventListener("scroll", agendar, true);
-    return () => {
-      document.removeEventListener("scroll", agendar, true);
-      if (timer != null) window.clearTimeout(timer);
-      window.clearTimeout(inicial);
-      window.clearTimeout(tardia);
-    };
-  }, [pousarSeguro, painel, modalExterno]); // fechar painel/modal também reverifica
+  // Rolagem NÃO move a bolinha: onde ele deixou, ela fica.
 
   // Reset/dock e recolher/expandir: sempre acessíveis nos botõezinhos
   // ao lado da bolinha e dentro do painel.
@@ -702,10 +662,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     pararInercia();
     setRecolhida(valor);
     try { localStorage.setItem(CHAVE_RECOLHIDA, valor ? "1" : "0"); } catch {}
-    if (!valor && posRef.current) {
-      // expandiu: se o ponto guardado cobre algo, desvia na hora
-      window.setTimeout(() => { if (posRef.current) pousarSeguro(posRef.current); }, 60);
-    }
+    // expandiu: fica no ponto guardado, sem desvio
   }, [pararInercia, pousarSeguro]);
 
   // Inércia tipo game: solta com força, ela voa, quica nas bordas e

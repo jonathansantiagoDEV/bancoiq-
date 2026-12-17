@@ -12,24 +12,22 @@ export const VELOCIDADE_MAX = 2800;   // px/s: arremesso forte, sem teleporte
 export const VELOCIDADE_MIN_INERCIA = 90;  // abaixo disso, só pousa onde soltou
 export const VELOCIDADE_PARADA = 28;       // abaixo disso, considera parada
 
-// Área útil da bolinha: livre dentro do conteúdo, mas NUNCA sobre o
-// menu lateral (desktop) nem sobre o menu inferior (celular) / barra
-// de sessão (desktop). Durante o arrasto e o quique ela pode passar
-// por cima do conteúdo; ao pousar, posicaoSemSobreposicao desvia dos
-// elementos clicáveis para não deixar botão inclicável embaixo dela.
+// Área da bolinha: TELA INTEIRA (pedido do John). Arrasto, quique e
+// pouso livres em qualquer canto, inclusive sobre o menu lateral e
+// o rodapé/menu inferior — ela fica por cima (z alto), nunca atrás.
+// Recolocar no dock e recolher continuam acessíveis nos satélites,
+// na barra e no painel, então pousar sobre o menu não trava nada.
 export const LARGURA_SIDEBAR = 240;
 export const RESERVA_INFERIOR_DESKTOP = 90; // barra flutuante: 60 + 14 + respiro
 export const RESERVA_INFERIOR_MOBILE = 92;  // menu inferior + safe-area + respiro
 export function limitesAreaUtil(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Limites {
-  const desktop = vw >= 1024;
-  const minX = desktop ? Math.max(12, larguraSidebar + 12) : 12;
-  const minY = 12;
-  const reservaInferior = desktop ? RESERVA_INFERIOR_DESKTOP : RESERVA_INFERIOR_MOBILE;
+  void larguraSidebar; // menu lateral não é mais fronteira
+  const margem = 6;
   return {
-    minX,
-    minY,
-    maxX: Math.max(minX, vw - tam - 12),
-    maxY: Math.max(minY, vh - tam - reservaInferior),
+    minX: margem,
+    minY: margem,
+    maxX: Math.max(margem, vw - tam - margem),
+    maxY: Math.max(margem, vh - tam - margem),
   };
 }
 
@@ -91,18 +89,19 @@ export function passoFisica(
   return { pos: p, vel: movendo ? { x: vx, y: vy } : { x: 0, y: 0 }, movendo };
 }
 
-// Dock padrão (reset): canto inferior direito da área útil, acima da
-// barra/menu inferior e fora da sidebar. É o pouso inicial e o
-// destino do botão "recolocar"; o arrasto/quique continua livre.
+// Dock padrão (reset): canto inferior direito com respiro acima da
+// barra/menu inferior. É só o pouso inicial e o destino do botão
+// "recolocar" — arrasto, quique e pouso são livres na tela inteira.
 export function posicaoDock(vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
-  const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
-  return { x: l.maxX, y: l.maxY };
+  void larguraSidebar;
+  const reserva = vw >= 1024 ? RESERVA_INFERIOR_DESKTOP : RESERVA_INFERIOR_MOBILE;
+  return limitarPosicao({ x: vw - tam - 16, y: vh - tam - reserva },
+    limitesAreaUtil(vw, vh, tam));
 }
 
-// Resgate de posição salva: qualquer posição fora da área útil atual
-// (sob a sidebar, sobre o menu inferior, fora da tela ou de um
-// aparelho maior) volta para o dock. Dentro da área útil, a escolha
-// do usuário é respeitada.
+// Resgate de posição salva: só volta para o dock se estiver fora da
+// tela (aparelho menor, rotação). Sobre o menu/rodapé é escolha do
+// usuário e é respeitada.
 export function resgatarPosicao(p: Ponto, vw: number, vh: number, tam: number, larguraSidebar = LARGURA_SIDEBAR): Ponto {
   const l = limitesAreaUtil(vw, vh, tam, larguraSidebar);
   const fora = p.x < l.minX || p.x > l.maxX || p.y < l.minY || p.y > l.maxY;
