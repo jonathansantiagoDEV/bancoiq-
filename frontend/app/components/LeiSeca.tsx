@@ -517,13 +517,15 @@ export default function LeiSeca({ api, abrirLei }: { api: string; abrirLei?: { k
               className={`min-h-[44px] min-w-[44px] rounded-full px-2 font-bold ${qtdGeradas === n ? "bg-violet-600 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600"}`}>{n}</button>)}
           </span>
           <button type="button" disabled={gerando} onClick={() => buscarBanco(false)}
-            title="Questões pré-geradas pelo Spider, etiquetadas por artigo: instantâneo, sem esperar IA"
-            className="flex min-h-[48px] flex-1 basis-44 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
-            <Library size={16} /> Questões do banco de inéditas</button>
+            title="Questões do banco de inéditas: pré-geradas, etiquetadas por artigo, instantâneo sem esperar IA"
+            aria-label="Questões do banco de inéditas"
+            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-3.5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+            <Library size={16} /> Inéditas</button>
           <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
-            title="A IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
-            className="flex min-h-[48px] flex-1 basis-36 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-4 font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
-            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar por IA"}</button>
+            title="Gerar por IA: a IA do servidor cria questões novas só dos artigos selecionados (pode demorar e tem limite da camada grátis)"
+            aria-label="Gerar questões por IA"
+            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-violet-600 px-3.5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+            <Sparkles size={16} /> {gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : "Gerar IA"}</button>
         </>}
       </div>}
       {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
