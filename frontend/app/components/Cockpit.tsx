@@ -1068,10 +1068,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial }:
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-100 text-violet-700">
                 <SearchX size={26} /></span>
               <div className="mt-3.5 text-lg font-extrabold text-slate-900">
-                Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</div>
+                {listaEfetiva.length === 0 && !erro
+                  ? "Seu banco de questões ainda está zerado"
+                  : <>Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</>}</div>
               <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-                Confira a escrita, limpe os filtros ou crie esse tópico como
-                personalizado — grátis, sem cadeado.</p>
+                {listaEfetiva.length === 0 && !erro
+                  ? "Por isso ainda não há disciplinas nem tópicos aqui. Adicione o acervo base grátis no aviso acima, importe seu material ou crie um tópico personalizado."
+                  : "Confira a escrita, limpe os filtros ou crie esse tópico como personalizado — grátis, sem cadeado."}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); rolarParaTopo({ top: 0, behavior: "smooth" }); }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
