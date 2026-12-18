@@ -1,3 +1,35 @@
+# Correções — BancoIQ
+
+## v17.14 — lote 1 backend/dados (2026-12-17)
+
+- **P0.2 (regressão corrigida):** `/leitura/ler`, `/lei-seca/{key}/questoes`
+  e `/questoes/stream` voltam a exigir login com teto por usuário
+  (leitura 120/h, gerar 30/h); `/lei-seca/{key}/refresh` só o dono do
+  acervo. Visitante importa sem IA; logado, com IA. O frontend agora
+  manda o token nessas chamadas. `backend/tests/test_p02_...` passa.
+- **P1.7 fuso:** `/hoje` aceita `tz_offset_minutos` (padrão -180,
+  America/Fortaleza, igual às sessões): data, disciplina do dia e
+  questões de hoje no dia do aluno, sem zerar às 21h.
+- **SSRF lei seca:** redirect só para host oficial da allowlist, gzip
+  com teto de saída (30 MB), `host_ok` estrito (https, sem usuário/senha
+  embutidos, sem porta estranha) e PUT valida a URL mesmo com texto colado.
+- **Sync:** `atualizadoEm` com teto agora+5min (cronômetro/estado, sem
+  500 por valor absurdo); destaques convertem o fuso para UTC de verdade.
+- **CORS:** só `bancoiq.vercel.app` + previews do projeto
+  (`bancoiq-*.vercel.app`); nunca qualquer `*.vercel.app` com credenciais.
+- **Parser do catálogo:** cabeçalho `Questão N - Disciplina - Assunto`
+  separa disciplina/assunto sem vazar no enunciado; continuação de
+  comentário (`questão 30, Tipo 001): alternativa A`) não vira questão
+  falsa; `resposta a situações críticas` não vira gabarito A (era o que
+  truncava a TRT18 superior Q45 e trocava o gabarito). Nas 23 provas
+  preparadas: 594/594 questões com gabarito e 5 alternativas, tópico
+  "A classificar" de 522 para 214 (restante é assunto genérico igual à
+  disciplina, gravado como veio da fonte). Aplicar comentários grava
+  assunto/disciplina e tira o cabeçalho vazado do enunciado já importado.
+- Testes: `test_p01`, `test_p02` e `test_lote1_backend_dados` (novo)
+  passando; `py_compile`, `tsc --noEmit` e `npm run build` limpos.
+  Não testado em produção/dado real.
+
 # Correções — BancoIQ (2026-12-11)
 
 ## O que mudou

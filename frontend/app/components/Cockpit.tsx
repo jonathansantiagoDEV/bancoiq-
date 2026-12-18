@@ -205,7 +205,8 @@ export function TelaHoje({ api, authToken, acoes }: {
       const cache = JSON.parse(localStorage.getItem(chaveCache) || "null");
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
-    chamar("/hoje").then((j) => {
+    // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
+    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
       try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}

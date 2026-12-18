@@ -467,10 +467,15 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
 
 
 # ------------------------------------------------------------------- Hoje
-def hoje(db: Session, dono: str, agora=None) -> dict:
+def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180) -> dict:
     """Fila curta do dia dentro da meta de 3h: revisões vencidas, grifos
     para revisar, tópico fraco, matéria do cronograma e tópico novo."""
     agora = _agora(agora)
+    # P1.7: data/disciplina/questões de hoje no dia do aluno
+    # (tz_offset_minutos=-180 = America/Fortaleza), como nas sessões.
+    # Revisão vencida continua em UTC (instante, não dia civil).
+    offset = timedelta(minutes=max(-720, min(int(tz_offset_minutos or 0), 840)))
+    agora_local = agora + offset
     fila_revisao = revisao_svc.fila(db, dono, agora)
     topicos = _dados_topicos(db, dono, agora)
     outs = {(t["disciplina"], t["topico"]): _topico_out(t, agora)
@@ -524,7 +529,7 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
             "ids": t["question_ids"][:20],
         })
     # 4) matéria do cronograma do dia da semana
-    disciplina_dia = CRONOGRAMA_SEMANA.get(agora.weekday(), "")
+    disciplina_dia = CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:
@@ -585,11 +590,12 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
     # fonte dos minutos (o tempo por tentativa é só estimativa). Usa o
     # maior dos dois para não somar o mesmo estudo duas vezes.
     from . import sessoes_estudo as _sessoes
-    resumo_sessoes = _sessoes.resumo(db, dono, agora=agora)
+    resumo_sessoes = _sessoes.resumo(db, dono, tz_offset_minutos=tz_offset_minutos, agora=agora)
     segundos_sessoes_semana = resumo_sessoes["segundos_semana"]
     segundos_semana = max(segundos_semana, segundos_sessoes_semana)
-    hoje_data = agora.date()
-    questoes_hoje = sum(1 for t in tentativas if t[2] and t[2].date() == hoje_data)
+    hoje_data = agora_local.date()
+    questoes_hoje = sum(1 for t in tentativas
+                        if t[2] and (_sem_tz(t[2]) + offset).date() == hoje_data)
     acertos = sum(1 for t in tentativas if t[1])
     grifos_vencidos = (db.query(ItemRevisao)
                        .filter(ItemRevisao.owner_id == dono,
@@ -626,7 +632,7 @@ def hoje(db: Session, dono: str, agora=None) -> dict:
             "acerto_pct": round(acertos / len(tentativas) * 100) if tentativas else None,
             "tentativas": len(tentativas),
         },
-        "data": agora.date().isoformat(),
+        "data": agora_local.date().isoformat(),
         "disciplina_do_dia": disciplina_dia,
         "meta_minutos": 180, "total_estimado": total,
         "revisoes_vencidas": fila_revisao["vencidas"],

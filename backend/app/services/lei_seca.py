@@ -77,8 +77,46 @@ FONTES_RESERVA = {
 }
 
 def host_ok(url: str) -> bool:
-    m = re.match(r"^https://([^/]+)/", url or "")
-    return bool(m) and any(m.group(1) == h or m.group(1).endswith("." + h) for h in ALLOWED_HOSTS)
+    """Allowlist estrita: https, host oficial (ou subdomínio dele), sem
+    usuário/senha embutidos e sem porta estranha. A regex antiga aceitava
+    o host como texto cru e recusava URL sem caminho."""
+    from urllib.parse import urlparse
+    try:
+        p = urlparse(url or "")
+        porta = p.port
+    except ValueError:
+        return False
+    if p.scheme != "https" or not p.hostname or p.username or p.password:
+        return False
+    if porta not in (None, 443):
+        return False
+    host = p.hostname.lower().rstrip(".")
+    return any(host == h or host.endswith("." + h) for h in ALLOWED_HOSTS)
+
+
+class _RedirectSeguro(urllib.request.HTTPRedirectHandler):
+    """Redirect só para host da allowlist: o urllib seguia 302 para
+    qualquer endereço (SSRF para rede interna via site oficial aberto)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        from urllib.parse import urljoin
+        destino = urljoin(req.full_url, newurl)
+        if not host_ok(destino):
+            raise ValueError("Redirecionamento para endereço não permitido.")
+        return super().redirect_request(req, fp, code, msg, headers, destino)
+
+
+def _abrir_url(req, timeout=20):
+    return urllib.request.build_opener(_RedirectSeguro()).open(req, timeout=timeout)
+
+
+def _descomprimir_gzip(dados: bytes, limite: int = 30 * 1024 * 1024) -> bytes:
+    """Descomprime com teto de saída: gzip pequeno não vira GB na RAM."""
+    dec = gzip.GzipFile(fileobj=__import__("io").BytesIO(dados))
+    saida = dec.read(limite + 1)
+    if len(saida) > limite:
+        raise ValueError("Arquivo grande demais depois de descomprimir.")
+    return saida
 
 def _baixar_bytes(url: str) -> bytes:
     """Baixa com gzip e, se a conexão cortar no meio, retoma com Range
@@ -102,7 +140,7 @@ def _baixar_bytes(url: str) -> bytes:
             headers["Range"] = f"bytes={len(dados)}-"
         try:
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with _abrir_url(req, timeout=20) as r:
                 status = getattr(r, "status", 200)
                 if dados and status == 200:
                     dados = bytearray()  # servidor ignorou o Range: recomeça
@@ -123,12 +161,13 @@ def _baixar_bytes(url: str) -> bytes:
                     codificado_gzip = True
             if total is None or len(dados) >= total:
                 bruto = bytes(dados)
-                return gzip.decompress(bruto) if codificado_gzip else bruto
+                return _descomprimir_gzip(bruto) if codificado_gzip else bruto
             ultimo_erro = ValueError(f"incompleto: {len(dados)} de {total} bytes")
         except Exception as exc:  # corta no meio: retoma de onde parou
             ultimo_erro = exc
-            if isinstance(exc, ValueError) and "grande demais" in str(exc):
-                raise
+            if isinstance(exc, ValueError) and ("grande demais" in str(exc)
+                                                or "não permitido" in str(exc)):
+                raise  # SSRF/tamanho: repetir não muda a resposta
             time.sleep(min(0.5 * (tentativa + 1), 2.0))
     raise ValueError(f"Não consegui baixar o texto completo: {ultimo_erro}")
 

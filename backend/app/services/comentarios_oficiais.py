@@ -98,11 +98,35 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
             continue
         q = candidatas[0]
         usadas.add(q.id)
-        if (q.explanation or "").strip() == comentario:
-            ja += 1
-        else:
+        mudou = False
+        if (q.explanation or "").strip() != comentario:
             q.explanation = comentario
+            mudou = True
+        # Assunto/disciplina do catálogo são a classificação oficial:
+        # gravam no tópico/disciplina (antes ficava "A classificar" mesmo
+        # com o assunto conhecido) e o cabeçalho "Disciplina - Assunto"
+        # que vazou para o enunciado na importação antiga sai dele.
+        assunto = (item.get("assunto") or "").strip()
+        disciplina = (item.get("disciplina") or "").strip()
+        if assunto and (q.topic or "").strip() != assunto:
+            q.topic = assunto[:160]
+            mudou = True
+        if disciplina:
+            from . import curadoria as _cur
+            canonica = _cur.disciplina_canonica(disciplina)
+            if canonica != _cur.A_CLASSIFICAR and q.subject != canonica:
+                q.subject = canonica
+                mudou = True
+            if assunto and (q.statement or "").startswith(
+                    f"{disciplina} - {assunto} "):
+                limpo = q.statement[len(disciplina) + len(assunto) + 3:].strip()
+                if len(limpo) >= 15:
+                    q.statement = limpo
+                    mudou = True
+        if mudou:
             atualizadas += 1
+        else:
+            ja += 1
     if atualizadas:
         db.commit()
     return {"catalogo": len(itens), "atualizadas": atualizadas,

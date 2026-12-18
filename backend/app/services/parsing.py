@@ -24,9 +24,18 @@ Q_PLAIN = re.compile(r"^\s*(\d{1,3})\s*([\.\)\-–—:\|])\s*(.*)$")
 Q_SPACE = re.compile(r"^\s*(\d{1,3})()\s+([A-ZÀ-Ú].{15,})$")
 OPT_START = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.\-–—]\s*(.*)$")
 ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
+# Gabarito inline exige separador, "letra/alternativa" explícito ou letra
+# MAIÚSCULA: "resposta a situações críticas" (continuação da alternativa B
+# da TRT18 Q45) não pode virar gabarito A e engolir as alternativas C-E.
 ANSWER_INLINE = re.compile(
-    r"(?:gabarito(?:\s+oficial)?|resposta(?:\s+correta)?|alternativa\s+correta)\s*[:\-–—]?\s*(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?\(?"
-    + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
+    r"(?:gabarito(?:\s+oficial)?|resposta(?:\s+correta)?|alternativa\s+correta)"
+    r"(?:\s*[:\-–—]\s*(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?\(?"
+    + ANS_TOKEN + r"\)?"
+    r"|\s+(?:[ée]\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)\(?"
+    + ANS_TOKEN + r"\)?"
+    r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E]))\)?"
+    r"|\s+(?:[ée]\s+)?(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA)(?=\s*(?:[.:)]|$)))"
+    r"(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )
 ANSWER_NULL = re.compile(r"^\s*(?:gabarito|resposta)\s*[:\-–—]?\s*(?:X|\*|anulada|sem\s+gabarito|nula)\b", re.IGNORECASE)
@@ -61,6 +70,13 @@ def _answer_value(tok: str | None) -> str | None:
     if t in ("ERRADO", "ERRADA", "INCORRETO"):
         return "ERRADO"
     return t if t in LETTERS else None
+
+
+def _inline_value(m) -> str | None:
+    """Valor do gabarito de um match de ANSWER_INLINE/HEADER_ANSWER."""
+    if not m:
+        return None
+    return _answer_value(next((g for g in m.groups() if g), None))
 
 
 # ---------------------------------------------------------------- limpeza
@@ -169,7 +185,14 @@ def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[
     for idx in range(min(stop, len(lines))):
         m = pattern.match(lines[idx])
         if m:
-            out.append((idx, int(m.group(1)), m.group(2) or "", m.group(3) or ""))
+            resto = m.group(3) or ""
+            # Continuação de frase/comentário que quebrou a linha bem no
+            # "questão N, Tipo 001): alternativa X" NÃO é início de questão:
+            # era ela que deslocava a cadeia, vazava o comentário anterior
+            # no enunciado e cortava alternativas (TRT18 Q30/Q45).
+            if not (m.group(2) or "") and resto[:1] in ",.;:!?)]":
+                continue
+            out.append((idx, int(m.group(1)), m.group(2) or "", resto))
     return out
 
 
@@ -232,6 +255,28 @@ def _split_header(rest: str) -> tuple[str, str]:
         subject, topic = rest.split(" - ", 1)
         return subject.strip(), topic.strip()
     return rest, rest
+
+
+def _cabecalho_disciplina_assunto(sep: str, first: str) -> tuple[str, str] | None:
+    """'Questão N - Disciplina - Assunto' (PDF do catálogo) e a variante
+    só com a disciplina. Só aceita se o primeiro pedaço é disciplina de
+    verdade do edital e o assunto é curto: enunciado depois do hífen
+    continua sendo enunciado, nunca vira tópico."""
+    rest = (first or "").strip()
+    if sep == "|":
+        return _split_header(rest) if rest else None
+    if sep not in ("-", "–", "—"):
+        return None
+    if " - " in rest:
+        subject, topic = _split_header(rest)
+        if (disciplina_do_rotulo(subject) and 2 <= len(topic) <= 80
+                and len(rest) <= 130 and not topic.endswith(("?", ";"))):
+            return subject, topic
+        return None
+    if rest and len(rest) <= 45 and disciplina_do_rotulo(rest) \
+            and not re.search(r"[.?:;]", rest):
+        return rest, rest
+    return None
 
 
 # ---------------------------------------------------------------- principal
@@ -329,7 +374,7 @@ def _parse_indented(text: str) -> list[dict]:
             continue
         am = ANSWER_INLINE.match(t)
         if am and opts and len(t) < 80:
-            correct = correct or _answer_value(am.group(1))
+            correct = correct or _inline_value(am)
             continue
         if indent >= 3 and stmt:
             if opt_indent is None:
@@ -372,7 +417,7 @@ def _parse_paragraphs(text: str) -> list[dict]:
             cand = paras[j]
             am = ANSWER_INLINE.match(cand)
             if am and len(cand) < 80 and opts:
-                correct = correct or _answer_value(am.group(1))
+                correct = correct or _inline_value(am)
                 j += 1
                 break
             if len(cand) > 450 or _NUM_PREFIX.match(cand) or GAB_HEADING.match(cand):
@@ -386,7 +431,7 @@ def _parse_paragraphs(text: str) -> list[dict]:
         if j < len(paras):
             am = ANSWER_INLINE.match(paras[j])
             if am and len(paras[j]) < 80 and not correct:
-                correct = _answer_value(am.group(1))
+                correct = _inline_value(am)
                 j += 1
         if 4 <= len(opts) <= 5:
             q = _mk_question(int(m.group(1)) if m else len(questions) + 1, stmt, opts, correct)
@@ -426,7 +471,7 @@ def _parse_lines(text: str) -> list[dict]:
                 continue
             am = ANSWER_INLINE.match(cand)
             if am and len(cand) < 80 and opts:
-                correct = correct or _answer_value(am.group(1))
+                correct = correct or _inline_value(am)
                 j += 1
                 break
             if _NUM_PREFIX.match(cand) or GAB_HEADING.match(cand) or len(cand) > 450:
@@ -439,7 +484,7 @@ def _parse_lines(text: str) -> list[dict]:
         if j < len(lines):
             am = ANSWER_INLINE.match(lines[j])
             if am and len(lines[j]) < 80 and not correct:
-                correct = _answer_value(am.group(1))
+                correct = _inline_value(am)
                 j += 1
         if 4 <= len(opts) <= 5:
             q = _mk_question(int(m.group(1)) if m else len(questions) + 1, stmt, opts, correct)
@@ -487,7 +532,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         if ce_table and num in pre_table:
             return True
         m = ANSWER_INLINE.search(joined)
-        return bool(m and _answer_value(m.group(1)) in ("CERTO", "ERRADO"))
+        return bool(m and _inline_value(m) in ("CERTO", "ERRADO"))
 
     accepted, rejected = _pick_question_starts(lines, cands, max_gap, ce_hint)
     if not accepted:
@@ -511,7 +556,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                     am = ANSWER_INLINE.match(expl)
                     if am:
                         expl = expl[am.end():]
-                    comments.setdefault((0, number), {"correct": _answer_value(hm.group(1)) if hm else None,
+                    comments.setdefault((0, number), {"correct": _inline_value(hm),
                                                       "explanation": expl.lstrip(" .:-–—").strip()})
                     comment_starts.append(idx)
     boundaries = sorted({s[0] for s in starts} | set(comment_starts) | ({gab_idx} if gab_idx < len(lines) else set()))
@@ -532,9 +577,24 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
     for idx, number, sep, first in starts:
         end = next((b for b in boundaries if b > idx), len(lines))
         raw = ([first] if first else []) + lines[idx + 1:end]
-        if sep == "|" and first:  # "QUESTÃO 001 | Disciplina - Tópico"
-            subject, topic = _split_header(first)
+        cabecalho = _cabecalho_disciplina_assunto(sep, first)
+        if cabecalho:
+            # "QUESTÃO 001 | Disciplina - Tópico" e o PDF do catálogo
+            # "Questão 1 - Disciplina - Assunto": o cabeçalho NÃO entra
+            # no enunciado; disciplina e assunto vão para os campos.
+            subject, topic = cabecalho
             raw = raw[1:]
+            # assunto quebrou a linha no conector ("... Jurídicos e" /
+            # "Institucionais"): a continuação curta completa o tópico
+            if re.search(r"\s(e|de|da|do|das|dos|em|a)$", topic, re.IGNORECASE):
+                j = 0
+                while j < len(raw) and not raw[j]:
+                    j += 1
+                if j < len(raw) and 0 < len(raw[j]) <= 40 \
+                        and not OPT_START.match(raw[j]) \
+                        and not re.search(r"[.?:;]$", raw[j]):
+                    topic = f"{topic} {raw[j]}"
+                    raw = raw[:j] + raw[j + 1:]
 
         stmt, opts, expl = [], {}, []
         cur, want = "stmt", 0
@@ -557,7 +617,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 continue  # questão anulada / sem gabarito
             am = ANSWER_INLINE.match(line)
             if am and len(line) < 80 and cur != "expl" and (opts or len(" ".join(stmt)) > 30):
-                inline = inline or _answer_value(am.group(1))
+                inline = inline or _inline_value(am)
                 rest_line = line[am.end():].lstrip(" .:-–—)").strip()
                 if rest_line:
                     cur = "expl"
@@ -589,7 +649,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         if explanation:
             am = ANSWER_INLINE.match(explanation)
             if am:
-                inline = inline or _answer_value(am.group(1))
+                inline = inline or _inline_value(am)
                 explanation = explanation[am.end():].lstrip(" .:-–—").strip()
         chain_no = chain_of.get(idx, 0)
         c = comments.get((chain_no, number), {}) if chain_no == 0 else {}

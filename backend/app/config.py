@@ -5,7 +5,10 @@ class Settings(BaseSettings):
     upload_dir: str = "./storage/uploads"
     max_upload_mb: int = 40
     cors_origins: str = "http://localhost:3000"
-    cors_origin_regex: str = r"https://.*\.vercel\.app"
+    # Só previews do próprio projeto (bancoiq-<hash/branch>-<equipe>),
+    # nunca qualquer *.vercel.app com credenciais. Se a equipe mudar,
+    # ajuste CORS_ORIGIN_REGEX no Render para o sufixo exato dela.
+    cors_origin_regex: str = r"https://bancoiq-[a-z0-9]+(?:-[a-z0-9]+)*\.vercel\.app"
     # Leitura por IA (opcional). Sem chave, o app usa só o leitor automático gratuito.
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-haiku-5-5"

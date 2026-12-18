@@ -80,6 +80,11 @@ const limparHistoricoLocal = (text: string) => {
   }).join("\n");
 };
 const CHAVE_CACHE_LEI = (key: string) => `bancoiq_lei_cache_v2_${key}`;
+// P0.2: gerar por IA e atualizar a lei exigem login (refresh, só o dono)
+const cabecalhoAuth = (): Record<string, string> => {
+  try { const t = localStorage.getItem("bancoiq_token") || "";
+        return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; }
+};
 const lerCacheLei = (key: string): { law: Law | null; vencido: boolean } => {
   try {
     // geração antiga (sem validação): migra já limpa e purga a chave velha
@@ -192,20 +197,25 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const inicio = Date.now();
     const relogio = window.setInterval(
       () => setCarregandoSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
+    const alunoLocal = (() => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } })();
+    const initAuth: RequestInit = { ...init,
+      headers: { ...(init?.headers as Record<string, string> || {}), ...cabecalhoAuth() } };
+    const urlCall = `${api}/lei-seca/${key}${path}${alunoLocal ? `?aluno=${alunoLocal}` : ""}`;
     try {
-      let r = await fetch(`${api}/lei-seca/${key}${path}`, init);
+      let r = await fetch(urlCall, initAuth);
       if (!r.ok && !path && !lerCacheLei(key).law) {
         // sem cache e servidor tropeçou (ex.: Planalto fechou a conexão):
         // uma nova tentativa automática antes de mostrar erro
         await new Promise(res => setTimeout(res, 2000));
-        r = await fetch(`${api}/lei-seca/${key}${path}`, init);
+        r = await fetch(urlCall, initAuth);
       }
       let j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Falha");
       // cópia do servidor ainda com histórico: refresh automático, sem clique
       if (!path && j?.text && textoComHistorico(j.text)) {
         try {
-          const r2 = await fetch(`${api}/lei-seca/${key}/refresh`, { method: "POST" });
+          const r2 = await fetch(`${api}/lei-seca/${key}/refresh`,
+            { method: "POST", headers: cabecalhoAuth() });
           const j2 = await r2.json();
           if (r2.ok && j2?.text) j = j2;
         } catch {}
@@ -354,7 +364,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       // streaming: cada questão entra na tela assim que fica pronta,
       // sem esperar o lote inteiro (antes: 1-3min olhando "Gerando…")
       const r = await fetch(`${api}/lei-seca/${law.key}/questoes/stream`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", ...cabecalhoAuth() },
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir, novo }) });
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));
