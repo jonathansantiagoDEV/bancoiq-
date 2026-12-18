@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
-  Undo2, X, MessageSquareText, Palette, Layers, Check } from "lucide-react";
+  Undo2, X, MessageSquareText, Palette, Layers, Check, Trash2, GripVertical } from "lucide-react";
 
 /* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
    "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
@@ -470,6 +470,8 @@ export function FerramentaDestaque() {
   const [coresAbertas, setCoresAbertas] = useState(false);
   const [corCustom, setCorCustom] = useState("#8b5cf6");
   const [rodaPos, setRodaPos] = useState({ x: 72, y: 28 });
+  const [desloc, setDesloc] = useState({ x: 0, y: 0 });
+  const arrastoBarra = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const [luz, setLuz] = useState(58);
   const gerarDaRoda = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -491,7 +493,7 @@ export function FerramentaDestaque() {
     const existente = grupo ? [...itens.values()].find(h => h.grupo === grupo) : undefined;
     setNota(existente?.nota || "");
     setTipoBar((existente?.tipo || "destaque") as TipoAnotacao);
-    setNotaAberta(false); setCoresAbertas(false);
+    setNotaAberta(false); setCoresAbertas(false); setDesloc({ x: 0, y: 0 });
   }, [barra?.grupoExistente, barra?.segmentos]);
   if (!barra) return null;
   const b = barra;
@@ -502,26 +504,33 @@ export function FerramentaDestaque() {
   const ICONE_TIPO: Record<string, typeof Highlighter> = { destaque: Highlighter, sublinhado: Underline, tachado: Strikethrough, ondulado: Waves };
   return <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
-    style={{ position: "fixed", top: b.top, left: b.left, zIndex: 80,
+    style={{ position: "fixed", top: b.top + desloc.y, left: Math.max(8, Math.min(b.left + desloc.x, (typeof window!=="undefined"?window.innerWidth:1200)-80)), zIndex: 80,
       transform: b.abaixo ? "none" : "translateY(-100%)", maxWidth: "calc(100vw - 16px)" }}
-    className="w-[248px] rounded-[18px] border border-slate-200 bg-white/95 p-2 shadow-[0_16px_40px_rgba(0,0,0,.28)] backdrop-blur">
-    <div className="grid grid-cols-4 gap-0.5 rounded-full bg-slate-100 p-0.5" role="group" aria-label="Tipo de anotação">
+    className="flex w-max max-w-[calc(100vw-16px)] flex-wrap items-center gap-0.5 rounded-[22px] border border-slate-200 bg-white/95 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.28)] backdrop-blur">
+    <button type="button" title="Arrastar barra" aria-label="Arrastar barra de destaque"
+      className="flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 active:cursor-grabbing"
+      onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId);
+        arrastoBarra.current = { x: e.clientX, y: e.clientY, dx: desloc.x, dy: desloc.y }; }}
+      onPointerMove={e => { const a = arrastoBarra.current; if (!a) return;
+        setDesloc({ x: a.dx + e.clientX - a.x, y: a.dy + e.clientY - a.y }); }}
+      onPointerUp={() => { arrastoBarra.current = null; }}
+      onPointerCancel={() => { arrastoBarra.current = null; }}>
+      <GripVertical size={15} /></button>
+    <div className="flex items-center gap-0.5" role="group" aria-label="Tipo de anotação">
       {TIPOS_TEXTO.map(t => <button key={t} type="button" aria-pressed={tipoBar === t}
         onClick={() => { setTipoBar(t); if (b.grupoExistente) trocarTipoGrupo(b.grupoExistente, t); }}
         title={ROTULO_TIPO[t]} aria-label={ROTULO_TIPO[t]}
-        className={`flex h-8 min-w-0 items-center justify-center rounded-full transition ${tipoBar === t ? "bg-violet-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}>
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${tipoBar === t ? "bg-violet-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}>
         {(() => { const I = ICONE_TIPO[t]; return <I size={16} strokeWidth={2.2} />; })()}</button>)}
     </div>
-    <div className="mt-2 flex items-center gap-2 px-0.5">
-      <button type="button" aria-expanded={coresAbertas} title="Cores" aria-label="Abrir cores"
+    <div className="contents">
+      <button type="button" aria-expanded={coresAbertas} title="Cor do destaque" aria-label="Cor do destaque"
         onClick={() => setCoresAbertas(v => !v)}
-        className={`flex h-8 items-center gap-1.5 rounded-full border px-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 ${coresAbertas ? "border-violet-400 bg-violet-50" : "border-slate-200"}`}>
-        <span className="h-4 w-4 rounded-full border border-black/15" style={{ background: infoCor(corAtual || "amarelo").fundo }} />
-        <Palette size={15} /> Cor
+        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 ${coresAbertas ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
+        <Palette size={16} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white" style={{ background: infoCor(corAtual || "amarelo").solido }} />
       </button>
-      <span className="truncate text-[11px] font-semibold text-slate-500">{infoCor(corAtual || "amarelo").nome}</span>
     </div>
-    {coresAbertas && <div className="mt-2 origin-top rounded-2xl bg-slate-100/80 p-2">
+    {coresAbertas && <div className="order-10 mt-1.5 w-[248px] origin-top rounded-2xl bg-slate-100/80 p-2">
       <div className="flex items-center justify-between">
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
@@ -562,11 +571,11 @@ export function FerramentaDestaque() {
         </div>
       </div>
     </div>}
-    <div className="mt-2 flex items-center gap-1 border-t border-slate-200/70 pt-2">
-      <button type="button" onClick={() => setNotaAberta(v => !v)}
-        className="flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-        <StickyNote size={15} /> {nota ? "Nota" : "+ Nota"}</button>
-      <button type="button" title="Criar flashcard de memória com este trecho no verso"
+    <div className="contents">
+      <button type="button" onClick={() => setNotaAberta(v => !v)} title={nota ? "Editar nota" : "Adicionar nota"} aria-label={nota ? "Editar nota" : "Adicionar nota"}
+        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 ${notaAberta ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
+        <StickyNote size={16} />{nota && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-600" />}</button>
+      <button type="button" title="Virar flashcard" aria-label="Virar flashcard"
         onClick={() => {
           const trecho = b.segmentos.map(x => x.texto).join(" … ").trim();
           const rotulo = b.segmentos.find(x => x.rotulo)?.rotulo || "Lei seca";
@@ -579,18 +588,18 @@ export function FerramentaDestaque() {
           } catch {}
           fechar();
         }}
-        className="flex h-8 flex-1 items-center justify-center gap-1 rounded-full bg-violet-600 px-2.5 text-xs font-bold text-white shadow-sm hover:bg-violet-700">
-        <Layers size={15} /> Flashcard</button>
-      {b.grupoExistente && <button type="button" aria-label="Remover destaque"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100">
+        <Layers size={16} /></button>
+      {b.grupoExistente && <button type="button" title="Remover destaque" aria-label="Remover destaque"
         onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
-        className="h-8 rounded-full px-2 text-xs font-bold text-red-600 hover:bg-red-50">Remover</button>}
-      {historico.length > 0 && <button type="button" aria-label="Desfazer última ação do marcador"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"><Trash2 size={16} /></button>}
+      {historico.length > 0 && <button type="button" title="Desfazer" aria-label="Desfazer"
         onClick={() => { desfazer(); fechar(); }}
-        className="h-8 rounded-full px-2 text-xs font-bold text-slate-700 hover:bg-slate-100">↩</button>}
-      <button type="button" aria-label="Fechar marcador" onClick={fechar}
-        className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">✕</button>
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"><Undo2 size={16} /></button>}
+      <button type="button" title="Fechar" aria-label="Fechar marcador" onClick={fechar}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"><X size={16} /></button>
     </div>
-    {notaAberta && <div className="mt-1.5">
+    {notaAberta && <div className="order-11 mt-1.5 w-[248px]">
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
         className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-xs text-slate-800 outline-none focus:border-blue-400" />
@@ -720,6 +729,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
   usarVersao();
   const [aberto, setAberto] = useState(false);
   const [termo, setTermo] = useState("");
+  const [coresComentarios, setCoresComentarios] = useState(false);
   const [msg, setMsg] = useState("");
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   // trocou de questão/lei com ferramenta ativa: volta ao selecionar, para a
@@ -764,9 +774,9 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-1.5 w-full max-w-none" : "mt-1.5 max-w-full"} overflow-hidden rounded-xl bg-[#211539]/95 p-1.5 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Comentários</span>
-        <button type="button" onClick={fechar}
-          className="flex h-7 items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-bold text-violet-50 ring-1 ring-white/15 hover:bg-white/20">
-          <X size={13} /> Fechar</button>
+        <button type="button" onClick={fechar} title="Fechar" aria-label="Fechar comentários"
+          className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20">
+          <X size={14} /></button>
       </div>
       <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
         {grupos.map((g, gi) => <div key={g.titulo}
@@ -774,33 +784,37 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
             aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex h-12 w-[50px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] font-bold leading-[1.1] transition ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition ${
               ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
-            <Icone size={18} className={cor} /> <span className="w-full truncate text-center">{r}</span>
+            <Icone size={18} className={cor} />
           </button>)}
         </div>)}
         <div className="flex shrink-0 items-stretch gap-1 border-l border-white/10 pl-1">
           <button type="button" disabled={!historico.length} title="Desfazer última anotação"
             onClick={desfazer}
-            className="flex h-12 w-[50px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] font-bold leading-[1.1] text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
-            <Undo2 size={18} className="text-red-400" /> Desfazer</button>
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
+            <Undo2 size={18} className="text-red-400" /></button>
         </div>
       </div>
       {mostraCores && <div className="mt-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-1.5 [scrollbar-width:thin]">
-        <span className="shrink-0 text-[11px] font-bold text-violet-200/80">Cor:</span>
+        <button type="button" title="Cor" aria-label="Cor" aria-expanded={coresComentarios}
+          onClick={() => setCoresComentarios(v => !v)}
+          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/10 ${coresComentarios ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85"}`}>
+          <Palette size={17} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white/70" style={{ background: CORES[corAtiva].solido }} /></button>
+        {coresComentarios && <>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
           onClick={() => { corAtiva = cor; avisar(); }}
           className={`h-7 w-7 shrink-0 rounded-full border-2 ${corAtiva === cor ? "border-white" : "border-white/25"}`}
           style={{ background: info.fundo }} />)}
         {ferramenta === "desenho" && <span className="ml-2 flex shrink-0 items-center gap-1">
-          <span className="text-[11px] font-bold text-violet-200/80">Traço:</span>
+          
           {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
             aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
             className={`grid h-7 w-9 place-items-center rounded-lg ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
             <span className="w-6 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
           </button>)}
-        </span>}
+        </span>}</>}
       </div>}
       {ferramenta === "pesquisar" && <form className="mt-1.5 flex flex-nowrap items-center gap-1.5 border-t border-white/10 pt-1.5"
         onSubmit={e => { e.preventDefault();
