@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
-  Undo2, X, MessageSquareText } from "lucide-react";
+  Undo2, X, MessageSquareText, Palette, Layers, Check } from "lucide-react";
 
 /* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
    "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
@@ -45,6 +45,15 @@ export const CORES: Record<string, { nome: string; fundo: string; borda: string;
   vermelho: { nome: "Vermelho · pegadinha", fundo: "rgba(248,113,113,.50)", borda: "#dc2626", solido: "#ef4444" },
   turquesa: { nome: "Turquesa",             fundo: "rgba(45,212,191,.50)",  borda: "#0d9488", solido: "#14b8a6" },
 };
+export const corValida = (c: string) => !!CORES[c] || /^#[0-9a-f]{6}$/i.test(c || "");
+export function infoCor(c: string) {
+  if (CORES[c]) return CORES[c];
+  if (/^#[0-9a-f]{6}$/i.test(c || "")) {
+    const n = parseInt(c.slice(1), 16);
+    return { nome: `Personalizada ${c}`, fundo: `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},.5)`, borda: c, solido: c };
+  }
+  return CORES.amarelo;
+}
 
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const CHAVE_V2 = "bancoiq_destaques_v2";
@@ -104,7 +113,7 @@ function migrarLegado() {
           const id = `leg-${hash(`${scope}|${h.start}|${h.end}|${h.text}`)}`;
           if (!itens.has(id)) {
             itens.set(id, { id, grupo: id, scope, rotulo: "", inicio: h.start, fim: h.end,
-              cor: CORES[h.color] ? h.color : "amarelo", texto: h.text, antes: "", depois: "",
+              cor: corValida(h.color) ? h.color : "amarelo", texto: h.text, antes: "", depois: "",
               nota: "", atualizado: agora(), tipo: "destaque", dados: "" });
             sujos.add(id);
           }
@@ -148,7 +157,7 @@ async function puxarServidor() {
       const local = itens.get(s.client_id);
       if (!local || (!sujos.has(s.client_id) && s.atualizado_em > local.atualizado)) {
         itens.set(s.client_id, { id: s.client_id, grupo: s.grupo || s.client_id, scope: s.scope,
-          rotulo: s.rotulo || "", inicio: s.inicio, fim: s.fim, cor: CORES[s.cor] ? s.cor : "amarelo",
+          rotulo: s.rotulo || "", inicio: s.inicio, fim: s.fim, cor: corValida(s.cor) ? s.cor : "amarelo",
           texto: s.texto, antes: s.contexto_antes || "", depois: s.contexto_depois || "",
           nota: s.nota || "", atualizado: s.atualizado_em,
           tipo: ROTULO_TIPO[s.tipo] ? s.tipo : "destaque", dados: s.dados || "" });
@@ -275,7 +284,7 @@ function capturarSelecao() {
   if (ferramenta !== "selecionar") return; // mão/apagador/desenho etc.: sem barrinha
   const r = range.getBoundingClientRect();
   const abaixo = r.top < 150;
-  barra = { segmentos, top: abaixo ? r.bottom + 10 : r.top - 10, left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 340)), abaixo };
+  barra = { segmentos, top: abaixo ? r.bottom + 10 : r.top - 10, left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 264)), abaixo };
   avisar();
 }
 function instalarListeners() {
@@ -422,9 +431,9 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
           tac = porTipo("tachado"), ond = porTipo("ondulado");
     const principal = dest || sub || tac || ond || cobrindo[0].h;
     const decoracoes: string[] = []; const coresDecor: string[] = [];
-    if (sub) { decoracoes.push("underline"); coresDecor.push((CORES[sub.cor] || CORES.amarelo).borda); }
-    if (tac) { decoracoes.push("line-through"); coresDecor.push((CORES[tac.cor] || CORES.amarelo).borda); }
-    if (ond) { if (!sub) decoracoes.push("underline"); coresDecor.push((CORES[ond.cor] || CORES.amarelo).borda); }
+    if (sub) { decoracoes.push("underline"); coresDecor.push(infoCor(sub.cor).borda); }
+    if (tac) { decoracoes.push("line-through"); coresDecor.push(infoCor(tac.cor).borda); }
+    if (ond) { if (!sub) decoracoes.push("underline"); coresDecor.push(infoCor(ond.cor).borda); }
     const notaTxt = cobrindo.map(({ h }) => h.nota).find(Boolean);
     segmentos.push(<mark key={`${principal.id}-${ini}`} data-destaque-id={principal.id} data-grupo={principal.grupo}
       title={ferramenta === "apagador" ? "Apagar anotação" :
@@ -439,11 +448,11 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
         barra = { segmentos: [{ scope, rotulo, inicio: ini, fim, texto: text.slice(ini, fim),
             antes: principal.antes, depois: principal.depois }],
           grupoExistente: principal.grupo, top: abaixo ? r.bottom + 10 : r.top - 10,
-          left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 340)), abaixo };
+          left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 264)), abaixo };
         avisar(); }}
-      style={{ background: dest ? (CORES[dest.cor] || CORES.amarelo).fundo : "transparent",
+      style={{ background: dest ? infoCor(dest.cor).fundo : "transparent",
         color: "inherit", borderRadius: 3, padding: "0 1px", cursor: "pointer",
-        borderBottom: dest ? `2px solid ${(CORES[dest.cor] || CORES.amarelo).borda}` : undefined,
+        borderBottom: dest ? `2px solid ${infoCor(dest.cor).borda}` : undefined,
         textDecorationLine: decoracoes.length ? decoracoes.join(" ") : undefined,
         textDecorationStyle: ond ? "wavy" : undefined,
         textDecorationColor: coresDecor[0], textDecorationThickness: "2px",
@@ -458,6 +467,23 @@ export function FerramentaDestaque() {
   const [notaAberta, setNotaAberta] = useState(false);
   const [nota, setNota] = useState("");
   const [tipoBar, setTipoBar] = useState<TipoAnotacao>("destaque");
+  const [coresAbertas, setCoresAbertas] = useState(false);
+  const [corCustom, setCorCustom] = useState("#8b5cf6");
+  const [rodaPos, setRodaPos] = useState({ x: 72, y: 28 });
+  const [luz, setLuz] = useState(58);
+  const gerarDaRoda = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+    const dx = x - 50, dy = y - 50, dist = Math.min(50, Math.hypot(dx, dy));
+    const ang = Math.atan2(dy, dx), hue = ((ang * 180 / Math.PI) + 360) % 360;
+    const sat = (dist / 50) * 100;
+    const px = 50 + Math.cos(ang) * dist, py = 50 + Math.sin(ang) * dist;
+    setRodaPos({ x: px, y: py });
+    const f = (n: number) => { const k = (n + hue / 30) % 12; const a = (sat / 100) * Math.min(luz / 100, 1 - luz / 100);
+      return Math.round(255 * ((luz / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+    setCorCustom(`#${f(0)}${f(8)}${f(4)}`);
+  };
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   useEffect(() => {
     if (!barra) { setNotaAberta(false); return; }
@@ -465,35 +491,81 @@ export function FerramentaDestaque() {
     const existente = grupo ? [...itens.values()].find(h => h.grupo === grupo) : undefined;
     setNota(existente?.nota || "");
     setTipoBar((existente?.tipo || "destaque") as TipoAnotacao);
-    setNotaAberta(false);
+    setNotaAberta(false); setCoresAbertas(false);
   }, [barra?.grupoExistente, barra?.segmentos]);
   if (!barra) return null;
   const b = barra;
   const fechar = () => { barra = null; try { window.getSelection()?.removeAllRanges(); } catch {} avisar(); };
   const corAtual = b.grupoExistente ? [...itens.values()].find(h => h.grupo === b.grupoExistente)?.cor : undefined;
+  const aplicarCor = (cor: string) => { if (b.grupoExistente) trocarCorGrupo(b.grupoExistente, cor);
+    else aplicarTipo(b.segmentos, tipoBar, cor, nota); fechar(); };
+  const ICONE_TIPO: Record<string, typeof Highlighter> = { destaque: Highlighter, sublinhado: Underline, tachado: Strikethrough, ondulado: Waves };
   return <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
     style={{ position: "fixed", top: b.top, left: b.left, zIndex: 80,
       transform: b.abaixo ? "none" : "translateY(-100%)", maxWidth: "calc(100vw - 16px)" }}
-    className="rounded-2xl border border-slate-300 bg-white p-2 shadow-xl">
-    <div className="mb-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Tipo de anotação">
+    className="w-[248px] rounded-[18px] border border-slate-200 bg-white/95 p-2 shadow-[0_16px_40px_rgba(0,0,0,.28)] backdrop-blur">
+    <div className="grid grid-cols-4 gap-0.5 rounded-full bg-slate-100 p-0.5" role="group" aria-label="Tipo de anotação">
       {TIPOS_TEXTO.map(t => <button key={t} type="button" aria-pressed={tipoBar === t}
         onClick={() => { setTipoBar(t); if (b.grupoExistente) trocarTipoGrupo(b.grupoExistente, t); }}
-        className={`min-h-[36px] rounded-full px-2.5 text-xs font-bold ${tipoBar === t ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-        {ROTULO_TIPO[t]}</button>)}
+        title={ROTULO_TIPO[t]} aria-label={ROTULO_TIPO[t]}
+        className={`flex h-8 min-w-0 items-center justify-center rounded-full transition ${tipoBar === t ? "bg-violet-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}>
+        {(() => { const I = ICONE_TIPO[t]; return <I size={16} strokeWidth={2.2} />; })()}</button>)}
     </div>
-    <div className="flex flex-wrap items-center gap-1.5">
-      {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-        aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
-        onClick={() => { if (b.grupoExistente) trocarCorGrupo(b.grupoExistente, cor);
-          else aplicarTipo(b.segmentos, tipoBar, cor, nota); fechar(); }}
-        className={`h-10 w-10 rounded-full border-2 ${corAtual === cor ? "border-slate-900" : "border-black/20"}`}
-        style={{ background: info.fundo }} />)}
+    <div className="mt-2 flex items-center gap-2 px-0.5">
+      <button type="button" aria-expanded={coresAbertas} title="Cores" aria-label="Abrir cores"
+        onClick={() => setCoresAbertas(v => !v)}
+        className={`flex h-8 items-center gap-1.5 rounded-full border px-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 ${coresAbertas ? "border-violet-400 bg-violet-50" : "border-slate-200"}`}>
+        <span className="h-4 w-4 rounded-full border border-black/15" style={{ background: infoCor(corAtual || "amarelo").fundo }} />
+        <Palette size={15} /> Cor
+      </button>
+      <span className="truncate text-[11px] font-semibold text-slate-500">{infoCor(corAtual || "amarelo").nome}</span>
     </div>
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    {coresAbertas && <div className="mt-2 origin-top rounded-2xl bg-slate-100/80 p-2">
+      <div className="flex items-center justify-between">
+        {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+          aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
+          onClick={() => aplicarCor(cor)}
+          className={`h-6 w-6 shrink-0 rounded-full border transition hover:scale-110 ${corAtual === cor ? "border-slate-900 ring-2 ring-violet-500/50 ring-offset-1" : "border-black/15"}`}
+          style={{ background: info.fundo }} />)}
+      </div>
+      <div className="mt-2 border-t border-slate-200 pt-2">
+        <div className="flex items-center gap-2">
+        <div role="slider" aria-label="Paleta circular de cor personalizada" tabIndex={0}
+          title="Clique ou arraste para gerar a cor"
+          onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
+          onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
+          className="relative h-24 w-24 shrink-0 cursor-crosshair touch-none rounded-full border border-black/15 shadow-inner"
+          style={{ background: "radial-gradient(circle, #fff 0%, rgba(255,255,255,0) 68%), conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}>
+          <span className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+            style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-slate-600"><Palette size={13} /> Cor personalizada</div>
+          <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
+            onChange={e => { const v = Number(e.target.value); setLuz(v);
+              const dx = rodaPos.x - 50, dy = rodaPos.y - 50, dist = Math.min(50, Math.hypot(dx, dy));
+              const hue = ((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360, sat = (dist / 50) * 100;
+              const f = (n: number) => { const k = (n + hue / 30) % 12; const a = (sat / 100) * Math.min(v / 100, 1 - v / 100);
+                return Math.round(255 * ((v / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+              setCorCustom(`#${f(0)}${f(8)}${f(4)}`); }} className="w-full accent-violet-600" />
+          <div className="flex justify-between text-[10px] font-semibold text-slate-500"><span>Escura</span><span>Clara</span></div>
+        </div>
+        </div>
+        <div className="mt-2 flex items-center gap-1.5">
+        <span className="h-8 w-8 shrink-0 rounded-full border border-black/15" style={{ background: corCustom }} />
+        <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código da cor personalizada"
+          className="h-8 min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-2 text-xs font-bold uppercase text-slate-700 outline-none focus:border-violet-400" />
+        <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)} onClick={() => aplicarCor(corCustom.toLowerCase())}
+          className="flex h-8 items-center gap-1 rounded-full bg-violet-600 px-2.5 text-xs font-bold text-white disabled:opacity-40">
+          <Check size={14} /> Usar</button>
+        </div>
+      </div>
+    </div>}
+    <div className="mt-2 flex items-center gap-1 border-t border-slate-200/70 pt-2">
       <button type="button" onClick={() => setNotaAberta(v => !v)}
-        className="min-h-[40px] rounded-full px-3 text-sm font-bold text-slate-700 hover:bg-slate-100">
-        {nota ? "✎ Nota" : "+ Nota"}</button>
+        className="flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+        <StickyNote size={15} /> {nota ? "Nota" : "+ Nota"}</button>
       <button type="button" title="Criar flashcard de memória com este trecho no verso"
         onClick={() => {
           const trecho = b.segmentos.map(x => x.texto).join(" … ").trim();
@@ -507,23 +579,23 @@ export function FerramentaDestaque() {
           } catch {}
           fechar();
         }}
-        className="min-h-[40px] rounded-full bg-violet-700 px-3 text-sm font-bold text-white hover:bg-violet-800">
-        Virar flashcard</button>
+        className="flex h-8 flex-1 items-center justify-center gap-1 rounded-full bg-violet-600 px-2.5 text-xs font-bold text-white shadow-sm hover:bg-violet-700">
+        <Layers size={15} /> Flashcard</button>
       {b.grupoExistente && <button type="button" aria-label="Remover destaque"
         onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
-        className="min-h-[40px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
+        className="h-8 rounded-full px-2 text-xs font-bold text-red-600 hover:bg-red-50">Remover</button>}
       {historico.length > 0 && <button type="button" aria-label="Desfazer última ação do marcador"
         onClick={() => { desfazer(); fechar(); }}
-        className="min-h-[40px] rounded-full px-3 text-sm font-bold text-slate-700 hover:bg-slate-100">↩ Desfazer</button>}
+        className="h-8 rounded-full px-2 text-xs font-bold text-slate-700 hover:bg-slate-100">↩</button>}
       <button type="button" aria-label="Fechar marcador" onClick={fechar}
-        className="min-h-[40px] rounded-full px-3 text-sm font-bold text-slate-500 hover:bg-slate-100">✕</button>
+        className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">✕</button>
     </div>
     {notaAberta && <div className="mt-1.5">
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
-        className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400" />
+        className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-xs text-slate-800 outline-none focus:border-blue-400" />
       <div className="mt-1 flex gap-1.5">
-        <button type="button" className="min-h-[40px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white"
+        <button type="button" className="flex h-8 flex-1 items-center justify-center gap-1 rounded-full bg-violet-600 px-2 text-xs font-bold text-white"
           onClick={() => { if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, nota.trim()); fechar(); }
             else setNotaAberta(false); }}>
           {b.grupoExistente ? "Salvar nota" : "Guardar nota e escolher a cor"}</button>
@@ -586,7 +658,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
           {lista.map(x => <li key={x.grupo} className="py-2.5">
             <div className="flex items-start gap-2">
               <span aria-hidden className="mt-1 h-4 w-4 shrink-0 rounded"
-                style={{ background: (CORES[x.cor] || CORES.amarelo).fundo, borderBottom: `2px solid ${(CORES[x.cor] || CORES.amarelo).borda}` }} />
+                style={{ background: infoCor(x.cor).fundo, borderBottom: `2px solid ${infoCor(x.cor).borda}` }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">
                   {ROTULO_TIPO[x.tipo] || "Destaque"}{x.rotulo ? ` · ${x.rotulo}` : ""}</div>
@@ -903,7 +975,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       {desenhos.map(h => { const g = lerGeo(h); const topo = topoDe(g);
         if (topo === null) return null;
         return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
-          fill="none" stroke={(CORES[h.cor] || CORES.amarelo).solido}
+          fill="none" stroke={infoCor(h.cor).solido}
           strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" opacity={0.9}
           style={{ pointerEvents: clicavel ? "stroke" : "none",
