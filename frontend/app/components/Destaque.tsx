@@ -284,7 +284,7 @@ function capturarSelecao() {
   if (ferramenta !== "selecionar") return; // mão/apagador/desenho etc.: sem barrinha
   const r = range.getBoundingClientRect();
   const abaixo = r.top < 150;
-  barra = { segmentos, top: abaixo ? r.bottom + 10 : r.top - 10, left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 264)), abaixo };
+  barra = { segmentos, top: abaixo ? r.bottom + 10 : r.top - 10, left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 312)), abaixo };
   avisar();
 }
 function instalarListeners() {
@@ -448,7 +448,7 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
         barra = { segmentos: [{ scope, rotulo, inicio: ini, fim, texto: text.slice(ini, fim),
             antes: principal.antes, depois: principal.depois }],
           grupoExistente: principal.grupo, top: abaixo ? r.bottom + 10 : r.top - 10,
-          left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 264)), abaixo };
+          left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 312)), abaixo };
         avisar(); }}
       style={{ background: dest ? infoCor(dest.cor).fundo : "transparent",
         color: "inherit", borderRadius: 3, padding: "0 1px", cursor: "pointer",
@@ -473,6 +473,10 @@ export function FerramentaDestaque() {
   const [desloc, setDesloc] = useState({ x: 0, y: 0 });
   const arrastoBarra = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const [luz, setLuz] = useState(58);
+  const [larguraTela, setLarguraTela] = useState(1200);
+  useEffect(() => { const medir = () => setLarguraTela(window.innerWidth);
+    medir(); window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir); }, []);
   // Roda: vermelho à direita (0°), amarelo embaixo-direita, verde embaixo,
   // ciano à esquerda, azul em cima-esquerda, magenta em cima-direita —
   // o conic-gradient usa "from 90deg" para casar com atan2(dy, dx).
@@ -511,18 +515,92 @@ export function FerramentaDestaque() {
   const aplicarCor = (cor: string) => { if (b.grupoExistente) trocarCorGrupo(b.grupoExistente, cor);
     else aplicarTipo(b.segmentos, tipoBar, cor, nota); fechar(); };
   const ICONE_TIPO: Record<string, typeof Highlighter> = { destaque: Highlighter, sublinhado: Underline, tachado: Strikethrough, ondulado: Waves };
-  return <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
+  const mobile = larguraTela < 640;
+  const btn = "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition max-[380px]:h-[26px] max-[380px]:w-[26px] sm:h-7 sm:w-7";
+  const btnNeutro = `${btn} text-slate-600 hover:bg-slate-100`;
+  // Paleta NÃO entra no fluxo da barra (era isso que inflava a pílula num
+  // blob gigante sobre o texto): desktop = popover pequeno ancorado na
+  // barra; celular = folha inferior compacta que cabe na tela.
+  const paleta = coresAbertas && <div data-marcador-ui role="dialog" aria-label="Cor do destaque"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
-    style={{ position: "fixed", top: b.top + desloc.y, left: Math.max(8, Math.min(b.left + desloc.x, (typeof window!=="undefined"?window.innerWidth:1200)-80)), zIndex: 80,
-      transform: b.abaixo ? "none" : "translateY(-100%)", maxWidth: "calc(100vw - 16px)",
-      background: "color-mix(in srgb, var(--superficie) 92%, transparent)", borderColor: "var(--borda)", color: "var(--texto)" }}
-    className="flex w-max max-w-[calc(100vw-16px)] flex-wrap items-center gap-px rounded-full border p-0.5 shadow-[0_8px_24px_rgba(0,0,0,.30)] backdrop-blur">
+    className={mobile
+      ? "fixed inset-x-3 bottom-3 z-[81] rounded-2xl border p-3 shadow-[0_16px_40px_rgba(0,0,0,.45)]"
+      : `absolute ${b.abaixo ? "top-full mt-1.5" : "bottom-full mb-1.5"} ${b.left + desloc.x > larguraTela - 220 ? "right-0" : "left-0"} z-[81] w-[188px] rounded-2xl border p-2.5 shadow-[0_12px_28px_rgba(0,0,0,.35)]`}
+    style={{ background: "var(--superficie-2)", borderColor: "var(--borda)", color: "var(--texto)",
+      paddingBottom: mobile ? "max(12px, env(safe-area-inset-bottom))" : undefined }}>
+    <div className="flex items-center justify-between">
+      {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+        aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
+        onClick={() => aplicarCor(cor)}
+        className={`${mobile ? "h-7 w-7" : "h-[18px] w-[18px]"} shrink-0 rounded-full transition hover:scale-110 ${corAtual === cor ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-transparent" : "ring-1 ring-black/20"}`}
+        style={{ background: info.solido }} />)}
+    </div>
+    <div className="mt-2.5 flex items-center gap-2.5 border-t pt-2.5" style={{ borderColor: "var(--borda)" }}>
+      <div role="slider" aria-label="Paleta circular de cor personalizada" tabIndex={0}
+        title="Clique ou arraste para gerar a cor"
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
+        onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
+        className={`relative ${mobile ? "h-14 w-14" : "h-[52px] w-[52px]"} shrink-0 cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18),0_4px_12px_rgba(0,0,0,.25)]`}
+        style={{ background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
+        <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+          style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
+          onChange={e => { const v = Number(e.target.value); setLuz(v);
+            setCorCustom(corDaPosicao(rodaPos.x, rodaPos.y, v).cor); }}
+          className="h-1 w-full cursor-pointer accent-violet-500" />
+        <div className="mt-0.5 flex justify-between text-[9px] font-semibold uppercase tracking-wide" style={{ color: "var(--texto-2)" }}><span>Escura</span><span>Clara</span></div>
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: corCustom }} />
+          <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código da cor personalizada" spellCheck={false}
+            className="h-6 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-[11px] font-bold uppercase outline-none focus:border-violet-400"
+            style={{ borderColor: "var(--borda)", color: "var(--texto)" }} />
+        </div>
+        <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)} onClick={() => aplicarCor(corCustom.toLowerCase())}
+          className="mt-1.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-violet-600 text-[11px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
+          <Check size={12} /> Usar cor</button>
+      </div>
+    </div>
+  </div>;
+  const notaBox = notaAberta && <div data-marcador-ui role="dialog" aria-label="Nota do destaque"
+    onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
+    className={mobile
+      ? "fixed inset-x-3 bottom-3 z-[81] rounded-2xl border p-3 shadow-[0_16px_40px_rgba(0,0,0,.45)]"
+      : `absolute ${b.abaixo ? "top-full mt-1.5" : "bottom-full mb-1.5"} ${b.left + desloc.x > larguraTela - 240 ? "right-0" : "left-0"} z-[81] w-[220px] rounded-2xl border p-2.5 shadow-[0_12px_28px_rgba(0,0,0,.35)]`}
+    style={{ background: "var(--superficie-2)", borderColor: "var(--borda)",
+      paddingBottom: mobile ? "max(12px, env(safe-area-inset-bottom))" : undefined }}>
+    <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
+      placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
+      className="w-full min-w-0 rounded-xl border p-2 text-xs outline-none focus:border-violet-400"
+      style={{ borderColor: "var(--borda)", background: "transparent", color: "var(--texto)" }} />
+    <div className="mt-1.5 flex gap-1.5">
+      <button type="button" className="flex h-8 flex-1 items-center justify-center gap-1 rounded-full bg-violet-600 px-2 text-xs font-bold text-white"
+        onClick={() => { if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, nota.trim()); fechar(); }
+          else setNotaAberta(false); }}>
+        {b.grupoExistente ? "Salvar nota" : "Guardar e escolher a cor"}</button>
+      {nota && <button type="button" className="h-8 shrink-0 rounded-full px-3 text-xs font-bold text-red-500 hover:bg-red-50"
+        onClick={() => { setNota(""); if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, ""); fechar(); } }}>Apagar</button>}
+    </div>
+  </div>;
+  return <>
+  <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
+    onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
+    style={{ position: "fixed", top: b.top + desloc.y,
+      left: Math.max(8, Math.min(b.left + desloc.x, larguraTela - 312)), zIndex: 80,
+      transform: b.abaixo ? "none" : "translateY(-100%)",
+      background: "color-mix(in srgb, var(--superficie) 92%, transparent)",
+      borderColor: "var(--borda)", color: "var(--texto)" }}
+    className="relative flex w-max max-w-[calc(100vw-16px)] flex-nowrap items-center gap-px rounded-full border p-0.5 shadow-[0_8px_24px_rgba(0,0,0,.30)] backdrop-blur">
     <button type="button" title="Arrastar barra" aria-label="Arrastar barra de destaque"
-      className="flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 active:cursor-grabbing"
+      className="flex h-[30px] w-4 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 active:cursor-grabbing sm:h-7"
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId);
         arrastoBarra.current = { x: e.clientX, y: e.clientY, dx: desloc.x, dy: desloc.y }; }}
       onPointerMove={e => { const a = arrastoBarra.current; if (!a) return;
-        setDesloc({ x: a.dx + e.clientX - a.x, y: a.dy + e.clientY - a.y }); }}
+        // arrasta livre, mas nunca sai da tela (desktop e celular)
+        const nx = Math.max(8 - b.left, Math.min(a.dx + e.clientX - a.x, larguraTela - 312 - b.left));
+        const ny = Math.max(48 - b.top, Math.min(a.dy + e.clientY - a.y, window.innerHeight - 48 - b.top));
+        setDesloc({ x: nx, y: ny }); }}
       onPointerUp={() => { arrastoBarra.current = null; }}
       onPointerCancel={() => { arrastoBarra.current = null; }}>
       <GripVertical size={15} /></button>
@@ -530,95 +608,46 @@ export function FerramentaDestaque() {
       {TIPOS_TEXTO.map(t => <button key={t} type="button" aria-pressed={tipoBar === t}
         onClick={() => { setTipoBar(t); if (b.grupoExistente) trocarTipoGrupo(b.grupoExistente, t); }}
         title={ROTULO_TIPO[t]} aria-label={ROTULO_TIPO[t]}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${tipoBar === t ? "bg-violet-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}>
+        className={`${btn} ${tipoBar === t ? "bg-violet-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}>
         {(() => { const I = ICONE_TIPO[t]; return <I size={14} strokeWidth={2.2} />; })()}</button>)}
     </div>
-    <div className="contents">
-      <button type="button" aria-expanded={coresAbertas} title="Cor do destaque" aria-label="Cor do destaque"
-        onClick={() => setCoresAbertas(v => !v)}
-        className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 ${coresAbertas ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
-        <Palette size={14} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white" style={{ background: infoCor(corAtual || "amarelo").solido }} />
-      </button>
-    </div>
-    {coresAbertas && <div className="order-10 mt-1 w-[176px] origin-top rounded-xl border p-2 shadow-[0_10px_24px_rgba(0,0,0,.35)]"
-      style={{ background: "var(--superficie-2)", borderColor: "var(--borda)" }}>
-      <div className="flex items-center justify-between px-0.5">
-        {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-          aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
-          onClick={() => aplicarCor(cor)}
-          className={`h-[18px] w-[18px] shrink-0 rounded-full transition hover:scale-110 ${corAtual === cor ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-transparent" : "ring-1 ring-black/20"}`}
-          style={{ background: info.solido }} />)}
-      </div>
-      <div className="mt-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: "var(--borda)" }}>
-        <div role="slider" aria-label="Paleta circular de cor personalizada" tabIndex={0}
-          title="Clique ou arraste para gerar a cor"
-          onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
-          onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
-          className="relative h-[52px] w-[52px] shrink-0 cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18),0_4px_12px_rgba(0,0,0,.25)]"
-          style={{ background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
-          <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
-            style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
-            onChange={e => { const v = Number(e.target.value); setLuz(v);
-              setCorCustom(corDaPosicao(rodaPos.x, rodaPos.y, v).cor); }}
-            className="h-1 w-full cursor-pointer accent-violet-500" />
-          <div className="mt-0.5 flex justify-between text-[9px] font-semibold uppercase tracking-wide" style={{ color: "var(--texto-2)" }}><span>Escura</span><span>Clara</span></div>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: corCustom }} />
-            <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código da cor personalizada" spellCheck={false}
-              className="h-5 min-w-0 flex-1 rounded-md border bg-transparent px-1 text-[10px] font-bold uppercase outline-none focus:border-violet-400"
-              style={{ borderColor: "var(--borda)", color: "var(--texto)" }} />
-          </div>
-          <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)} onClick={() => aplicarCor(corCustom.toLowerCase())}
-            className="mt-1 flex h-5 w-full items-center justify-center gap-1 rounded-md bg-violet-600 text-[10px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
-            <Check size={12} /> Usar cor</button>
-        </div>
-      </div>
-    </div>}
-    <div className="contents">
-      <button type="button" onClick={() => setNotaAberta(v => !v)} title={nota ? "Editar nota" : "Adicionar nota"} aria-label={nota ? "Editar nota" : "Adicionar nota"}
-        className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 ${notaAberta ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
-        <StickyNote size={14} />{nota && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-600" />}</button>
-      <button type="button" title="Virar flashcard" aria-label="Virar flashcard"
-        onClick={() => {
-          const trecho = b.segmentos.map(x => x.texto).join(" … ").trim();
-          const rotulo = b.segmentos.find(x => x.rotulo)?.rotulo || "Lei seca";
-          try {
-            const chave = "bancoiq_flash_pendentes";
-            const atuais = JSON.parse(localStorage.getItem(chave) || "[]");
-            atuais.push({ id: `lei-${Date.now()}`, frente: `O que diz este trecho? (${rotulo})`,
-              verso: trecho, disciplina: rotulo, origem: "Da lei seca", tipo: "lei" });
-            localStorage.setItem(chave, JSON.stringify(atuais));
-          } catch {}
-          fechar();
-        }}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100">
-        <Layers size={14} /></button>
-      {b.grupoExistente && <button type="button" title="Remover destaque" aria-label="Remover destaque"
-        onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"><Trash2 size={14} /></button>}
-      {historico.length > 0 && <button type="button" title="Desfazer" aria-label="Desfazer"
-        onClick={() => { desfazer(); fechar(); }}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"><Undo2 size={14} /></button>}
-      <button type="button" title="Fechar" aria-label="Fechar marcador" onClick={fechar}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"><X size={14} /></button>
-    </div>
-    {notaAberta && <div className="order-11 mt-1 w-[176px]">
-      <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
-        placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
-        className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-xs text-slate-800 outline-none focus:border-blue-400" />
-      <div className="mt-1 flex gap-1.5">
-        <button type="button" className="flex h-8 flex-1 items-center justify-center gap-1 rounded-full bg-violet-600 px-2 text-xs font-bold text-white"
-          onClick={() => { if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, nota.trim()); fechar(); }
-            else setNotaAberta(false); }}>
-          {b.grupoExistente ? "Salvar nota" : "Guardar nota e escolher a cor"}</button>
-        {nota && <button type="button" className="min-h-[40px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50"
-          onClick={() => { setNota(""); if (b.grupoExistente) { salvarNotaGrupo(b.grupoExistente, ""); fechar(); } }}>Apagar nota</button>}
-      </div>
-    </div>}
-  </div>;
+    <button type="button" aria-expanded={coresAbertas} title="Cor do destaque" aria-label="Cor do destaque"
+      onClick={() => { setCoresAbertas(v => !v); setNotaAberta(false); }}
+      className={`relative ${btn} hover:bg-slate-100 ${coresAbertas ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
+      <Palette size={14} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white" style={{ background: infoCor(corAtual || "amarelo").solido }} />
+    </button>
+    <button type="button" onClick={() => { setNotaAberta(v => !v); setCoresAbertas(false); }} title={nota ? "Editar nota" : "Adicionar nota"} aria-label={nota ? "Editar nota" : "Adicionar nota"}
+      className={`relative ${btn} hover:bg-slate-100 ${notaAberta ? "bg-violet-100 text-violet-700" : "text-slate-600"}`}>
+      <StickyNote size={14} />{nota && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-600" />}</button>
+    <button type="button" title="Virar flashcard" aria-label="Virar flashcard"
+      onClick={() => {
+        const trecho = b.segmentos.map(x => x.texto).join(" … ").trim();
+        const rotulo = b.segmentos.find(x => x.rotulo)?.rotulo || "Lei seca";
+        try {
+          const chave = "bancoiq_flash_pendentes";
+          const atuais = JSON.parse(localStorage.getItem(chave) || "[]");
+          atuais.push({ id: `lei-${Date.now()}`, frente: `O que diz este trecho? (${rotulo})`,
+            verso: trecho, disciplina: rotulo, origem: "Da lei seca", tipo: "lei" });
+          localStorage.setItem(chave, JSON.stringify(atuais));
+        } catch {}
+        fechar();
+      }}
+      className={btnNeutro}>
+      <Layers size={14} /></button>
+    {b.grupoExistente && <button type="button" title="Remover destaque" aria-label="Remover destaque"
+      onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
+      className={`${btn} text-red-500 hover:bg-red-50`}><Trash2 size={14} /></button>}
+    {historico.length > 0 && <button type="button" title="Desfazer" aria-label="Desfazer"
+      onClick={() => { desfazer(); fechar(); }}
+      className={btnNeutro}><Undo2 size={14} /></button>}
+    <button type="button" title="Fechar" aria-label="Fechar marcador" onClick={fechar}
+      className={`${btn} text-slate-500 hover:bg-slate-100`}><X size={14} /></button>
+    {!mobile && paleta}
+    {!mobile && notaBox}
+  </div>
+  {mobile && paleta}
+  {mobile && notaBox}
+  </>;
 }
 
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
