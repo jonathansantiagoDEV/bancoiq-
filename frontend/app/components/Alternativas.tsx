@@ -2,9 +2,11 @@
 import type { ReactNode } from "react";
 import { CheckCircle2, Scissors, XCircle } from "lucide-react";
 
-// Alternativas estilo QConcursos (pedido do John, v17.14k):
-// - tesourinha ao lado de cada alternativa corta/risca a alternativa
-//   (clicar de novo na tesoura desfaz o corte);
+// Alternativas estilo QConcursos (pedido do John, v17.14l):
+// - tesourinha na margem ESQUERDA da alternativa (como no QConcursos):
+//   no desktop só aparece no hover da linha; no toque fica discreta.
+//   Corta/risca a alternativa (clicar de novo desfaz). Fica fora do card
+//   para não distorcer o formato original da questão;
 // - clicar na alternativa só MARCA (seleciona) — não responde. Assim dá
 //   para grifar/destacar palavra na alternativa sem responder sem querer:
 //   com texto selecionado, o clique nem marca;
@@ -32,7 +34,7 @@ type Props = {
 };
 
 export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMarcar, cortadas, onCortar, bloqueado, resultado }: Props) {
-  return <div className="mt-5 max-w-[72ch] space-y-2.5">
+  return <div className="ml-9 mt-5 max-w-[72ch] space-y-2.5">
     {letras.map((letra) => {
       const cortada = cortadas.includes(letra);
       const isMarcada = marcada === letra;
@@ -47,7 +49,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
         style = "border-violet-600 bg-violet-100 text-slate-900 ring-1 ring-violet-600";
       }
       if (cortada && !resultado) style = "border-slate-200 bg-slate-50 text-slate-400";
-      return <div key={letra} className="flex items-stretch gap-2">
+      return <div key={letra} className="group relative">
         <button type="button" data-anotacao-ancora={ancora?.(letra)}
           aria-pressed={isMarcada}
           aria-label={cortada ? `Alternativa ${letra} cortada. Toque para desfazer o corte` : `Marcar alternativa ${letra}`}
@@ -62,17 +64,16 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           <span className={`min-w-0 pt-1 text-sm leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
           {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} /> Gabarito</span>}
           {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} /> Sua resposta</span>}
-          {!resultado && isMarcada && <span className="ml-auto mt-1 shrink-0 text-[11px] font-bold text-violet-700">Marcada</span>}
         </button>
         {!bloqueado && <button type="button"
           aria-pressed={cortada}
           aria-label={cortada ? `Desfazer corte da alternativa ${letra}` : `Cortar alternativa ${letra}`}
           title={cortada ? "Desfazer corte" : "Cortar alternativa"}
           onClick={() => onCortar(letra)}
-          className={`grid w-11 shrink-0 place-items-center rounded-xl border transition ${cortada
-            ? "border-red-300 bg-red-50 text-red-600"
-            : "border-slate-200 bg-white text-slate-400 hover:border-red-300 hover:text-red-500"}`}>
-          <Scissors size={18} />
+          className={`absolute -left-9 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full transition focus-visible:opacity-100 ${cortada
+            ? "text-red-600 opacity-100"
+            : "text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-500 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-40"}`}>
+          <Scissors size={17} />
         </button>}
       </div>;
     })}
@@ -84,7 +85,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
   onConfirmar: () => void;
   rotulo?: string;
 }) {
-  return <div className="mt-4 flex max-w-[72ch] flex-wrap items-center gap-3">
+  return <div className="ml-9 mt-4 flex max-w-[72ch] flex-wrap items-center gap-3">
     <button type="button" disabled={!marcada} onClick={onConfirmar}
       className="min-h-[48px] flex-1 rounded-xl bg-violet-600 px-6 text-base font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:min-w-[240px]">
       {rotulo || (marcada ? `Confirmar resposta ${marcada}` : "Confirmar resposta")}
