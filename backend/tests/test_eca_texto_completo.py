@@ -71,3 +71,22 @@ def test_retomada_nao_mistura_gzip_com_identity(monkeypatch):
     assert lei_seca._baixar_bytes(
         "https://www.planalto.gov.br/ccivil_03/leis/l8069.htm") == inteiro
     assert set(chamadas) == {"gzip"}  # nunca alterna para identity
+
+
+def test_espaco_depois_da_virgula_nao_quebra_busca():
+    """John: "98, 101, 103, 112" com espaço depois da vírgula."""
+    from app.services import questoes_geradas
+    texto = "\n".join([
+        "Art. 98. As medidas de proteção são aplicáveis.",
+        "Art. 101. Verificada qualquer das hipóteses do art. 98.",
+        "Art. 103. As medidas são aplicáveis isolada ou cumulativamente.",
+        "Art. 112. Verificada a prática de ato infracional.",
+        "Art. 267. Esta Lei entra em vigor noventa dias após a publicação.",
+    ])
+    for busca in ("98,101,103,112", "98, 101, 103, 112",
+                  "98 , 101 , 103 , 112", "2º–6º, 98, 101, 103, 112"):
+        trecho, rotulos, faltantes = questoes_geradas.extract_selected(texto, busca)
+        assert faltantes == ([f"art. {n}" for n in range(2, 7)]
+                             if busca.startswith("2") else []), (busca, faltantes)
+        for n in (98, 101, 103, 112):
+            assert f"Art. {n}." in trecho, (busca, n)
