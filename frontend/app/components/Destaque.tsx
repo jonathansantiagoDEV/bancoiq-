@@ -683,65 +683,65 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "min-h-[40px] px-3.5"} items-center gap-1.5 rounded-full text-sm font-bold shadow-sm transition ${
-          aberto ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700"}`}>
-        <MessageSquareText size={18} />
+        className={`flex ${emFaixa ? "h-9 w-9 justify-center" : "h-9 px-3"} items-center gap-1.5 rounded-full text-sm font-bold shadow-sm transition ${
+          aberto ? "bg-violet-600 text-white" : emFaixa ? "bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20" : "border border-violet-200 bg-white text-violet-800 hover:border-violet-300"}`}>
+        <MessageSquareText size={16} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} overflow-hidden rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur`}>
+      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-1.5 w-full max-w-none" : "mt-1.5 max-w-full"} overflow-hidden rounded-xl bg-[#211539]/95 p-1.5 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 px-1 pb-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Comentários</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Comentários</span>
         <button type="button" onClick={fechar}
-          className="flex min-h-[40px] items-center gap-1 rounded-full bg-slate-900 px-3.5 text-sm font-bold text-white">
-          <X size={16} /> Fechar</button>
+          className="flex h-7 items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-bold text-violet-50 ring-1 ring-white/15 hover:bg-white/20">
+          <X size={13} /> Fechar</button>
       </div>
-      <div className="flex max-w-full flex-wrap items-stretch gap-1 overflow-x-auto pb-1 sm:flex-nowrap">
+      <div className="flex max-w-full flex-nowrap items-stretch gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
         {grupos.map((g, gi) => <div key={g.titulo}
-          className={`flex max-w-full shrink-0 flex-wrap items-stretch gap-1 sm:flex-nowrap ${gi ? "border-l border-slate-200 pl-1" : ""}`}>
+          className={`flex shrink-0 flex-nowrap items-stretch gap-1 ${gi ? "border-l border-white/10 pl-1" : ""}`}>
           {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
             aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight transition ${
-              ferramenta === id ? "bg-violet-100 text-violet-800 ring-2 ring-violet-400 dark:bg-violet-500/25 dark:text-violet-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"}`}>
-            <Icone size={20} className={cor} /> {r}
+            className={`flex h-12 w-[50px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] font-bold leading-[1.1] transition ${
+              ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
+            <Icone size={18} className={cor} /> <span className="w-full truncate text-center">{r}</span>
           </button>)}
         </div>)}
-        <div className="flex shrink-0 items-stretch gap-1 border-l border-slate-200 pl-1">
+        <div className="flex shrink-0 items-stretch gap-1 border-l border-white/10 pl-1">
           <button type="button" disabled={!historico.length} title="Desfazer última anotação"
             onClick={desfazer}
-            className="flex min-h-[56px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold leading-tight text-slate-600 transition hover:bg-slate-50 disabled:opacity-35">
-            <Undo2 size={20} className="text-red-500" /> Desfazer</button>
+            className="flex h-12 w-[50px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] font-bold leading-[1.1] text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
+            <Undo2 size={18} className="text-red-400" /> Desfazer</button>
         </div>
       </div>
-      {mostraCores && <div className="mt-1 flex flex-wrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 sm:flex-nowrap">
-        <span className="text-xs font-bold text-slate-500">Cor:</span>
+      {mostraCores && <div className="mt-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-1.5 [scrollbar-width:thin]">
+        <span className="shrink-0 text-[11px] font-bold text-violet-200/80">Cor:</span>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
           onClick={() => { corAtiva = cor; avisar(); }}
-          className={`h-9 w-9 rounded-full border-2 ${corAtiva === cor ? "border-slate-900" : "border-black/20"}`}
+          className={`h-7 w-7 shrink-0 rounded-full border-2 ${corAtiva === cor ? "border-white" : "border-white/25"}`}
           style={{ background: info.fundo }} />)}
-        {ferramenta === "desenho" && <span className="ml-2 flex items-center gap-1">
-          <span className="text-xs font-bold text-slate-500">Traço:</span>
+        {ferramenta === "desenho" && <span className="ml-2 flex shrink-0 items-center gap-1">
+          <span className="text-[11px] font-bold text-violet-200/80">Traço:</span>
           {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
             aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
-            className={`grid h-9 w-10 place-items-center rounded-lg ${espessura === e ? "bg-blue-50 ring-1 ring-blue-300" : "hover:bg-slate-50"}`}>
+            className={`grid h-7 w-9 place-items-center rounded-lg ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
             <span className="w-6 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
           </button>)}
         </span>}
       </div>}
-      {ferramenta === "pesquisar" && <form className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
+      {ferramenta === "pesquisar" && <form className="mt-1.5 flex flex-nowrap items-center gap-1.5 border-t border-white/10 pt-1.5"
         onSubmit={e => { e.preventDefault();
           const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
           setMsg(n ? `${n} ${n===1?'ocorrência destacada':'ocorrências destacadas'}. Desfazer volta atrás.`
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
         <input value={termo} onChange={e => setTermo(e.target.value)} autoFocus
           placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"
-          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
-        <button type="submit" className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">
-          <Search size={16} /> Destacar todas</button>
+          className="h-9 min-w-0 flex-1 rounded-lg bg-white/10 px-2.5 text-sm text-violet-50 outline-none ring-1 ring-white/15 placeholder:text-violet-200/50 focus:ring-violet-300" />
+        <button type="submit" className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-violet-600 px-2.5 text-[13px] font-bold text-white">
+          <Search size={14} /> Destacar</button>
       </form>}
-      <p className="mt-1.5 px-1 text-xs text-slate-500" role="status">{msg || DICAS[ferramenta]}</p>
+      <p className="mt-1 truncate px-1 text-[11px] text-violet-200/70" role="status" title={msg || DICAS[ferramenta]}>{msg || DICAS[ferramenta]}</p>
     </div>}
   </div>;
 }
