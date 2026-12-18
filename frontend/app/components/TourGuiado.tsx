@@ -13,21 +13,21 @@ const PASSOS: Passo[] = [
     texto: "Este tour rápido mostra onde fica cada coisa. Você pode pular quando quiser e refazer depois pelo botão de interrogação, no topo da tela." },
   { tela: "painel", alvo: '[data-tour="nav-painel"]', titulo: "Hoje: seu rumo do dia",
     texto: "A tela Hoje segue o seu cronograma: mostra a matéria principal, a de manutenção, o tema de Português e quanto falta para fechar as 3 horas." },
-  { tela: "painel", alvo: '[data-tour="busca-topo"]', titulo: "Busca no topo",
+  { tela: "painel", alvo: '[data-tour="busca-topo"], [aria-label="Busca global"]', titulo: "Busca no topo",
     texto: "Este campo pesquisa em tudo: lei seca, questões, grifos, mapas e tópicos. No computador, o atalho Ctrl+K abre a mesma busca de qualquer tela." },
   { tela: "topicos", alvo: '[data-tour="nav-topicos"]', titulo: "Disciplinas e tópicos",
     texto: "Aqui ficam as matérias do edital com a sua pontuação em cada tópico. Toque num tópico para ver lei, questões, erros e mapas dele num lugar só." },
   { tela: "resolver", alvo: '[data-tour="nav-resolver"]', titulo: "Questões",
     texto: "Monte a sessão do seu jeito: disciplina, quantidade, só erros ou só não respondidas, com gabarito comentado e fundamento na lei." },
-  { tela: "provas", alvo: '[data-tour="nav-provas"]', titulo: "Provas anteriores",
-    texto: "Provas oficiais da FCC para importar e resolver com o selo de origem. Filtre por nível médio ou superior, ano e órgão." },
-  { tela: "flashcards", alvo: '[data-tour="nav-flashcards"]', titulo: "Flashcards",
+  { tela: "provas", alvo: '[data-tour="nav-provas"], [data-tour="menu-mais"]', titulo: "Provas anteriores",
+    texto: "Provas oficiais da FCC para importar e resolver com o selo de origem. Filtre por nível médio ou superior, ano e órgão. No celular, ela fica dentro do menu Mais." },
+  { tela: "flashcards", alvo: '[data-tour="nav-flashcards"], [data-tour="menu-mais"]', titulo: "Flashcards",
     texto: "Cartões de memória frente e verso para prazo seco e letra de lei. Você cria os seus ou transforma um trecho grifado da lei em cartão." },
-  { tela: "revisoes", alvo: '[data-tour="nav-revisoes"]', titulo: "Revisões",
+  { tela: "revisoes", alvo: '[data-tour="nav-revisoes"], [data-tour="menu-mais"]', titulo: "Revisões",
     texto: "O que você erra volta aqui na revisão espaçada: 1, 3, 7 e 15 dias. Revisão vencida aparece com aviso no menu." },
   { tela: "acervo", alvo: '[data-tour="nav-acervo"]', titulo: "Acervo e lei seca",
     texto: "Sua lei seca com busca por artigo e inciso, marcador de cores, comentários e mapas mentais, tudo sincronizado com a sua conta." },
-  { tela: "simulado", alvo: '[data-tour="nav-simulado"]', titulo: "Simulados",
+  { tela: "simulado", alvo: '[data-tour="nav-simulado"], [data-tour="menu-mais"]', titulo: "Simulados",
     texto: "Prova no formato do concurso: 60 questões em 3 horas, sem gabarito durante, com nota ponderada e correção comentada no fim." },
   { tela: "painel", alvo: ".cronometro-circulo", titulo: "Bolinha do cronômetro",
     texto: "A bolinha comanda sua sessão de 3 horas em blocos de estudo e descanso. Toque para abrir, arraste para mover e jogue para ela quicar na tela." },
@@ -60,6 +60,15 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
   aberto: boolean; fechar: () => void; irPara: (tela: string) => void;
 }) {
   const [passo, setPasso] = useState(0);
+  const telaAnteriorRef = useRef<string | null>(null);
+  const irParaRef = useRef(irPara); irParaRef.current = irPara;
+  // Ao fechar (pular/concluir/Esc), volta para a tela de onde o tour saiu.
+  const fecharRestaurando = useCallback(() => {
+    const anterior = telaAnteriorRef.current;
+    telaAnteriorRef.current = null;
+    fechar();
+    if (anterior) irParaRef.current(anterior);
+  }, [fechar]);
   const [ret, setRet] = useState<Retangulo | null>(null);
   const [alturaCartao, setAlturaCartao] = useState(240);
   const cartaoRef = useRef<HTMLDivElement>(null);
@@ -72,7 +81,9 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
     if (h) setAlturaCartao(h);
   }, [passo]);
 
-  useEffect(() => { if (aberto) setPasso(0); }, [aberto]);
+  useEffect(() => { if (aberto) { setPasso(0);
+    try { telaAnteriorRef.current = localStorage.getItem("bancoiq_ultima_tela"); } catch {}
+  } }, [aberto]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -101,13 +112,13 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
     if (!aberto) return;
     cartaoRef.current?.querySelector<HTMLElement>("[data-tour-proximo]")?.focus();
     const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") fechar();
+      if (e.key === "Escape") fecharRestaurando();
       else if (e.key === "ArrowRight") setPasso(p => Math.min(p + 1, PASSOS.length - 1));
       else if (e.key === "ArrowLeft") setPasso(p => Math.max(p - 1, 0));
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [aberto, passo, fechar]);
+  }, [aberto, passo, fecharRestaurando]);
 
   if (!aberto) return null;
   const atual = PASSOS[passo];
@@ -171,7 +182,7 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
           ))}
         </div>
         <div className="mt-4 flex flex-nowrap items-center gap-1.5 sm:gap-2">
-          <button onClick={fechar}
+          <button onClick={fecharRestaurando}
             className="tour-pular shrink-0 whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10 sm:px-3">
             Pular tour
           </button>
@@ -181,7 +192,7 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
             <ChevronLeft size={16} className="shrink-0" /> Voltar
           </button>
           <button data-tour-proximo
-            onClick={() => ultimo ? fechar() : setPasso(p => p + 1)}
+            onClick={() => ultimo ? fecharRestaurando() : setPasso(p => p + 1)}
             className="inline-flex min-h-[42px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700 sm:px-5">
             {ultimo ? "Concluir" : "Próximo"} {!ultimo && <ChevronRight size={16} />}
           </button>

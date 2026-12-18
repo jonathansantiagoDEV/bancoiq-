@@ -399,7 +399,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</div>
+          <h1 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
         <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar filtros</button>
@@ -413,7 +413,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
         <span className="relative mt-1 block">
-          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Ex.: DPE, técnico, administrativo, 2019"
+          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
             className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 text-sm text-slate-800" />
           {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
             className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}

@@ -1452,7 +1452,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-3 px-4 py-2">
+      <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
             Para estudar
@@ -1461,7 +1461,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
-            className="cronometro-barra-select min-h-9 max-w-[220px] truncate rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
+            className="cronometro-barra-select min-h-9 max-w-[148px] truncate min-[1400px]:max-w-[220px] rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
@@ -1496,14 +1496,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <Settings2 size={16}/></button>
         <button aria-label="Recolocar bolinha do cronômetro no canto seguro" title="Recolocar bolinha no canto"
           onClick={recolocarNoDock}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
+          className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 min-[1280px]:grid">
           <Crosshair size={16}/></button>
         <button aria-label={recolhida ? "Expandir bolinha do cronômetro" : "Recolher bolinha do cronômetro"}
           title={recolhida ? "Expandir bolinha" : "Recolher bolinha"}
           onClick={() => alternarRecolhida(!recolhida)}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
+          className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 min-[1280px]:grid">
           {recolhida ? <Maximize2 size={16}/> : <Minimize2 size={16}/>}</button>
-        <div className="shrink-0 text-sm text-slate-600 dark:text-slate-300">
+        <div className="shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 min-[1400px]:text-sm">
           Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
           <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span>
         </div>
@@ -1514,10 +1514,10 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <span className="flex-1"/>
         {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
           className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
-          <ListChecks size={16}/> Questão</button>}
+          <ListChecks size={16}/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
         {onRevisao && <button onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
           className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
-          <RotateCcw size={16}/> Flashcard</button>}
+          <RotateCcw size={16}/> <span className="hidden min-[1400px]:inline">Flashcard</span></button>}
       </div>
     </div>
     {/* círculo flutuante + controles acessíveis ao lado (recolocar

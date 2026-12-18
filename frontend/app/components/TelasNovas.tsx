@@ -24,7 +24,7 @@ type Props = {
   concurso?: Concurso | null;
 };
 const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
-const titulo = "text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
+const titulo = "titulo-conteudo text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
 const sub = "mt-1 text-sm leading-6 text-slate-500";
 function useLocal<T>(chave:string, inicial:T){
   const [valor,setValor] = useState<T>(inicial);
@@ -218,11 +218,14 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-5">
-          <div className="text-center">
+          {p.concurso?.dataProva ? <div className="text-center">
             <div className="text-[56px] font-extrabold leading-none tabular-nums text-slate-900">{p.dias}</div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">
               {p.dias===1?"dia até a prova":"dias até a prova"}<br/>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</div>
-          </div>
+          </div> : <div className="max-w-[180px] text-center">
+            <div className="text-[22px] font-extrabold leading-tight text-slate-900">Sem data definida</div>
+            <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova no seu concurso e a contagem aparece aqui</div>
+          </div>}
           <div className="text-center">
             <div className="relative h-[104px] w-[104px]">
               <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90" aria-hidden>
@@ -313,8 +316,10 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         <p className="mt-2.5 text-xs text-slate-500">{p.questions.length} {plural(p.questions.length,"questão","questões")} no acervo · contagem por questão distinta.</p></div>
       <div className={card}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
-          <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até {dataProvaBR(p.concurso ?? null) || "a prova"} ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
-          <li>Em 3h por dia: até <b>{p.dias*3}h</b> de estudo líquido.</li>
+          {p.concurso?.dataProva ? <>
+          <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até {dataProvaBR(p.concurso ?? null)} ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
+          <li>Em 3h por dia: até <b>{p.dias*3}h</b> de estudo líquido.</li></>
+          : <li>Data da prova ainda não configurada — sem contagem inventada. Defina a data no seu concurso para ver dias e horas restantes.</li>}
           <li>Planejamento em blocos de 50 min + 10 de descanso, dentro das 3h do dia.</li>
         </ul>
         <button onClick={()=>p.ir("planejamento")} className="mt-3 rounded-full border border-violet-200 px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">Ajustar o planejamento</button></div>
@@ -346,20 +351,23 @@ function Planejamento(p:Props & {dias:number}){
   // ideal é a prop proximoBloco/disciplinaDoDia, ainda não passada).
   // Grade = semana real do cronograma oficial (principal de cada dia).
   const _seg = new Date(hojeD); _seg.setDate(hojeD.getDate()-((hojeD.getDay()+6)%7));
+  const ehDpe = p.concurso?.preset==="dpe-pb";
   const gradePadrao = Array.from({length:7},(_,i)=>{ const d=new Date(_seg); d.setDate(_seg.getDate()+i);
-    const r=CRONOGRAMA.find(x=>x.data===isoLocal(d));
-    return r?.disciplinaPrincipal || r?.principal.split(" — ")[0] || "Revisão"; });
+    if(ehDpe){ const r=CRONOGRAMA.find(x=>x.data===isoLocal(d));
+      return r?.disciplinaPrincipal || r?.principal.split(" — ")[0] || "Revisão"; }
+    const ms=(p.concurso?.materias||[]).filter(Boolean);
+    return ms.length ? ms[i % ms.length] : (blocos[i % Math.max(1,blocos.length)] || "Revisão"); });
   const [grade,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
   const diasSemana = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
   const hojeIdx = (hojeD.getDay()+6)%7;
   const formatos = [
     ["ciclo","Ciclo de estudos","Fila de blocos que gira: terminou um, entra o próximo, sem depender do relógio.","Se um dia rende menos, a fila espera — nada atrasa no papel."],
     ["semana","Metas da semana","Você define horas e questões da semana e distribui como der.","Liberdade total, mas exige conferir o placar toda semana."],
-    ["dia","Grade por dia","Cronograma oficial dia a dia (76 dias): principal, manutenção e Português de cada data.","Dia perdido empurra para hoje, sem dobrar a carga."],
+    ["dia","Grade por dia",ehDpe?"Cronograma oficial dia a dia (76 dias): principal, manutenção e Português de cada data.":"Uma matéria principal para cada dia da semana, girando as disciplinas do seu edital.",ehDpe?"Dia perdido empurra para hoje, sem dobrar a carga.":"Você troca a matéria de qualquer dia e fica salvo."],
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
-  const _vigente = diaVigente(isoLocal(), concluidosCronograma(p.dono));
+  const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono)) : null;
   const disciplinaHoje = _vigente?.disciplinaPrincipal || gradePadrao[hojeIdx];
   const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
     .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
@@ -390,7 +398,7 @@ function Planejamento(p:Props & {dias:number}){
     pesoCache.set(d,peso); return peso;
   };
   return <div className="space-y-4">
-    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria. {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</p></div>
+    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria.{p.concurso?.dataProva?<> {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</>:" Configure a data da prova para ver a contagem."}</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="tablist" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} role="tab" aria-selected={formato===id} onClick={()=>setFormato(id)}
         className={`rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -494,7 +502,7 @@ function Planejamento(p:Props & {dias:number}){
         const disc = grade[i] ?? gradePadrao[i];
         const dataDia = new Date(_seg); dataDia.setDate(_seg.getDate()+i);
         const isoDiaGrade = isoLocal(dataDia);
-        const numCron = numeroDiaCronograma(isoDiaGrade);
+        const numCron = ehDpe ? numeroDiaCronograma(isoDiaGrade) : 0;
         return <div key={dia} className={`rounded-2xl border-2 p-4 transition hover:border-violet-300 ${ehHoje?"border-violet-600 bg-violet-50":"border-slate-200 bg-white"}`}>
           <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia} · {dataCompleta(isoDiaGrade)}{numCron?` · dia ${numCron} de 76`:""}</span>
             {ehHoje&&<span className="rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white">HOJE</span>}</div>
@@ -645,7 +653,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
           <button onClick={adicionar} disabled={!nova.trim()} className="flex items-center gap-1 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200"><Plus size={16} className="shrink-0"/> Adicionar</button>
         </div>
         <div className="relative mt-3"><Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
-          <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar tarefa"
+          <input aria-label="Buscar tarefa" value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar tarefa"
             className="w-full rounded-full border border-slate-200 py-3 pl-11 pr-11 text-sm"/>
           {busca && <button onClick={()=>setBusca("")} aria-label="Limpar busca"
             className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15}/></button>}</div>
@@ -1222,7 +1230,7 @@ function Flashcards(p:Props){
 
 function Vespera(p:Props & {dias:number}){
   const [semanas,setSemanas] = useLocal<number>(`bancoiq_vespera_semanas_${p.dono}`,2);
-  const abreEm = semanas*7; const aberta = p.dias<=abreEm;
+  const abreEm = semanas*7; const temData = !!p.concurso?.dataProva; const aberta = temData && p.dias<=abreEm;
   const erros = p.history?.error_ids?.length ?? 0;
   const errosPorDisciplina = (()=>{ const ids=new Set(p.history?.error_ids??[]);
     const m=new Map<string,number>();
@@ -1236,14 +1244,15 @@ function Vespera(p:Props & {dias:number}){
         <div className="flex flex-wrap items-center gap-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Flag size={24}/></span>
           <div className="min-w-0 flex-1 basis-64">
-            <div className="text-xl font-extrabold text-slate-900">{aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
+            <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              {aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
+              {!temData ? "Configure a data da prova no seu concurso: a lista de véspera abre nas semanas finais e, até lá, só acumula seus erros, grifos e revisões vencidas."
+              : aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
               : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova ({dataProvaBR(p.concurso ?? null)}). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-          {[["Erros registrados",String(erros)],["Dias até a prova",String(p.dias)],["Abre faltando",`${abreEm} ${plural(abreEm,"dia","dias")}`]].map(([r,v])=>
+          {[["Erros registrados",String(erros)],["Dias até a prova",temData?String(p.dias):"—"],["Abre faltando",`${abreEm} ${plural(abreEm,"dia","dias")}`]].map(([r,v])=>
             <div key={r} className="rounded-xl bg-violet-50 p-3"><div className="break-words text-[11px] font-semibold uppercase tracking-wider text-violet-700">{r}</div><div className="mt-1 text-xl font-extrabold text-slate-900">{v}</div></div>)}
         </div>
         {errosPorDisciplina.length>0 && <div className="mt-4">
@@ -1252,14 +1261,14 @@ function Vespera(p:Props & {dias:number}){
             <li key={d} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-words font-medium text-slate-800">{d}</span>
               <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">{n} {plural(n,"erro","erros")}</span></li>)}</ul></div>}
-        <div className="mt-4">
+        {p.concurso?.preset==="dpe-pb" && <div className="mt-4">
           <div className="text-sm font-bold text-slate-900">Números secos da véspera</div>
           <ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">
             {[["LAI","20 dias, +10 com justificativa"],["EC 80/2014","Defensoria em 8 anos"],["CDC","30 dias não durável · 90 durável"],["Maria da Penha","juiz decide em 48h"],["Idoso","80+ antes de 60+ · transporte 65+"],["Tratado DH","3/5 em 2 turnos = emenda"]].map(([a,b])=>
               <li key={a} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
                 <b className="shrink-0 text-slate-800">{a}</b><span className="text-right text-slate-600">{b}</span></li>)}
           </ul>
-        </div>
+        </div>}
         {erros>0
           ? <button onClick={()=>p.revisarQuestoes(p.history!.error_ids,"Revisão de véspera — seus erros")}
               className="mt-4 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">

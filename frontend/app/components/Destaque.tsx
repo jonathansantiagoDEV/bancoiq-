@@ -567,8 +567,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
     </button>
     {aberto && <div className="border-t border-slate-100 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nos destaques…"
-          aria-label="Buscar nos destaques"
+        <input value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
           className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
         {historico.length > 0 && <button type="button" onClick={desfazer}
           className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700">↩ Desfazer</button>}

@@ -311,7 +311,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           {variante === "biblioteca" && <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="text" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar mapa pelo título…"
+              <input type="text" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar mapa pelo título" placeholder="Buscar mapa pelo título…"
                 className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-slate-800" />
               {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca"
                 className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700"><X size={15} /></button>}

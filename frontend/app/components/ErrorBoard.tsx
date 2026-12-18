@@ -85,7 +85,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   return <>
     <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="shrink-0 text-red-600" /> Quadro de erros</div>
+        <h1 className="titulo-conteudo flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="shrink-0 text-red-600" /> Quadro de erros</h1>
         <button onClick={() => { load(); setRefreshKey(k => k + 1); }} aria-label="Atualizar quadro e revisão" className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
       </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{fmtMilhar(totalErrQ)} {plural(totalErrQ,"questão","questões")} com erro, {fmtMilhar(totalOpen)} ainda {plural(totalOpen,"errada","erradas")} na última tentativa.</b>}</p>

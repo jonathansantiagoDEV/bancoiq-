@@ -61,8 +61,11 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
+  const temData = !!concurso?.dataProva;
   const [dias] = useState(() => concurso?.dataProva ? Math.max(0, Math.ceil(
     (new Date(`${concurso.dataProva}T08:00:00-03:00`).getTime() - Date.now()) / 86400000)) : 0);
+  const dataProvaTexto = temData ? new Date(`${concurso!.dataProva}T12:00:00-03:00`)
+    .toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" }) : "";
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
   return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
@@ -126,11 +129,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             </linearGradient></defs>
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
-            <div>
+            {temData ? <div>
               <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias}</div>
-              <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">dias até a prova</div>
-              <div className="mt-1 text-xs text-violet-100/60">28 de fevereiro de 2027</div>
-            </div>
+              <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
+              <div className="mt-1 text-xs text-violet-100/60">{dataProvaTexto}</div>
+            </div> : <div className="px-6">
+              <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Seu concurso"}</div>
+              <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">configure a data da prova e a contagem aparece aqui</div>
+            </div>}
           </div>
           {DISCIPLINAS.map(([nome], i) => {
             const ang = (i / DISCIPLINAS.length) * Math.PI * 2 - Math.PI / 2;

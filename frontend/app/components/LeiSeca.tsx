@@ -464,7 +464,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const goArt = () => {
     const alvo = articleLineIndexes(lines, busca.trim());
     const i = alvo.entries[0]?.index;
-    if (i === undefined) { alert(`Não encontrei "${busca.trim()}" neste texto.`); return; }
+    if (i === undefined) { setDicaLei(`Não encontrei "${busca.trim()}" neste texto. Confira o número do artigo ou busque por uma palavra do trecho.`); return; }
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const current = (catalog ?? []).flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));

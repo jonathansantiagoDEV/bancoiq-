@@ -181,8 +181,9 @@ function useApi(api: string, authToken: string) {
 }
 
 // ------------------------------------------------------------------ Hoje
-export function TelaHoje({ api, authToken, acoes }: {
+export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaGenerica = "" }: {
   api: string; authToken: string; acoes: AcoesCockpit;
+  presetDpe?: boolean; disciplinaGenerica?: string;
 }) {
   const chamar = useApi(api, authToken);
   const [dados, setDados] = useState<any>(null);
@@ -223,7 +224,9 @@ export function TelaHoje({ api, authToken, acoes }: {
           const v = JSON.parse(localStorage.getItem(`bancoiq_proximo_bloco_${dono}`) || "null");
           // Fonte única é o cronograma (page.tsx): aceita o bloco vigente
           // dele; bloco de dia já passado sem cronograma não manda.
-          if (v?.disciplina && (v.cronograma || !v.data || v.data === isoHoje())) {
+          // Cronograma de 76 dias é só do preset DPE-PB: visitante e
+          // outro concurso não herdam a matéria dele.
+          if (presetDpe && v?.disciplina && (v.cronograma || !v.data || v.data === isoHoje())) {
             setBlocoCronograma(v.disciplina); return;
           }
         }
@@ -232,13 +235,13 @@ export function TelaHoje({ api, authToken, acoes }: {
     ler();
     const aoEvento = (e: Event) => {
       const d = (e as CustomEvent).detail;
-      if (d?.disciplina) setBlocoCronograma(d.disciplina);
+      if (presetDpe && d?.disciplina) setBlocoCronograma(d.disciplina);
     };
     window.addEventListener("bancoiq:proximo-bloco", aoEvento);
     window.addEventListener("storage", ler);
     return () => { window.removeEventListener("bancoiq:proximo-bloco", aoEvento);
       window.removeEventListener("storage", ler); };
-  }, []);
+  }, [presetDpe]);
 
   const concluirGrifo = async (item: ItemRevisao) => {
     try {
@@ -247,9 +250,10 @@ export function TelaHoje({ api, authToken, acoes }: {
     } catch { /* mantém na tela para tentar de novo */ }
   };
 
-  if (erro && !dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
+  if (erro && !dados) return <div role="alert" className="rounded-2xl bg-white p-5 shadow-sm">
     <div className="font-bold">Hoje</div>
-    <p className="mt-2 text-sm text-slate-500">{erro}</p></div>;
+    <p className="mt-2 text-sm leading-6 text-slate-600">Não consegui carregar a fila de hoje. {erro} Sua fila não foi apagada — é a conexão com o servidor.</p>
+    <button onClick={carregar} className="mt-3 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Tentar de novo</button></div>;
   if (!dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
     <div className="font-bold">Hoje</div>
     <p role="status" className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-600">
@@ -261,6 +265,9 @@ export function TelaHoje({ api, authToken, acoes }: {
     </div></div>;
 
   const itens: ItemHoje[] = dados.itens || [];
+  const avisoErroCache = erro ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+    <span className="min-w-0 flex-1 basis-56"><b>Sem conexão agora:</b> mostrando a última fila guardada neste aparelho. {erro}</span>
+    <button onClick={carregar} className="shrink-0 rounded-full bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Tentar de novo</button></div> : null;
   const ind = dados.indicadores || {};
   const hora = new Date().getHours();
   const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
@@ -277,7 +284,9 @@ export function TelaHoje({ api, authToken, acoes }: {
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const materiaDoDia = blocoCronograma || (dados.disciplina_do_dia as string | undefined);
+  const materiaDoDia = presetDpe
+    ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
+    : (disciplinaGenerica || undefined);
   const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
   const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
   // A soma exibida é a dos blocos listados (não um total solto do
@@ -286,6 +295,7 @@ export function TelaHoje({ api, authToken, acoes }: {
   const faltamFila = Math.max(0, metaMin - totalEst);
   return (
     <div className="space-y-3.5 sm:space-y-4">
+    {avisoErroCache}
     <div>
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
       <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
@@ -964,7 +974,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Layers size={20} className="text-violet-600" />
-              <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h1>
+              <h1 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h1>
             </div>
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
               As disciplinas do edital já vêm prontas, com score dos seus
@@ -1021,8 +1031,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
             <Search size={18} className="shrink-0 text-slate-400" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)}
-              placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
-              aria-label="Filtrar disciplinas e tópicos"
+              aria-label="Filtrar disciplinas e tópicos" placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
               className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
             {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
@@ -1235,6 +1244,8 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   const [termo, setTermo] = useState("");
   const [resultados, setResultados] = useState<any>(null);
   const [buscando, setBuscando] = useState(false);
+  const [erroBusca, setErroBusca] = useState("");
+  const [tentativaBusca, setTentativaBusca] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const pedidoRef = useRef(0);
 
@@ -1258,7 +1269,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   }, [api, authToken, chamar]);
 
   useEffect(() => {
-    if (aberta) { setTermo(""); setResultados(null);
+    if (aberta) { setTermo(""); setResultados(null); setErroBusca("");
       setTimeout(() => inputRef.current?.focus(), 50); }
   }, [aberta]);
 
@@ -1281,14 +1292,15 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
     const t = setTimeout(() => {
       chamar(`/busca?q=${encodeURIComponent(limpo)}`)
         .then((j) => { const r = normalizarBusca(j, limpo);
-          resultadosCache.set(chaveCache, r);
+          resultadosCache.set(chaveCache, r); setErroBusca("");
           if (pedidoRef.current === pedido) setResultados(r); })
-        .catch(() => { if (pedidoRef.current === pedido && !resultados) setResultados(null); })
+        .catch(() => { if (pedidoRef.current === pedido) {
+          setErroBusca("Não consegui buscar agora — falha de conexão com o servidor, não é que não exista resultado."); } })
         .finally(() => { if (pedidoRef.current === pedido) setBuscando(false); });
     }, 60);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termo, aberta, chamar, indicePronto]);
+  }, [termo, aberta, chamar, indicePronto, tentativaBusca]); // eslint-disable-line
 
   if (!aberta) return null;
   const ir = (fn: () => void) => { fechar(); fn(); };
@@ -1318,7 +1330,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5">
           <Search size={18} className="shrink-0 text-slate-400" aria-hidden />
-          <input ref={inputRef} value={termo}
+          <input ref={inputRef} value={termo} type="search" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
             onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
             onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
@@ -1328,7 +1340,11 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
             <X size={18} />
           </button>
         </div>
-        {buscando && !resultados && <p className="mt-3 text-sm text-slate-500">Buscando…</p>}
+        {buscando && !resultados && <p role="status" className="mt-3 text-sm text-slate-500">Buscando…</p>}
+        {erroBusca && !buscando && <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-6 text-red-900">
+          <span className="min-w-0 flex-1 basis-52">{erroBusca}</span>
+          <button onClick={() => { setErroBusca(""); setTentativaBusca(t => t + 1); }}
+            className="shrink-0 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Tentar de novo</button></div>}
         {!buscando && termo.trim().length >= 2 && resultados &&
           !resultados.questoes.length && !resultados.anotacoes.length &&
           !resultados.mapas.length && !resultados.leis.length &&

@@ -1451,3 +1451,38 @@ main.app-shell.em-prova::after{display:none;}
   font-family:inherit;font-size:17px;line-height:1;font-weight:600;
   letter-spacing:-.01em;color:var(--texto-2);white-space:nowrap;
 }
+
+/* ===== Lote2 v17.14b: título da tela no topo + contraste =====
+   Padrão (print Acervo do John): título fixo ao lado do campo de
+   busca do topo, fonte proporcional à barra (busca 38px), nunca
+   embaixo com contagem solta ao lado. No celular a barra do topo
+   não existe, então o título do conteúdo volta a aparecer. */
+.titulo-topo{
+  display:inline-flex;align-items:center;height:38px;min-width:0;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:inherit;font-size:20px;line-height:1;font-weight:750;
+  letter-spacing:-.015em;color:var(--texto);
+}
+@media(min-width:1024px){
+  .titulo-conteudo{display:none!important;}
+}
+/* Contraste AA (4.5:1) medido:
+   slate-400 claro #5b6a80 = 5.4:1 no branco, 5.0:1 no fundo;
+   violet-600 como texto no escuro vira violet-300 (8.3:1+);
+   âmbar texto: claro amber-800 (6.8:1+), escuro amber-400 (10:1);
+   botão emerald com texto branco: emerald-700 (5.48:1). */
+html:not(.dark) .text-slate-400{color:#5b6a80;}
+html.dark .text-violet-600{color:#c4b5fd;}
+html:not(.dark) .text-amber-500,
+html:not(.dark) .text-amber-600{color:#92400e;}
+html.dark .text-amber-500{color:#fbbf24;}
+button.bg-emerald-500,button.bg-emerald-600,
+a.bg-emerald-500,a.bg-emerald-600{background-color:#047857;}
+button.bg-emerald-500:hover,button.bg-emerald-600:hover,
+a.bg-emerald-500:hover,a.bg-emerald-600:hover{background-color:#065f46;}
+/* barra do cronômetro 1024–1400: conteúdo compactado nos
+   componentes; aqui garante que nada vaze cortado da barra */
+@media(min-width:1024px) and (max-width:1400px){
+  .barra-rodape>div:last-child{overflow:hidden;}
+  .barra-rodape .cronometro-barra-select{max-width:148px;}
+}
