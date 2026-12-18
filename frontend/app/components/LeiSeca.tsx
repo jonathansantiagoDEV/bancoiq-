@@ -498,15 +498,16 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const card = "min-w-0 rounded-2xl bg-white p-2 shadow-sm sm:p-3.5";
 
   if (law || err) return <div className={card}>
-    <div className="relative flex flex-wrap items-stretch gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
+    <div className="relative flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
     <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
       scrollSalvoRef.current = 0;
       try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
       className="flex h-9 shrink-0 items-center justify-center gap-0.5 self-center rounded-full bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:px-4"><ChevronLeft size={15} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
-    {law && <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
+    {law && <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
         <button type="button" onClick={() => { if (buscaArtigos) { setDicaLei(""); setFiltroAtivo(busca.trim()); } else pedirArtigo("Mostrar seleção"); }}
           title={buscaArtigos ? "Mostrar só os artigos/trechos digitados" : "Clique e digite o artigo/trecho para mostrar só ele"}
           className="relative h-9 shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-4 font-semibold text-white shadow-sm transition hover:bg-violet-500">{!buscaArtigos && <span aria-hidden title="Selecione um artigo" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-300" />}Mostrar seleção</button>
+        <span aria-hidden className="hidden min-w-2 flex-1 sm:block" />
         <button type="button" onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
           title={buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Sem artigo selecionado: gera o PDF da lei toda"}
           aria-label="PDF dos artigos selecionados ou da lei toda"
