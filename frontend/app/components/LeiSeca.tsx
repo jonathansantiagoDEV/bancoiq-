@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
+import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -138,6 +139,24 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const buscaLeiRef = useRef<HTMLInputElement>(null);
   const [bancoSemQuestao, setBancoSemQuestao] = useState(false);
   const [sessao, setSessao] = useState<SessaoGerada | null>(null);
+  const [cardsIa, setCardsIa] = useState(0);
+  /* Toda questão gerada vira flashcard automaticamente (frente
+     pergunta, verso gabarito comentado), deck lei/artigo, sem
+     duplicar — inclusive a sessão restaurada no F5. Respostas já
+     dadas entram nas métricas reais do dashboard de IA. */
+  useEffect(() => {
+    if (!sessao?.questions.length || !law) return;
+    const meta = { lei: nomeExibicao(law.title), labels: sessao.labels,
+      fonte: sessao.fonte || "ia" } as const;
+    const { total } = salvarFlashcardsIa(sessao.questions, meta);
+    setCardsIa(total);
+    registrarSessaoIa(sessao.id, meta, sessao.questions.length);
+    Object.entries(respostasGeradas).forEach(([i, letra]) => {
+      const q = sessao.questions[Number(i)];
+      if (q) registrarRespostaIa(sessao.id, Number(i), q, meta, letra);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessao, law?.key]);
   const [qAtual, setQAtual] = useState(0);
   const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
   const textRef = useRef<HTMLDivElement>(null);
@@ -580,7 +599,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
                 : "GERADAS POR IA · INÉDITAS — não são oficiais FCC"}</span>
             <span className="min-w-0 break-words text-xs font-semibold text-slate-500">{sessao.labels.map(nomeExibicao).join(" · ")}</span>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.</p>
+          <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.{cardsIa > 0 && <> <b className="text-violet-700">{fmtMilhar(cardsIa)} {cardsIa === 1 ? "flashcard criado" : "flashcards criados"} automaticamente</b> desta geração — frente pergunta, verso gabarito comentado, em Flashcards na revisão espaçada.</>}</p>
           {gerarMsg && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
             <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
             {faltamGeradas > 0 && <button type="button" disabled={gerando}
@@ -608,7 +627,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
                       : isMine ? "border-red-600 bg-red-50 text-red-950" : "border-slate-200 bg-white text-slate-600"
                     : "border-slate-200 bg-white text-slate-800 hover:border-violet-400";
                   return <button key={L} type="button" disabled={!!resp}
-                    onClick={() => setRespostasGeradas(prev => ({ ...prev, [qAtual]: L }))}
+                    onClick={() => { setRespostasGeradas(prev => ({ ...prev, [qAtual]: L }));
+                      registrarRespostaIa(sessao.id, qAtual, q,
+                        { lei: nomeExibicao(law.title), labels: sessao.labels, fonte: sessao.fonte || "ia" }, L); }}
                     className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${style}`}>
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{L}</span>
                     <span data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:alt:${L}`} className="pt-1 text-sm leading-6">

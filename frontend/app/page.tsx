@@ -15,7 +15,7 @@ import SeloOrigem from "./components/SeloOrigem";
 import OfflineCard from "./components/Offline";
 import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
-import TelasNovas, { type TelaNova } from "./components/TelasNovas";
+import TelasNovas, { type TelaNova, DashboardIa } from "./components/TelasNovas";
 import Landing from "./components/Landing";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
@@ -1758,7 +1758,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14h</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14i</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -2108,6 +2108,7 @@ export default function Home() {
      <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
      <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
     </div>
+    <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>
     <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
     <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
      <p className="mt-0.5 text-xs text-slate-500">Escala de 0 a 100%. Faixas: abaixo de 50% reforçar · 50–69% em construção · 70% ou mais firme.</p>

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
+import { salvarFlashcardsIa, lerMetricasIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concurso } from "../lib/concurso";
@@ -904,13 +905,16 @@ function Flashcards(p:Props){
       if(!r.ok) throw new Error(j.detail||"Não consegui gerar agora.");
       const qs = j.questions||j.questoes||[];
       if(!qs.length) throw new Error(j.aviso||"Nenhum card para esse artigo. Tente outro artigo.");
-      const novos:CardManual[] = qs.map((q:any,i:number)=>({
-        id:`ia-${Date.now()}-${i}`, frente:q.statement||q.enunciado||"",
-        verso:`Alternativa ${q.correct_option||q.gabarito||""}${q.explanation||q.comentario?` — ${q.explanation||q.comentario}`:""}`,
-        disciplina:q.subject||q.disciplina||"Lei seca", origem:"Do artigo da lei"}))
-        .filter((c:CardManual)=>c.frente&&c.verso);
-      setManuais(ms=>[...ms,...novos]); setForm("");
-      setMsg(`${novos.length} ${plural(novos.length,"card criado","cards criados")} do artigo ${artigoIa}.`);
+      const nomeLei = leisIa.find(([k])=>k===leiIa)?.[1]||"Lei seca";
+      const { novos } = salvarFlashcardsIa(qs.map((q:any)=>({
+        statement:q.statement||q.enunciado||"", options:q.options||{},
+        answer:q.answer||q.correct_option||q.gabarito||"",
+        explanation:q.explanation||q.comentario||"", artigo:q.artigo||`art. ${artigoIa.trim()}` })),
+        { lei:nomeLei, labels:[`art. ${artigoIa.trim()}`], fonte:"banco" });
+      try{ setManuais(JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]")); }catch{}
+      setForm("");
+      setMsg(novos?`${novos} ${plural(novos,"card criado","cards criados")} do artigo ${artigoIa}, sem duplicar os que já existiam.`
+        :"Essas questões já estavam nos seus flashcards — nada duplicado.");
     }catch(e:any){ setMsg(e.message||"Não consegui gerar agora. Tente de novo."); }
     finally{ setGerando(false); } };
   const leisIa:[string,string][] = [["cf88","Constituição Federal"],["lc80-1994","LC 80/1994 — Defensoria"],
@@ -1125,18 +1129,32 @@ function Flashcards(p:Props){
           <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full rounded-full bg-violet-600 transition-all"
               style={{width:`${Math.round(((idx%baralho.length)+1)/baralho.length*100)}%`}}/></div>
+          <div className="flash-3d">
           <button onClick={()=>setVirado(v=>!v)}
             aria-label={virado?"Voltar para a frente do card":"Virar o card e ver o verso"}
-            className={`block w-full rounded-3xl border-2 p-5 text-left shadow-md transition sm:p-6 ${virado?"border-emerald-300 bg-emerald-50":"border-violet-200 bg-white"}`}>
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              <span className={`min-w-0 break-words text-xs font-bold uppercase tracking-wider ${virado?"text-emerald-800":"text-violet-700"}`}>{cardAtual.disciplina}</span>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${virado?"bg-emerald-600 text-white":"bg-violet-100 text-violet-800"}`}>{virado?"VERSO":`FRENTE · ${cardAtual.origem}`}</span>
+            className={`flash-3d-inner block w-full text-left ${virado?"virado":""}`}>
+            <span className="flash-face block rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
+                <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
+              </span>
+              <span className="mt-4 block whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">
+                <TextoFormatado texto={cardAtual.frente}/></span>
+              <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-violet-700">
+                <RotateCcw size={16}/> Toque para virar a carta e ver o gabarito comentado</span>
             </span>
-            <span className="mt-4 block whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">
-              <TextoFormatado texto={virado?cardAtual.verso:cardAtual.frente}/></span>
-            <span className={`mt-5 flex items-center gap-2 text-sm font-semibold ${virado?"text-emerald-800":"text-violet-700"}`}>
-              <RotateCcw size={16}/> {virado?"Toque para voltar à frente":"Toque para virar e ver a regra certa"}</span>
+            <span className="flash-face flash-face-verso block rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-emerald-800">{cardAtual.disciplina}</span>
+                <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">VERSO · GABARITO</span>
+              </span>
+              <span className="mt-4 block whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">
+                <TextoFormatado texto={cardAtual.verso}/></span>
+              <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                <RotateCcw size={16}/> Toque para voltar à frente</span>
+            </span>
           </button>
+          </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button onClick={()=>editarCard(cardAtual as CardManual)}
               className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-violet-50">Editar card</button>
@@ -1343,5 +1361,117 @@ function Revisoes(p:Props & {revisao:any}){
           legenda={`Ponto = revisão vencida ou próxima agendada.${p.concurso?.dataProva ? ` Vermelho = prova em ${dataProvaBR(p.concurso)}.` : ""}${diaSel===isoDia(new Date())?" Você está vendo hoje.":` Dia selecionado: ${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR")}.`}`}/>
       </div>
     </div>
+  </div>;
+}
+
+/* Dashboard só de questões geradas por IA (Estatísticas): métricas
+   reais registradas na geração/resposta, sincronizadas pela conta.
+   Nada de número inventado: sem geração, estado vazio honesto. */
+export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards: () => void }) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const ao = () => setTick(t => t + 1);
+    window.addEventListener("bancoiq:estado-sincronizado", ao);
+    window.addEventListener("focus", ao);
+    const t = window.setInterval(() => { if (!document.hidden) ao(); }, 20000);
+    return () => { window.removeEventListener("bancoiq:estado-sincronizado", ao);
+      window.removeEventListener("focus", ao); window.clearInterval(t); };
+  }, []);
+  const dados = useMemo(() => {
+    void tick;
+    const m = lerMetricasIa(dono);
+    let cards: CardManual[] = [], agenda: Record<string, { etapa: number; vence: string }> = {};
+    try { cards = JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${dono}`) || "[]"); } catch {}
+    try { agenda = JSON.parse(localStorage.getItem(`bancoiq_flash_agenda_${dono}`) || "{}"); } catch {}
+    const cardsIa = cards.filter(c => c.id.startsWith("ia-"));
+    const hoje = isoDia(new Date());
+    const vencidos = cardsIa.filter(c => (agenda[c.id]?.vence ?? "0000") <= hoje).length;
+    const respostas = Object.values(m.respostas);
+    const acertos = respostas.filter(r => r.correta).length;
+    const porLei = new Map<string, { lei: string; geradas: number; resp: number; acertos: number }>();
+    Object.values(m.geradas).forEach(g => {
+      const x = porLei.get(g.lei) || { lei: g.lei, geradas: 0, resp: 0, acertos: 0 };
+      x.geradas++; porLei.set(g.lei, x); });
+    respostas.forEach(r => {
+      const x = porLei.get(r.lei) || { lei: r.lei, geradas: 0, resp: 0, acertos: 0 };
+      x.resp++; if (r.correta) x.acertos++; porLei.set(r.lei, x); });
+    const seteDias = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (6 - i));
+      const iso = isoDia(d);
+      const doDia = respostas.filter(r => isoDia(new Date(r.em)) === iso);
+      return { iso, rotulo: d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
+        resp: doDia.length, acertos: doDia.filter(r => r.correta).length }; });
+    return { geradas: Math.max(Object.keys(m.geradas).length, cardsIa.length),
+      respondidas: respostas.length, acertos, erros: respostas.length - acertos,
+      sessoes: Object.keys(m.sessoes).length, cardsIa: cardsIa.length, vencidos,
+      porLei: [...porLei.values()].sort((a, b) => b.geradas - a.geradas), seteDias };
+  }, [dono, tick]);
+  const taxa = dados.respondidas ? Math.round(dados.acertos / dados.respondidas * 100) : null;
+  const maxDia = Math.max(1, ...dados.seteDias.map(d => d.resp));
+  return <div className={card}>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div><h2 className="flex items-center gap-2 font-bold text-slate-900">
+        <Sparkles size={18} className="shrink-0 text-violet-600"/> Questões geradas por IA</h2>
+      <p className="mt-0.5 text-xs text-slate-500">Só o treino gerado na lei seca (IA e banco de inéditas), separado do progresso oficial. Toda questão gerada vira flashcard automaticamente.</p></div>
+      <button onClick={irFlashcards}
+        className="shrink-0 rounded-full bg-violet-700 px-4 py-2 text-xs font-bold text-white hover:bg-violet-800">
+        Revisar flashcards{dados.vencidos ? ` (${dados.vencidos} vencidos)` : ""}</button>
+    </div>
+    {dados.geradas === 0
+      ? <p className="mt-3 text-sm leading-6 text-slate-600">Nenhuma questão gerada ainda. Abra uma lei no Acervo, selecione o artigo e toque em <b>Gerar IA</b> — as métricas e os flashcards nascem daí, com dados reais.</p>
+      : <>
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        {([[dados.geradas, "questões geradas"], [dados.respondidas, "respondidas"],
+           [taxa === null ? "—" : `${taxa}%`, "taxa de acerto"],
+           [`${dados.acertos}/${dados.erros}`, "acertos / erros"],
+           [dados.sessoes, "sessões de geração"],
+           [dados.cardsIa, "flashcards de IA"]] as const).map(([v, r]) =>
+          <div key={r} className="rounded-2xl bg-violet-50 px-3 py-3 text-center">
+            <div className="text-xl font-extrabold tabular-nums text-violet-950">{v}</div>
+            <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700">{r}</div>
+          </div>)}
+      </div>
+      {dados.respondidas > 0 && <div className="mt-4">
+        <div className="flex flex-wrap justify-between gap-2 text-sm font-bold">
+          <span className="text-emerald-700">Acertadas: {dados.acertos}</span>
+          <span className="text-red-700">Erradas: {dados.erros}</span></div>
+        <div className="mt-1.5 flex h-4 overflow-hidden rounded-full bg-slate-100" role="img"
+          aria-label={`${dados.acertos} questões acertadas e ${dados.erros} erradas nas geradas por IA`}>
+          <div className="bg-emerald-500 transition-all" style={{width:`${dados.acertos/dados.respondidas*100}%`}}/>
+          <div className="bg-red-500 transition-all" style={{width:`${dados.erros/dados.respondidas*100}%`}}/>
+        </div></div>}
+      {dados.respondidas > 0 && dados.respondidas < 30 &&
+        <p className="mt-2 text-xs text-slate-500">Amostra pequena ({dados.respondidas} {plural(dados.respondidas, "resposta", "respostas")}): a taxa firma a partir de umas 30.</p>}
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div>
+          <div className="text-sm font-bold text-slate-900">Por lei</div>
+          <div className="mt-2 space-y-2.5">{dados.porLei.map(l => {
+            const p = l.resp ? Math.round(l.acertos / l.resp * 100) : null;
+            return <div key={l.lei}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+                <span className="min-w-0 break-words font-medium text-slate-700">{l.lei}</span>
+                <b className="tabular-nums">{p === null ? "sem respostas" : `${p}%`}
+                  <span className="text-xs font-normal text-slate-400"> · {l.acertos}/{l.resp} respondidas · {l.geradas} geradas</span></b></div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                <div className={`h-full rounded-full ${p === null ? "bg-slate-200" : p < 50 ? "bg-red-500" : p < 70 ? "bg-amber-500" : "bg-emerald-500"}`}
+                  style={{ width: `${p ?? 0}%` }}/></div>
+            </div>; })}</div>
+        </div>
+        <div>
+          <div className="text-sm font-bold text-slate-900">Respostas nos últimos 7 dias</div>
+          <div className="mt-2 flex h-28 items-end gap-2" role="img"
+            aria-label={dados.seteDias.map(d => `${d.rotulo}: ${d.resp} respostas, ${d.acertos} acertos`).join("; ")}>
+            {dados.seteDias.map(d => <div key={d.iso} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+              <span className="text-[11px] font-bold tabular-nums text-slate-600">{d.resp || ""}</span>
+              <div className="flex w-full max-w-[44px] flex-col justify-end overflow-hidden rounded-t-lg bg-violet-100"
+                style={{ height: `${Math.max(6, d.resp / maxDia * 72)}px` }}>
+                <div className="bg-emerald-500" style={{ height: d.resp ? `${d.acertos / d.resp * 100}%` : 0 }}/>
+              </div>
+              <span className="text-[11px] font-semibold capitalize text-slate-500">{d.rotulo}</span>
+            </div>)}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">Verde = acertos dentro das respostas do dia.</p>
+        </div>
+      </div></>}
   </div>;
 }

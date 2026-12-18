@@ -11,6 +11,16 @@ button, input { font: inherit; }
 .correct-pulse { animation: pulseCorrect .55s ease-in-out 3; }
 .wrong-pulse { animation: pulseWrong .55s ease-in-out 3; }
 .flip-in { animation: flipIn .55s ease-out both; }
+/* Flashcard: virada de carta real em 3D (frente pergunta / verso gabarito) */
+.flash-3d { perspective: 1400px; }
+.flash-3d-inner { display: grid; transform-style: preserve-3d;
+  transition: transform .65s cubic-bezier(.2,.7,.3,1.15); }
+.flash-3d-inner.virado { transform: rotateY(180deg); }
+.flash-face { grid-area: 1 / 1; backface-visibility: hidden;
+  -webkit-backface-visibility: hidden; }
+.flash-face-verso { transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .flash-3d-inner { transition: none; } }
 
 @keyframes timerBlink { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 .timer-blink { animation: timerBlink 1s ease-in-out infinite; }
