@@ -469,22 +469,31 @@ export function FerramentaDestaque() {
   const [tipoBar, setTipoBar] = useState<TipoAnotacao>("destaque");
   const [coresAbertas, setCoresAbertas] = useState(false);
   const [corCustom, setCorCustom] = useState("#8b5cf6");
-  const [rodaPos, setRodaPos] = useState({ x: 72, y: 28 });
+  const [rodaPos, setRodaPos] = useState({ x: 42.7, y: 15.8 });
   const [desloc, setDesloc] = useState({ x: 0, y: 0 });
   const arrastoBarra = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const [luz, setLuz] = useState(58);
+  // Roda: vermelho à direita (0°), amarelo embaixo-direita, verde embaixo,
+  // ciano à esquerda, azul em cima-esquerda, magenta em cima-direita —
+  // o conic-gradient usa "from 90deg" para casar com atan2(dy, dx).
+  const hslHex = (hue: number, sat: number, luzV: number) => {
+    const f = (n: number) => { const k = (n + hue / 30) % 12;
+      const a = (sat / 100) * Math.min(luzV / 100, 1 - luzV / 100);
+      return Math.round(255 * ((luzV / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  };
+  const corDaPosicao = (x: number, y: number, luzV: number) => {
+    const dx = x - 50, dy = y - 50, dist = Math.min(50, Math.hypot(dx, dy));
+    const ang = Math.atan2(dy, dx), hue = ((ang * 180 / Math.PI) + 360) % 360;
+    return { px: 50 + Math.cos(ang) * dist, py: 50 + Math.sin(ang) * dist,
+      cor: hslHex(hue, (dist / 50) * 100, luzV) };
+  };
   const gerarDaRoda = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
     const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
-    const dx = x - 50, dy = y - 50, dist = Math.min(50, Math.hypot(dx, dy));
-    const ang = Math.atan2(dy, dx), hue = ((ang * 180 / Math.PI) + 360) % 360;
-    const sat = (dist / 50) * 100;
-    const px = 50 + Math.cos(ang) * dist, py = 50 + Math.sin(ang) * dist;
-    setRodaPos({ x: px, y: py });
-    const f = (n: number) => { const k = (n + hue / 30) % 12; const a = (sat / 100) * Math.min(luz / 100, 1 - luz / 100);
-      return Math.round(255 * ((luz / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-    setCorCustom(`#${f(0)}${f(8)}${f(4)}`);
+    const { px, py, cor } = corDaPosicao(x, y, luz);
+    setRodaPos({ x: px, y: py }); setCorCustom(cor);
   };
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   useEffect(() => {
@@ -531,42 +540,39 @@ export function FerramentaDestaque() {
         <Palette size={14} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white" style={{ background: infoCor(corAtual || "amarelo").solido }} />
       </button>
     </div>
-    {coresAbertas && <div className="order-10 mt-1 w-[212px] origin-top rounded-2xl border p-2.5 shadow-[0_16px_36px_rgba(0,0,0,.38)]"
+    {coresAbertas && <div className="order-10 mt-1 w-[176px] origin-top rounded-xl border p-2 shadow-[0_10px_24px_rgba(0,0,0,.35)]"
       style={{ background: "var(--superficie-2)", borderColor: "var(--borda)" }}>
       <div className="flex items-center justify-between px-0.5">
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`${ROTULO_TIPO[tipoBar]} em ${info.nome}`} title={info.nome}
           onClick={() => aplicarCor(cor)}
-          className={`h-5 w-5 shrink-0 rounded-full transition hover:scale-110 ${corAtual === cor ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-transparent" : "ring-1 ring-black/20"}`}
+          className={`h-[18px] w-[18px] shrink-0 rounded-full transition hover:scale-110 ${corAtual === cor ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-transparent" : "ring-1 ring-black/20"}`}
           style={{ background: info.solido }} />)}
       </div>
-      <div className="mt-2.5 flex items-center gap-2.5 border-t pt-2.5" style={{ borderColor: "var(--borda)" }}>
+      <div className="mt-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: "var(--borda)" }}>
         <div role="slider" aria-label="Paleta circular de cor personalizada" tabIndex={0}
           title="Clique ou arraste para gerar a cor"
           onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
           onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
-          className="relative h-16 w-16 shrink-0 cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18),0_4px_12px_rgba(0,0,0,.25)]"
-          style={{ background: "radial-gradient(circle, #fff 0%, rgba(255,255,255,0) 68%), conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}>
-          <span className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+          className="relative h-[52px] w-[52px] shrink-0 cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18),0_4px_12px_rgba(0,0,0,.25)]"
+          style={{ background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
+          <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
             style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
         </div>
         <div className="min-w-0 flex-1">
           <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
             onChange={e => { const v = Number(e.target.value); setLuz(v);
-              const dx = rodaPos.x - 50, dy = rodaPos.y - 50, dist = Math.min(50, Math.hypot(dx, dy));
-              const hue = ((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360, sat = (dist / 50) * 100;
-              const f = (n: number) => { const k = (n + hue / 30) % 12; const a = (sat / 100) * Math.min(v / 100, 1 - v / 100);
-                return Math.round(255 * ((v / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-              setCorCustom(`#${f(0)}${f(8)}${f(4)}`); }} className="h-1 w-full cursor-pointer accent-violet-500" />
+              setCorCustom(corDaPosicao(rodaPos.x, rodaPos.y, v).cor); }}
+            className="h-1 w-full cursor-pointer accent-violet-500" />
           <div className="mt-0.5 flex justify-between text-[9px] font-semibold uppercase tracking-wide" style={{ color: "var(--texto-2)" }}><span>Escura</span><span>Clara</span></div>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <span className="h-6 w-6 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: corCustom }} />
+            <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: corCustom }} />
             <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código da cor personalizada" spellCheck={false}
-              className="h-6 min-w-0 flex-1 rounded-lg border bg-transparent px-1.5 text-[11px] font-bold uppercase outline-none focus:border-violet-400"
+              className="h-5 min-w-0 flex-1 rounded-md border bg-transparent px-1 text-[10px] font-bold uppercase outline-none focus:border-violet-400"
               style={{ borderColor: "var(--borda)", color: "var(--texto)" }} />
           </div>
           <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)} onClick={() => aplicarCor(corCustom.toLowerCase())}
-            className="mt-1.5 flex h-6 w-full items-center justify-center gap-1 rounded-lg bg-violet-600 text-[11px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
+            className="mt-1 flex h-5 w-full items-center justify-center gap-1 rounded-md bg-violet-600 text-[10px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
             <Check size={12} /> Usar cor</button>
         </div>
       </div>
@@ -599,7 +605,7 @@ export function FerramentaDestaque() {
       <button type="button" title="Fechar" aria-label="Fechar marcador" onClick={fechar}
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"><X size={14} /></button>
     </div>
-    {notaAberta && <div className="order-11 mt-1 w-[212px]">
+    {notaAberta && <div className="order-11 mt-1 w-[176px]">
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Sua nota sobre este trecho…" aria-label="Nota do destaque"
         className="w-full min-w-0 rounded-xl border border-slate-300 p-2 text-xs text-slate-800 outline-none focus:border-blue-400" />
