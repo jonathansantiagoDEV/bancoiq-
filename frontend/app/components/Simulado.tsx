@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import SeloOrigem from "./SeloOrigem";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
+import TextoDestaque from "./Destaque";
 import { AlarmClock, Bookmark, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
 // Simulado estilo prova DPE-PB (Fase 4): 60 questões em 3 horas,
@@ -466,7 +467,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           return <>
         <AlternativasQuestao
           letras={["A","B","C","D","E"].filter(l=>opcoes[l])}
-          renderTexto={(l)=>opcoes[l]}
+          ancora={(l)=>`q:${q.id}:alt:${l}`}
+          renderTexto={(l)=><TextoDestaque scope={`q:${q.id}:alt:${l}`} text={opcoes[l]} rotulo={q.subject} />}
           marcada={pendente}
           onMarcar={(l)=>setPendentes(prev=>({...prev,[q.ordem]:prev[q.ordem]===l||(!(q.ordem in prev)&&q.resposta===l)?null:l}))}
           cortadas={cortadasSim[q.ordem]||[]}

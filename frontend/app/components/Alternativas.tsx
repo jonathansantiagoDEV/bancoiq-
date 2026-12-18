@@ -1,8 +1,8 @@
 "use client";
-import type { ReactNode } from "react";
+import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { CheckCircle2, Scissors, XCircle } from "lucide-react";
 
-// Alternativas estilo QConcursos (pedido do John, v17.14l):
+// Alternativas estilo QConcursos (pedido do John, v17.14l/n):
 // - tesourinha na margem ESQUERDA da alternativa (como no QConcursos):
 //   no desktop só aparece no hover da linha; no toque fica discreta.
 //   Corta/risca a alternativa (clicar de novo desfaz). Fica fora do card
@@ -11,6 +11,11 @@ import { CheckCircle2, Scissors, XCircle } from "lucide-react";
 //   para grifar/destacar palavra na alternativa sem responder sem querer:
 //   com texto selecionado, o clique nem marca;
 // - a resposta só vale no botão "Confirmar resposta" (BotaoConfirmar).
+// - alternativas ocupam TODA a largura útil do card (sem faixa vazia à
+//   direita); a margem esquerda é só o trilho da tesourinha;
+// - duplo clique numa palavra da alternativa seleciona/destaca o texto
+//   (barrinha do marcador) e restaura a marcação anterior: não marca,
+//   não desmarca, não restaura corte e nunca responde.
 // Vale para questões de IA/banco de inéditas, materiais, oficiais e simulado.
 
 export function temTextoSelecionado(): boolean {
@@ -34,7 +39,34 @@ type Props = {
 };
 
 export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMarcar, cortadas, onCortar, bloqueado, resultado }: Props) {
-  return <div className="ml-9 mt-5 max-w-[72ch] space-y-2.5">
+  // Estado antes do 1º clique de um possível duplo clique. Se o 2º clique
+  // vier (duplo clique para destacar palavra), desfazemos o efeito do 1º:
+  // destacar texto não pode mudar a alternativa marcada/cortada.
+  const antesDoClique = useRef<{ letra: string; marcada: string | null; cortada: boolean; em: number; aplicou: boolean } | null>(null);
+  const clicar = (letra: string, cortada: boolean) => (e: MouseEvent) => {
+    if (bloqueado) return;
+    if (e.detail === 1) antesDoClique.current = { letra, marcada, cortada, em: Date.now(), aplicou: false };
+    if (e.detail >= 2) return; // 2º clique é seleção de texto, não marcação
+    if (temTextoSelecionado()) return; // grifando palavra: não marca
+    if (antesDoClique.current) antesDoClique.current.aplicou = true;
+    if (cortada) { onCortar(letra); return; } // restaura, sem marcar
+    onMarcar(letra);
+  };
+  const duploClique = (letra: string) => () => {
+    const antes = antesDoClique.current;
+    antesDoClique.current = null;
+    if (bloqueado || !antes || !antes.aplicou || antes.letra !== letra || Date.now() - antes.em > 700) return;
+    if (antes.cortada) { onCortar(letra); return; } // 1º clique restaurou: corta de volta
+    // onMarcar alterna nos três fluxos (IA, sessão e simulado): chamar com
+    // a letra certa devolve exatamente a marcação de antes do duplo clique.
+    onMarcar(antes.marcada && antes.marcada !== letra ? antes.marcada : letra);
+  };
+  const tecla = (letra: string, cortada: boolean) => (e: KeyboardEvent) => {
+    if (bloqueado || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    if (cortada) onCortar(letra); else onMarcar(letra);
+  };
+  return <div className="ml-9 mt-5 w-[calc(100%-2.25rem)] space-y-2.5">
     {letras.map((letra) => {
       const cortada = cortadas.includes(letra);
       const isMarcada = marcada === letra;
@@ -50,21 +82,21 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
       }
       if (cortada && !resultado) style = "border-slate-200 bg-slate-50 text-slate-400";
       return <div key={letra} className="group relative">
-        <button type="button" data-anotacao-ancora={ancora?.(letra)}
+        <div role="button" data-anotacao-ancora={ancora?.(letra)}
           aria-pressed={isMarcada}
-          aria-label={cortada ? `Alternativa ${letra} cortada. Toque para desfazer o corte` : `Marcar alternativa ${letra}`}
-          disabled={bloqueado}
-          onClick={() => {
-            if (temTextoSelecionado()) return; // grifando palavra: não marca
-            if (cortada) { onCortar(letra); return; } // restaura, sem marcar
-            onMarcar(letra);
-          }}
-          className={`flex min-w-0 flex-1 items-start gap-3 rounded-xl border px-4 py-3 text-left transition ${style} disabled:cursor-default`}>
+          aria-disabled={bloqueado || undefined}
+          aria-label={cortada ? `Alternativa ${letra} cortada. Toque para desfazer o corte` : `Marcar alternativa ${letra}. Duplo clique numa palavra para destacar o texto sem responder`}
+          title="Clique para marcar · duplo clique numa palavra para destacar sem responder"
+          tabIndex={bloqueado ? -1 : 0}
+          onClick={clicar(letra, cortada)}
+          onDoubleClick={duploClique(letra)}
+          onKeyDown={tecla(letra, cortada)}
+          className={`flex w-full min-w-0 items-start gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
-          <span className={`min-w-0 pt-1 text-sm leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
+          <span className={`min-w-0 flex-1 cursor-text select-text break-words pt-1 text-sm leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
           {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} /> Gabarito</span>}
           {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} /> Sua resposta</span>}
-        </button>
+        </div>
         {!bloqueado && <button type="button"
           aria-pressed={cortada}
           aria-label={cortada ? `Desfazer corte da alternativa ${letra}` : `Cortar alternativa ${letra}`}
@@ -85,7 +117,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
   onConfirmar: () => void;
   rotulo?: string;
 }) {
-  return <div className="ml-9 mt-4 flex max-w-[72ch] flex-wrap items-center gap-3">
+  return <div className="ml-9 mt-4 flex w-[calc(100%-2.25rem)] flex-wrap items-center gap-3">
     <button type="button" disabled={!marcada} onClick={onConfirmar}
       className="min-h-[48px] flex-1 rounded-xl bg-violet-600 px-6 text-base font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:min-w-[240px]">
       {rotulo || (marcada ? `Confirmar resposta ${marcada}` : "Confirmar resposta")}
@@ -93,7 +125,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
     <span className="text-xs text-slate-500">
       {marcada
         ? "Confira e confirme — só aí a resposta vale."
-        : "Marque uma alternativa (ou corte as que descartar na tesourinha) e confirme."}
+        : "Marque uma alternativa e confirme. Duplo clique numa palavra destaca o texto sem responder; tesourinha corta a descartada."}
     </span>
   </div>;
 }
