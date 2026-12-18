@@ -81,6 +81,14 @@ def apply_key(questions, key: dict[int, str]) -> int:
         else:
             letter = ans if (opts.get(ans) or "").strip() else None
         if letter:
+            atual = (getattr(q, "correct_option", "") or "").strip().upper()
+            if atual and atual != letter:
+                if hasattr(q, "needs_review"):
+                    q.needs_review = True
+                    motivo = f"gabarito conflitante: arquivo {letter} × acervo {atual}"
+                    if motivo not in (q.review_reasons or ""):
+                        q.review_reasons = "; ".join([x for x in [(q.review_reasons or ""), motivo] if x])
+                continue
             q.correct_option = letter
             q.answer_verified = True
             done += 1

@@ -586,7 +586,11 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
             raw = raw[1:]
             # assunto quebrou a linha no conector ("... Jurídicos e" /
             # "Institucionais"): a continuação curta completa o tópico
-            if re.search(r"\s(e|de|da|do|das|dos|em|a)$", topic, re.IGNORECASE):
+            _prox = next((x for x in raw if x), "")
+            _frag = bool(_prox) and len(_prox) <= 40 and not OPT_START.match(_prox) \
+                and not re.search(r"[.?:;]$", _prox) \
+                and bool(re.match(r"(?:[a-zà-ÿ]|\([A-Z]{2,}\))", _prox))
+            if _frag or re.search(r"\s(e|de|da|do|das|dos|em|a)$", topic, re.IGNORECASE):
                 j = 0
                 while j < len(raw) and not raw[j]:
                     j += 1

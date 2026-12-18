@@ -28,8 +28,8 @@ const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
 const titulo = "titulo-conteudo text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
 const sub = "mt-1 text-sm leading-6 text-slate-500";
 function useLocal<T>(chave:string, inicial:T){
-  const [valor,setValor] = useState<T>(inicial);
-  useEffect(()=>{ const ler=()=>{ try{ const v=localStorage.getItem(chave); if(v) setValor(JSON.parse(v)); }catch{} };
+  const [valor,setValor] = useState<T>(()=>{ try{ const v=typeof window!=="undefined"?localStorage.getItem(chave):null; return v?JSON.parse(v):inicial; }catch{ return inicial; } });
+  useEffect(()=>{ const ler=()=>{ try{ const v=localStorage.getItem(chave); setValor(v?JSON.parse(v):inicial); }catch{ setValor(inicial); } };
     ler();
     const aoMudar=(e:Event)=>{ const d=(e as CustomEvent).detail;
       if(e.type==="storage" && (e as StorageEvent).key!==chave) return;
@@ -374,8 +374,8 @@ function Planejamento(p:Props & {dias:number}){
     .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
   const [feitosNomes,setFeitosNomes] = useLocal<string[]>(`bancoiq_plano_feitos_nomes_${p.dono}`,[]);
   useEffect(()=>{ // migra feitos antigos (por indice) para nomes, uma vez
-    if(feitos.length&&!feitosNomes.length&&blocos.length)
-      setFeitosNomes(feitos.map(i=>blocos[i]).filter(Boolean));
+    if(feitos.length&&!feitosNomes.length&&blocos.length){
+      setFeitosNomes(feitos.map(i=>blocos[i]).filter(Boolean)); setFeitos([]); }
   },[feitos,feitosNomes.length,blocos.length]); // eslint-disable-line
   const atualNome = ordemCiclo.find(d=>!feitosNomes.includes(d)) ?? null;
   const feitosNaVolta = ordemCiclo.filter(d=>feitosNomes.includes(d)).length;
@@ -1106,7 +1106,9 @@ function Flashcards(p:Props){
         <button onClick={()=>setForm("")}
           className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
       </div></div>}
-    {baralho.length===0 && !estudando
+    {baralho.length===0 && !estudando && p.history===null
+      ? <div role="status" className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm"><div className="text-lg font-extrabold text-slate-900">Carregando seus flashcards…</div><p className="mt-2 text-sm text-slate-600">Buscando os cards dos seus erros e os salvos neste aparelho/conta.</p></div>
+      : baralho.length===0 && !estudando
       ? <div className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-3xl bg-violet-100 text-violet-700">
             <Layers size={24}/></span>

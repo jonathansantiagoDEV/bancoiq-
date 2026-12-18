@@ -132,7 +132,12 @@ def _manutencao_boot():
         # já importadas (progresso intacto). Idempotente a cada subida.
         from .database import SessionLocal as _SessionLocal
         with _SessionLocal() as _db:
-            _co = comentarios_oficiais.aplicar(_db, "local-dev")
+            from .models import Question as _Q
+            _owners = [o for (o,) in _db.query(_Q.owner_id).filter(_Q.fonte == "oficial_fcc").distinct().all()]
+            _co = {"atualizadas": 0}
+            for _owner in _owners or ["local-dev"]:
+                _r = comentarios_oficiais.aplicar(_db, _owner)
+                _co["atualizadas"] += _r.get("atualizadas", 0)
             if _co["atualizadas"]:
                 logging.info("Comentários oficiais aplicados: %s", _co)
     except Exception:
@@ -874,12 +879,12 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     meta_arquivo = metadados.meta_do_arquivo(record)
     # chaves que já existem no acervo (outros arquivos) para não duplicar
     existentes = {}
-    for xid, stmt, oa, ob, oc, od, oe in (db.query(
+    for xid, stmt, oa, ob, oc, od, oe, xgab in (db.query(
             Question.id, Question.statement, Question.option_a, Question.option_b,
-            Question.option_c, Question.option_d, Question.option_e)
+            Question.option_c, Question.option_d, Question.option_e, Question.correct_option)
             .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]))
             .yield_per(500)):
-        existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = xid
+        existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = (xid, (xgab or "").strip().upper())
     novas: list[tuple[str, Question]] = []
     duplicadas = problemas = 0
     for q in parsed["questions"]:
@@ -887,6 +892,21 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
         k = curadoria.chave(q["statement"], q["options"])
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
+            if k in existentes:
+                xid, xgab = existentes[k]
+                ngab = (q.get("correct") or "").strip().upper()
+                if ngab and xgab and ngab != xgab:
+                    alvo = db.get(Question, xid)
+                    if alvo is not None:
+                        motivo = f"gabarito conflitante: acervo {xgab} × importado {ngab}"
+                        alvo.needs_review = True
+                        if motivo not in (alvo.review_reasons or ""):
+                            alvo.review_reasons = "; ".join([x for x in [(alvo.review_reasons or ""), motivo] if x])
+                elif ngab and not xgab:
+                    alvo = db.get(Question, xid)
+                    if alvo is not None and not (alvo.correct_option or "").strip():
+                        alvo.correct_option = ngab
+                        alvo.answer_verified = True
             continue
         o = q["options"]
         problemas += 1 if q["problems"] else 0

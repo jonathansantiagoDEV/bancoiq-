@@ -33,7 +33,7 @@ export const idCardIa = (q: QuestaoGeradaLike) =>
 export function donoAtual(): string {
   try {
     const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
-    if (u?.id) return `user:${u.id}`;
+    if (u?.id && localStorage.getItem("bancoiq_token")) return `user:${u.id}`;
     const aluno = localStorage.getItem("bancoiq_aluno") || "";
     return aluno ? `aluno:${aluno}` : "visitante";
   } catch { return "visitante"; }

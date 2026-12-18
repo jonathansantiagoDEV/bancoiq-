@@ -768,7 +768,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           className="flex h-7 items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-bold text-violet-50 ring-1 ring-white/15 hover:bg-white/20">
           <X size={13} /> Fechar</button>
       </div>
-      <div className="flex max-w-full flex-nowrap items-stretch gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
         {grupos.map((g, gi) => <div key={g.titulo}
           className={`flex shrink-0 flex-nowrap items-stretch gap-1 ${gi ? "border-l border-white/10 pl-1" : ""}`}>
           {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"

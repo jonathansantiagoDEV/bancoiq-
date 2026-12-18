@@ -252,12 +252,23 @@ _RODAPES = re.compile(
     r"|Cargo\s*:\s*T[ée]cnico(?:\s+Sem\s+Especialidade)?"
     r"|Total\s+de\s+Quest[õo]es(?:\s*/?\s*Pesos\s+das\s+Provas)?|Pesos\s+das\s+Provas"
     r"|\bP[áa]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?\b"
-    r"|Dura[çc][ãa]o\s+Oficial(?:\s+M[ée]dia)?(?:\s+M[íi]nima)?)\s*",
+    r"|Dura[çc][ãa]o\s+Oficial(?:\s+M[ée]dia)?(?:\s+M[íi]nima)?"
+    r"|\d*\s*[A-Z]{3,}R?-(?:Conhec\.Gerais|Conhecimentos Gerais|AJD-|ATD-)\S*(?:\s+\d+)?"
+    r"|\s+a a$)\s*",
     re.IGNORECASE)
 
 
+_VAZOU_GABARITO = re.compile(
+    r"\s*(?:quest[aã]o\s*\d+\s*,?\s*)?(?:tipo\s*\d+\s*\)?\s*[:\-–—]\s*)?"
+    r"(?:alternativa|gabarito|resposta(?:\s+correta)?)\s*[:\-–—]?\s*\(?[A-E]\)?\b.*$"
+    r"|\s*coment[aá]rio\s*[:\-–—].*$", re.IGNORECASE | re.DOTALL)
+
 def limpar_campo(texto: str | None, comentario: bool = False) -> str:
     t = re.sub(r"\s+", " ", texto or "").strip()
+    if not comentario:
+        m = _VAZOU_GABARITO.search(t)
+        if m and m.start() >= 15:
+            t = t[:m.start()].strip()
     t = re.sub(r"\s+", " ", _RODAPES.sub(" ", t)).strip()
     if comentario:
         return t
@@ -300,6 +311,8 @@ def problemas(q: dict) -> list[str]:
     r = []
     if len(q.get("statement") or "") < 15:
         r.append("enunciado vazio ou curto demais")
+    if _VAZOU_GABARITO.search(q.get("statement") or ""):
+        r.append("enunciado com gabarito/comentário vazado")
     opts = q["options"]
     filled = [L for L in "ABCDE" if (opts.get(L) or "").strip()]
     certo_errado = filled == ["A", "B"] and (opts.get("A") or "").strip().lower() == "certo"

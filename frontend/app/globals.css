@@ -1497,3 +1497,6 @@ a.bg-emerald-500:hover,a.bg-emerald-600:hover{background-color:#065f46;}
   .barra-rodape>div:last-child{overflow:hidden;}
   .barra-rodape .cronometro-barra-select{max-width:148px;}
 }
+
+/* v17.14p: hover nao finge segundo item ativo no menu */
+html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(.ativo):hover{background-color:transparent!important;color:inherit!important;}

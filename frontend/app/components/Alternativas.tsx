@@ -66,7 +66,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
     e.preventDefault();
     if (cortada) onCortar(letra); else onMarcar(letra);
   };
-  return <div className="ml-9 mt-5 w-[calc(100%-2.25rem)] space-y-2.5">
+  return <div className="mt-5 w-full space-y-2.5">
     {letras.map((letra) => {
       const cortada = cortadas.includes(letra);
       const isMarcada = marcada === letra;
@@ -102,7 +102,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           aria-label={cortada ? `Desfazer corte da alternativa ${letra}` : `Cortar alternativa ${letra}`}
           title={cortada ? "Desfazer corte" : "Cortar alternativa"}
           onClick={() => onCortar(letra)}
-          className={`absolute -left-9 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full transition focus-visible:opacity-100 ${cortada
+          className={`absolute -left-3 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white shadow ring-1 ring-slate-200 transition focus-visible:opacity-100 dark:bg-[#1b1233] dark:ring-white/15 ${cortada
             ? "text-red-600 opacity-100"
             : "text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-500 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-40"}`}>
           <Scissors size={17} />
@@ -117,7 +117,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
   onConfirmar: () => void;
   rotulo?: string;
 }) {
-  return <div className="ml-9 mt-4 flex w-[calc(100%-2.25rem)] flex-wrap items-center gap-3">
+  return <div className="mt-4 flex w-full flex-wrap items-center gap-3">
     <button type="button" disabled={!marcada} onClick={onConfirmar}
       className="min-h-[48px] flex-1 rounded-xl bg-violet-600 px-6 text-base font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:min-w-[240px]">
       {rotulo || (marcada ? `Confirmar resposta ${marcada}` : "Confirmar resposta")}

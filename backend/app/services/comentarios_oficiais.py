@@ -52,8 +52,6 @@ def _casa(item: dict, q) -> bool:
         return False
     if item.get("nivel") and (q.nivel or "") != item["nivel"]:
         return False
-    if item.get("gab") and (q.correct_option or "") != item["gab"]:
-        return False
     enun_item = _norm(item.get("enunciado", ""))
     enun_q = _norm(q.statement or "")
     # O enunciado importado pode trazer o cabeçalho disciplina/tema colado
@@ -67,7 +65,7 @@ def _casa(item: dict, q) -> bool:
     correta_item = _norm(alts.get(item.get("gab", ""), ""))
     opcoes_q = {"A": q.option_a, "B": q.option_b, "C": q.option_c,
                 "D": q.option_d, "E": q.option_e}
-    correta_q = _norm(opcoes_q.get(q.correct_option or "", ""))
+    correta_q = _norm(opcoes_q.get(item.get("gab") or q.correct_option or "", ""))
     if correta_item and correta_q and correta_item != correta_q:
         # Tolerância: um contém o outro (corte de linha/pontuação do PDF).
         if correta_item not in correta_q and correta_q not in correta_item:
@@ -99,7 +97,16 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
         q = candidatas[0]
         usadas.add(q.id)
         mudou = False
-        if (q.explanation or "").strip() != comentario:
+        gab_catalogo = (item.get("gab") or "").strip().upper()
+        gab_acervo = (q.correct_option or "").strip().upper()
+        conflito = bool(gab_catalogo and gab_acervo and gab_catalogo != gab_acervo)
+        if conflito:
+            motivo = f"gabarito conflitante: acervo {gab_acervo} × catálogo oficial {gab_catalogo}"
+            if not q.needs_review or motivo not in (q.review_reasons or ""):
+                q.needs_review = True
+                q.review_reasons = "; ".join([x for x in [(q.review_reasons or ""), motivo] if x])
+                mudou = True
+        elif (q.explanation or "").strip() != comentario:
             q.explanation = comentario
             mudou = True
         # Assunto/disciplina do catálogo são a classificação oficial:
@@ -123,6 +130,14 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
                 if len(limpo) >= 15:
                     q.statement = limpo
                     mudou = True
+        # fragmento de assunto quebrado vazado no inicio do enunciado
+        assunto_norm = _norm(assunto)
+        enun = q.statement or ""
+        primeira = enun.split(" ", 1)[0] if enun else ""
+        if assunto and _norm(primeira) and assunto_norm.endswith(_norm(primeira)) \
+                and not _norm(enun).startswith(assunto_norm) and len(enun) > len(primeira) + 15:
+            q.statement = enun[len(primeira):].strip()
+            mudou = True
         if mudou:
             atualizadas += 1
         else:
