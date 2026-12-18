@@ -1474,7 +1474,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
             Para estudar
@@ -1533,7 +1533,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">
             <Crosshair size={12}/> Foco{saidasFoco ? ` · ${saidasFoco} saída(s)` : ""}
           </span>)}
-        <span className="flex-1"/>
         {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
           className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
           <ListChecks size={16}/> <span className="hidden min-[1400px]:inline">Questão</span></button>}

@@ -626,8 +626,8 @@ export function FerramentaDestaque() {
 }
 
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
-export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr }:
-  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void }) {
+export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
+  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
   usarVersao();
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
@@ -645,18 +645,13 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
     .filter(x => (!corFiltro || x.cor === corFiltro) &&
       (!busca.trim() || (x.texto + " " + x.nota + " " + x.rotulo).toLowerCase().includes(busca.trim().toLowerCase())));
   const ir = (segs: Hl[]) => {
+    if (modoIcone) setAberto(false);
     if (onIr) { onIr(segs[0]); return; }
     (document.querySelector(`[data-destaque-id="${segs[0].id}"]`) ||
      document.querySelector(`[data-anotacao-id="${segs[0].id}"]`))
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
-  return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
-    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto}
-      className="flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm font-bold text-slate-800">
-      <span aria-hidden>🖍</span> {titulo} ({grupos.size})
-      <span className="ml-auto text-slate-400">{aberto ? "▲" : "▼"}</span>
-    </button>
-    {aberto && <div className="border-t border-slate-100 p-3">
+  const corpo = aberto && <div className={modoIcone ? "p-3" : "border-t border-slate-100 p-3"}>
       <div className="flex flex-wrap items-center gap-2">
         <input value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
           className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
@@ -705,7 +700,30 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr 
           </li>)}
         </ul>}
       <p className="mt-2 text-[11px] text-slate-400">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
+    </div>;
+  if (modoIcone) return <div data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
+    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto}
+      title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} anotações`}
+      className="relative flex h-9 w-11 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
+      <Highlighter size={16} aria-hidden/>
+      {grupos.size > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
+    </button>
+    {aberto && <div className="absolute right-0 top-full z-50 mt-2 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800">
+        <span aria-hidden>🖍</span> {titulo} ({grupos.size})
+        <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
+          className="ml-auto grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100">✕</button>
+      </div>
+      {corpo}
     </div>}
+  </div>;
+  return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
+    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto}
+      className="flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm font-bold text-slate-800">
+      <span aria-hidden>🖍</span> {titulo} ({grupos.size})
+      <span className="ml-auto text-slate-400">{aberto ? "▲" : "▼"}</span>
+    </button>
+    {corpo}
   </div>;
 }
 
