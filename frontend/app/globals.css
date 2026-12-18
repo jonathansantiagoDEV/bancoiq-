@@ -1458,14 +1458,15 @@ main.app-shell.em-prova::after{display:none;}
    embaixo com contagem solta ao lado. No celular a barra do topo
    não existe, então o título do conteúdo volta a aparecer. */
 .titulo-topo{
-  display:inline-flex;align-items:center;height:38px;min-width:0;
-  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-family:inherit;font-size:20px;line-height:1;font-weight:750;
-  letter-spacing:-.015em;color:var(--texto);
+  display:inline-flex;align-items:center;min-height:44px;min-width:0;
+  max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:inherit;font-size:clamp(26px,7vw,34px);line-height:1.05;font-weight:800;
+  letter-spacing:-.03em;color:var(--texto);
 }
 @media(min-width:1024px){
-  .titulo-conteudo{display:none!important;}
+  .titulo-topo{font-size:clamp(34px,2.6vw,42px);max-width:38vw;}
 }
+.titulo-conteudo{display:none!important;}
 /* Contraste AA (4.5:1) medido:
    slate-400 claro #5b6a80 = 5.4:1 no branco, 5.0:1 no fundo;
    violet-600 como texto no escuro vira violet-300 (8.3:1+);
