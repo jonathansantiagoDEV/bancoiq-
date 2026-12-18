@@ -29,12 +29,12 @@ CATALOG = [
         L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", None, "Cole o link oficial ou o texto."),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Administração Pública aplicada às Defensorias", "topics": [
-        L("lai", "Lei nº 12.527/2011 – Lei de Acesso à Informação", f"{P}/_ato2011-2014/2011/lei/l12527.htm"),
-        L("lgpd", "Lei nº 13.709/2018 – LGPD", f"{P}/_ato2015-2018/2018/lei/l13709.htm"),
+        {**L("lai", "Lei nº 12.527/2011 – Lei de Acesso à Informação", f"{P}/_ato2011-2014/2011/lei/l12527.htm"), "marker": "Art. 47"},
+        {**L("lgpd", "Lei nº 13.709/2018 – LGPD", f"{P}/_ato2015-2018/2018/lei/l13709.htm"), "marker": "Art. 65"},
         L("l13460", "Lei nº 13.460/2017 – Direitos do usuário do serviço público", f"{P}/_ato2015-2018/2017/lei/l13460.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito do Consumidor", "topics": [
-        L("cdc", "Lei nº 8.078/1990 – Código de Defesa do Consumidor", f"{P}/leis/l8078compilado.htm"),
+        {**L("cdc", "Lei nº 8.078/1990 – Código de Defesa do Consumidor", f"{P}/leis/l8078compilado.htm"), "marker": "Art. 119"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Constitucional", "topics": [
         {**L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"), "marker": "Art. 250"},
@@ -47,13 +47,13 @@ CATALOG = [
         L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Criança e Adolescente, Idoso, Pessoa com Deficiência, Mulher e Pop. em Situação de Rua", "topics": [
-        L("eca", "Lei nº 8.069/1990 – ECA", f"{P}/leis/l8069.htm"),
+        {**L("eca", "Lei nº 8.069/1990 – ECA", f"{P}/leis/l8069.htm"), "marker": "Art. 267"},
         L("sinase", "Lei nº 12.594/2012 – SINASE", f"{P}/_ato2011-2014/2012/lei/l12594.htm"),
         L("pni", "Lei nº 8.842/1994 – Política Nacional do Idoso", f"{P}/leis/l8842.htm"),
-        L("idoso", "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa", f"{P}/leis/2003/l10.741.htm"),
+        {**L("idoso", "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa", f"{P}/leis/2003/l10.741.htm"), "marker": "Art. 118"},
         L("l7853", "Lei nº 7.853/1989 – Apoio às pessoas com deficiência", f"{P}/leis/l7853.htm"),
-        L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência", f"{P}/_ato2015-2018/2015/lei/l13146.htm"),
-        L("mdp", "Lei nº 11.340/2006 – Lei Maria da Penha", f"{P}/_ato2004-2006/2006/lei/l11340.htm"),
+        {**L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência", f"{P}/_ato2015-2018/2015/lei/l13146.htm"), "marker": "Art. 127"},
+        {**L("mdp", "Lei nº 11.340/2006 – Lei Maria da Penha", f"{P}/_ato2004-2006/2006/lei/l11340.htm"), "marker": "Art. 46"},
         L("l12845", "Lei nº 12.845/2013 – Atendimento a vítimas de violência sexual", f"{P}/_ato2011-2014/2013/lei/l12845.htm"),
         L("d7053", "Decreto nº 7.053/2009 – Política Nacional para a População em Situação de Rua", f"{P}/_ato2007-2010/2009/decreto/d7053.htm"),
     ]},
@@ -126,14 +126,18 @@ def _baixar_bytes(url: str) -> bytes:
         raise ValueError("Endereço não permitido (use um site oficial https).")
     dados = bytearray()
     total = None
-    codificado_gzip = False
+    codificado_gzip = None  # representação dos bytes já guardados
     ultimo_erro = None
     for tentativa in range(6):
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
                                  "Chrome/126.0 Safari/537.36",
                    "Accept": "text/html,application/pdf,*/*",
-                   "Accept-Encoding": "gzip" if tentativa % 2 == 0 else "identity"}
+                   # SEMPRE a mesma codificação: alternar gzip/identity
+                   # entre tentativas fazia o Range retomar bytes de outra
+                   # representação e a lei guardada saía cortada (ECA
+                   # parava no art. 8º-A; busca 98/101/103/112 vazia).
+                   "Accept-Encoding": "gzip"}
         if dados:
             # Range sobre a mesma representação (gzip continua gzip):
             # retoma os bytes comprimidos e só descomprime no fim.
@@ -142,8 +146,16 @@ def _baixar_bytes(url: str) -> bytes:
             req = urllib.request.Request(url, headers=headers)
             with _abrir_url(req, timeout=20) as r:
                 status = getattr(r, "status", 200)
+                gzip_resp = (r.headers.get("Content-Encoding") or "").lower() == "gzip"
+                if dados and codificado_gzip is not None and gzip_resp != codificado_gzip:
+                    # servidor trocou a representação no meio da retomada:
+                    # os bytes guardados não servem para este Range.
+                    dados = bytearray(); total = None; codificado_gzip = None
+                    if status != 200:
+                        raise ValueError("representação trocou na retomada; recomeçando")
                 if dados and status == 200:
-                    dados = bytearray()  # servidor ignorou o Range: recomeça
+                    dados = bytearray(); total = None  # ignorou o Range: recomeça
+                codificado_gzip = gzip_resp
                 crange = r.headers.get("Content-Range") or ""
                 m = re.search(r"/(\d+)\s*$", crange)
                 if m:
@@ -157,8 +169,6 @@ def _baixar_bytes(url: str) -> bytes:
                     dados.extend(bloco)
                     if len(dados) > 30 * 1024 * 1024:
                         raise ValueError("Arquivo grande demais.")
-                if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
-                    codificado_gzip = True
             if total is None or len(dados) >= total:
                 bruto = bytes(dados)
                 return _descomprimir_gzip(bruto) if codificado_gzip else bruto
