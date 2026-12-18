@@ -1501,6 +1501,22 @@ a.bg-emerald-500:hover,a.bg-emerald-600:hover{background-color:#065f46;}
 /* v17.14p: hover nao finge segundo item ativo no menu */
 html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(.ativo):hover{background-color:transparent!important;color:inherit!important;}
 
-/* v17.14t: foco retido no item anterior nao imita item ativo (menu duplo) */
-.sidebar-app .menu-item:not(.ativo):focus,.sidebar-app .menu-item:not(.ativo):active{background-color:transparent!important;color:inherit!important;box-shadow:none!important;}
-.sidebar-app .menu-item:not(.ativo):focus-visible{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
+/* ===== v17.15a: Acervo leitura Linear/Readwise =====
+   Bordas sutis, profundidade em tons próximos (sidebar < fundo <
+   card < leitura no escuro), chips de artigos e controles 36px. */
+.acervo-lei-card{border:1px solid rgba(15,23,42,.08);}
+.acervo-controle{border:1px solid rgba(15,23,42,.08);}
+.lei-leitura{border:1px solid rgba(15,23,42,.08);background:#fbfcfe;}
+.lei-leitura-topo{border-bottom:1px solid rgba(15,23,42,.08);background:rgba(15,23,42,.02);}
+.lei-chip{background:rgba(124,58,237,.10);color:#5b21b6;border:1px solid rgba(124,58,237,.16);}
+.lei-chip:hover:not(:disabled){background:rgba(124,58,237,.18);}
+.lei-leitura-topo>div>button{background:rgba(124,58,237,.10)!important;color:#5b21b6!important;box-shadow:none!important;}
+.lei-leitura-topo>div>button:hover{background:rgba(124,58,237,.18)!important;}
+html.dark .acervo-lei-card{border-color:rgba(255,255,255,.08);background:var(--superficie);}
+html.dark .acervo-controle{border-color:rgba(255,255,255,.08);}
+html.dark .lei-leitura{border-color:rgba(255,255,255,.08);background:#17122a;}
+html.dark .lei-leitura-topo{border-bottom-color:rgba(255,255,255,.08);background:rgba(255,255,255,.025);}
+html.dark .lei-chip{background:rgba(139,92,246,.16);color:#c4b5fd;border-color:rgba(255,255,255,.08);}
+html.dark .lei-chip:hover:not(:disabled){background:rgba(139,92,246,.28);}
+html.dark .lei-leitura-topo>div>button{background:rgba(139,92,246,.16)!important;color:#c4b5fd!important;}
+html.dark .lei-leitura-topo>div>button:hover{background:rgba(139,92,246,.28)!important;}

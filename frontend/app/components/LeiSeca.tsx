@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
+import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
@@ -494,8 +494,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     if (i === undefined) { setDicaLei(`Não encontrei "${busca.trim()}" neste texto. Confira o número do artigo ou busque por uma palavra do trecho.`); return; }
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
+  const coresLinha = usarCoresPorLinha(law ? `lei:${law.key}:` : "");
   const current = (catalog ?? []).flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
-  const card = "min-w-0 rounded-2xl bg-white p-2 shadow-sm sm:p-3.5";
+  const card = "acervo-lei-card min-w-0 rounded-2xl bg-white p-2 shadow-sm sm:p-3.5";
 
   if (law || err) return <div className={card}>
     <div className="relative flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
@@ -536,13 +537,12 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             </span>}
           </span>))}
       </div>}
-    {law && <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>}
     {law && <div className="z-30 flex shrink-0 items-center self-center"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>}
     {law && <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
       className="flex h-9 w-11 shrink-0 items-center justify-center self-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={16} /></button>}
     </div>
     {dicaLei && <p role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-900"><span className="min-w-0 flex-1">{dicaLei}</span><button type="button" aria-label="Fechar dica" onClick={() => setDicaLei("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-violet-100"><X size={15} /></button></p>}
-    <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[17px] font-extrabold leading-tight sm:text-2xl"><Scale size={19} className="shrink-0 text-violet-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
+    <div className="mt-3 flex min-w-0 items-center gap-2 text-[17px] font-extrabold leading-tight tracking-tight sm:text-[22px]"><Scale size={19} className="shrink-0 text-violet-600" /> <span className="min-w-0 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600"/>
       {law ? "Atualizando o texto na fonte oficial…" : "Abrindo a lei…"} {carregandoSeg}s</p>
@@ -558,8 +558,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
-        className="mt-2 flex flex-nowrap items-center gap-1.5 rounded-xl border border-violet-100 bg-violet-50/60 p-1.5 shadow-inner">
-        <label className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-white px-2.5 shadow-sm">
+        className="mt-2.5 flex flex-nowrap items-center gap-2">
+        <label className="acervo-controle flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-white px-2.5">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input ref={buscaLeiRef} value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
             placeholder="Buscar texto ou trecho: 2º–6º, 98, 101 · 5 XXIII · 37 §6…"
@@ -568,7 +568,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100"><X size={15} /></button>}
         </label>
-        <div className="flex items-center gap-0.5 rounded-xl bg-white px-1 shadow-sm" aria-label="Tamanho da letra">
+        <div className="acervo-controle flex h-9 shrink-0 items-center gap-0.5 rounded-[10px] bg-white px-1" aria-label="Tamanho da letra">
           <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
             className="grid h-8 w-8 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
           <span className="hidden w-10 text-center text-xs font-bold text-slate-500 min-[420px]:block">{zoom}%</span>
@@ -576,7 +576,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             className="grid h-8 w-8 place-items-center rounded-lg text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
         </div>
         <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({})} title="Gerar PDF da lei toda" aria-label="Gerar PDF da lei toda"
-          className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#261847] px-2.5 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">
+          className="acervo-controle flex h-9 shrink-0 items-center gap-1 rounded-[10px] bg-[#261847] px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">
           <FileDown size={15} /> PDF
         </button>
       </form>
@@ -587,9 +587,20 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
           <Sparkles size={14} /> Gerar por IA</button>}
       </p>}
-      {filtro && <p className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-900">
-        <span>Mostrando só: {filtro.found.length ? filtro.found.join(" · ") : "nenhum trecho"}{filtro.missing.length ? ` · não encontrei: ${filtro.missing.join(", ")}` : ""}</span>
-      </p>}
+      {filtro && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-slate-500">
+        <span className="mr-0.5">Mostrando só:</span>
+        {filtro.found.length === 0 && <span>nenhum trecho</span>}
+        {filtro.found.map((rotulo) => {
+          const num = (rotulo.match(/\d+/) || [""])[0];
+          const alvo = shown.find(([i]) => { const a = artLabel.get(i); return a && a.label.replace(/\D/g, "") === num; });
+          return <button key={rotulo} type="button" disabled={!alvo}
+            title={alvo ? `Ir para ${rotulo}` : rotulo}
+            onClick={() => { if (!alvo) return; const el = document.getElementById(`ln-${alvo[0]}`); const caixa = textRef.current;
+              if (el && caixa) caixa.scrollTo({ top: (el as HTMLElement).offsetTop - 12, behavior: "smooth" }); }}
+            className="lei-chip rounded-md px-2 py-1 text-[12.5px] font-semibold transition disabled:cursor-default">{rotulo}</button>;
+        })}
+        {filtro.missing.length > 0 && <span className="text-amber-700">não encontrei: {filtro.missing.join(", ")}</span>}
+      </div>}
       {pdfMsg && <p className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
       {sessao ? (() => {
         const total = sessao.questions.length;
@@ -680,14 +691,20 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           </div>}
         </div>;
       })() : <>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.75 }} className="relative z-0 mt-1.5 max-h-[max(460px,calc(100dvh-235px))] overflow-y-auto overflow-x-hidden break-words rounded-xl border border-violet-100 bg-slate-50 text-slate-800 [scrollbar-gutter:stable]">
-        <div className="relative min-h-full p-2.5 pr-4 sm:p-3 sm:pr-6">
+      <div className="lei-leitura relative z-0 mt-2 overflow-hidden rounded-xl text-slate-800">
+        <div className="lei-leitura-topo flex items-center gap-2 px-3 py-1.5">
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-slate-500">Anotações desta lei</span>
+          <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
+        </div>
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className="relative max-h-[max(460px,calc(100dvh-275px))] overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]">
+        <div className="relative mx-auto min-h-full w-full max-w-[820px] px-4 py-3 pr-5 sm:px-6 sm:pr-8">
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
-          <p id={`ln-${i}`} className={`${isHead(l) ? "mt-3 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
+          <p id={`ln-${i}`} style={{ marginBottom: 14, ...(coresLinha.has(i) ? { borderLeft: `3px solid ${coresLinha.get(i)}`, paddingLeft: 12, marginLeft: -15 } : {}) }} className={`${isHead(l) ? "mt-4 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
           {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p></div>; })}
         <CamadaAnotacoes superficie={`lei:${law.key}:superficie`} rotulo={law.title}/>
         </div>
+      </div>
       </div>
       </>}
     </>}

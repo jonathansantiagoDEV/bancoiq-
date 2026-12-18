@@ -625,6 +625,24 @@ export function FerramentaDestaque() {
   </div>;
 }
 
+
+/** Cor da marcação por linha de uma superfície (ex.: lei:<key>:<linha>),
+    para a borda lateral dos trechos anotados na leitura da lei seca. */
+export function usarCoresPorLinha(prefixo: string): Map<number, string> {
+  usarVersao();
+  const mapa = new Map<number, string>();
+  if (!prefixo) return mapa;
+  for (const h of itens.values()) {
+    if (!h.scope.startsWith(prefixo)) continue;
+    const resto = h.scope.slice(prefixo.length);
+    if (!/^\d+$/.test(resto)) continue;
+    const linha = Number(resto);
+    if (h.nota) mapa.set(linha, "#8B5CF6");
+    else if (!mapa.has(linha)) mapa.set(linha, infoCor(h.cor).solido);
+  }
+  return mapa;
+}
+
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
 export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
   { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
