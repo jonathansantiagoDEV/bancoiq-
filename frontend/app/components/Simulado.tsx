@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import SeloOrigem from "./SeloOrigem";
+import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
 import { AlarmClock, Bookmark, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
 // Simulado estilo prova DPE-PB (Fase 4): 60 questões em 3 horas,
@@ -106,6 +107,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   const [confirmAbandonar, setConfirmAbandonar] = useState(false);
   const [verErros, setVerErros] = useState(false);
   const [mapaAberto, setMapaAberto] = useState(false);
+  // Tesourinha + confirmar (v17.14k): marcar não salva; só o Confirmar
+  // grava a resposta (sem revelar gabarito). Cortadas por questão.
+  const [pendentes, setPendentes] = useState<Record<number, string | null>>({});
+  const [cortadasSim, setCortadasSim] = useState<Record<number, string[]>>({});
   const entregandoRef = useRef(false);
 
   const headers = useCallback((): Record<string, string> =>
@@ -185,7 +190,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       }, 60000);
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
-      setSimulado(data); setIdx(0); setVerErros(false);
+      setSimulado(data); setIdx(0); setVerErros(false); setPendentes({}); setCortadasSim({});
       rolarParaTopo({ top: 0 });
     } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível montar o simulado."); }
     finally { setBusy(false); }
@@ -213,7 +218,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       // 404 = já não existe (abandonado/entregue em outra aba): libera igual.
       if (!r.ok && r.status !== 404) throw new Error();
       // Volta à tela inicial do simulado e libera a sidebar no pai.
-      setSimulado(null); setIdx(0); setRestante(0);
+      setSimulado(null); setIdx(0); setRestante(0); setPendentes({}); setCortadasSim({});
       setConfirmAbandonar(false); setConfirmEntregar(false);
       setMapaAberto(false); setVerErros(false); setErro("");
       loadHistorico();
@@ -456,19 +461,24 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
             <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">
               Assinale a alternativa correta.</h1>
           </>}
-        <div className="mt-6 space-y-3">
-          {(["A", "B", "C", "D", "E"] as const).map(letra => opcoes[letra] ? (
-            <button key={letra} aria-pressed={q.resposta === letra}
-              onClick={() => salvar(q, { resposta: q.resposta === letra ? null : letra })}
-              className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left text-slate-900 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
-                q.resposta === letra ? "border-violet-600 bg-violet-100 text-slate-900 hover:bg-violet-100 hover:text-slate-900"
-                : "border-slate-200 bg-white text-slate-900 hover:border-violet-400 hover:bg-violet-100 hover:text-slate-900"}`}>
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
-                q.resposta === letra ? "bg-violet-600 text-white" : "border border-slate-300 bg-white text-slate-800"}`}>{letra}</span>
-              <span className="pt-1 text-sm leading-6 text-slate-900">{opcoes[letra]}</span>
-            </button>) : null)}
-        </div>
-        <p className="mt-3 text-xs text-slate-400">Toque de novo na alternativa marcada para desmarcar. Sem correção durante a prova, como no dia real.</p>
+        {(() => { const pendente = q.ordem in pendentes ? pendentes[q.ordem] : q.resposta;
+          const jaConfirmada = pendente === q.resposta;
+          return <>
+        <AlternativasQuestao
+          letras={["A","B","C","D","E"].filter(l=>opcoes[l])}
+          renderTexto={(l)=>opcoes[l]}
+          marcada={pendente}
+          onMarcar={(l)=>setPendentes(prev=>({...prev,[q.ordem]:prev[q.ordem]===l||(!(q.ordem in prev)&&q.resposta===l)?null:l}))}
+          cortadas={cortadasSim[q.ordem]||[]}
+          onCortar={(l)=>{ setCortadasSim(prev=>{ const at=prev[q.ordem]||[];
+              return {...prev,[q.ordem]:at.includes(l)?at.filter(x=>x!==l):[...at,l]}; });
+            setPendentes(prev=>(q.ordem in prev?prev[q.ordem]:q.resposta)===l?{...prev,[q.ordem]:null}:prev); }} />
+        <BotaoConfirmar marcada={jaConfirmada?null:(pendente||" ")}
+          rotulo={jaConfirmada ? (q.resposta ? `Resposta ${q.resposta} confirmada` : "Confirmar resposta")
+            : pendente ? `Confirmar resposta ${pendente}` : "Confirmar em branco"}
+          onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }} />
+        <p className="mt-3 text-xs text-slate-400">Marcar não salva: a resposta só vale no Confirmar (dá para trocar e confirmar de novo até entregar). Tesourinha corta a alternativa descartada. Sem correção durante a prova, como no dia real.</p>
+          </>; })()}
         <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
           <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
             className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">

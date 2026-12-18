@@ -11,6 +11,7 @@ import ProvasAnteriores from "./components/ProvasAnteriores";
 import { EstatisticasAssuntos } from "./components/Revisao";
 import Simulado from "./components/Simulado";
 import LeituraQuestao from "./components/LeituraQuestao";
+import { AlternativasQuestao, BotaoConfirmar } from "./components/Alternativas";
 import SeloOrigem from "./components/SeloOrigem";
 import OfflineCard from "./components/Offline";
 import CronometroEstudos from "./components/CronometroEstudos";
@@ -211,7 +212,9 @@ export default function Home() {
  const [started,setStarted] = useState(false);
  const [finished,setFinished] = useState(false);
  const [index,setIndex] = useState(0);
- const [selected,setSelected] = useState<string|null>(null);
+ const [selected,setSelected] = useState<string|null>(null); // resposta CONFIRMADA
+ const [marcada,setMarcada] = useState<string|null>(null); // só marcada, ainda não confirmada
+ const [cortadas,setCortadas] = useState<Record<number,string[]>>({}); // tesourinha por questão
  const [phase,setPhase] = useState<"answering"|"feedback"|"comment">("answering");
  const [seconds,setSeconds] = useState(LIMIT); // fica negativo quando passa dos 3 min (tempo extra)
  const [paused,setPaused] = useState(false);
@@ -861,7 +864,7 @@ export default function Home() {
      setIndex(Math.min(Math.max(0,bruto.index||0), bruto.sessionQuestions.length-1));
      setAnswersMap(bruto.answersMap||{}); setAttempts(bruto.attempts||[]);
      if(bruto.subjectFilter) setSubjectFilter(bruto.subjectFilter);
-     setSelected(bruto.selected ?? null);
+     setSelected(bruto.selected ?? null); setMarcada(bruto.marcada ?? null); setCortadas(bruto.cortadas || {});
      setPhase(bruto.phase==="feedback"||bruto.phase==="comment" ? bruto.phase : "answering");
      setSeconds(typeof bruto.seconds==="number" ? bruto.seconds : LIMIT);
      setReviewMode(!!bruto.reviewMode); setPoolTitle(bruto.poolTitle||"");
@@ -878,7 +881,7 @@ export default function Home() {
      if(started && !finished && sessionQuestions.length){
        localStorage.setItem("bancoiq_sessao_questoes", JSON.stringify({
          dono:donoOffline, savedAt:Date.now(), sessionQuestions, index,
-         answersMap, attempts, subjectFilter, selected, phase, seconds, paused,
+         answersMap, attempts, subjectFilter, selected, marcada, cortadas, phase, seconds, paused,
          elapsedSegundos: sessionStartedAt ? Math.max(0,Math.round((Date.now()-sessionStartedAt)/1000)) : 0,
          reviewMode, poolTitle, sessionStartedAt }));
      } else if(sessaoRestauradaRef.current && finished){
@@ -888,7 +891,7 @@ export default function Home() {
      }
    }catch{}
  },[started,finished,sessionQuestions,index,answersMap,attempts,subjectFilter,
-    selected,phase,seconds,paused,reviewMode,poolTitle,sessionStartedAt,donoOffline]);
+    selected,marcada,cortadas,phase,seconds,paused,reviewMode,poolTitle,sessionStartedAt,donoOffline]);
 
  // O cronômetro só corre depois de "Iniciar" e enquanto a questão está aberta.
  // Pausado: o relógio para. Ao chegar em 00:00 a questão NÃO é encerrada:
@@ -904,20 +907,20 @@ export default function Home() {
  const enter = (i:number, list:Question[]) => {
    const t = list[i]; if(!t) return;
    setIndex(i); setReviewMode(false); setPaused(false);
-   if(t.id in answersMap){ setSelected(answersMap[t.id]); setPhase("comment"); }
-   else { setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
+   if(t.id in answersMap){ setSelected(answersMap[t.id]); setMarcada(null); setPhase("comment"); }
+   else { setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
  };
  const goTo = (i:number) => enter(i,activePool);
  const next = () => { if(reviewMode){ endSession(); setView("erros"); return; } if(index < activePool.length-1) goTo(index+1); else { setPartial(false); setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):attempts.reduce((n,a)=>n+a.elapsed,0)); setFinished(true); } };
  const prev = () => { if(index>0) goTo(index-1); };
  // Refazer: reabre a questão atual para responder de novo (a resposta anterior continua no histórico)
- const redo = () => { if(!q) return; setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
+ const redo = () => { if(!q) return; setAnswersMap(m=>{ const n={...m}; delete n[q.id]; return n; }); setSelected(null); setMarcada(null); setCortadas(m=>{ const n={...m}; delete n[q.id]; return n; }); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setShowOptions(false); };
  useEffect(()=>{ if(fileFilter!=="all" && loaded && !base.some(x=>String(x.source_file_id??"")===fileFilter)) setFileFilter("all"); },[base,fileFilter,loaded]);
  // Acervo -> "Responder este arquivo": prepara a sessão só com as questões dele
  const answerFile = (id:number) => {
    setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setFileFilter(String(id)); setSubjectFilter("all"); setNivelFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
-   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
+   setStarted(false); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const buildSession = (list:Question[]):SessionQ[] => {
    let items = [...list];
@@ -929,8 +932,8 @@ export default function Home() {
    return items.map(x=>({...x,displayLetters: shuffleAlternatives?shuffled([...letters]):[...letters]}));
  };
  const availableCount = (poolIds && !poolAplicaModo) ? pool.length : sessionMode==="erros" ? pool.filter(x=>(historyEfetivo?.error_ids??[]).includes(x.id)).length : sessionMode==="nao" ? pool.filter(x=>!(historyEfetivo?.answered_ids??[]).includes(x.id)).length : pool.length;
- const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
- const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setConfirmVoltar(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
+ const startSession = () => { const list = finished && sessionQuestions.length ? sessionQuestions : buildSession(pool); setSessionQuestions(list); setReviewMode(false); setAttempts([]); setAnswersMap({}); setFinished(false); setPartial(false); setIndex(0); setSelected(null); setMarcada(null); setCortadas({}); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setSessionStartedAt(Date.now()); setSessionElapsed(0); setStarted(true); };
+ const endSession = () => { setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false); setStarted(false); setFinished(false); setPartial(false); setConfirmEnd(false); setConfirmVoltar(false); setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); loadHistory(); };
  const requestEndSession = () => { if(reviewMode){ endSession(); return; }
    if(attempts.length===0){ setConfirmEnd(false); setPartial(true);
      setSessionElapsed(sessionStartedAt?Math.round((Date.now()-sessionStartedAt)/1000):0); setFinished(true); return; }
@@ -949,18 +952,18 @@ export default function Home() {
    const i = base.findIndex(x=>x.id===id); if(i<0) return;
    setPoolIds(null); setPoolTitle(""); setPoolAplicaModo(false); setReviewMode(false);
    setSubjectFilter("all"); setFileFilter("all"); setAttempts([]); setAnswersMap({}); setFinished(false); setSessionQuestions(base.map(x=>({...x,displayLetters:[...letters]}))); setSessionStartedAt(Date.now()); setStarted(true); setView("resolver");
-   setIndex(i); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
+   setIndex(i); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
  };
  // Abre direto no gabarito comentado (sem cronômetro, sem registrar tentativa).
  const reviewQuestion = (id:number) => {
    if(!base.some(x=>x.id===id)) return;
    setPoolIds([id]); setPoolTitle("Revisão"); setPoolAplicaModo(false); setSubjectFilter("all"); setAttempts([]); setAnswersMap({[id]:null}); setFinished(false);
-   setSessionQuestions(base.filter(x=>x.id===id).map(x=>({...x,displayLetters:[...letters]}))); setReviewMode(true); setStarted(true); setIndex(0); setSelected(null); setPhase("comment"); setView("resolver");
+   setSessionQuestions(base.filter(x=>x.id===id).map(x=>({...x,displayLetters:[...letters]}))); setReviewMode(true); setStarted(true); setIndex(0); setSelected(null); setMarcada(null); setPhase("comment"); setView("resolver");
  };
  // Prepara uma sessão só com essas questões; o cronômetro só começa no "Iniciar".
  const redoQuestions = (ids:number[], title:string) => {
    setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(false); setSessionSize("all"); setShuffleQuestions(true); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
-   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
+   setStarted(false); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const acoesCockpit: AcoesCockpit = {
    onDisciplina: (disciplina)=>{ setAbrirDisciplina({nome:disciplina,nonce:Date.now()}); setView("topicos"); rolarParaTopo({top:0}); },
@@ -975,12 +978,25 @@ export default function Home() {
  const montarSessaoProvas = (ids:number[], title:string) => {
    setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true); setNivelFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
-   setStarted(false); setIndex(0); setSelected(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
+   setStarted(false); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
    loadHistory(); setView("resolver"); rolarParaTopo({top:0});
  };
- const answer = (letter:string) => {
+ // Clicar na alternativa só marca (dá para grifar palavra sem responder);
+ // a resposta só vale no "Confirmar resposta". Tesourinha corta/restaura.
+ const marcarAlternativa = (letter:string) => {
    if(phase!=="answering" || !q) return;
-   try{ if((window.getSelection()?.toString()||"").trim().length>1) return; }catch{}
+   setMarcada(m=>m===letter?null:letter);
+ };
+ const cortarAlternativa = (letter:string) => {
+   if(phase!=="answering" || !q) return;
+   setCortadas(m=>{ const atuais=m[q.id]||[];
+     return {...m,[q.id]: atuais.includes(letter)?atuais.filter(l=>l!==letter):[...atuais,letter]}; });
+   setMarcada(m=>m===letter?null:m);
+ };
+ const answer = () => {
+   const letter = marcada;
+   if(phase!=="answering" || !q || !letter) return;
+   if((cortadas[q.id]||[]).includes(letter)) return;
    setPaused(false);
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("feedback"); setAnswersMap(m=>({...m,[q.id]:letter}));
@@ -1758,7 +1774,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14j</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14k</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1989,7 +2005,17 @@ export default function Home() {
       </div>
       <div className="relative">
       <p data-anotacao-ancora={`q:${q.id}:enunciado`} className="enunciado-questao mt-5 max-w-[72ch] break-words border-t border-slate-100 pt-4 text-slate-900"><TextoDestaque scope={`q:${q.id}:enunciado`} text={q.statement} rotulo={q.subject} /></p>
-      {phase==="comment" && showOptions ? <div className="mt-5 max-w-[72ch] space-y-2.5">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <div className="mt-5 max-w-[72ch] space-y-2.5">{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isSelected=selected===letter; let style="border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50"; if(phase==="feedback"&&isSelected) style=correct?"border-green-600 bg-green-50 text-green-950 correct-pulse":"border-red-600 bg-red-50 text-red-950 wrong-pulse"; return <button key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} disabled={answered} onClick={()=>answer(letter)} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition ${style} disabled:cursor-default`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className="pt-1 text-sm leading-6"><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span>{phase==="feedback"&&isSelected&&(correct?<CheckCircle2 className="ml-auto mt-1 shrink-0 text-green-700"/>:<XCircle className="ml-auto mt-1 shrink-0 text-red-700"/>)}</button>})}</div> :
+      {phase==="comment" && showOptions ? <div className="mt-5 max-w-[72ch] space-y-2.5">{selected===null&&<div className="rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}{displayLetters.map((letter)=>{ if(!optionsByLetter[letter]) return null; const isRight=q.correct_option===letter; const isMine=selected===letter; const style=isRight?"border-green-600 bg-green-50 text-green-950":isMine?"border-red-600 bg-red-50 text-red-950":"border-slate-200 bg-white text-slate-600"; return <div key={letter} data-anotacao-ancora={`q:${q.id}:alt:${letter}`} className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left ${style}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{letter}</span><span className={`pt-1 text-sm leading-6 ${(cortadas[q.id]||[]).includes(letter)?"line-through decoration-2 opacity-60":""}`}><TextoDestaque scope={`q:${q.id}:alt:${letter}`} text={optionsByLetter[letter]} rotulo={q.subject} /></span><span className="ml-auto mt-1 flex shrink-0 flex-col items-end gap-1 text-[11px] font-bold">{isRight&&<span className="flex items-center gap-1 text-green-700"><CheckCircle2 size={16}/> Gabarito</span>}{isMine&&!isRight&&<span className="flex items-center gap-1 text-red-700"><XCircle size={16}/> Sua resposta</span>}{isMine&&isRight&&<span className="text-green-700">Sua resposta</span>}</span></div>})}</div> : phase!=="comment" ? <><AlternativasQuestao
+        letras={displayLetters.filter(l=>optionsByLetter[l])}
+        ancora={(l)=>`q:${q.id}:alt:${l}`}
+        renderTexto={(l)=><TextoDestaque scope={`q:${q.id}:alt:${l}`} text={optionsByLetter[l]} rotulo={q.subject} />}
+        marcada={phase==="feedback"?selected:marcada}
+        onMarcar={marcarAlternativa}
+        cortadas={cortadas[q.id]||[]}
+        onCortar={cortarAlternativa}
+        bloqueado={answered}
+        resultado={phase==="feedback"?{gabarito:q.correct_option,resposta:selected}:null} />
+      {phase==="answering"&&!reviewMode&&<BotaoConfirmar marcada={marcada} onConfirmar={answer} />}</> :
        <div role="status" aria-live="polite" className="flip-in mt-6 max-w-[72ch] rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span></div><div className="mt-4 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">{revisaoMsg}</p>}</div></div>}
       {phase==="feedback"&&<div role="status" aria-live="polite" aria-atomic="true" className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${correct?"bg-green-50 text-green-800":"bg-red-50 text-red-800"}`}>{correct?"Resposta correta!":"Resposta incorreta."} Exibindo o comentário em 2 segundos…</div>}
       <CamadaAnotacoes superficie={`q:${q.id}:superficie`} rotulo={q.subject}/>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
+import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -159,6 +160,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   }, [sessao, law?.key]);
   const [qAtual, setQAtual] = useState(0);
   const [respostasGeradas, setRespostasGeradas] = useState<Record<number, string>>({});
+  // Tesourinha + confirmar (v17.14k): clicar só marca; resposta só no confirmar.
+  const [marcadasGeradas, setMarcadasGeradas] = useState<Record<number, string>>({});
+  const [cortadasGeradas, setCortadasGeradas] = useState<Record<number, string[]>>({});
+  const [comentarioLiberado, setComentarioLiberado] = useState<Record<number, boolean>>({});
   const textRef = useRef<HTMLDivElement>(null);
   const pendenteRef = useRef<number | null>(null);
   const scrollSalvoRef = useRef(0);
@@ -281,7 +286,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     setBusca(salvo.busca || ""); setFiltroAtivo(salvo.filtroAtivo || "");
     setArts(salvo.arts || ""); setOcorrencia(salvo.ocorrencia || 0);
     if (salvo.sessao) { setSessao(salvo.sessao); setQAtual(salvo.qAtual || 0);
-      setRespostasGeradas(salvo.respostasGeradas || {}); }
+      setRespostasGeradas(salvo.respostasGeradas || {}); setComentarioLiberado(Object.fromEntries(Object.keys(salvo.respostasGeradas || {}).map(k=>[k,true]))); }
     scrollSalvoRef.current = salvo.scroll || 0;
     usuarioMexeuScrollRef.current = false;
     openLaw(salvo.key, true);
@@ -405,7 +410,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             questions: [...base, ...recebidas],
             fonte: completar && prev?.fonte === "banco" ? "mista" : "ia",
           }));
-          if (!completar && recebidas.length === 1) { setQAtual(0); setRespostasGeradas({}); }
+          if (!completar && recebidas.length === 1) { setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({}); setCortadasGeradas({}); setComentarioLiberado({}); }
         } else if (ev.tipo === "fim") fim = ev;
         else if (ev.tipo === "erro") throw new Error(ev.detail || "Falha ao gerar questões");
       };
@@ -452,7 +457,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       }
       setSessao({ id: `${law.key}-banco-${Date.now()}`, labels: j.labels || [],
         questions: j.questions, fonte: "banco" });
-      setQAtual(0); setRespostasGeradas({});
+      setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({}); setCortadasGeradas({}); setComentarioLiberado({});
       setFaltamGeradas(Math.max(0, j.faltam ?? ((qtdOverride ?? qtdGeradas) - j.questions.length)));
       setGerarMsg(j.aviso || "");
     } catch (e: any) {
@@ -618,28 +623,28 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             <div className="relative mt-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <p data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:enunciado`} className="text-base font-semibold leading-7 text-slate-900">
                 <TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:enunciado`} text={q.statement} rotulo={law.title} /></p>
-              <div className="mt-4 space-y-2.5">
-                {"ABCDE".split("").map(L => {
-                  const isRight = resp && q.answer === L;
-                  const isMine = resp === L;
-                  const style = resp
-                    ? isRight ? "border-green-600 bg-green-50 text-green-950"
-                      : isMine ? "border-red-600 bg-red-50 text-red-950" : "border-slate-200 bg-white text-slate-600"
-                    : "border-slate-200 bg-white text-slate-800 hover:border-violet-400";
-                  return <button key={L} type="button" disabled={!!resp}
-                    onClick={() => { setRespostasGeradas(prev => ({ ...prev, [qAtual]: L }));
-                      registrarRespostaIa(sessao.id, qAtual, q,
-                        { lei: nomeExibicao(law.title), labels: sessao.labels, fonte: sessao.fonte || "ia" }, L); }}
-                    className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${style}`}>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 text-sm font-bold">{L}</span>
-                    <span data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:alt:${L}`} className="pt-1 text-sm leading-6">
-                      <TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:alt:${L}`} text={q.options[L]} rotulo={law.title} /></span>
-                    {resp && isRight && <CheckCircle2 size={18} className="ml-auto mt-1 shrink-0 text-green-700" />}
-                    {resp && isMine && !isRight && <XCircle size={18} className="ml-auto mt-1 shrink-0 text-red-700" />}
-                  </button>;
-                })}
-              </div>
-              {resp && <div className={`mt-4 rounded-xl border p-4 text-sm leading-6 ${resp === q.answer ? "border-green-200 bg-green-50 text-green-950" : "border-red-200 bg-red-50 text-red-950"}`}>
+              <AlternativasQuestao
+                letras={"ABCDE".split("").filter(L=>q.options[L])}
+                ancora={(L)=>`gerada:${sessao.id}:${qAtual}:alt:${L}`}
+                renderTexto={(L)=><span data-anotacao-ancora={`gerada:${sessao.id}:${qAtual}:alt:${L}`}><TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:alt:${L}`} text={q.options[L]} rotulo={law.title} /></span>}
+                marcada={resp || marcadasGeradas[qAtual] || null}
+                onMarcar={(L)=>setMarcadasGeradas(prev=>({...prev,[qAtual]:prev[qAtual]===L?"":L}))}
+                cortadas={cortadasGeradas[qAtual]||[]}
+                onCortar={(L)=>{ setCortadasGeradas(prev=>{ const at=prev[qAtual]||[];
+                    return {...prev,[qAtual]:at.includes(L)?at.filter(x=>x!==L):[...at,L]}; });
+                  setMarcadasGeradas(prev=>prev[qAtual]===L?{...prev,[qAtual]:""}:prev); }}
+                bloqueado={!!resp}
+                resultado={resp?{gabarito:q.answer,resposta:resp}:null} />
+              {!resp && <BotaoConfirmar marcada={marcadasGeradas[qAtual]||null} onConfirmar={()=>{
+                const L=marcadasGeradas[qAtual]; if(!L) return;
+                setRespostasGeradas(prev=>({...prev,[qAtual]:L}));
+                registrarRespostaIa(sessao.id,qAtual,q,
+                  { lei: nomeExibicao(law.title), labels: sessao.labels, fonte: sessao.fonte || "ia" }, L);
+                const idx=qAtual;
+                window.setTimeout(()=>setComentarioLiberado(prev=>({...prev,[idx]:true})),2000);
+              }} />}
+              {resp && !comentarioLiberado[qAtual] && <div role="status" aria-live="polite" className={`mt-4 rounded-xl border p-4 text-sm font-semibold ${resp === q.answer ? "border-green-200 bg-green-50 text-green-950" : "border-red-200 bg-red-50 text-red-950"}`}>{resp === q.answer ? "Resposta correta!" : "Resposta incorreta."} Exibindo o gabarito comentado em 2 segundos…</div>}
+              {resp && comentarioLiberado[qAtual] && <div className={`mt-4 rounded-xl border p-4 text-sm leading-6 ${resp === q.answer ? "border-green-200 bg-green-50 text-green-950" : "border-red-200 bg-red-50 text-red-950"}`}>
                 <p className="font-bold">{resp === q.answer ? "Correto." : `Errado. Gabarito: ${q.answer}.`}{q.artigo ? ` (${q.artigo})` : ""}</p>
                 <p className="mt-1"><TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:comentario`} text={q.explanation} rotulo={law.title} /></p>
               </div>}
@@ -657,7 +662,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             <p className="text-lg font-bold text-violet-950">Você acertou {fmtMilhar(acertos)} de {fmtMilhar(total)}</p>
             <p className="mt-1 text-sm text-violet-800">Questões inéditas geradas de {sessao.labels.map(nomeExibicao).join(", ")}. Revise os erros no texto da lei e gere outra rodada para reforçar o conteúdo.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); }}
+              <button type="button" onClick={() => { setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({}); setCortadasGeradas({}); setComentarioLiberado({}); }}
                 className="min-h-[44px] rounded-full border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800">Refazer estas</button>
               <button type="button" disabled={gerando}
                 onClick={() => sessao.fonte === "banco" ? buscarBanco(true) : gerarQuestoes(false, true)}
