@@ -19,6 +19,7 @@ import {
   resgatarPosicao, velocidadeDoArrasto,
   type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
+import { concluidosCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
 
 const CHAVE = "bancoiq_cronometro_estudos";
 // v2: posição legada (meio da tela/fora da borda) não é herdada;
@@ -611,6 +612,21 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         .then(d => {
           if (!vivo || !d) return;
           const local = estadoRef.current;
+          // Migração: ele pulou/concluiu o dia ANTES da correção que
+          // zerava ao pular (ou pulou em outro aparelho): sessão pausada
+          // de dia já encerrado não ressuscita — encerra e sobe o
+          // túmulo p/ limpar PC e celular. Histórico já creditado fica.
+          const concluidos = concluidosCronograma(dono);
+          const remotoVelho = estadoValido(d.estado)
+            && sessaoDeDiaEncerrado(d.estado.iniciadoEm, undefined, concluidos);
+          const localVelho = !!local
+            && sessaoDeDiaEncerrado(local.iniciadoEm, undefined, concluidos);
+          if (remotoVelho || localVelho) {
+            if (local) creditarEstudo(local, Date.now());
+            salvar(null);
+            setAviso("Sessão do dia anterior encerrada: cronômetro zerado para o dia de hoje.");
+            return;
+          }
           const tsLocal = local?.atualizadoEm || local?.iniciadoEm || tumuloRef.current || 0;
           const tsRemoto = Number(d.atualizadoEm) || 0;
           if (tsRemoto > tsLocal) {
@@ -654,7 +670,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       document.removeEventListener("visibilitychange", aoVoltar);
       window.removeEventListener("focus", puxar);
       window.removeEventListener("online", puxar); };
-  }, [logado, api, authToken, chaveEstado, empurrar]);
+  }, [logado, api, authToken, chaveEstado, empurrar, salvar, creditarEstudo, dono]);
 
   // Carrega o estado salvo e atravessa fases que venceram com a aba fechada.
   useEffect(() => {
@@ -674,7 +690,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         }
         bruto = melhor;
       }
-      if (estadoValido(bruto)) {
+      if (estadoValido(bruto)
+          && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosCronograma(dono))) {
+        // Pulou/concluiu antes da correção: não restaura a pausa de
+        // ontem; encerra (túmulo sincroniza) e o dia novo nasce zerado.
+        salvar(null);
+        setAviso("Sessão do dia anterior encerrada: cronômetro zerado para o dia de hoje.");
+      } else if (estadoValido(bruto)) {
         const { estado: atual, entrouEm } = avancar(bruto, Date.now());
         salvar(atual, false);
         if (entrouEm.length && !concluido(atual)) {
@@ -709,7 +731,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
-  }, [salvar, chaveEstado, larguraSidebar]);
+  }, [salvar, chaveEstado, larguraSidebar, dono]);
 
 
   // Tick: atualiza o relógio e dispara a transição de fase com aviso.

@@ -971,3 +971,15 @@ export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  for(const r of CRONOGRAMA) if(r.data<hoje) atual.add(r.data);
  return salvarConcluidosCronograma(dono,[...atual]);
 }
+
+/** Sessão do cronômetro iniciada em dia que o cronograma já encerrou
+ *  (concluído/pulado/parcial antes da correção que zerava ao pular):
+ *  o dia vigente já passou dela e ela não é de hoje. Dia empurrado
+ *  ainda vigente NÃO encerra: a sessão pausada continua valendo. */
+export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[]):boolean{
+ if(!iniciadoEm) return false;
+ const inicio=isoLocal(new Date(iniciadoEm));
+ if(inicio>=hoje) return false;
+ const vigente=diaVigente(hoje,concluidos);
+ return !vigente || vigente.data>inicio;
+}

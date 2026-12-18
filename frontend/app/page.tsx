@@ -18,7 +18,7 @@ import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./compone
 import TelasNovas, { type TelaNova } from "./components/TelasNovas";
 import Landing from "./components/Landing";
 import TourGuiado from "./components/TourGuiado";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
 import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
@@ -383,6 +383,30 @@ export default function Home() {
    }catch{}
    if(usuario && authToken) void sincronizarEstadoConta(API, authToken, donoOffline);
  },[donoOffline,usuario,authToken]);
+ // Migração do caso já pulado ANTES da v17.14e: o dia avançou, mas a
+ // pausa de ontem e os blocos feitos ficaram (não há botão p/ pular de
+ // novo). Ao abrir/focar, sessão de dia já encerrado zera sozinha —
+ // histórico creditado não é apagado. Uma vez por sessão antiga.
+ const migracaoTimerRef = useRef(0);
+ useEffect(()=>{
+   const conferir = ()=>{
+     try{
+       const timer = JSON.parse(localStorage.getItem(
+         `bancoiq_cronometro_estudos_${donoOffline}`)||"null");
+       if(!timer?.iniciadoEm || migracaoTimerRef.current===timer.iniciadoEm) return;
+       if(sessaoDeDiaEncerrado(timer.iniciadoEm, undefined,
+           concluidosCronograma(donoOffline))){
+         migracaoTimerRef.current = timer.iniciadoEm;
+         zerarParaDiaNovo();
+         setSessaoMsg("Sessão do dia anterior encerrada: cronômetro e blocos zerados para o dia de hoje.");
+       }
+     }catch{}
+   };
+   conferir();
+   const t = window.setInterval(()=>{ if(!document.hidden) conferir(); },5000);
+   window.addEventListener("focus",conferir);
+   return ()=>{ window.clearInterval(t); window.removeEventListener("focus",conferir); };
+ },[donoOffline,zerarParaDiaNovo]);
  // Mesma conta, mesmo estado em qualquer aparelho: mural, planejamento,
  // flashcards, objetivos, tela/lei/questão, aparência e preferências
  // sincronizam pelo servidor (mais recente vence). Visitante: local.
@@ -1734,7 +1758,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14e</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14f</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
