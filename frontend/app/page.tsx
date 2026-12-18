@@ -350,6 +350,39 @@ export default function Home() {
    return locais;
  },[donoOffline,usuario,authToken]);
  useEffect(()=>{ if(usuario && authToken) sincronizarCronograma(); },[usuario?.id,authToken]);
+ // Concluir/pular o dia encerra a sessão anterior do cronômetro
+ // (creditando o tempo já estudado no histórico) e zera os blocos
+ // feitos, para o dia novo nascer limpo em qualquer aparelho.
+ // Sinceridade: dia não completado registra PARCIAL com blocos e
+ // tempo reais feitos, sem fingir completo; depois zera p/ novo dia.
+ const registrarParcial = useCallback((dataDia:string)=>{
+   try{
+     const blocos = JSON.parse(localStorage.getItem(`bancoiq_plano_feitos_nomes_${donoOffline}`)||"[]");
+     const log = JSON.parse(localStorage.getItem(`bancoiq_sessoes_log_${donoOffline}`)||"{}");
+     const timer = JSON.parse(localStorage.getItem(`bancoiq_cronometro_estudos_${donoOffline}`)||"null");
+     const chave = `bancoiq_cronograma_parciais_${donoOffline}`;
+     const lista = JSON.parse(localStorage.getItem(chave)||"[]");
+     const registro = { data:dataDia, parcial:true, registradoEm:Date.now(),
+       blocosFeitos:Array.isArray(blocos)?blocos:[],
+       minutosRegistrados:Math.round(Number(log[dataDia])||0),
+       minutosHoje:Math.round(Number(log[isoLocal()])||0),
+       faseTimer:timer&&typeof timer.faseIdx==="number"?timer.faseIdx:null };
+     const nova = [...(Array.isArray(lista)?lista:[]).filter((x:any)=>x?.data!==dataDia), registro];
+     localStorage.setItem(chave, JSON.stringify(nova));
+     return registro;
+   }catch{ return null; }
+ },[donoOffline]);
+ const zerarParaDiaNovo = useCallback(()=>{
+   try{ window.dispatchEvent(new Event("bancoiq:encerrar-timer")); }catch{}
+   setTimerSessao(null);
+   try{
+     localStorage.setItem(`bancoiq_plano_feitos_${donoOffline}`,"[]");
+     localStorage.setItem(`bancoiq_plano_feitos_nomes_${donoOffline}`,"[]");
+     window.dispatchEvent(new CustomEvent("bancoiq:estado-sincronizado",
+       {detail:{chaves:["bancoiq_plano_feitos","bancoiq_plano_feitos_nomes"]}}));
+   }catch{}
+   if(usuario && authToken) void sincronizarEstadoConta(API, authToken, donoOffline);
+ },[donoOffline,usuario,authToken]);
  // Mesma conta, mesmo estado em qualquer aparelho: mural, planejamento,
  // flashcards, objetivos, tela/lei/questão, aparência e preferências
  // sincronizam pelo servidor (mais recente vence). Visitante: local.
@@ -1701,7 +1734,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14d</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.14e</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1829,9 +1862,11 @@ export default function Home() {
             ? <>Este é o dia <b>{fmtData(cron.data)}</b> do cronograma (dia {numeroDiaCronograma(cron.data)} de 76), que ficou para trás{proximoBloco.atrasados>1?` (${proximoBloco.atrasados} dias anteriores pendentes)`:""}. Hoje é <b>{dataCompleta(isoLocal())}</b>. Já fez este dia? Toque em <b>Concluir este dia</b>. Quer ir direto para hoje{disciplinaHoje?<> (<b>{disciplinaHoje}</b>)</>:""} sem dobrar a carga? Toque em <b>Pular para hoje</b>.</>
             : <>Hoje é <b>{dataCompleta(isoLocal())}</b>, dia {numeroDiaCronograma(cron.data)} de 76 do cronograma. Terminou o estudo de hoje? Toque em <b>Concluir este dia</b> para o cronograma avançar para o próximo dia.</>}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-           <button onClick={()=>{sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} concluído. Cronograma avançado, sem dobrar.`);}}
+           <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} concluído. Cronograma avançado, sem dobrar. Cronômetro e blocos zerados para o dia novo.`);}}
              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"><CheckCircle2 size={16}/> Concluir este dia ({fmtData(cron.data)})</button>
-           {atrasado && <button onClick={()=>{sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga.");}}
+           <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(atrasado?pularParaHojeCronograma(donoOffline):marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${fmtData(cron.data)} registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Cronômetro e blocos zerados para o dia novo.`);}}
+             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-800 hover:bg-amber-100">Concluir parcialmente</button>
+           {atrasado && <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga. Cronômetro e blocos zerados.");}}
              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 bg-white px-4 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50">Pular para hoje ({dataCompleta(isoLocal())}){disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
           </div>
          </div>; })()}

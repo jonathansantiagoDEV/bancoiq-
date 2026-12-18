@@ -23,7 +23,7 @@ const COM_DONO = new Set([
   "bancoiq_sessoes_log", "bancoiq_sessoes_resto", "bancoiq_sessoes_credito",
   "bancoiq_sessoes_registro", "bancoiq_timer_config", "bancoiq_timer_disciplina",
   "bancoiq_timer_onde_parei", "bancoiq_proximo_bloco", "bancoiq_concurso",
-  "bancoiq_cronograma_feitos",
+  "bancoiq_cronograma_feitos", "bancoiq_cronograma_parciais",
 ]);
 
 type Item = { valor: unknown; atualizadoEm: number };
