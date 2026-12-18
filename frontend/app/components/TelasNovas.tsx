@@ -8,11 +8,11 @@ import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concu
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
 
 export type TelaNova = "objetivos"|"planejamento"|"sessoes"|"mural"|"estante"|"flashcards"|"vespera"|"revisoes";
-type Q = { id:number; subject:string; topic:string; statement:string; correct_option:string|null; explanation:string; legal_basis:string };
+type Q = { id:number; subject:string; topic:string; statement:string; correct_option:string|null; explanation:string; legal_basis:string; option_a?:string; option_b?:string; option_c?:string; option_d?:string; option_e?:string; contexto?:string; enunciado?:string };
 type Props = {
   tela: TelaNova; api:string; authToken:string; dono:string;
   urlComAluno:(u:string)=>string;
-  stats:any; questions:Q[]; sources:any[]; history:{answered_ids:number[];error_ids:number[]}|null;
+  stats:any; questions:Q[]; sources:any[]; history:{answered_ids:number[];error_ids:number[];tentativas_total?:number;tentativas_hoje?:number;tentativas_semana?:number}|null;
   disciplinas:string[];
   ir:(v:string)=>void; revisarQuestoes:(ids:number[],titulo:string)=>void;
   abrirLei:()=>void; abrirMapas:()=>void; importar:()=>void;
@@ -346,7 +346,11 @@ function Planejamento(p:Props & {dias:number}){
   const [baseSemana,setBaseSemana] = useLocal<{semana:string;tentativas:number}|null>(`bancoiq_plano_base_${p.dono}`,null);
   useEffect(()=>{ if(p.stats && (!baseSemana || baseSemana.semana!==chaveSemana))
     setBaseSemana({semana:chaveSemana,tentativas:p.stats.attempts??0}); },[p.stats,chaveSemana]); // eslint-disable-line
-  const questoesSemana = baseSemana?.semana===chaveSemana && p.stats
+  // Fonte única: servidor conta pela data real (seg-dom Fortaleza),
+  // igual Estatísticas. Base local só como reserva p/ servidor antigo.
+  const questoesSemana = typeof p.history?.tentativas_semana==="number"
+    ? p.history.tentativas_semana
+    : baseSemana?.semana===chaveSemana && p.stats
     ? Math.max(0,(p.stats.attempts??0)-baseSemana.tentativas) : 0;
   // Mesma sequência seg→dom da disciplinaDoDia da page (fonte única
   // ideal é a prop proximoBloco/disciplinaDoDia, ainda não passada).
@@ -394,7 +398,7 @@ function Planejamento(p:Props & {dias:number}){
     const errosIds = new Set(p.history?.error_ids??[]);
     const erros = qs.filter(q=>errosIds.has(q.id)).length;
     const pct = p.questions.length ? Math.round(qs.length/p.questions.length*100) : 0;
-    const minutos = qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
+    const minutos = d===disciplinaHoje ? 75 : qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
     const peso = { questoes:qs.length, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
@@ -457,7 +461,7 @@ function Planejamento(p:Props & {dias:number}){
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Questões respondidas</span>
             <b className="tabular-nums">{questoesSemana} de {metas.questoes} · {barraTxt(questoesSemana,metas.questoes)}</b></div>
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`,minWidth:questoesSemana>0?6:0}}/></div>
-            <p className="mt-1.5 text-xs text-slate-500">Contagem da semana a partir do seu total de respostas{baseSemana?.semana===chaveSemana?"":", calibrando agora"}.</p></div>
+            <p className="mt-1.5 text-xs text-slate-500">Contagem real de segunda a domingo, a mesma das Estatísticas.</p></div>
           <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
             {(()=>{ const diasRestantes = 7-hojeIdx;
               const faltaMin = Math.max(0,metaHoras*60-minutosSemana);
@@ -830,9 +834,16 @@ function Flashcards(p:Props){
     `bancoiq_flash_agenda_${p.dono}`,{});
   const hoje = isoDia(new Date());
   const baralho = useMemo(()=>{
-    const deErros = erros.map(q=>({ id:`erro-${q.id}`, frente:q.statement,
-      verso:`Alternativa ${q.correct_option}${q.explanation?` — ${q.explanation}`:""}${q.legal_basis?`\nFundamentação: ${q.legal_basis}`:""}`,
-      disciplina:`${rotuloAssunto(q.subject)} · ${rotuloAssunto(q.topic)}`, origem:"Dos meus erros" }));
+    const deErros = erros.map(q=>{
+      const opcoes:Record<string,string|undefined>={A:q.option_a,B:q.option_b,C:q.option_c,D:q.option_d,E:q.option_e};
+      const limpa=(s:string)=>(s||"").replace(/[^.!?\n]*(?:Tipo\s*\d+\)\s*:\s*alternativa\s*[A-E]|Gabarito\s*:\s*[A-E]|Comentário\s*:)[^.!?\n]*[.!?]?/gi," ").replace(/\s{2,}/g," ").trim();
+      const enunciado=limpa(q.enunciado||q.statement);
+      const frente=[q.contexto?.trim(),enunciado].filter(Boolean).join("\n\n")
+        || "Questão sem enunciado no cadastro — veja o gabarito comentado no verso.";
+      const textoAlt=q.correct_option?opcoes[q.correct_option]:"";
+      return { id:`erro-${q.id}`, frente,
+      verso:`Resposta certa: ${q.correct_option}${textoAlt?` — ${textoAlt}`:""}${q.explanation?`\n\n${q.explanation}`:""}${q.legal_basis?`\nFundamentação: ${q.legal_basis}`:""}`,
+      disciplina:`${rotuloAssunto(q.subject)} · ${rotuloAssunto(q.topic)}`, origem:"Dos meus erros" }; });
     const todos = [...deErros.filter(c=>!ocultos.includes(c.id)), ...manuais];
     return todos.sort((a,b)=>{
       const va = agenda[a.id]?.vence ?? "0000", vb = agenda[b.id]?.vence ?? "0000";
@@ -1140,7 +1151,7 @@ function Flashcards(p:Props){
           <button onClick={()=>setVirado(v=>!v)}
             aria-label={virado?"Voltar para a frente do card":"Virar o card e ver o verso"}
             className={`flash-3d-inner block w-full text-left ${virado?"virado":""}`}>
-            <span className="flash-face block rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
+            <span className="flash-face block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
@@ -1150,7 +1161,7 @@ function Flashcards(p:Props){
               <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-violet-700">
                 <RotateCcw size={16}/> Toque para virar a carta e ver o gabarito comentado</span>
             </span>
-            <span className="flash-face flash-face-verso block rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
+            <span className="flash-face flash-face-verso block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-emerald-800">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">VERSO · GABARITO</span>
@@ -1226,7 +1237,7 @@ function Flashcards(p:Props){
                 <span className="titulo-assunto titulo-assunto-2 min-w-0 text-xs font-bold uppercase tracking-wider text-violet-700" title={c.disciplina}>{c.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">{(c as CardManual).tipo ? {prazo:"prazo seco",lei:"lei",conceito:"conceito",excecao:"pegadinha"}[(c as CardManual).tipo!] || c.origem : c.origem}</span></span>
               <span className={`mt-2 whitespace-pre-line break-words text-sm font-semibold leading-6 text-slate-900 ${expandido===c.id?"":"line-clamp-4"}`}><TextoFormatado texto={c.frente}/></span>
-              {c.frente.length>220 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}
+              {c.frente.length>160 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}
                 aria-expanded={expandido===c.id}
                 className="mt-1 self-start text-xs font-bold text-violet-700 underline">
                 {expandido===c.id?"Mostrar menos":"Ver enunciado completo"}</button>}

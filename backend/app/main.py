@@ -1336,13 +1336,29 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, aluno: str = Depend
 @app.get("/attempts/resumo")
 def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Ids respondidos e ids cuja última tentativa foi erro (modos só-erros / só-não-respondidas)."""
-    rows = (db.query(Attempt.question_id, Attempt.is_correct)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
+    # Mesmo critério de /stats (questão em curadoria fora) para os
+    # contadores baterem entre Estatísticas, Hoje e Planejamento.
+    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.created_at)
+            .join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None),
+                    Question.needs_review.isnot(True))
             .order_by(Attempt.id.asc()).all())
     last: dict[int, bool] = {}
-    for qid, ok in rows:
+    for qid, ok, _criada in rows:
         last[qid] = bool(ok)
-    return {"answered_ids": sorted(last), "error_ids": sorted(q for q, ok in last.items() if not ok)}
+    # Semana seg-dom e hoje no fuso America/Fortaleza (UTC-3, sem DST):
+    # contagem pela data real da resposta, nunca calibrada na 1ª visita.
+    from datetime import datetime as _dt, timedelta as _td
+    agora_local = _dt.utcnow() - _td(hours=3)
+    inicio_hoje = agora_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio_semana = inicio_hoje - _td(days=inicio_hoje.weekday())
+    def _local(criada):
+        return (criada - _td(hours=3)) if criada else None
+    return {"answered_ids": sorted(last),
+            "error_ids": sorted(q for q, ok in last.items() if not ok),
+            "tentativas_total": len(rows),
+            "tentativas_hoje": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_hoje),
+            "tentativas_semana": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_semana)}
 
 
 @app.delete("/attempts")

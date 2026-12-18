@@ -1500,3 +1500,7 @@ a.bg-emerald-500:hover,a.bg-emerald-600:hover{background-color:#065f46;}
 
 /* v17.14p: hover nao finge segundo item ativo no menu */
 html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(.ativo):hover{background-color:transparent!important;color:inherit!important;}
+
+/* v17.14t: foco retido no item anterior nao imita item ativo (menu duplo) */
+.sidebar-app .menu-item:not(.ativo):focus,.sidebar-app .menu-item:not(.ativo):active{background-color:transparent!important;color:inherit!important;box-shadow:none!important;}
+.sidebar-app .menu-item:not(.ativo):focus-visible{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
