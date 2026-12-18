@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
-import { salvarFlashcardsIa, lerMetricasIa } from "../lib/flashcardsIa";
+import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concurso } from "../lib/concurso";
@@ -777,6 +777,11 @@ function Flashcards(p:Props){
     return p.questions.filter(q=>ids.has(q.id) && q.correct_option); },[p.questions,p.history]);
   const [manuaisBrutos,setManuais] = useLocal<CardManual[]>(`bancoiq_flash_manuais_${p.dono}`,[]);
   const manuais = manuaisBrutos.filter(c=>!/^TESTE AUDITORIA/i.test(c.frente));
+  useEffect(()=>{ // retroativo: sessão de IA já respondida vira flashcards
+    const n = converterHistoricoIa();
+    if(n) try{ setManuais(JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]")); }catch{}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   useEffect(()=>{ // cards criados do marcador da lei seca entram no baralho
     try{ const pend = JSON.parse(localStorage.getItem("bancoiq_flash_pendentes")||"[]");
       if(Array.isArray(pend)&&pend.length){
@@ -1369,6 +1374,7 @@ function Revisoes(p:Props & {revisao:any}){
    Nada de número inventado: sem geração, estado vazio honesto. */
 export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards: () => void }) {
   const [tick, setTick] = useState(0);
+  useEffect(()=>{ converterHistoricoIa(); setTick(t=>t+1); },[]);
   useEffect(() => {
     const ao = () => setTick(t => t + 1);
     window.addEventListener("bancoiq:estado-sincronizado", ao);

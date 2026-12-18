@@ -143,3 +143,44 @@ export function salvarFlashcardsIa(
   }
   return { novos: novosCards.length, total: cards.length };
 }
+
+/* Retroativo: a sessão gerada guardada no aparelho/conta (a que o
+   John já está respondendo) vira flashcards questão por questão e
+   as respostas já dadas entram nas métricas, sem duplicar. */
+const NOMES_LEIS: Record<string, string> = {
+  cf88: "Constituição Federal de 1988", "cf88-b": "Constituição Federal de 1988",
+  "lc80-1994": "Lei Complementar nº 80/1994", "ec45-2004": "Emenda Constitucional nº 45/2004",
+  "ec80-2014": "Emenda Constitucional nº 80/2014", cepb: "Constituição do Estado da Paraíba",
+  "lc205-2024-pb": "Lei Complementar nº 205/2024 (Paraíba)",
+  "lc58-2003-pb": "Lei Complementar nº 58/2003 (Paraíba)",
+  lai: "Lei nº 12.527/2011 – Lei de Acesso à Informação",
+  lgpd: "Lei nº 13.709/2018 – LGPD", l13460: "Lei nº 13.460/2017",
+  cdc: "Lei nº 8.078/1990 – Código de Defesa do Consumidor",
+  l14133: "Lei nº 14.133/2021 – Licitações e Contratos",
+  l8429: "Lei nº 8.429/1992 – Improbidade Administrativa",
+  d678: "Decreto nº 678/1992 – Pacto de São José",
+  eca: "Lei nº 8.069/1990 – ECA", sinase: "Lei nº 12.594/2012 – SINASE",
+  pni: "Lei nº 8.842/1994 – Política Nacional do Idoso",
+  idoso: "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa",
+  l7853: "Lei nº 7.853/1989", epd: "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência",
+  mdp: "Lei nº 11.340/2006 – Lei Maria da Penha", l12845: "Lei nº 12.845/2013",
+  d7053: "Decreto nº 7.053/2009 – População em Situação de Rua",
+};
+export function converterHistoricoIa(nomeLei?: string): number {
+  try {
+    const estado = lerJson<any>("bancoiq_lei_estado_v1", null);
+    const sessao = estado?.sessao;
+    if (!sessao?.questions?.length) return 0;
+    const meta: MetaGeracao = {
+      lei: nomeLei || NOMES_LEIS[estado.key] || estado.key || "Lei seca",
+      labels: sessao.labels || [], fonte: sessao.fonte || "ia",
+    };
+    const { total } = salvarFlashcardsIa(sessao.questions, meta);
+    registrarSessaoIa(sessao.id, meta, sessao.questions.length);
+    Object.entries(estado.respostasGeradas || {}).forEach(([i, letra]) => {
+      const q = sessao.questions[Number(i)];
+      if (q) registrarRespostaIa(sessao.id, Number(i), q, meta, String(letra));
+    });
+    return total;
+  } catch { return 0; }
+}
