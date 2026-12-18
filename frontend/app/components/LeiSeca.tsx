@@ -533,7 +533,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         <label className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-white px-2.5 shadow-sm">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input ref={buscaLeiRef} value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
-            placeholder="Buscar texto ou trecho: 5 XXIII, 37 §6, 5-10…"
+            placeholder="Buscar texto ou trecho: 2º–6º, 98, 101 · 5 XXIII · 37 §6…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
           {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}

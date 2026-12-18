@@ -60,10 +60,19 @@ export function splitArticles(raw: string): Block[] {
 
 export type Selection = { keys: { num: number; suffix: string; adct: boolean }[]; invalid: string[] };
 
-/** Aceita: "5, 37, 144", "150-152", "5-A", "ADCT 10", "adct 3-5" (separadores: vírgula, ; ou espaço). */
+/** Intervalo do jeito que o John digita: "2º–6º", "2 - 6", "2 a 6", "2 até 6"
+ *  viram "2-6" (idem incisos "XXII – XXIII"). Não mexe em sufixo "5-A" nem alínea. */
+export const normalizarIntervalos = (s: string) => s
+  .replace(/[–—−]/g, "-").replace(/[º°]/g, "")
+  .replace(/(\d+)\s+(?:a|até|ate)\s+(\d+)/gi, "$1-$2")
+  .replace(/\b([IVXLC]+)\s+(?:a|até|ate)\s+([IVXLC]+)\b/g, "$1-$2")
+  .replace(/(\d)\s*-\s*(\d)/g, "$1-$2")
+  .replace(/\b([IVXLCivxlc]+)\s*-\s*([IVXLCivxlc]+)\b/g, "$1-$2");
+
+/** Aceita: "5, 37, 144", "150-152", "2º–6º, 98, 101", "5-A", "ADCT 10", "adct 3-5" (separadores: vírgula, ; ou espaço). */
 export function parseSelection(input: string): Selection {
   const keys: Selection["keys"] = []; const invalid: string[] = [];
-  for (const group of input.replace(/\b(art(igos?)?\.?)\b/gi, " ").replace(/[º°]/g, "").split(/[,;]+/)) {
+  for (const group of normalizarIntervalos(input).replace(/\b(art(?:igos?|s)?\.?)\b/gi, " ").split(/[,;]+/)) {
     let adct = false; // "ADCT" vale só dentro do grupo entre vírgulas
     for (const t of group.split(/\s+/).filter(Boolean)) {
       if (/^adct$/i.test(t)) { adct = true; continue; }
@@ -198,9 +207,9 @@ export function parseTrechos(input: string): TrechoSelection {
     lastParte = p;
   };
 
-  const tokens = input
+  const tokens = normalizarIntervalos(input)
     .replace(/§§/g, " \u0001 ").replace(/§\s*(?=\d)/g, " § ").replace(/§/g, " § ").replace(/\u0001/g, "§§")
-    .replace(/([,;+])/g, " $1 ").replace(/[º°]/g, "")
+    .replace(/([,;+])/g, " $1 ")
     .split(/\s+/).filter(Boolean);
 
   for (let i = 0; i < tokens.length; i++) {
@@ -210,7 +219,7 @@ export function parseTrechos(input: string): TrechoSelection {
       if (expect) { invalid.push(t); expect = null; }
       lastParte = null; continue;
     }
-    if (/^art(igos?)?\.?$/.test(low)) { lastParte = null; continue; }
+    if (/^art(?:igos?|s)?\.?$/.test(low)) { lastParte = null; continue; }
     if (low === "adct") { adctPending = true; lastParte = null; continue; }
     if (low === "caput") { if (expect) invalid.push(t); expect = null; addParte({ kind: "caput" }); continue; }
     if (low === "inciso") { expect = "inciso"; continue; }

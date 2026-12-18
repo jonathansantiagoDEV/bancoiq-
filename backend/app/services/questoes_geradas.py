@@ -108,15 +108,21 @@ def _parse_selection(selection: str) -> list[dict]:
             cur["partes"].append(parte)
         last_parte = parte
 
-    tokens = re.sub(r"§§", " \x01 ", selection)
+    # Intervalo do jeito que o John digita: "2º–6º", "2 - 6", "2 a 6", "2 até 6"
+    sel = re.sub(r"[–—−]", "-", selection).replace("º", "").replace("°", "")
+    sel = re.sub(r"(\d+)\s+(?:a|até|ate)\s+(\d+)", r"\1-\2", sel, flags=re.I)
+    sel = re.sub(r"\b([IVXLC]+)\s+(?:a|até|ate)\s+([IVXLC]+)\b", r"\1-\2", sel)
+    sel = re.sub(r"(\d)\s*-\s*(\d)", r"\1-\2", sel)
+    sel = re.sub(r"\b([IVXLCivxlc]+)\s*-\s*([IVXLCivxlc]+)\b", r"\1-\2", sel)
+    tokens = re.sub(r"§§", " \x01 ", sel)
     tokens = re.sub(r"§\s*(?=\d)", " § ", tokens).replace("§", " § ").replace("\x01", "§§")
-    tokens = re.sub(r"([,;+])", r" \1 ", tokens).replace("º", "").replace("°", "")
+    tokens = re.sub(r"([,;+])", r" \1 ", tokens)
     for t in tokens.split():
         low = t.lower()
         if t in ",;+" or low == "e":
             last_parte, expect = None, None
             continue
-        if re.match(r"^art(igos?)?\.?$", low):
+        if re.match(r"^art(?:igos?|s)?\.?$", low):
             last_parte = None
             continue
         if low == "adct":
@@ -137,9 +143,29 @@ def _parse_selection(selection: str) -> list[dict]:
             if t.isdigit():
                 add_parte({"kind": "paragrafo", "id": str(int(t)), "pai": None})
             continue
+        if (m := re.match(r"^([IVXLCivxlc]+)-([IVXLCivxlc]+)$", t)) and cur is not None \
+                and ROMAN.match(m.group(1).upper()) and ROMAN.match(m.group(2).upper()):
+            _v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+            def _ri(s):
+                n = 0
+                for i, c in enumerate(s.upper()):
+                    n += -_v[c] if i + 1 < len(s) and _v[s.upper()[i + 1]] > _v[c] else _v[c]
+                return n
+            a, b = _ri(m.group(1)), _ri(m.group(2))
+            if a <= b and b - a <= 80:
+                _tab = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+                        (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+                for n in range(a, b + 1):
+                    r, x = "", n
+                    for v, s in _tab:
+                        while x >= v:
+                            r += s; x -= v
+                    add_parte({"kind": "inciso", "id": r, "pai": None})
+            expect = None
+            continue
         if m := re.match(r"^(\d+)-(\d+)$", t):
             a, b = int(m.group(1)), int(m.group(2))
-            if a <= b and b - a <= 60:
+            if a <= b and b - a <= 400:
                 for n in range(a, b + 1):
                     cur = get_key(n, "", adct_pending)
             adct_pending, last_parte = False, None
