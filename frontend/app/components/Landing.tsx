@@ -26,7 +26,7 @@ const DISCIPLINAS = [
 const ROTA = [
   ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
   ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo.", Compass],
-  ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
+  ["Questões com gabarito comentado", "Oficiais das bancas (FCC, FGV, Cespe e outras) e inéditas, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
   ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
   ["Simulados no peso da prova", "20 gerais + 40 específicos, nota ponderada até 100.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15y</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15z</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -103,7 +103,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões da FCC com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
+          Questões de bancas como FCC, FGV e Cespe com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -118,7 +118,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </div>
         {!logado && <p className="mt-5 max-w-xl text-sm leading-6 text-violet-100/70">Como <b className="text-violet-100">visitante</b>, seu progresso fica vinculado a este navegador e não aparece em outro aparelho. Com <b className="text-violet-100">conta grátis</b>, ele acompanha você em qualquer aparelho.</p>}
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
-          {["Conta nova começa zerada", "Seu banco é só seu", "Estudo offline no aparelho"].map(t =>
+          {["Conta nova começa zerada", "Seu banco é só seu", "Offline com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
       </div>
@@ -167,12 +167,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <div className="landing-revela grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <h2 className="landing-revela text-2xl font-extrabold tracking-tight sm:text-3xl">{DISCIPLINAS.length} disciplinas do edital DPE-PB</h2>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Nomes idênticos aos do edital e aos do app. Material de outras bancas ou disciplinas fora do edital, fica fora das telas e contagens do aluno DPE-PB — nunca disfarçado de matéria da prova.</p>
+      <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
             <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
             <div className="mt-2 text-xs leading-5 text-violet-100/60">{foco}</div>
-            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score no seu painel, nascido da sua prática</div>
           </div>)}
       </div>
     </section>

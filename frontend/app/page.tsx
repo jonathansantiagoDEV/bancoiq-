@@ -141,6 +141,17 @@ const ehSemClassificacao = (s?:string|null) =>
   ["","a classificar","sem classificação","sem classificacao",
    "não classificado","nao classificado","sem disciplina"]
   .includes((s||"").trim().toLowerCase());
+/* Nome canonico da disciplina (edital DPE-PB): rotulos variantes do
+   acervo viram o nome do edital na tela, na contagem e no filtro —
+   vitrine (landing) e produto com nomes identicos. Dado salvo intocado. */
+const canonSubject = (s?:string|null) => {
+  const t=(s||"").trim();
+  const baixo=t.toLowerCase();
+  if(baixo.startsWith("legislação institucional")) return "Legislação da Defensoria";
+  if(baixo.startsWith("administração pública aplicada")) return "Administração Pública Aplicada às Defensorias";
+  if(baixo.startsWith("conhecimentos jurídicos e institucionais")) return "Conhecimentos Jurídicos e Institucionais";
+  return t;
+};
 const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",ready:"importado",processing:"processando",pending:"aguardando",error:"com erro",failed:"com erro"} as Record<string,string>)[(st||"").toLowerCase()] || "importado";
 /* ===== Fonte ÚNICA do próximo bloco (Hoje × barra do cronômetro × Planejamento)
    A grade por dia da semana é a mesma chave que o Planejamento
@@ -482,13 +493,22 @@ export default function Home() {
  const recusadasOffline = filaOffline.filter(f=>f.estado==="recusada").length;
 
  const isDemo = false; // conta nova: banco zerado de verdade, sem questões de demonstração
- const base: Question[] = usandoOffline && pacote ? pacote.questoes
+ const baseBruta: Question[] = usandoOffline && pacote ? pacote.questoes
    : apiQuestions.length ? apiQuestions
    : pacote?.questoes.length ? pacote.questoes : [];
+ /* DPE-PB (ordem do Jon 15:19): disciplina fora do edital (ex.: Direito
+    Previdenciario) sai das telas, filas e contagens do aluno — oculta,
+    nunca apagada; a contagem oculta e registrada no escopo da tela. */
+ const foraDoEdital = concurso?.preset==="dpe-pb"
+   ? baseBruta.filter(x=>!EDITAL.includes(canonSubject(x.subject)) && !ehSemClassificacao(x.subject))
+   : [];
+ const base: Question[] = foraDoEdital.length
+   ? baseBruta.filter(x=>EDITAL.includes(canonSubject(x.subject)) || ehSemClassificacao(x.subject))
+   : baseBruta;
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)&&!ehSemClassificacao(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
- const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(x=>ehSemClassificacao(x.subject)) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>canonSubject(x.subject)))).filter(s=>!EDITAL.includes(s)&&!ehSemClassificacao(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(x=>ehSemClassificacao(x.subject)) : byFile.filter(x=>canonSubject(x.subject)===subjectFilter),[base,byFile,subjectFilter,poolIds]);
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
@@ -1427,7 +1447,7 @@ export default function Home() {
  const mmss = `${seconds<0?"+":""}${String(Math.floor(abs/60)).padStart(2,"0")}:${String(abs%60).padStart(2,"0")}`;
  const overtime = seconds<=0 && phase==="answering";
  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
- const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
+ const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{const k=canonSubject(x.subject); m[k]=(m[k]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
  const offlineCard = <OfflineCard online={online} usandoOffline={usandoOffline} pacote={pacote}
    pendentes={pendentesOffline} recusadas={recusadasOffline} sincronizando={sincronizando}
@@ -1860,7 +1880,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15y</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15z</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -2017,15 +2037,15 @@ export default function Home() {
     <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
       <p className="mt-0.5 text-xs leading-5 text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
-      {loaded && !isDemo && bySubject.length>0 && <p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Escopo desta distribuição: <b>{fmtNum(apiQuestions.length)} questões visíveis nesta conta</b>{bancoStatus ? <> = acervo base {bancoStatus.base_ativada ? <><b>{fmtNum(bancoStatus.questoes_base)}</b> (ativado)</> : <><b>0</b> (base de {fmtNum(bancoStatus.questoes_base)} ainda não ativada nesta conta)</>} + suas questões pessoais <b>{fmtNum(bancoStatus.questoes_pessoais)}</b>. O acervo base total no servidor é {fmtNum(bancoStatus.questoes_base)}; a soma acima pode passar dele porque inclui as pessoais.</> : "."}</p>}
+      {loaded && !isDemo && bySubject.length>0 && <p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Escopo desta distribuição: <b>{fmtNum(base.length)} questões visíveis nesta conta</b>{bancoStatus ? <> = acervo base {bancoStatus.base_ativada ? <><b>{fmtNum(bancoStatus.questoes_base)}</b> (ativado)</> : <><b>0</b> (base de {fmtNum(bancoStatus.questoes_base)} ainda não ativada nesta conta)</>} + suas questões pessoais <b>{fmtNum(bancoStatus.questoes_pessoais)}</b>. O acervo base total no servidor é {fmtNum(bancoStatus.questoes_base)}; a soma acima pode passar dele porque inclui as pessoais.{foraDoEdital.length>0 && <> Fora do edital DPE-PB, ocultas das telas e contagens do aluno sem apagar dados: <b>{fmtNum(foraDoEdital.length)}</b> ({Array.from(new Set(foraDoEdital.map(x=>canonSubject(x.subject)))).map(n=>`${n}: ${fmtNum(foraDoEdital.filter(x=>canonSubject(x.subject)===n).length)}`).join(", ")}).</>}</> : "."}</p>}
       {!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
       :bySubject.length&&!isDemo?<div className="mt-3 grid gap-x-5 gap-y-1 xl:grid-cols-2">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
-        const share=apiQuestions.length?Math.round(n/apiQuestions.length*100):0;
+        const share=base.length?Math.round(n/base.length*100):0;
         return <button key={s} onClick={()=>{setSubjectFilter(s); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}}
          title={`${s}: ${plural(n,"questão","questões")} (${share}% do acervo). Toque para resolver.`}
          className="grafico-disciplina group block w-full min-w-0 rounded-xl px-2 py-1.5 text-left transition">
          <span className="flex items-baseline justify-between gap-2 text-sm">
-          <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s}</span>
+          <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s}{concurso?.preset==="dpe-pb" && !EDITAL.includes(s) && !ehSemClassificacao(s) && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">fora do edital DPE-PB · material extra</span>}</span>
           <b className="shrink-0 tabular-nums text-slate-900">{fmtNum(n)} <span className="text-xs font-semibold text-slate-400">· {share}%</span></b></span>
          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-slate-100">
           <span className="block h-full rounded-full bg-blue-500 transition-all group-hover:bg-blue-600" style={{width:`${Math.max(2,Math.round(n/maior*100))}%`}}/></span>
@@ -2049,7 +2069,7 @@ export default function Home() {
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=s==="A classificar"?byFile.filter(x=>ehSemClassificacao(x.subject)).length:byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=s==="A classificar"?byFile.filter(x=>ehSemClassificacao(x.subject)).length:byFile.filter(x=>canonSubject(x.subject)===s).length; return <option key={s} value={s} disabled={n===0}>{s}{concurso?.preset==="dpe-pb" && !EDITAL.includes(s) && s!=="A classificar" ? " (fora do edital DPE-PB)" : ""} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo{shuffleQuestions?", embaralhadas (desmarque Embaralhar questões para seguir a ordem do arquivo).":", na ordem em que aparecem nele."}</p>}
@@ -2154,7 +2174,7 @@ export default function Home() {
     </div>
     <div className={card}>
      <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-bold">Questões <span className="font-semibold text-slate-500">({fmtNum(apiQuestions.length)})</span></h2>
+      <h2 className="font-bold">Questões <span className="font-semibold text-slate-500">({fmtNum(base.length)})</span></h2>
       <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
        <span className="sr-only">Filtrar questões por texto ou disciplina</span>
        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
@@ -2162,11 +2182,11 @@ export default function Home() {
       </label>
      </div>
      {(()=>{ const termo=acervoBusca.trim().toLowerCase();
-       const filtradas=termo?apiQuestions.filter(x=>x.statement.toLowerCase().includes(termo)||x.subject.toLowerCase().includes(termo)||(x.topic||"").toLowerCase().includes(termo)):apiQuestions;
+       const filtradas=termo?base.filter(x=>x.statement.toLowerCase().includes(termo)||x.subject.toLowerCase().includes(termo)||(x.topic||"").toLowerCase().includes(termo)):base;
        const porPagina=25, totalPaginas=Math.max(1,Math.ceil(filtradas.length/porPagina));
        const pagina=Math.min(acervoPagina,totalPaginas);
        const visiveis=filtradas.slice((pagina-1)*porPagina,pagina*porPagina);
-       if(apiQuestions.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo. Importe um material ou adicione o acervo base.</p>;
+       if(base.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo. Importe um material ou adicione o acervo base.</p>;
        if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
        return <>
         <p className="mt-2 text-xs text-slate-500" role="status">{plural(filtradas.length,"questão","questões")}{termo?" na busca":""} · página {pagina} de {totalPaginas}</p>
@@ -2226,7 +2246,7 @@ export default function Home() {
     </div>
     <div className="grid gap-4 lg:grid-cols-3">
      <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Responda questões para ver acertos e erros.":"Carregando…"}/>
-     <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
+     <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=Math.max(0,(apiStats.total_questions||apiQuestions.length)-foraDoEdital.length); const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
      <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
     </div>
     <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>
