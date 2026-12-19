@@ -6,12 +6,11 @@
 // (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown, PictureInPicture2 } from "lucide-react";
-import { lerMetaDiariaMinutos, CHAVE_HORAS_VISITANTE } from "../lib/metaDiaria";
 import {
   FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase, fasesDe, metaDe,
   CONFIG_TIMER_PADRAO, configTimerValida, fasesDaConfig, metaDaConfig,
   EXPLOSAO_MS, calorEsfera, editarEstudado, editarRestanteBloco, emAlerta10Min, estadoValido, estudadoMs,
-  fmtHoras, fmtRelogio, pulsoAlertaSeg,
+  faltandoMs, fmtHoras, fmtRelogio, pulsoAlertaSeg,
   fraseAvisoAntecipado, novoCronometro, parseTempo, pausar, pularPausa,
   restanteMs, retomar, type EstadoCronometro, type FaseTipo, type ConfigTimer, type SomAmbiente,
 } from "../lib/cronometro";
@@ -25,7 +24,7 @@ import { concluidosCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
 const CHAVE = "bancoiq_cronometro_estudos";
 // v2: posição legada (meio da tela/fora da borda) não é herdada;
    // a bolinha renasce no dock seguro e a escolha nova é respeitada.
-const CHAVE_POS = "bancoiq_cronometro_pos_v3"; // v3: posição antiga sobre conteúdo não é herdada; renasce no dock
+const CHAVE_POS = "bancoiq_cronometro_pos_v2";
 const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 const CHAVE_RECOLHIDA = "bancoiq_cronometro_recolhida";
 
@@ -340,22 +339,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [erroEdicao, setErroEdicao] = useState("");
   const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas" | "ajustes">("principal");
   const [config, setConfig] = useState<ConfigTimer>(CONFIG_TIMER_PADRAO);
-  // Meta diária da própria pessoa: logado mantém 3h; visitante em
-  // branco não vê rótulo de "meta de 3h" (o ciclo em blocos segue o
-  // mesmo, só o texto não afirma uma meta que ele não definiu).
-  const [metaDiaMin, setMetaDiaMin] = useState(()=>lerMetaDiariaMinutos(!!authToken));
-  const metaEh3h = metaDiaMin === 180;
-  useEffect(()=>{
-    const aoStorage = (e:StorageEvent)=>{ if(e.key===CHAVE_HORAS_VISITANTE)
-      setMetaDiaMin(lerMetaDiariaMinutos(!!authToken)); };
-    window.addEventListener("storage", aoStorage);
-    return ()=>window.removeEventListener("storage", aoStorage);
-  },[authToken]);
   const configRef = useRef(config); configRef.current = config;
   const [disciplinaSel, setDisciplinaSel] = useState("");
-  // Escolha manual feita NESTA sessão vence o bloco atual; a guardada
-  // de sessões anteriores não prende o seletor numa matéria velha.
-  const [escolhaManual, setEscolhaManual] = useState(false);
   const [telaCheia, setTelaCheia] = useState(false);
   const [pipAberto, setPipAberto] = useState(false);
   const [pipSuportado, setPipSuportado] = useState(false);
@@ -375,13 +360,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       return novo;
     });
   }, [dono]);
-  const disciplinaTimer = (escolhaManual && disciplinaSel) || estado?.disciplina
-    || disciplinaAtual || disciplinaSel || "Sessão de estudos";
-  // Divergência rotulada: sessão pausada/escolha manual vence a matéria
-  // de hoje, mas a tela diz isso em vez de fingir fonte única.
-  const rotuloParaEstudar = disciplinaAtual && disciplinaTimer !== disciplinaAtual
-    ? (escolhaManual ? "Para estudar · sua escolha" : "Para estudar · sua sessão")
-    : "Para estudar";
+  const disciplinaTimer = disciplinaSel || estado?.disciplina || disciplinaAtual || "Sessão de estudos";
   const [barraRecolhida, setBarraRecolhida] = useState(false);
   const fecharBtnRef = useRef<HTMLButtonElement | null>(null);
   const mioloRef = useRef<HTMLDivElement | null>(null);
@@ -723,7 +702,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         if (entrouEm.length && !concluido(atual)) {
           setAviso(`Você voltou na fase: ${fasesDe(atual)[atual.faseIdx].rotulo}.`);
         } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < fasesDe(bruto).length)) {
-          setAviso(metaEh3h ? "Sessão de 3h concluída enquanto você estava fora." : "Sessão de estudos concluída enquanto você estava fora.");
+          setAviso("Sessão de 3h concluída enquanto você estava fora.");
         }
       }
     } catch {}
@@ -777,9 +756,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : fasesDe(novo)[novo.faseIdx].tipo;
         dispararAlerta(tipo, explodir);
         setAviso(concluido(novo)
-          ? (metaEh3h ? "Meta de 3h de estudo concluída." : "Sessão de estudos concluída.")
+          ? "Meta de 3h de estudo concluída."
           : tipo === "pausa" ? "Bloco concluído. Pausa de 10 minutos: levante-se, hidrate-se e afaste-se da tela."
-          : tipo === "reta-final" ? (metaEh3h ? "Reta final: 30 minutos para concluir as 3h." : "Reta final: 30 minutos para concluir a sessão.")
+          : tipo === "reta-final" ? "Reta final: 30 minutos para concluir as 3h."
           : "Pausa encerrada. Início do próximo bloco de estudo.");
         window.setTimeout(() => setAviso(""), 15000);
         return;
@@ -981,7 +960,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const encerrar = () => { guardarOndeParei(estadoRef.current); salvar(null); fecharPainel(); setAviso(""); };
 
   // Ação principal da janela flutuante: iniciar/pausar/retomar sem
-  // voltar para a página do Editalize.
+  // voltar para a página do BancoIQ.
   acaoPipRef.current = () => {
     desbloquearSom();
     const e = estadoRef.current;
@@ -1134,7 +1113,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (!tituloOriginalRef.current) tituloOriginalRef.current = document.title;
     const tempo = estado.modo === "progressiva" ? fmtRelogio(estudadoMs(estado, agora))
       : fmtRelogio(restanteMs(estado, agora));
-    document.title = `${tempo} · ${disciplinaTimer} · Editalize`;
+    document.title = `${tempo} · ${disciplinaTimer} · BancoIQ`;
   });
   // Modo foco: sem extensão não dá para bloquear outros sites; o que
   // dá é registrar as saídas da aba durante o foco e avisar na volta.
@@ -1167,11 +1146,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const semSessao = !estado;
   const fim = !!estado && concluido(estado) && estado.estudadoBaseMs > 0;
   const fasesAtuais = estado ? fasesDe(estado) : fasesDaConfig(config);
+  const metaAtual = estado ? metaDe(estado) : metaDaConfig(config);
   const fase = estado && !concluido(estado) ? fasesAtuais[estado.faseIdx] : null;
   const restanteBruto = estado ? restanteMs(estado, agora) : 0;
   const restante = duracaoFaseAtual(estado) > 0
     ? Math.min(restanteBruto, duracaoFaseAtual(estado)) : restanteBruto;
   const estudado = estado ? estudadoMs(estado, agora) : 0;
+  const faltando = estado ? faltandoMs(estado, agora) : metaAtual;
   const corBase = CORES[fim ? "fim" : !fase ? "parado" : estado && !estado.rodando ? "parado" : fase.tipo];
   // Últimos 10min do bloco: cor esquenta âmbar→laranja→vermelho e pulsa.
   const alerta10 = emAlerta10Min(fase?.tipo ?? null, !!estado?.rodando, restante);
@@ -1182,19 +1163,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const calor = calorEsfera(fim ? null : fase?.tipo ?? null, restante,
     fase && estado ? duracaoFase(estado.faseIdx, fasesAtuais) : 0);
   const fracaoFase = fase ? 1 - restante / duracaoFase(estado!.faseIdx, fasesAtuais) : fim ? 1 : 0;
-  // Exibição da meta: a da própria pessoa. Sem meta definida, nada de
-  // denominador/"falta 3h" inventado — só o tempo feito. Com meta
-  // própria (ex.: 2h), é ela que aparece, não as 3h do ciclo padrão.
-  const semMeta = metaDiaMin <= 0;
-  const metaDiaMs = metaDiaMin * 60000;
-  const faltaMetaMs = Math.max(0, metaDiaMs - estudado);
-  const fracaoExibida = semMeta ? fracaoFase
-    : Math.min(1, Math.max(0, estudado / metaDiaMs));
-  const rotuloBola = fim ? (semMeta ? "✓" : `${fmtHoras(metaDiaMs)} ✓`)
-    : fase ? fmtRelogio(restante) : (semMeta ? "—" : fmtHoras(metaDiaMs));
-  const textoFeitoFalta = semMeta
-    ? `Feito ${fmtHoras(estudado)} · sem meta definida`
-    : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltaMetaMs)}`;
+  const fracaoMeta = metaAtual ? estudado / metaAtual : 0;
 
   // Sincroniza a janela flutuante a cada tick: relógio, fase,
   // disciplina, barra e botão pausar/retomar sempre atuais.
@@ -1204,15 +1173,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     els.disciplina.textContent = disciplinaTimer;
     els.fase.textContent = fim ? "Sessão concluída"
       : fase ? fase.rotulo : "Pronto para estudar";
-    els.tempo.textContent = fim ? fmtHoras(estudado)
+    els.tempo.textContent = fim ? fmtHoras(metaAtual)
       : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
-      : semMeta ? fmtHoras(estudado) : fmtHoras(metaDiaMs);
+      : fmtHoras(metaAtual);
     els.tempo.style.color = corAlerta || "#ffffff";
-    els.barra.style.width = `${Math.round(Math.min(1, Math.max(0, fracaoExibida)) * 100)}%`;
+    els.barra.style.width = `${Math.round(Math.min(1, Math.max(0, fracaoMeta)) * 100)}%`;
     els.barra.style.background = fase?.tipo === "pausa" ? "#34d399" : "#a78bfa";
     els.botao.textContent = !estado || fim ? "▶ Iniciar"
       : estado.rodando ? "⏸ Pausar" : "▶ Retomar";
-    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · Editalize`; } catch {}
+    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · BancoIQ`; } catch {}
   });
 
   // anel de progresso (SVG)
@@ -1344,27 +1313,20 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <label className={rotuloCampo}>
         Disciplina
         <select aria-label="Disciplina para estudar" value={disciplinaTimer}
-          onChange={e => { setDisciplinaSel(e.target.value); setEscolhaManual(true);
+          onChange={e => { setDisciplinaSel(e.target.value);
             try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
             if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
           className={campoSelect}>
           {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
             .map(d => <option key={d} value={d}>{d}</option>)}
         </select>
-        {disciplinaAtual && disciplinaTimer !== disciplinaAtual && (
-          <button type="button" className="mt-1.5 w-full rounded-full bg-white/15 px-3 py-2 text-xs font-bold text-white ring-1 ring-white/25 hover:bg-white/25"
-            onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
-              try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
-              if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
-            Voltar à matéria do dia: {disciplinaAtual}
-          </button>)}
       </label>
       <label className={rotuloCampo}>
         Modo do timer
         <select aria-label="Modo do timer" value={config.modo}
           onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
           className={campoSelect}>
-          <option value="cronograma">{metaEh3h ? "Cronograma 3h (50+10)" : "Cronograma em blocos (50+10)"}</option>
+          <option value="cronograma">Cronograma 3h (50+10)</option>
           <option value="progressiva">Contagem progressiva</option>
           <option value="regressiva">Contagem regressiva</option>
           <option value="pomodoro">Pomodoro</option>
@@ -1430,7 +1392,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
           className="mt-2 min-h-11 w-full rounded-xl border border-white/40 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-violet-300"/>
         <p className="mt-1.5 text-[13px] leading-5 text-white/75">
-          Sem extensão no navegador, o Editalize não bloqueia outros sites.
+          Sem extensão no navegador, o BancoIQ não bloqueia outros sites.
           O modo foco registra as saídas da aba e avisa na volta
           {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
         </p>
@@ -1512,21 +1474,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      {disciplinaAtual && disciplinaTimer !== disciplinaAtual && !(recolherEfetivo && barraRecolhida) && (
-        <button type="button" title={`Voltar à matéria do dia: ${disciplinaAtual}`}
-          className="absolute -top-11 left-3 z-10 max-w-[min(420px,90%)] truncate rounded-full border border-violet-300 bg-violet-100 px-3.5 py-2 text-xs font-bold text-violet-800 shadow-lg hover:bg-violet-200 dark:border-violet-400/40 dark:bg-[#2d2054] dark:text-violet-100 dark:hover:bg-[#3a2a6b]"
-          onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
-            try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
-            if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
-          Voltar à matéria do dia: {disciplinaAtual}
-        </button>)}
-      <div className="flex items-center justify-between gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-5">
+      <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
-            {rotuloParaEstudar}
+            Para estudar
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
-            onChange={e => { setDisciplinaSel(e.target.value); setEscolhaManual(true);
+            onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
             className="cronometro-barra-select min-h-9 max-w-[148px] truncate min-[1400px]:max-w-[220px] rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
@@ -1548,7 +1502,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           className="flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-sm font-bold text-slate-900 hover:bg-slate-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15">
           <Timer size={16}/> {fim ? "concluído" : fase
             ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
-            : semMeta ? fmtHoras(estudado) : fmtHoras(metaDiaMs)}
+            : fmtHoras(metaAtual)}
         </button>
         <button aria-label="Cronômetro em tela cheia" onClick={() => setTelaCheia(true)}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
@@ -1573,13 +1527,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {recolhida ? <Maximize2 size={16}/> : <Minimize2 size={16}/>}</button>
         <div className="shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 min-[1400px]:text-sm">
           Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
-          <span className="text-slate-500 dark:text-slate-400">{semMeta
-            ? " · sem meta definida" : ` / ${fmtHoras(metaDiaMs)}`}</span>
+          <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span>
         </div>
         {config.focoAtivo && estado?.rodando && (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">
             <Crosshair size={12}/> Foco{saidasFoco ? ` · ${saidasFoco} saída(s)` : ""}
           </span>)}
+        <span className="flex-1"/>
         {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
           className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
           <ListChecks size={16}/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
@@ -1602,8 +1556,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           top: Math.min(Math.max(8, posClamp.y), Math.max(8, vh - 54 - reservaInferior)) }}>
         {icone}
         <span className="whitespace-nowrap font-mono font-bold leading-none"
-          style={{ fontSize: rotuloBola.length >= 7 ? 9.5 : 11 }}>
-          {rotuloBola}
+          style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7 ? 9.5 : 11 }}>
+          {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
         </span>
       </button>
     ) : (
@@ -1611,8 +1565,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       className={`group fixed z-[80] transition-[opacity,transform] duration-200 ${painel || modalExterno ? "pointer-events-none scale-75 opacity-0" : "pointer-events-none"}`}
       style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam }}>
       <button type="button" aria-label={fase
-          ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco${semMeta ? "" : ` e ${fmtHoras(faltaMetaMs)} para a sua meta`}. Toque para detalhes, arraste para mover.`
-          : semMeta ? "Cronômetro de estudos em blocos, sem meta diária definida. Toque para abrir, arraste para mover." : `Cronômetro de estudos, meta de ${fmtHoras(metaDiaMs)}. Toque para abrir, arraste para mover.`}
+          ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover.`
+          : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover."}
         onPointerDown={aoPressionar} onPointerMove={aoMover}
         onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
         onClick={() => { if (Date.now() > cliqueSuprimidoAte.current) alternarPainel(); }}
@@ -1639,9 +1593,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <span className="cronometro-miolo absolute inset-0 z-10 flex flex-col items-center justify-center px-1 text-center" style={{ gap: 2 }}>
           <span aria-hidden className="leading-none text-white">{icone}</span>
           <span className="whitespace-nowrap font-mono font-bold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
-            style={{ fontSize: rotuloBola.length >= 7
+            style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7
               ? (tam < 80 ? 12 : 13.5) : (tam < 80 ? 15.5 : 17) }}>
-            {rotuloBola}
+            {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
           </span>
           <span className="max-w-[86%] whitespace-nowrap font-bold uppercase leading-none text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
             style={{ fontSize: tam < 80 ? 8.5 : 9.5, letterSpacing: "0.04em" }}>
@@ -1701,13 +1655,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {/* cabeçalho fixo */}
           <div className="w-full shrink-0 px-2 pt-1 text-center">
             <div className="mx-auto mt-0.5 max-w-full text-balance break-words font-bold leading-snug text-white" style={{ fontSize: Math.max(15, Math.min(22, larguraCartao * 0.044)) }}>
-              {fim ? "Sessão concluída" : fase ? fase.rotulo
-                : semMeta ? "Sessão de estudos · sem meta definida"
-                : `Meta: ${fmtHoras(metaDiaMs)} de estudo`}
+              {fim ? "Sessão concluída" : fase ? fase.rotulo : `Meta: ${fmtHoras(metaAtual)} de estudo`}
             </div>
             <div className="mt-0.5 font-mono font-bold leading-none text-white"
               style={{ fontSize: Math.max(36, Math.min(64, larguraCartao * 0.12)), ...(corAlerta ? { color: corAlerta } : {}) }}>
-              {fim ? fmtHoras(estudado) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : semMeta ? fmtHoras(estudado) : fmtHoras(metaDiaMs)}
+              {fim ? fmtHoras(metaAtual) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : fmtHoras(metaAtual)}
             </div>
             <div className="mx-auto mt-1 max-w-full text-balance break-words font-bold leading-snug text-white/90" style={{ fontSize: Math.max(13, Math.min(19, larguraCartao * 0.038)) }}>{disciplinaTimer}</div>
           </div>
@@ -1719,7 +1671,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               className="cronometro-miolo-rolagem min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-3 pt-2 text-center">
             <div className="font-semibold text-white/80" style={{ fontSize: Math.max(13, Math.min(17, larguraCartao * 0.034)) }}>
               {semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ")
-                : textoFeitoFalta}
+                : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
             </div>
             {vistaBola === "principal" && <>
             <div className="mt-2 flex flex-wrap justify-center gap-1.5" aria-label="Fases da sessão">
@@ -1734,7 +1686,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             </div>
             <div className="mx-auto mt-2.5 h-3 w-[92%] overflow-hidden rounded-full bg-white/20" aria-hidden>
               <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
-                style={{ width: `${Math.round(fracaoExibida * 100)}%`,
+                style={{ width: `${Math.round(fracaoMeta * 100)}%`,
                   ...(corAlerta ? { backgroundColor: corAlerta } : {}) }}/>
             </div>
             </>}
@@ -1835,16 +1787,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {fim ? "Sessão concluída" : fase ? fase.rotulo : "Pronto para estudar"}</div>
         <div className="font-mono font-bold leading-none tabular-nums"
           style={{ fontSize: "clamp(72px, 18vw, 190px)" }}>
-          {fim ? fmtHoras(estudado) : fase
+          {fim ? fmtHoras(metaAtual) : fase
             ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
-            : semMeta ? fmtHoras(estudado) : fmtHoras(metaDiaMs)}
+            : fmtHoras(metaAtual)}
         </div>
         <div className="h-2.5 w-[min(560px,86vw)] overflow-hidden rounded-full bg-white/15" aria-hidden>
           <div className="h-full rounded-full bg-white transition-all duration-500"
-            style={{ width: `${Math.round(fracaoExibida * 100)}%` }}/>
+            style={{ width: `${Math.round(fracaoMeta * 100)}%` }}/>
         </div>
         <div className="text-sm font-medium text-white/80">
-          {textoFeitoFalta}
+          Feito {fmtHoras(estudado)} · falta {fmtHoras(faltando)}
           {config.focoAtivo && estado?.rodando
             ? ` · modo foco${saidasFoco ? ` · ${saidasFoco} saída(s) da aba` : ""}` : ""}
         </div>

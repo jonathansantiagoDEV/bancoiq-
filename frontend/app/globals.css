@@ -1512,3 +1512,22 @@ html.dark .assuntos-classificar{background-color:#221a3f;border-color:rgba(167,1
 html.dark .assuntos-classificar h2{color:#f5f3ff;}
 html.dark .assuntos-classificar p{color:#d8ccff;}
 html.dark .assuntos-classificar button{background-color:#2e2452;color:#ede9fe;border-color:rgba(167,139,250,.55);}
+
+/* v17.16n: nome Editalize no topo/sidebar/landing; foco de teclado
+   visivel em tudo que recebe foco; pilulas/botoes redondos com alvo
+   >=44px no toque; barra inferior 320-430 com rotulo visivel. */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,
+textarea:focus-visible,[tabindex]:focus-visible,[role="button"]:focus-visible{
+  outline:3px solid #7c3aed;outline-offset:2px;}
+html.dark button:focus-visible,html.dark a:focus-visible,html.dark input:focus-visible,
+html.dark select:focus-visible,html.dark textarea:focus-visible,
+html.dark [tabindex]:focus-visible{outline-color:#c4b5fd;}
+button[aria-pressed]{min-height:44px;}
+@media(pointer:coarse){button.rounded-full{min-height:44px;}}
+@media(max-width:430px){
+  .menu-inferior{left:8px;right:8px;}
+  nav[aria-label="Menu"] button{min-height:56px;min-width:44px;}
+  nav[aria-label="Menu"] button>span:first-child{width:44px;max-width:100%;}
+  nav[aria-label="Menu"] button>span:last-child{display:block;white-space:normal;
+    overflow:visible;text-overflow:clip;font-size:11px;line-height:1.15;}
+}
