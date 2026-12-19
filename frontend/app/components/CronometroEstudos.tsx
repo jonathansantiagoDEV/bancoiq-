@@ -1351,6 +1351,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
             .map(d => <option key={d} value={d}>{d}</option>)}
         </select>
+        {disciplinaAtual && disciplinaTimer !== disciplinaAtual && (
+          <button type="button" className="mt-1.5 w-full rounded-full bg-white/15 px-3 py-2 text-xs font-bold text-white ring-1 ring-white/25 hover:bg-white/25"
+            onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
+              try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
+              if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
+            Voltar à matéria do dia: {disciplinaAtual}
+          </button>)}
       </label>
       <label className={rotuloCampo}>
         Modo do timer

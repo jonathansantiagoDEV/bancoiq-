@@ -320,6 +320,8 @@ export default function Home() {
   if(TELA_POR_ROTA[rotaDoHash()]) return false;
   return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1";
 }catch{ return true; } });
+ const [montou,setMontou] = useState(false);
+ useEffect(()=>{ setMontou(true); },[]);
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [onboarding,setOnboarding] = useState<null|{passo:1|2;modo:"dpe"|"explorar"}>(null); // primeira entrada do visitante novo
  const [onbHoras,setOnbHoras] = useState("");
@@ -1502,7 +1504,7 @@ export default function Home() {
     <p className="mt-1 text-sm leading-6 text-slate-500">A plataforma se organiza pelo seu edital: matérias, objetivos, contagem até a prova e simulado. Dá para trocar depois em Minha conta.</p>
     <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
       <span className="block font-extrabold text-slate-900">DPE-PB · Técnico da Defensoria</span>
-      <span className="text-sm text-slate-500">Banca FCC · prova em 28/02/2027 · edital já mapeado</span>
+      <span className="text-sm text-slate-500">Banca FCC · prova prevista para 28/02/2027 (cronograma do edital) · edital já mapeado</span>
     </button>
     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); if(!concursoForm.nome.trim()) return;
       salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias:concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean)});}}>
@@ -1791,7 +1793,7 @@ export default function Home() {
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano e sem cadeado.</p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
-     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="sticky bottom-0 z-10 mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-[0_-10px_18px_rgba(255,255,255,0.95)] hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>);
@@ -1838,6 +1840,11 @@ export default function Home() {
     </>}
    </div>
   </div>);
+ // Sem flash de landing: o servidor não lê o aparelho e entregava a
+ // landing; o cliente corrigia para a última tela em ~2s (14:18 item 4).
+ // Comportamento assumido: visitante novo fica na landing legível;
+ // quem já entrou vai direto para a última tela, sem landing piscando.
+ if(!montou) return <main className="grid min-h-[100dvh] place-items-center bg-[#120b2e] text-white"><div className="text-center"><div className="text-2xl font-extrabold tracking-tight">Editalize</div><p className="mt-1 text-sm text-violet-200">Carregando…</p></div></main>;
  if(mostrarLanding) return <><Landing concurso={concurso} logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
@@ -1852,7 +1859,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15q</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15r</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -1998,7 +2005,7 @@ export default function Home() {
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid gap-2 text-sm leading-6 sm:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>30min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros (lei e artigo nas questões já classificadas). Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div>}

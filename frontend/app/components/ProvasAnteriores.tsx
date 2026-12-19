@@ -258,7 +258,9 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   onMontar: (ids: number[], titulo: string) => void;
 }) {
   const [filtros, setFiltros] = useState<Filtros>(VAZIO);
-  const [facetas, setFacetas] = useState<Facetas | null>(null);
+  const [facetas, setFacetas] = useState<Facetas | null>(() => {
+    try { const c = JSON.parse(localStorage.getItem("bancoiq_provas_facetas") || "null");
+      return c && typeof c.total === "number" ? c : null; } catch { return null; } });
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   // Catálogo de provas oficiais: pesquisar -> importar -> treinar, sem
@@ -266,12 +268,16 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const [busca, setBusca] = useState("");
   const [nivelCat, setNivelCat] = useState("");
   const [anoCat, setAnoCat] = useState("");
-  const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(() => {
+    try { const c = JSON.parse(localStorage.getItem("bancoiq_provas_catalogo") || "null");
+      return c && Array.isArray(c.provas) ? c : null; } catch { return null; } });
   const [carregandoCat, setCarregandoCat] = useState(true);
   const [erroCat, setErroCat] = useState("");
   const [importando, setImportando] = useState("");
   const [resultadoCat, setResultadoCat] = useState<Record<string, string>>({});
   const seqCatalogo = useRef(0);
+  const catalogoRef = useRef<Catalogo | null>(null); catalogoRef.current = catalogo;
+  const facetasRef = useRef<Facetas | null>(null); facetasRef.current = facetas;
   const seqFacetas = useRef(0);
 
   const buscarCatalogo = useCallback(async () => {
@@ -289,10 +295,13 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       const dados = await r.json();
       if (seq !== seqCatalogo.current) return; // resposta velha: ignora
       setCatalogo(dados);
+      try { localStorage.setItem("bancoiq_provas_catalogo", JSON.stringify(dados)); } catch {}
       setErroCat("");
     } catch (e) {
       if (seq !== seqCatalogo.current) return;
-      setErroCat(e instanceof DOMException && e.name === "AbortError"
+      setErroCat(catalogoRef.current
+        ? "Não consegui atualizar o catálogo agora — mostrando os últimos números conhecidos deste aparelho. Toque em Tentar de novo."
+        : e instanceof DOMException && e.name === "AbortError"
         ? "O catálogo demorou mais de 30 segundos e a espera foi encerrada. Toque em Tentar de novo."
         : "Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
     } finally { if (seq === seqCatalogo.current) setCarregandoCat(false); }
@@ -333,10 +342,14 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       const dados = await r.json();
       if (seq !== seqFacetas.current) return;
       setFacetas(dados);
+      if (!Object.values(f).some(Boolean)) {
+        try { localStorage.setItem("bancoiq_provas_facetas", JSON.stringify(dados)); } catch {} }
       setErro("");
     } catch (e) {
       if (seq !== seqFacetas.current) return;
-      setErro(e instanceof DOMException && e.name === "AbortError"
+      setErro(facetasRef.current
+        ? "Não consegui atualizar as contagens agora — mostrando os últimos números conhecidos deste aparelho. Toque em Tentar de novo."
+        : e instanceof DOMException && e.name === "AbortError"
         ? "Os filtros demoraram mais de 30 segundos e a espera foi encerrada. Toque em Tentar de novo."
         : "Não consegui carregar os filtros agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
     } finally { if (seq === seqFacetas.current) setCarregando(false); }

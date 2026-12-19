@@ -1536,3 +1536,10 @@ html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
 @media (min-width: 1024px) {
   main.app-shell > .conteudo-app > .conteudo-interno { padding-right: 118px; }
 }
+
+/* v17.15r: menu troca de destaque na hora. A transição global de
+   `button` (background .16s) deixava o item anterior lilás/roxo por
+   instantes junto do atual (fiscalização 14:18, item 2). */
+.menu-item { transition: none !important; }
+.menu-item:hover:not(.ativo) { background-color: #f5f0ff; }
+.dark .menu-item:hover:not(.ativo) { background-color: #1d1736; }

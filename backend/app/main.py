@@ -1234,9 +1234,27 @@ def provas_catalogo(q: str = Query("", max_length=120),
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     provas = catalogo.filtrar(catalogo.carregar_catalogo(), q=q, nivel=nivel_norm, ano=ano)
+    # 2 consultas agrupadas no lugar de até 46 (2 por prova): com o pool
+    # apertado, o N+1 estourava os 30s do cliente (fiscalização 14:18).
+    donos = _owners(db, aluno)
+    por_arquivo = dict(
+        db.query(SourceFile.original_name, func.count(Question.id))
+        .join(Question, Question.source_file_id == SourceFile.id)
+        .filter(Question.owner_id.in_(donos))
+        .group_by(SourceFile.original_name).all())
+    por_orgao = {
+        (orgao or "", cargo or "", ano_q): n
+        for orgao, cargo, ano_q, n in
+        db.query(Question.orgao, Question.cargo, Question.year,
+                 func.count(Question.id))
+        .filter(Question.owner_id.in_(donos),
+                Question.fonte == "oficial_fcc")
+        .group_by(Question.orgao, Question.cargo, Question.year).all()}
     itens = []
     for p in provas:
-        no_acervo = _prova_no_acervo(db, p, aluno)
+        no_acervo = (por_arquivo.get(p.get("arquivo_preparado", ""), 0)
+                     or por_orgao.get((p.get("orgao", ""), p.get("cargo", ""),
+                                       p.get("ano")), 0))
         itens.append({**p, "ja_no_acervo": no_acervo > 0, "questoes_no_acervo": no_acervo})
     todas = catalogo.carregar_catalogo()
     return {
@@ -1921,13 +1939,30 @@ def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(
     return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
 
 
+_CACHE_FACETAS: dict = {}
+
+
 @app.get("/questions/facetas")
 def questions_facetas(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Valores distintos + contagem por filtro (disciplina, assunto, banca,
     ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
     ids do filtro atual — para a tela mostrar a contagem antes de começar.
     A contagem de cada dimensão reflete os OUTROS filtros ativos."""
-    return metadados.facetas(db, _owners(db, aluno), filtros)
+    # Cache curto em memória: são 9 contagens agrupadas por chamada e a
+    # tela pede a cada filtro; 60s segura a rajada sem esconder mudança
+    # por muito tempo (importação limpa o cache, ver importar_prova_catalogo).
+    import time as _time
+    donos = tuple(sorted(_owners(db, aluno)))
+    chave = (donos, tuple(sorted((filtros or {}).items())))
+    agora = _time.time()
+    guardado = _CACHE_FACETAS.get(chave)
+    if guardado and agora - guardado[0] < 60:
+        return guardado[1]
+    resultado = metadados.facetas(db, list(donos), filtros)
+    if len(_CACHE_FACETAS) > 64:
+        _CACHE_FACETAS.clear()
+    _CACHE_FACETAS[chave] = (agora, resultado)
+    return resultado
 
 
 @app.get("/questions/sessao", response_model=list[QuestionOut])

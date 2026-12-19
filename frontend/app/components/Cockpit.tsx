@@ -95,7 +95,7 @@ const rotuloTopico = (t: { disciplina: string; topico: string }) =>
   ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina)
     ? "Assuntos a classificar" : t.topico;
 const fmtDuracao = (min: number) => min >= 60
-  ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min}min`;
+  ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min} min`;
 
 function alunoLocal() {
   try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; }
