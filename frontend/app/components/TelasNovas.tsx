@@ -603,7 +603,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         ["Tentativas",String(tentativas),"respostas contando repetições"],
         ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
         ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?`${p.stats?.correct??0} ${plural(p.stats?.correct??0,"certa","certas")} em ${tentativas} ${plural(tentativas,"tentativa","tentativas")}`:"nasce da primeira questão"],
-        ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)}min${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
+        ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)} min ${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className={titulo}>Sessões de estudo</h1><p className={sub}>Tempo registrado pelo cronômetro e questões do seu progresso real. Tudo grátis, sem cadeado.</p></div>
@@ -1317,7 +1317,7 @@ function Vespera(p:Props & {dias:number}){
             <p className="mt-1 text-sm leading-6 text-slate-600">
               {!temData ? "A data da prova ainda não está definida no seu concurso: quando ela existir, a lista de véspera abre nas semanas finais; até lá, ela só acumula seus erros, grifos e revisões vencidas."
               : aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
-              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova ({dataProvaBR(p.concurso ?? null)}). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
+              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova prevista em ${dataProvaBR(p.concurso ?? null)}. A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">

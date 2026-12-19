@@ -1268,6 +1268,7 @@ export default function Home() {
    }catch(e){ setContaMsg(e instanceof TypeError ? "Sem conexão com o servidor. Tente novamente." : (e instanceof Error ? e.message : "Não foi possível salvar o nome.")); }
    finally{ setSalvandoNome(false); }
  };
+ const nomeExibicaoConta = (n?: string | null) => (n || "").trim().replace(/\S+/g, w => /^(de|da|do|das|dos|e)$/i.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1));
  const inicialConta = (usuario?.nome || usuario?.email || "B").trim().charAt(0).toUpperCase();
  const [enviandoFoto,setEnviandoFoto] = useState(false);
  const salvarFotoConta = async (foto:string) => {
@@ -1550,7 +1551,7 @@ export default function Home() {
         </label>
        </div>
        <div className="min-w-0">
-        <div className="truncate text-sm font-extrabold text-slate-900">{usuario.nome || "Minha conta"}</div>
+        <div className="truncate text-sm font-extrabold text-slate-900">{nomeExibicaoConta(usuario.nome) || "Minha conta"}</div>
         <div className="truncate text-xs text-slate-500">{usuario.email}</div>
         <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Tudo grátis</span>
        </div>
@@ -1859,7 +1860,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15w</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15x</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -1878,7 +1879,7 @@ export default function Home() {
       <div className="space-y-0.5">
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} data-tour={`nav-${id}`} onClick={e=>{setView(id); e.currentTarget.blur();}} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
-         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
+         className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left ${view===id?"ativo":""}`}>
          <span className="grid w-6 shrink-0 place-items-center"><Icon size={22}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
          {id==="revisoes" && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
@@ -1891,7 +1892,7 @@ export default function Home() {
     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
-      <span className="block truncate text-[14px] font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
+      <span className="block truncate text-[14px] font-semibold leading-tight">{usuario ? (nomeExibicaoConta(usuario.nome) || usuario.email) : "Entrar ou criar conta"}</span>
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
@@ -1909,7 +1910,7 @@ export default function Home() {
      <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10"><CircleHelp size={18}/></button>
      <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10"><Search size={18}/></button>
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10">{temaIcon}</button>
-     <button onClick={()=>abrirConta("entrar")} title={usuario ? (usuario.nome || usuario.email) : "Entrar"} aria-label={usuario ? `Minha conta: ${usuario.nome || usuario.email}` : "Entrar"} className="flex min-w-0 max-w-[96px] items-center gap-1 rounded-full bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white min-[430px]:max-w-[130px] min-[430px]:gap-1.5 min-[430px]:px-3"><CircleUserRound size={16} className="shrink-0"/><span className="min-w-0 truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+     <button onClick={()=>abrirConta("entrar")} title={usuario ? (usuario.nome || usuario.email) : "Entrar"} aria-label={usuario ? `Minha conta: ${usuario.nome || usuario.email}` : "Entrar"} className="flex min-w-0 max-w-[96px] items-center gap-1 rounded-full bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white min-[430px]:max-w-[130px] min-[430px]:gap-1.5 min-[430px]:px-3"><CircleUserRound size={16} className="shrink-0"/><span className="min-w-0 truncate">{usuario ? (nomeExibicaoConta(usuario.nome).split(" ")[0] || usuario.email) : "Entrar"}</span></button>
     </div>
    </div>
   </header>

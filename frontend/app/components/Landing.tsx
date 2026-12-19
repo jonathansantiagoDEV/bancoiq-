@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15w</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15x</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -108,7 +108,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
             ? <button onClick={onVoltarApp} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
-                Voltar ao estudo{nomeUsuario ? `, ${nomeUsuario.split(" ")[0]}` : ""} <ArrowRight size={16} />
+                Voltar ao estudo{nomeUsuario ? `, ${nomeUsuario.trim().split(" ")[0].charAt(0).toUpperCase() + nomeUsuario.trim().split(" ")[0].slice(1)}` : ""} <ArrowRight size={16} />
               </button>
             : <button onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
                 Criar conta grátis <ArrowRight size={16} />

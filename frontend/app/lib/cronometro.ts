@@ -266,7 +266,7 @@ export function fmtRelogio(ms: number): string {
 export function fmtHoras(ms: number): string {
   const min = Math.round(Math.max(0, ms) / 60000);
   const h = Math.floor(min / 60), m = min % 60;
-  if (h === 0) return `${m}min`;
+  if (h === 0) return `${m} min`;
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
 }
 

@@ -67,8 +67,8 @@ const hms = (s: number) => {
   return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 const tempoLegivel = (s: number | null) => s === null ? "—"
-  : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}min`
-  : `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, "0")}s`;
+  : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min`
+  : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}s`;
 const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais FCC"
   : f === "inedita" ? "inéditas" : f === "material_john" ? "do seu material" : "sem etiqueta";
 
