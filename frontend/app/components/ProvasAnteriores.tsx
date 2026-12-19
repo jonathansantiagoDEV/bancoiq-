@@ -278,10 +278,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     const seq = ++seqCatalogo.current;
     setCarregandoCat(true);
     try {
+      // Catálogo inteiro numa carga só; busca/nível/ano filtram no
+      // cliente (provasFiltradas). Antes cada tecla refazia a chamada e
+      // limpar a busca piscava "0 provas · atualizando…" com a lista
+      // filtrada velha até a resposta chegar.
       const params = new URLSearchParams();
-      if (busca.trim()) params.set("q", busca.trim());
-      if (nivelCat) params.set("nivel", nivelCat);
-      if (anoCat) params.set("ano", anoCat);
       params.set("aluno", (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })());
       const r = await fetchComTimeout(`${api}/provas/catalogo?${params.toString()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }, 30000);
       if (!r.ok) throw new Error();
@@ -295,7 +296,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         ? "O catálogo demorou mais de 30 segundos e a espera foi encerrada. Toque em Tentar de novo."
         : "Não consegui carregar o catálogo de provas agora. O servidor pode estar acordando — toque em Tentar de novo em instantes.");
     } finally { if (seq === seqCatalogo.current) setCarregandoCat(false); }
-  }, [api, authToken, busca, nivelCat, anoCat]);
+  }, [api, authToken]);
 
   useEffect(() => {
     const t = window.setTimeout(buscarCatalogo, 300);
@@ -428,7 +429,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
         <span className="relative mt-1 block">
-          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
+          <input type="text" inputMode="search" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
             className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 text-sm text-slate-800" />
           {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
             className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}
@@ -457,7 +458,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
           <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
           {[0,1].map(i => <div key={i} className="h-10 animate-pulse rounded-xl bg-slate-100" />)}</div>}
-        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
+        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")} no catálogo importável{carregandoCat ? " · atualizando…" : ""} — catálogo é a lista de provas para importar, não o acervo já importado.</p>}
         {catalogo && provasFiltradas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
         {provasFiltradas.map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -547,9 +548,9 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     </div>
 
     <div className={card} aria-live="polite">
-      <div className="text-sm text-slate-500">Questões neste filtro</div>
+      <div className="text-sm text-slate-500">Questões neste filtro{temFiltro ? "" : " (sem filtro: acervo inteiro já importado)"}</div>
       <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : fmtMilhar(facetas.total)}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
-      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é só dos seus erros","são só dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
+      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é dos seus erros","são dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
       <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela você escolhe o tamanho da sessão (10/20/50/todas), embaralhar questões/alternativas e o modo (todas, só meus erros ou só não respondidas) — a sessão só traz questões deste filtro.</p>
       <button disabled={!facetas || facetas.total === 0 || carregando} onClick={() => onMontar(ids, titulo)}
         className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-semibold ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>

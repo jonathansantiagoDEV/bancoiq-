@@ -208,14 +208,14 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
-    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}`).then((j) => {
+    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${disciplinaGenerica ? `&disciplina=${encodeURIComponent(disciplinaGenerica)}` : ""}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
       try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
     }).catch((e) => setErro(
       e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
                              : e.message));
-  }, [chamar, authToken]);
+  }, [chamar, authToken, disciplinaGenerica]);
   useEffect(() => { carregar(); }, [carregar]);
   const [blocoCronograma, setBlocoCronograma] = useState<string>("");
   useEffect(() => {
@@ -285,9 +285,10 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const materiaDoDia = presetDpe
-    ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
-    : (disciplinaGenerica || undefined);
+  // FONTE ÚNICA: a matéria de hoje vem da page (disciplinaGenerica =
+  // disciplinaDoDia), igual em Planejamento/Objetivos/cronômetro.
+  const materiaDoDia = disciplinaGenerica || blocoCronograma
+    || (dados.disciplina_do_dia as string | undefined);
   // Visitante sem horas informadas: sem meta definida (nada de 3h
   // inventadas, nem do backend). Logado mantém a meta da conta/3h.
   const metaMin = lerMetaDiariaMinutos(!!authToken, dados.meta_minutos);

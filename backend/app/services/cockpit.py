@@ -467,7 +467,8 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
 
 
 # ------------------------------------------------------------------- Hoje
-def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180) -> dict:
+def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
+         disciplina_do_dia: str = "") -> dict:
     """Fila curta do dia dentro da meta de 3h: revisões vencidas, grifos
     para revisar, tópico fraco, matéria do cronograma e tópico novo."""
     agora = _agora(agora)
@@ -528,8 +529,11 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180) -> d
                      "topico": o["topico"]},
             "ids": t["question_ids"][:20],
         })
-    # 4) matéria do cronograma do dia da semana
-    disciplina_dia = CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
+    # 4) matéria principal do dia: fonte única é o front (cronograma
+    # vigente/concurso/explorar); grade por dia da semana é só reserva
+    # para cliente antigo que não manda a disciplina.
+    disciplina_dia = (disciplina_do_dia or "").strip()[:120] or \
+        CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:

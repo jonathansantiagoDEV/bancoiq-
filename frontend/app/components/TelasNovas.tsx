@@ -209,9 +209,10 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-700">
             <Target size={16} className="shrink-0"/> Objetivo principal</div>
           <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
-            {rotuloConcurso(p.concurso ?? null)}</div>
+            {p.concurso ? rotuloConcurso(p.concurso) : "Modo explorar · acervo DPE-PB"}</div>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-            {p.concurso?.dataProva ? `Prova em ${dataProvaBR(p.concurso)}` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
+            {p.concurso?.dataProva ? `Prova em ${dataProvaBR(p.concurso)}` : p.concurso ? "Data da prova a definir" : "Sem concurso definido: o acervo e a grade são os da DPE-PB"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
+          {p.disciplinaDoDia && <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Matéria de hoje: <b>{p.disciplinaDoDia}</b> — a mesma de Hoje, do Planejamento e do cronômetro.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("painel")}
               className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
@@ -363,7 +364,9 @@ function Planejamento(p:Props & {dias:number}){
     : logado ? 6 : 0)));
   const metaHoras = metaSemanalHoras(metaDiaMin, diasEstudo);
   const fmtHorasSemana = (h:number)=>Number.isInteger(h) ? `${h}h` : `${h.toFixed(1).replace(".",",")}h`;
-  const blocos = p.disciplinas.filter(d=>!/não classificado|a classificar/i.test(d));
+  const comQuestoes = new Set(p.questions.map(q=>q.subject));
+  const blocos = p.disciplinas.filter(d=>!/não classificado|a classificar/i.test(d)
+    && (p.questions.length===0 || comQuestoes.has(d) || d===p.disciplinaDoDia));
   const estudar = (d:string)=>{ if(p.estudarDisciplina) p.estudarDisciplina(d); else p.ir("resolver"); };
   // semana atual (segunda a domingo) e progresso real
   const hojeD = new Date(); const seg = new Date(hojeD); seg.setDate(hojeD.getDate()-((hojeD.getDay()+6)%7));
@@ -396,9 +399,11 @@ function Planejamento(p:Props & {dias:number}){
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
   const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono)) : null;
-  const disciplinaHoje = _vigente?.disciplinaPrincipal || gradePadrao[hojeIdx];
-  const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
-    .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
+  // FONTE ÚNICA: a matéria de hoje vem da page (disciplinaDoDia), a
+  // mesma de Hoje/Objetivos/cronômetro. Grade local é só reserva.
+  const disciplinaHoje = p.disciplinaDoDia || _vigente?.disciplinaPrincipal || gradePadrao[hojeIdx];
+  const ordemCiclo = [...new Set([disciplinaHoje,...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
+    .filter(d=>d===disciplinaHoje||blocos.length===0||blocos.includes(d));
   const [feitosNomes,setFeitosNomes] = useLocal<string[]>(`bancoiq_plano_feitos_nomes_${p.dono}`,[]);
   useEffect(()=>{ // migra feitos antigos (por indice) para nomes, uma vez
     if(feitos.length&&!feitosNomes.length&&blocos.length){
@@ -407,12 +412,8 @@ function Planejamento(p:Props & {dias:number}){
   const atualNome = ordemCiclo.find(d=>!feitosNomes.includes(d)) ?? null;
   const feitosNaVolta = ordemCiclo.filter(d=>feitosNomes.includes(d)).length;
   const alternarFeito = (d:string)=>setFeitosNomes(f=>f.includes(d)?f.filter(x=>x!==d):[...f,d]);
-  // Publica o proximo bloco (grade de hoje) para a tela Hoje/cockpit lerem o mesmo.
-  useEffect(()=>{ try{ const payload=JSON.stringify({disciplina:disciplinaHoje,
-      data:isoDia(new Date()),minutos:75,motivo:"Matéria principal de hoje na grade"});
-    localStorage.setItem(`bancoiq_proximo_bloco_${p.dono}`,payload);
-    localStorage.setItem("bancoiq_proximo_bloco_atual",payload); }catch{} },
-    [disciplinaHoje,p.dono]);
+  // Quem publica o próximo bloco é a page (fonte única); o Planejamento
+  // só consome disciplinaDoDia — publicar daqui criava a divergência.
   // Peso real do bloco: questoes e erros da disciplina no seu banco.
   const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
   const pesoDe = (d:string)=>{
@@ -445,11 +446,11 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir um bloco avança a fila para o próximo. Estudar abre questões da disciplina do bloco.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>{minutosPrincipal} min</b>,
+        Matéria de hoje (fonte única de Hoje, Planejamento, Objetivos e cronômetro): <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>{minutosPrincipal} min</b>,{" "}
         {metaDiaMin===180 ? "dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros)"
           : metaDiaMin>0 ? `dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia`
           : "sem meta diária definida, no seu ritmo"}.
-        O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
+        O ciclo começa nela; se você concluir o bloco, a fila avança e o próximo fica rotulado como próximo da fila, sem fingir que é a matéria de hoje.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
         <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===disciplinaHoje?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {minutosBloco(atualNome)} min</div>
@@ -555,7 +556,7 @@ function Planejamento(p:Props & {dias:number}){
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
             {[...new Set([...blocos,...gradePadrao, disc])].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
-          <p className="mt-2 text-xs text-slate-500">{ehHoje?`Próximo bloco: ${minutosBloco(disc)} min desta matéria. `:""}{metaDiaMin===180?"30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.":metaDiaMin>0?`Blocos de 50 min + 10 de descanso, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia.`:"Sem meta diária definida — blocos de 50 min + 10 de descanso, no seu ritmo."}</p>
+          <p className="mt-2 text-xs text-slate-500">{ehHoje?(disc===disciplinaHoje?`Próximo bloco: ${minutosBloco(disc)} min desta matéria. `:`Na grade de hoje: ${disc}. Bloco vigente (fonte única): ${disciplinaHoje}, ${minutosBloco(disciplinaHoje)} min. `):""}{metaDiaMin===180?"30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.":metaDiaMin>0?`Blocos de 50 min + 10 de descanso, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia.`:"Sem meta diária definida — blocos de 50 min + 10 de descanso, no seu ritmo."}</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
       </div>
@@ -1384,7 +1385,7 @@ function Revisoes(p:Props & {revisao:any}){
     <div><h1 className={titulo}>Revisões</h1><p className={sub}>Repetição espaçada dos seus erros: 1, 3, 7 e 15 dias.</p></div>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <Kpi rotulo="Vencidas hoje" valor={r?String(r.vencidas??0):"carregando"} dica={r?((r.vencidas??0)>0?"revisar hoje é o que fixa":"nada vencido agora"):"buscando sua fila…"}/>
-      <Kpi rotulo="Na fila" valor={r?String(r.total_fila??r.total??r.na_fila??0):"carregando"} dica="questões na repetição espaçada"/>
+      <Kpi rotulo="Na fila" valor={r?String(r.total_fila??r.total??r.na_fila??0):"carregando"} dica={r?`${plural(r.total_fila??r.total??r.na_fila??0,"questão","questões")} na repetição espaçada`:"questões na repetição espaçada"}/>
       <Kpi rotulo="Erros registrados" valor={String(p.history?.error_ids?.length??0)} dica={(p.history?.error_ids?.length??0)?"alimentam a fila e a véspera":"aparece quando você errar a primeira questão"}/>
       <Kpi rotulo="Próxima revisão" valor={vencidas>0?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
         dica={vencidas>0?`${vencidas} ${plural(vencidas,"vencida esperando","vencidas esperando")}.`

@@ -366,7 +366,7 @@ h1 { letter-spacing: -0.02em; }
 .dark .shadow-sm { box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #23232f; }
 /* menu: hover realça nome + fundo, suave */
-.menu-item { font-size: 13.5px; transition: background-color .18s ease, color .18s ease, transform .18s ease; }
+.menu-item { font-size: 13.5px; transition: color .18s ease, transform .18s ease; } /* fundo troca na hora: sem resíduo do item anterior */
 .menu-item:hover { background-color: #f3efff; color: #4c1d95; }
 .menu-item:hover .menu-nome { font-weight: 700; }
 .dark .menu-item { color: #b3b0c4; }

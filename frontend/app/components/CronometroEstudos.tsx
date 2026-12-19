@@ -25,7 +25,7 @@ import { concluidosCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
 const CHAVE = "bancoiq_cronometro_estudos";
 // v2: posição legada (meio da tela/fora da borda) não é herdada;
    // a bolinha renasce no dock seguro e a escolha nova é respeitada.
-const CHAVE_POS = "bancoiq_cronometro_pos_v2";
+const CHAVE_POS = "bancoiq_cronometro_pos_v3"; // v3: posição antiga sobre conteúdo não é herdada; renasce no dock
 const CHAVE_PREFS = "bancoiq_cronometro_alertas";
 const CHAVE_RECOLHIDA = "bancoiq_cronometro_recolhida";
 
@@ -377,6 +377,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   }, [dono]);
   const disciplinaTimer = (escolhaManual && disciplinaSel) || estado?.disciplina
     || disciplinaAtual || disciplinaSel || "Sessão de estudos";
+  // Divergência rotulada: sessão pausada/escolha manual vence a matéria
+  // de hoje, mas a tela diz isso em vez de fingir fonte única.
+  const rotuloParaEstudar = disciplinaAtual && disciplinaTimer !== disciplinaAtual
+    ? (escolhaManual ? "Para estudar · sua escolha" : "Para estudar · sua sessão")
+    : "Para estudar";
   const [barraRecolhida, setBarraRecolhida] = useState(false);
   const fecharBtnRef = useRef<HTMLButtonElement | null>(null);
   const mioloRef = useRef<HTMLDivElement | null>(null);
@@ -1503,7 +1508,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <div className="flex items-center justify-between gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
-            Para estudar
+            {rotuloParaEstudar}
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
             onChange={e => { setDisciplinaSel(e.target.value); setEscolhaManual(true);

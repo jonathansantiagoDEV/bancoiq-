@@ -79,6 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15o</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -102,7 +103,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões comentadas da FCC, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
+          Questões da FCC com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -155,7 +156,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <span className="text-xs text-violet-100/60">exemplo de um dia</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "sugestão diária"], ["4 · Fechamento: lista de erros", "lei e artigo"]].map(([a, b]) =>
+            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "sugestão diária"], ["4 · Fechamento: lista de erros", "lei e artigo nas classificadas"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}
@@ -171,7 +172,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
             <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
             <div className="mt-2 text-xs leading-5 text-violet-100/60">{foco}</div>
-            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score no seu painel: sem dados até você praticar</div>
+            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score no seu painel, nascido da sua prática</div>
           </div>)}
       </div>
     </section>

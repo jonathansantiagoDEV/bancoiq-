@@ -1609,11 +1609,15 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
 # e busca em lei, anotações, questões, mapas e tópicos.
 @app.get("/hoje")
 def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
+              disciplina: str = Query("", max_length=120),
               aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # P1.7: "hoje" é o dia do aluno (America/Fortaleza = -180), não o UTC
     # do servidor, que zerava as questões às 21h daqui.
+    # disciplina = matéria de hoje da fonte única do front (cronograma
+    # vigente/concurso/explorar); sem ela, vale a grade por dia da semana.
     _garantir_colunas_modelos()
-    return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos)
+    return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos,
+                            disciplina_do_dia=disciplina)
 
 
 @app.get("/cockpit/topicos")
