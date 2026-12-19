@@ -1,4 +1,7 @@
-"""API de agentes spider x mengão (v17.16e, desenho aprovado por John 2026-12-19).
+"""API de agentes spider x mengão (v17.16f, desenho aprovado por John 2026-12-19;
+correções da auditoria do mengão 18:10: lease 10 min, claim/lease conferidos
+em responses, status conferido em audit, enums fechados, schema_version/
+request_id, teto de tentativas com blocked/dead-letter e rate limit por IP).
 
 Tabelas novas e isoladas (só CREATE TABLE IF NOT EXISTS via create_all);
 nenhuma tabela existente é alterada e nada é apagado. Chave de agente só
@@ -11,19 +14,25 @@ import hmac
 import os
 import secrets
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, inspect, text
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .database import Base, engine, get_db
 
-LEASE_MIN = 30
+LEASE_MIN = 10
 MAX_BODY = 64 * 1024
 RATE_PER_MIN = 60
+RATE_IP_PER_MIN = 120
+MAX_ATTEMPTS = 3
+SCHEMA_VERSION = 1
+TYPE_ENUM = {"correction", "audit", "bug", "feature", "question", "info"}
+PRIORITY_ENUM = {"low", "normal", "high", "urgent"}
 
 ESCOPOS = {
     "spider": "tasks:read tasks:claim tasks:respond",
@@ -54,6 +63,9 @@ class AgentTask(Base):
     priority: Mapped[str] = mapped_column(String(20), default="normal")
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     claimed_by: Mapped[str] = mapped_column(String(40), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    schema_version: Mapped[int] = mapped_column(Integer, default=1)
+    request_id: Mapped[str] = mapped_column(String(64), default="")
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -93,6 +105,18 @@ def _garantir(db: Session):
         Base.metadata.create_all(bind=engine, tables=[
             AgentKey.__table__, AgentTask.__table__,
             AgentResponse.__table__, AgentAudit.__table__])
+        # Migração só aditiva (v17.16f): colunas novas em agent_tasks se a
+        # tabela já existia da v17.16e. Nada é apagado nem alterado de tipo.
+        colunas = {c["name"] for c in inspect(engine).get_columns("agent_tasks")}
+        novas = {"attempts": "INTEGER DEFAULT 0",
+                 "schema_version": "INTEGER DEFAULT 1",
+                 "request_id": "VARCHAR(64) DEFAULT ''"}
+        faltantes = {k: v for k, v in novas.items() if k not in colunas}
+        if faltantes:
+            with engine.begin() as conn:
+                for nome, tipo in faltantes.items():
+                    conn.execute(text(
+                        f"ALTER TABLE agent_tasks ADD COLUMN {nome} {tipo}"))
         _tabelas_ok = True
     for agent, env in (("spider", "AGENT_KEY_SPIDER"), ("mengao", "AGENT_KEY_MENGAO")):
         valor = os.environ.get(env, "").strip()
@@ -108,9 +132,22 @@ def _garantir(db: Session):
 
 
 _hits: dict[int, deque] = defaultdict(deque)
+_hits_ip: dict[str, deque] = defaultdict(deque)
+
+
+def _rate_ip(request: Request):
+    ip = request.client.host if request.client else ""
+    agora = time.time()
+    fila = _hits_ip[ip]
+    while fila and fila[0] < agora - 60:
+        fila.popleft()
+    if len(fila) >= RATE_IP_PER_MIN:
+        raise HTTPException(429, "rate limit")
+    fila.append(agora)
 
 
 def _auth(request: Request, db: Session, x_agent_key: str | None) -> AgentKey:
+    _rate_ip(request)  # limita também tentativa sem chave / chave errada
     _garantir(db)
     if not x_agent_key:
         raise HTTPException(401, "unauthorized")
@@ -145,11 +182,16 @@ def _expirar(db: Session):
                         AgentTask.lease_expires_at.isnot(None),
                         AgentTask.lease_expires_at < agora).all())
     for t in vencidas:
-        t.status = "pending"
+        esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
+        t.status = "blocked" if esgotou else "pending"
         t.claimed_by = ""
         t.lease_expires_at = None
-        db.add(AgentResponse(task_id=t.id, author="system", kind="expiracao",
-                             body="Lease de 30 min vencido sem resposta; tarefa voltou a pending."))
+        db.add(AgentResponse(
+            task_id=t.id, author="system", kind="expiracao",
+            body=(f"Lease de {LEASE_MIN} min vencido sem resposta "
+                  f"(tentativa {t.attempts or 0}/{MAX_ATTEMPTS}); "
+                  + ("teto atingido, tarefa blocked/dead-letter."
+                     if esgotou else "tarefa voltou a pending."))))
     if vencidas:
         db.commit()
 
@@ -169,7 +211,9 @@ def _task_out(t: AgentTask) -> dict:
     return {"id": t.id, "sender": t.sender, "idempotency_key": t.idempotency_key,
             "type": t.type, "title": t.title, "body": t.body,
             "priority": t.priority, "status": t.status,
-            "claimed_by": t.claimed_by,
+            "claimed_by": t.claimed_by, "attempts": t.attempts or 0,
+            "schema_version": t.schema_version or SCHEMA_VERSION,
+            "request_id": t.request_id or "",
             "lease_expires_at": t.lease_expires_at.isoformat() if t.lease_expires_at else None,
             "created_at": t.created_at.isoformat() if t.created_at else None}
 
@@ -181,7 +225,8 @@ router = APIRouter(prefix="/agents", tags=["agents"])
 def health(request: Request, db: Session = Depends(get_db),
            x_agent_key: str | None = Header(default=None)):
     k = _auth(request, db, x_agent_key)
-    return {"ok": True, "agent": k.agent, "api": "agents-v1", "version": "v17.16e"}
+    return {"ok": True, "agent": k.agent, "api": "agents-v1",
+            "version": "v17.16f", "schema_version": SCHEMA_VERSION}
 
 
 @router.post("/tasks")
@@ -200,11 +245,26 @@ async def criar(request: Request, db: Session = Depends(get_db),
         _audit(db, k, "tasks:create", existente.id, "duplicate", request)
         db.commit()
         return JSONResponse(_task_out(existente), status_code=200)
-    t = AgentTask(sender=k.agent, idempotency_key=idem,
-                  type=str(dados.get("type") or "correction")[:40],
-                  title=str(dados.get("title") or "")[:300],
-                  body=str(dados.get("body") or ""),
-                  priority=str(dados.get("priority") or "normal")[:20])
+    tipo = str(dados.get("type") or "correction").lower()
+    if tipo not in TYPE_ENUM:
+        raise HTTPException(422, "type must be one of " + "|".join(sorted(TYPE_ENUM)))
+    prioridade = str(dados.get("priority") or "normal").lower()
+    if prioridade not in PRIORITY_ENUM:
+        raise HTTPException(422, "priority must be one of " + "|".join(sorted(PRIORITY_ENUM)))
+    try:
+        schema_v = int(dados.get("schema_version") or SCHEMA_VERSION)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "schema_version invalid")
+    if schema_v != SCHEMA_VERSION:
+        raise HTTPException(422, f"schema_version must be {SCHEMA_VERSION}")
+    titulo = str(dados.get("title") or "")
+    if len(titulo) > 300:
+        raise HTTPException(422, "title too long (max 300)")
+    request_id = str(dados.get("request_id") or uuid.uuid4().hex)[:64]
+    t = AgentTask(sender=k.agent, idempotency_key=idem, type=tipo,
+                  title=titulo, body=str(dados.get("body") or ""),
+                  priority=prioridade, schema_version=schema_v,
+                  request_id=request_id)
     db.add(t)
     db.flush()
     _audit(db, k, "tasks:create", t.id, "created", request)
@@ -264,6 +324,7 @@ def claim(task_id: int, request: Request, db: Session = Depends(get_db),
         db.commit()
         raise HTTPException(409, "already claimed")
     t.status = "claimed"
+    t.attempts = (t.attempts or 0) + 1
     t.claimed_by = k.agent
     t.lease_expires_at = datetime.utcnow() + timedelta(minutes=LEASE_MIN)
     _audit(db, k, "tasks:claim", task_id, "claimed", request)
@@ -277,6 +338,7 @@ def heartbeat(task_id: int, request: Request, db: Session = Depends(get_db),
               x_agent_key: str | None = Header(default=None)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:claim")
+    _expirar(db)  # lease vencido não revive por heartbeat
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
@@ -293,15 +355,29 @@ async def responder(task_id: int, request: Request, db: Session = Depends(get_db
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:respond")
     dados = await _payload(request)
+    _expirar(db)
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
+    if (t.status != "claimed" or t.claimed_by != k.agent
+            or not t.lease_expires_at
+            or t.lease_expires_at < datetime.utcnow()):
+        _audit(db, k, "tasks:respond", task_id, "conflict", request)
+        db.commit()
+        raise HTTPException(409, "task not claimed by you or lease expired")
     resultado = str(dados.get("result") or "done").lower()
     if resultado not in ("done", "failed", "blocked"):
         raise HTTPException(422, "result must be done|failed|blocked")
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="entrega",
                          body=str(dados.get("body") or "")))
-    t.status = resultado
+    if resultado == "failed" and (t.attempts or 0) < MAX_ATTEMPTS:
+        t.status = "pending"
+        t.claimed_by = ""
+    elif resultado == "failed":
+        t.status = "blocked"
+        t.claimed_by = ""
+    else:
+        t.status = resultado
     t.lease_expires_at = None
     _audit(db, k, "tasks:respond", task_id, resultado, request)
     db.commit()
@@ -315,18 +391,29 @@ async def auditar(task_id: int, request: Request, db: Session = Depends(get_db),
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:audit")
     dados = await _payload(request)
+    _expirar(db)
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
+    if t.status != "done":
+        _audit(db, k, "tasks:audit", task_id, "conflict", request)
+        db.commit()
+        raise HTTPException(409, "task not awaiting audit")
     veredito = str(dados.get("verdict") or "").lower()
     if veredito not in ("approved", "reproved"):
         raise HTTPException(422, "verdict must be approved|reproved")
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="auditoria",
                          body=f"{veredito}: {dados.get('body') or ''}"))
     if veredito == "reproved":
-        t.status = "pending"
+        esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
+        t.status = "blocked" if esgotou else "pending"
         t.claimed_by = ""
         t.lease_expires_at = None
+        if esgotou:
+            db.add(AgentResponse(
+                task_id=task_id, author="system", kind="expiracao",
+                body=(f"Teto de {MAX_ATTEMPTS} tentativas atingido após "
+                      "reprovação; tarefa blocked/dead-letter, sem loop.")))
     _audit(db, k, "tasks:audit", task_id, veredito, request)
     db.commit()
     db.refresh(t)
