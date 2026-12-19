@@ -1,4 +1,4 @@
-// Modo offline do BancoIQ: pacote de questões + fila de respostas no
+// Modo offline do Editalize: pacote de questões + fila de respostas no
 // aparelho (IndexedDB), ligados ao dono (conta logada ou visitante
 // deste aparelho) para nunca misturar filas de contas diferentes.
 //

@@ -39,7 +39,7 @@ PROVAS_DIR = DATA_DIR / "provas"
 DOMINIOS_PERMITIDOS = ("concursosfcc.com.br",)
 SUFIXOS_PERMITIDOS = (".gov.br", ".jus.br", ".def.br", ".mp.br", ".leg.br")
 
-USER_AGENT = "BancoIQ/1.0 (estudo pessoal DPE-PB; provas oficiais FCC)"
+USER_AGENT = "Editalize/1.0 (estudo pessoal DPE-PB; provas oficiais FCC)"
 TIMEOUT_S = 45
 MAX_DOWNLOAD_MB = 25
 

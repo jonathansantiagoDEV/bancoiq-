@@ -1,4 +1,4 @@
-"""Contas e login do BancoIQ, só com a biblioteca padrão.
+"""Contas e login do Editalize, só com a biblioteca padrão.
 
 - Senha: scrypt com salt aleatório (nunca texto puro, nunca logada).
 - Token de sessão: aleatório longo; no banco fica só o SHA-256 dele.
@@ -165,7 +165,7 @@ from ..models import PasswordResetToken
 RESET_VALIDADE_MIN = 60
 TERMOS_VERSAO = "1.0"
 TERMOS_TEXTO = (
-    "BancoIQ é uma ferramenta pessoal e gratuita de estudo para concurso. "
+    "Editalize é uma ferramenta pessoal e gratuita de estudo para concurso. "
     "As questões oficiais pertencem às respectivas bancas e órgãos; as "
     "inéditas são material de treino sem garantia de cair na prova. "
     "Seu progresso, anotações e arquivos importados são seus e ficam "
@@ -203,11 +203,11 @@ def enviar_email_reset(user: User, token: str) -> bool:
     base = (settings.app_url or "").rstrip("/")
     link = f"{base}/?redefinir={token}"
     msg = EmailMessage()
-    msg["Subject"] = "BancoIQ — redefinir sua senha"
+    msg["Subject"] = "Editalize — redefinir sua senha"
     msg["From"] = settings.smtp_from or settings.smtp_user
     msg["To"] = user.email
     msg.set_content(
-        "Você pediu para redefinir a senha do BancoIQ.\n\n"
+        "Você pediu para redefinir a senha do Editalize.\n\n"
         f"Abra este link em até {RESET_VALIDADE_MIN} minutos:\n{link}\n\n"
         "Se não foi você, ignore este e-mail: sua senha continua a mesma.\n")
     try:

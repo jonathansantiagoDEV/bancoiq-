@@ -1,6 +1,6 @@
 import "./globals.css";
 import RegistrarOffline from "./components/RegistrarOffline";
-export const metadata = { title: "BancoIQ — seu concurso, um dia de cada vez", description: "BancoIQ: questões comentadas, lei seca, revisões e simulados para o seu concurso. Tudo grátis, sem plano e sem cadeado.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "BancoIQ", statusBarStyle: "black-translucent" }, icons: { icon: "/icon.svg", apple: "/icon.svg" } };
+export const metadata = { title: "Editalize — seu concurso, um dia de cada vez", description: "Editalize: questões comentadas, lei seca, revisões e simulados para o seu concurso. Tudo grátis, sem plano e sem cadeado.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Editalize", statusBarStyle: "black-translucent" }, icons: { icon: "/icon.svg", apple: "/icon.svg" } };
 export const viewport = { themeColor: "#6d28d9" };
 // Aplica o tema salvo ANTES da primeira pintura (sem flash de tema errado):
 // preferência no aparelho (claro|escuro|automatico); automático segue o sistema.

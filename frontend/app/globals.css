@@ -316,7 +316,7 @@ pre, table { max-width: 100%; }
 /* ===== Tema violeta (pedido do John, referência visual do vídeo) =====
    Fundo escuro quase preto, roxo/violeta primário, cards escuros
    arredondados, menu 13-14px com hover realçando nome e fundo.
-   Claro coerente: branco com violeta. Marca e textos são do BancoIQ. */
+   Claro coerente: branco com violeta. Marca e textos são do Editalize. */
 body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; font-size: 15px; }
 h1 { letter-spacing: -0.02em; }
 /* primário azul -> violeta em todo o app */
@@ -418,7 +418,7 @@ h1 { letter-spacing: -0.02em; }
   .menu-item, .menu-item:hover, .menu-item:active { transform: none; transition: none; }
 }
 
-/* ===== Landing pública do BancoIQ (página inicial / sair da conta) ===== */
+/* ===== Landing pública do Editalize (página inicial / sair da conta) ===== */
 .landing { background:
   radial-gradient(1000px 560px at 88% -8%, rgba(124,58,237,.5), transparent 60%),
   radial-gradient(800px 520px at -12% 32%, rgba(109,40,217,.32), transparent 60%),

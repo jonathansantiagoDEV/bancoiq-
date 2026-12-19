@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
 
-// Página inicial pública do BancoIQ: aparece para quem ainda não entrou
+// Página inicial pública do Editalize: aparece para quem ainda não entrou
 // e ao sair da conta. Textos próprios, foco no edital de cada aluno e tudo
 // gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
@@ -174,7 +174,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* rota */}
     <section id="como-funciona" className="mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-3xl font-extrabold tracking-tight sm:text-4xl">A rota, parada por parada</h2>
-      <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Nada de estudar no escuro: o BancoIQ mostra onde você está, o que vence hoje e o que falta para a prova.</p>
+      <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Nada de estudar no escuro: o Editalize mostra onde você está, o que vence hoje e o que falta para a prova.</p>
       <div className="relative mt-10">
         <div className="landing-rota-linha sm:hidden" aria-hidden />
         <ol className="relative grid gap-4 sm:grid-cols-2 sm:gap-5">

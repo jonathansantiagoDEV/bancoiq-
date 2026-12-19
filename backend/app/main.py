@@ -143,7 +143,7 @@ def _manutencao_boot():
     except Exception:
         logging.exception("Falha ao aplicar comentários oficiais")
 
-app = FastAPI(title="BancoIQ API", version="0.2.0")
+app = FastAPI(title="Editalize API", version="0.2.0")
 
 # Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
 if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
@@ -380,7 +380,7 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db
 
     O frontend autentica no Supabase (provider Google) e manda o
     access_token; aqui validamos no próprio Supabase e entramos na conta
-    BancoIQ do MESMO e-mail (cria se não existir) — a conta atual do John,
+    Editalize do MESMO e-mail (cria se não existir) — a conta atual do John,
     com todo o progresso, é preservada. Sem SUPABASE_URL/ANON_KEY no
     servidor, responde 501 honesto em vez de fingir que funciona.
 
@@ -463,7 +463,7 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
                         "redefinir a senha (vale por 1 hora)."
                         if configurado else
                         "A recuperação por e-mail ainda não está configurada "
-                        "neste servidor. Fale com o responsável pelo BancoIQ "
+                        "neste servidor. Fale com o responsável pelo Editalize "
                         "para recuperar o acesso.")}
 
 @app.post("/auth/redefinir-senha")
@@ -1336,29 +1336,13 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, aluno: str = Depend
 @app.get("/attempts/resumo")
 def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Ids respondidos e ids cuja última tentativa foi erro (modos só-erros / só-não-respondidas)."""
-    # Mesmo critério de /stats (questão em curadoria fora) para os
-    # contadores baterem entre Estatísticas, Hoje e Planejamento.
-    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.created_at)
-            .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None),
-                    Question.needs_review.isnot(True))
+    rows = (db.query(Attempt.question_id, Attempt.is_correct)
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
             .order_by(Attempt.id.asc()).all())
     last: dict[int, bool] = {}
-    for qid, ok, _criada in rows:
+    for qid, ok in rows:
         last[qid] = bool(ok)
-    # Semana seg-dom e hoje no fuso America/Fortaleza (UTC-3, sem DST):
-    # contagem pela data real da resposta, nunca calibrada na 1ª visita.
-    from datetime import datetime as _dt, timedelta as _td
-    agora_local = _dt.utcnow() - _td(hours=3)
-    inicio_hoje = agora_local.replace(hour=0, minute=0, second=0, microsecond=0)
-    inicio_semana = inicio_hoje - _td(days=inicio_hoje.weekday())
-    def _local(criada):
-        return (criada - _td(hours=3)) if criada else None
-    return {"answered_ids": sorted(last),
-            "error_ids": sorted(q for q, ok in last.items() if not ok),
-            "tentativas_total": len(rows),
-            "tentativas_hoje": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_hoje),
-            "tentativas_semana": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_semana)}
+    return {"answered_ids": sorted(last), "error_ids": sorted(q for q, ok in last.items() if not ok)}
 
 
 @app.delete("/attempts")

@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-// Tour guiado do BancoIQ (botão "?"): passo a passo destacando a parte
+// Tour guiado do Editalize (botão "?"): passo a passo destacando a parte
 // real da tela, com Voltar/Próximo, Pular tour e progresso. Textos
 // próprios, escritos para as funções que existem aqui.
 
 type Passo = { tela?: string; alvo?: string; titulo: string; texto: string };
 
 const PASSOS: Passo[] = [
-  { tela: "painel", titulo: "Bem-vindo ao BancoIQ",
+  { tela: "painel", titulo: "Bem-vindo ao Editalize",
     texto: "Este tour rápido mostra onde fica cada coisa. Você pode pular quando quiser e refazer depois pelo botão de interrogação, no topo da tela." },
   { tela: "painel", alvo: '[data-tour="nav-painel"]', titulo: "Hoje: seu rumo do dia",
     texto: "A tela Hoje segue o seu cronograma: mostra a matéria principal, a de manutenção, o tema de Português e quanto falta para fechar as 3 horas." },

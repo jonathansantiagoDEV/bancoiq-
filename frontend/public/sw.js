@@ -1,4 +1,4 @@
-// Service worker do BancoIQ (modo offline / instalável).
+// Service worker do Editalize (modo offline / instalável).
 //
 // Estratégia para NUNCA servir versão velha para sempre:
 // - Navegação (HTML): rede primeiro; só usa o cache se estiver offline.

@@ -482,13 +482,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (tipo === "fim" && c.vozAviso) falarAviso("Sessão de estudo concluída.");
     // Fora da página: notificação do navegador (só com permissão
     // dele, ligada nos Alertas) ao fim do bloco e da pausa.
-    if (tipo === "pausa") notificarNavegador("BancoIQ · pausa",
+    if (tipo === "pausa") notificarNavegador("Editalize · pausa",
       "Bloco concluído. Pausa de 10 minutos: levante-se e hidrate-se.");
     else if (tipo === "estudo" || tipo === "reta-final")
-      notificarNavegador("BancoIQ · voltar ao estudo",
+      notificarNavegador("Editalize · voltar ao estudo",
         tipo === "reta-final" ? "Reta final: 30 minutos para concluir."
           : "Pausa encerrada. Início do próximo bloco de estudo.");
-    else if (tipo === "fim") notificarNavegador("BancoIQ · concluído",
+    else if (tipo === "fim") notificarNavegador("Editalize · concluído",
       "Meta de estudo concluída. Parabéns!");
   }, [dispararExplosaoVisual]);
   // Registro da sessão: minutos líquidos de estudo vão para
@@ -960,7 +960,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const encerrar = () => { guardarOndeParei(estadoRef.current); salvar(null); fecharPainel(); setAviso(""); };
 
   // Ação principal da janela flutuante: iniciar/pausar/retomar sem
-  // voltar para a página do BancoIQ.
+  // voltar para a página do Editalize.
   acaoPipRef.current = () => {
     desbloquearSom();
     const e = estadoRef.current;
@@ -1011,7 +1011,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       const janela: Window = await dpip.requestWindow({ width: 320, height: 230 });
       pipJanelaRef.current = janela;
       const doc = janela.document;
-      doc.title = "Cronômetro · BancoIQ";
+      doc.title = "Cronômetro · Editalize";
       doc.body.style.cssText = "margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;"
         + "background:linear-gradient(160deg,#4c1d95,#2e1065);color:#fff;"
         + "display:flex;flex-direction:column;align-items:center;justify-content:center;"
@@ -1033,7 +1033,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         + "background:#7c3aed;color:#fff;font-size:16px;font-weight:800;cursor:pointer";
       botao.addEventListener("click", () => acaoPipRef.current());
       const dica = doc.createElement("div");
-      dica.textContent = "Acompanha você fora do BancoIQ";
+      dica.textContent = "Acompanha você fora do Editalize";
       dica.style.cssText = "font-size:11px;opacity:.65";
       doc.body.append(disciplina, faseEl, tempo, trilho, botao, dica);
       pipElsRef.current = { tempo, fase: faseEl, disciplina, botao, barra };
@@ -1045,7 +1045,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       setPipAberto(true);
       setAviso("Janela flutuante aberta: ela acompanha você em outras abas e programas. Feche pelo X dela ou pelo botão de novo.");
     } catch {
-      setAviso("Não deu para abrir a janela flutuante agora. Tente de novo pelo botão, com o BancoIQ em primeiro plano.");
+      setAviso("Não deu para abrir a janela flutuante agora. Tente de novo pelo botão, com o Editalize em primeiro plano.");
     }
   }, [fecharJanelaFlutuante, mudarConfig, notificacoes, alternarNotificacoes]);
   useEffect(() => () => { try { pipJanelaRef.current?.close(); } catch {} }, []);
@@ -1113,7 +1113,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (!tituloOriginalRef.current) tituloOriginalRef.current = document.title;
     const tempo = estado.modo === "progressiva" ? fmtRelogio(estudadoMs(estado, agora))
       : fmtRelogio(restanteMs(estado, agora));
-    document.title = `${tempo} · ${disciplinaTimer} · BancoIQ`;
+    document.title = `${tempo} · ${disciplinaTimer} · Editalize`;
   });
   // Modo foco: sem extensão não dá para bloquear outros sites; o que
   // dá é registrar as saídas da aba durante o foco e avisar na volta.
@@ -1181,7 +1181,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     els.barra.style.background = fase?.tipo === "pausa" ? "#34d399" : "#a78bfa";
     els.botao.textContent = !estado || fim ? "▶ Iniciar"
       : estado.rodando ? "⏸ Pausar" : "▶ Retomar";
-    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · BancoIQ`; } catch {}
+    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · Editalize`; } catch {}
   });
 
   // anel de progresso (SVG)
@@ -1392,7 +1392,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
           className="mt-2 min-h-11 w-full rounded-xl border border-white/40 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-violet-300"/>
         <p className="mt-1.5 text-[13px] leading-5 text-white/75">
-          Sem extensão no navegador, o BancoIQ não bloqueia outros sites.
+          Sem extensão no navegador, o Editalize não bloqueia outros sites.
           O modo foco registra as saídas da aba e avisa na volta
           {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
         </p>
@@ -1508,7 +1508,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
           <Maximize2 size={16}/></button>
         <button aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
-          title={pipAberto ? "Fechar janela flutuante" : "Janela flutuante (acompanha fora do BancoIQ)"}
+          title={pipAberto ? "Fechar janela flutuante" : "Janela flutuante (acompanha fora do Editalize)"}
           onClick={() => void abrirJanelaFlutuante()}
           className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-violet-50 dark:hover:bg-white/10 ${pipAberto ? "bg-violet-600 text-white hover:bg-violet-500 dark:hover:bg-violet-500" : "text-slate-700 dark:text-slate-100"}`}>
           <PictureInPicture2 size={16}/></button>

@@ -8,7 +8,7 @@ import {
 import { rolarParaTopo } from "../lib/rolagem";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
-// Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
+// Identidade visual do Editalize (azul/slate, claro/escuro): só a estrutura
 // é nova — tópico do edital reunindo lei, questões, notas, mapa e score.
 
 type Componente = { nome: string; pontos: number; maximo: number; explicacao: string };

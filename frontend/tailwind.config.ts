@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-/* Design system BancoIQ — escala única de tipografia, raios e sombras.
+/* Design system Editalize — escala única de tipografia, raios e sombras.
    Tipografia (px/altura de linha): legenda 11.5 · secundário 12.5 ·
    corpo 14 · leitura 15.5 · subtítulo 17 · título de seção 20 ·
    título de página 24→32 · métrica 30 · destaque 36/48/60.
