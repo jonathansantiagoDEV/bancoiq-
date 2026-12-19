@@ -1775,7 +1775,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">BancoIQ
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16l</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16m</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -2060,7 +2060,7 @@ export default function Home() {
     </div>
     <div className={card}>
      <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-bold">Questões <span className="font-semibold text-slate-500">({fmtNum(apiQuestions.length)})</span></h2>
+      <h2 className="font-bold">Questões <span className="font-semibold text-slate-500" role="status">{loaded?`(${fmtNum(apiQuestions.length)})`:"(conferindo…)"}</span></h2>
       <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
        <span className="sr-only">Filtrar questões por texto ou disciplina</span>
        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
@@ -2237,8 +2237,8 @@ export default function Home() {
   </div>}
   <nav aria-label="Menu" className={`menu-inferior fixed inset-x-0 bottom-0 z-40 border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-cols-5">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
-    <button data-tour="menu-mais" onClick={()=>setMenuMais(true)} aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    <button data-tour="menu-mais" onClick={()=>setMenuMais(true)} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;
