@@ -119,20 +119,37 @@ const diasAteProva = (c?: Concurso | null) => diasDoConcurso(c ?? null);
 export default function TelasNovas(p:Props){
   const [revisao,setRevisao] = useState<any>(null);
   const [simulados,setSimulados] = useState<any[]|null>(null);
+  const [topicosCockpit,setTopicosCockpit] = useState<any>(null);
   useEffect(()=>{
     const h = p.authToken ? {Authorization:`Bearer ${p.authToken}`} : undefined;
     fetch(p.urlComAluno(`${p.api}/revisao/hoje`),{headers:h}).then(r=>r.ok?r.json():null).then(setRevisao).catch(()=>{});
     fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h}).then(r=>r.ok?r.json():null)
       .then(d=>setSimulados(d?.simulados??[])).catch(()=>setSimulados([]));
-  },[p.api,p.authToken]); // eslint-disable-line
+    // Objetivos usa a MESMA fonte da tela Disciplinas (/cockpit/topicos):
+    // total = tópicos classificados, sem o balde "a classificar". Contar
+    // pares disciplina|tópico crus da lista de questões inflava o total
+    // (259 x 232 na auditoria de 2026-12-19).
+    if(p.tela==="objetivos")
+      fetch(p.urlComAluno(`${p.api}/cockpit/topicos`),{headers:h}).then(r=>r.ok?r.json():null)
+        .then(setTopicosCockpit).catch(()=>{});
+  },[p.api,p.authToken,p.tela]); // eslint-disable-line
   const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
   const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
-  const topicos = useMemo(()=>new Set(p.questions.map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]);
-  const topicosPraticados = useMemo(()=>{
+  const ehClassificado = (q:Q)=>!/não classificado|a classificar|sem classifica/i.test(q.subject||"")
+    && !/não classificado|a classificar|sem classifica/i.test(q.topic||"");
+  const topicosLocal = useMemo(()=>new Set(p.questions.filter(ehClassificado)
+    .map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]); // eslint-disable-line
+  const topicosPraticadosLocal = useMemo(()=>{
     const ids = new Set(p.history?.answered_ids??[]);
-    return new Set(p.questions.filter(q=>ids.has(q.id)).map(q=>`${q.subject}|${q.topic}`)).size;
-  },[p.questions,p.history]);
+    return new Set(p.questions.filter(q=>ids.has(q.id)&&ehClassificado(q))
+      .map(q=>`${q.subject}|${q.topic}`)).size;
+  },[p.questions,p.history]); // eslint-disable-line
+  const topicos = typeof topicosCockpit?.resumo?.total_topicos==="number"
+    ? topicosCockpit.resumo.total_topicos : topicosLocal;
+  const topicosPraticados = Array.isArray(topicosCockpit?.topicos)
+    ? topicosCockpit.topicos.filter((t:any)=>!t.a_classificar&&(t.respondidas??0)>0).length
+    : topicosPraticadosLocal;
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
   if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
@@ -174,7 +191,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
-    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos do acervo`:"acervo ainda sem tópicos"],
+    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos classificados do acervo — mesmo total da tela Disciplinas; os a classificar ficam fora`:"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"meta 80+/100":"faça o primeiro para ter termômetro"],
   ];
@@ -211,7 +228,9 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
             {p.concurso ? rotuloConcurso(p.concurso) : "Modo explorar · acervo DPE-PB"}</div>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-            {p.concurso?.dataProva ? `Prova em ${dataProvaBR(p.concurso)}` : p.concurso ? "Data da prova a definir" : "Sem concurso definido: o acervo e a grade são os da DPE-PB"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
+            {p.concurso?.dataProva ? (p.concurso.preset==="dpe-pb"
+              ? `Prova prevista para ${dataProvaBR(p.concurso)} (cronograma do edital, sem confirmação oficial da banca)`
+              : `Prova em ${dataProvaBR(p.concurso)}`) : p.concurso ? "Data da prova a definir" : "Sem concurso definido: o acervo e a grade são os da DPE-PB"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
           {p.disciplinaDoDia && <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Matéria de hoje: <b>{p.disciplinaDoDia}</b> — a mesma de Hoje, do Planejamento e do cronômetro.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("painel")}

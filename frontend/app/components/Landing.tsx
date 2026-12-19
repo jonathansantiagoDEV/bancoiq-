@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16f</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16g</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -99,7 +99,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <Sparkles size={14} /> Grátis no acesso atual, sem plano e sem cadeado
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-normal sm:text-5xl lg:text-[3.35rem]">
-          Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
+          Seu rumo até a{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
           Questões de bancas como FCC, FGV e Cespe com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
@@ -166,7 +166,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length} disciplinas do edital DPE-PB</h2>
+      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length}{" "}disciplinas do edital DPE-PB</h2>
       <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Nomes idênticos aos do edital e aos do app. Material de outras bancas ou disciplinas fora do edital fica fora das telas e contagens do aluno DPE-PB — nunca disfarçado de matéria da prova.</p>
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
