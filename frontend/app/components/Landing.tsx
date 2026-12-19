@@ -79,13 +79,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15z</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16a</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
-        <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
         {logado
-          ? <button onClick={onVoltarApp} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Voltar ao estudo</button>
+          ? null
           : <>
             <button onClick={onEntrar} className="rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
             <button onClick={onCriar} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
@@ -97,7 +96,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-14 lg:pb-20 lg:pt-10">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
-          <Sparkles size={14} /> Tudo grátis, sem plano e sem cadeado
+          <Sparkles size={14} /> Grátis no acesso atual, sem plano e sem cadeado
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.35rem]">
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
@@ -201,7 +200,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* módulos + score */}
     <section className="mx-auto grid w-full max-w-6xl items-stretch gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
-        <h2 className="text-2xl font-extrabold">Tudo grátis, sem plano e sem cadeado</h2>
+        <h2 className="text-2xl font-extrabold">Grátis no acesso atual, sem plano e sem cadeado</h2>
         <div className="mt-5 flex flex-1 flex-col justify-between gap-4">
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-3">
@@ -222,9 +221,6 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </ul>
         <p className="mt-4 text-sm leading-6 text-violet-100/75">
           Exemplo: acertar muito mas não revisar há semanas derruba a recência — o painel mostra qual dos quatro pontos segurar hoje.</p>
-        <button onClick={irComoFunciona} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full border border-violet-300/40 px-6 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-white/10">
-          Ver como funciona <ArrowRight size={16} />
-        </button>
       </div>
     </section>
 
@@ -233,7 +229,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB</span>
         <span className="flex gap-2">
           {logado
-            ? <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Como funciona</button>
+            ? null
             : <>
               <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
               <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
