@@ -73,8 +73,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-5 sm:px-6">
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
-        <span className="text-lg font-extrabold tracking-wide">Banco<span className="text-violet-400">IQ</span></span>
-        <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Para qualquer concurso"}</span>
+        <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
+        <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
         <button onClick={irComoFunciona} className="hidden rounded-full px-4 py-2.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10 sm:block">Como funciona</button>
@@ -223,7 +223,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
-        <span><b className="text-white">Banco<span className="text-violet-400">IQ</span></b> · feito para o seu concurso</span>
+        <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB</span>
         <span className="flex gap-2">
           {logado
             ? <button onClick={onVoltarApp} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Voltar ao estudo</button>

@@ -310,6 +310,10 @@ export default function Home() {
   return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1";
 }catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
+ const [onboarding,setOnboarding] = useState<null|{passo:1|2;modo:"dpe"|"explorar"}>(null); // primeira entrada do visitante novo
+ const [onbHoras,setOnbHoras] = useState("");
+ const [onbData,setOnbData] = useState("");
+ useEffect(()=>{ try{ if(!localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_onboarding_pendente")==="1") setOnboarding({passo:1,modo:"dpe"}); }catch{} },[]);
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return localStorage.getItem("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
  const alternarSidebar = () => setSidebarRecolhida(v=>{ try{ localStorage.setItem("bancoiq_sidebar_recolhida", v?"0":"1"); }catch{} return !v; });
  const [bancoStatus,setBancoStatus] = useState<{base_ativada:boolean;questoes_pessoais:number;questoes_base:number;total:number}|null>(null);
@@ -1169,8 +1173,27 @@ export default function Home() {
    try{ if(!usuario && !authToken && localStorage.getItem("bancoiq_visitante")!=="1"){
      const r = residuoVisitante();
      if(r.tem){ setVisitanteEscolha({respostas:r.respostas}); return; } } }catch{}
+   // Primeira entrada: escolha DPE-PB x explorar + 2 perguntas (sem inventar nada).
+   try{ if(localStorage.getItem("bancoiq_onboarding_visitante")!=="1"){ setVisitanteEscolha(null); setAuthModal(false); setOnboarding({passo:1,modo:"dpe"}); return; } }catch{}
    try{ localStorage.setItem("bancoiq_visitante","1"); }catch{}
    setVisitanteEscolha(null); setAuthModal(false); setMostrarLanding(false);
+ };
+ const concluirOnboarding = () => {
+   if(!onboarding) return;
+   try{
+     localStorage.setItem("bancoiq_onboarding_visitante","1"); localStorage.removeItem("bancoiq_onboarding_pendente");
+     localStorage.setItem("bancoiq_visitante","1");
+     // Respostas só do visitante neste aparelho; em branco = ainda não sei.
+     localStorage.setItem("bancoiq_horas_dia_visitante", onbHoras.trim());
+     localStorage.setItem("bancoiq_data_prova_visitante", onbData.trim());
+     if(onboarding.modo==="dpe"){
+       const c={...CONCURSO_DPE, dataProva: onbData.trim() || CONCURSO_DPE.dataProva};
+       localStorage.setItem("bancoiq_concurso_visitante", JSON.stringify(c)); setConcurso(c);
+     } else {
+       localStorage.removeItem("bancoiq_concurso_visitante"); setConcurso(null);
+     }
+   }catch{}
+   setOnboarding(null); setMostrarLanding(false);
  };
  const continuarComDadosDoAparelho = () => {
    try{ localStorage.setItem("bancoiq_visitante","1"); }catch{}
@@ -1193,7 +1216,7 @@ export default function Home() {
      const novo = (crypto as any).randomUUID ? crypto.randomUUID().replace(/-/g,"")
        : Math.random().toString(36).slice(2)+Date.now().toString(36);
      localStorage.setItem("bancoiq_aluno", novo);
-     localStorage.setItem("bancoiq_visitante","1");
+     localStorage.removeItem("bancoiq_onboarding_visitante"); localStorage.setItem("bancoiq_onboarding_pendente","1"); localStorage.setItem("bancoiq_visitante","1");
    }catch{}
    window.location.reload();
  };
@@ -1760,10 +1783,37 @@ export default function Home() {
     </div>
    </div>
   </div>);
+ const onboardingDialog = onboarding && (
+  <div className="fixed inset-0 z-[85] grid place-items-center overflow-y-auto bg-slate-950/60 p-4">
+   <div role="dialog" aria-modal="true" aria-label="Primeira entrada" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+    {onboarding.passo===1 ? <>
+     <h3 className="text-xl font-extrabold text-slate-900">Como você quer começar?</h3>
+     <p className="mt-1 text-sm leading-6 text-slate-500">Você começa zerado, sem progresso de outra pessoa. Nada é apagado.</p>
+     <div className="mt-5 grid gap-3">
+      <button autoFocus onClick={()=>setOnboarding({passo:2,modo:"dpe"})} className="rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-4 text-left hover:border-violet-400">
+       <span className="block font-extrabold text-slate-900">Estudar para a DPE-PB</span>
+       <span className="text-sm text-slate-500">Edital e acervo já montados: Técnico da Defensoria, banca FCC.</span></button>
+      <button onClick={()=>setOnboarding({passo:2,modo:"explorar"})} className="rounded-2xl border border-slate-200 px-4 py-4 text-left hover:bg-slate-50">
+       <span className="block font-extrabold text-slate-900">Só quero explorar</span>
+       <span className="text-sm text-slate-500">Sem compromisso, sem apagar nada. Você configura depois se quiser.</span></button>
+      <button onClick={()=>setOnboarding(null)} className="px-4 py-1 text-xs font-semibold text-slate-500 underline-offset-4 hover:underline">Voltar</button>
+     </div>
+    </> : <>
+     <h3 className="text-xl font-extrabold text-slate-900">Só duas coisas</h3>
+     <p className="mt-1 text-sm leading-6 text-slate-500">Se ainda não souber, deixe em branco — a gente não inventa por você.</p>
+     <label className="mt-5 block text-sm font-semibold text-slate-700">Quantas horas por dia você consegue estudar?
+      <input inputMode="decimal" value={onbHoras} onChange={e=>setOnbHoras(e.target.value)} placeholder="Ex.: 2 — ou deixe em branco" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <label className="mt-4 block text-sm font-semibold text-slate-700">Qual é a data da prova, se já souber?
+      <input type="date" value={onbData} onChange={e=>setOnbData(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <button onClick={concluirOnboarding} className="mt-6 w-full rounded-full bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">Começar</button>
+     <button onClick={()=>setOnboarding({passo:1,modo:onboarding.modo})} className="mt-2 w-full px-4 py-1 text-xs font-semibold text-slate-500 underline-offset-4 hover:underline">Voltar</button>
+    </>}
+   </div>
+  </div>);
  if(mostrarLanding) return <><Landing concurso={concurso} logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
-  {authModal && modalConta}{modalConcurso}{visitanteDialog}</>;
+  {authModal && modalConta}{modalConcurso}{visitanteDialog}{onboardingDialog}</>;
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
@@ -1774,7 +1824,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15g</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15h</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1853,6 +1903,7 @@ export default function Home() {
     {demoBanner}
     {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
     {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
+      const metaMin = usuario ? 180 : (()=>{ try{ const h=parseFloat((localStorage.getItem("bancoiq_horas_dia_visitante")||"").replace(",",".")); return h>0?Math.round(h*60):0; }catch{ return 0; } })();
       const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
         return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);
       const rodando = !!timerSessao && timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
@@ -1875,7 +1926,7 @@ export default function Home() {
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje · meta 3h</div></div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje{metaMin?` · meta ${fmtMinutos(metaMin)}`:""}</div></div>
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(semanaMin)}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">últimos 7 dias</div></div>
         </div>
@@ -1889,9 +1940,9 @@ export default function Home() {
          <button onClick={()=>{setSubjectFilter(disciplinaDoDia || proximoBloco.disciplina); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
         </div>
        </div>
-       <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.min(100,Math.round(hojeMin/180*100))} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de 3 horas de hoje">
-        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${Math.min(100,hojeMin/180*100)}%`}}/></div>
-       <p className="mt-1.5 text-xs text-slate-500">{hojeMin>=180?"Meta de 3h de hoje batida.":`Faltam ${fmtMinutos(180-hojeMin)} para as 3h de hoje.`} O tempo líquido do cronômetro grava sozinho{usuario?" na sua conta e continua em qualquer aparelho":" neste aparelho (visitante: sem sincronizar entre aparelhos)"}.</p>
+       <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={metaMin?Math.min(100,Math.round(hojeMin/metaMin*100)):0} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de estudo de hoje">
+        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${metaMin?Math.min(100,hojeMin/metaMin*100):0}%`}}/></div>
+       <p className="mt-1.5 text-xs text-slate-500">{!metaMin?"Sem meta diária definida ainda.":hojeMin>=metaMin?"Meta de hoje batida.":`Faltam ${fmtMinutos(metaMin-hojeMin)} para a meta de hoje.`} O tempo líquido do cronômetro grava sozinho{usuario?" na sua conta e continua em qualquer aparelho":" neste aparelho (visitante: sem sincronizar entre aparelhos)"}.</p>
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
          const fmtData = dataCompleta;
@@ -2159,7 +2210,7 @@ export default function Home() {
   </div>
 
  {authModal && modalConta}{modalConcurso}
- {visitanteDialog}
+ {visitanteDialog}{onboardingDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
    <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
