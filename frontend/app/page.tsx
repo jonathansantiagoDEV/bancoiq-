@@ -1512,8 +1512,8 @@ export default function Home() {
    </div>
   </div>);
  const modalConta = (
-  <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem max-h-[94vh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
+  <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center p-3 sm:p-4`} style={{height:"100dvh",paddingBottom:"max(0.75rem, env(safe-area-inset-bottom))"}} onClick={()=>setAuthModal(false)}>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem flex max-h-full w-full flex-col overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <div className="relative mb-2 text-center">
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute -right-1 -top-1 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
@@ -1521,7 +1521,7 @@ export default function Home() {
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Seu concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
     </div>}
-    {usuario ? <div className="flex min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
+    {usuario ? <div className="flex min-h-0 flex-1 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      {/* menu interno da conta */}
      <aside className="shrink-0 border-b border-slate-200 p-4 sm:border-b-0 sm:border-r sm:p-5">
       <div className="flex items-center gap-3">
@@ -1546,13 +1546,13 @@ export default function Home() {
          <Icon size={18}/><span className="menu-nome">{label}</span>
         </button>)}
       </nav>
-      <div className="mt-4 hidden space-y-2 sm:block">
-       <button onClick={sair} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"><LogOut size={18}/> Sair da conta</button>
+      <div className="mt-3 sm:mt-4">
+       <button onClick={sair} className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-500/20 sm:justify-start"><LogOut size={18}/> Sair da conta</button>
       </div>
      </aside>
 
      {/* conteúdo da seção */}
-     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-5 sm:max-h-[86vh] sm:p-7">
+     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-8 sm:p-7" style={{WebkitOverflowScrolling:"touch",paddingBottom:"max(2rem, env(safe-area-inset-bottom))"}}>
       <div className="flex items-start justify-between gap-3">
        <div>
         <h3 className="text-xl font-extrabold tracking-tight text-slate-900">
@@ -1839,7 +1839,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15l</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15n</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
