@@ -1525,6 +1525,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
+          {disciplinaAtual && disciplinaTimer !== disciplinaAtual && (
+            <button type="button" title={`Voltar à matéria do dia: ${disciplinaAtual}`}
+              className="mt-0.5 block max-w-[220px] truncate rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-200 dark:bg-violet-500/25 dark:text-violet-100"
+              onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
+                try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
+                if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
+              Voltar à matéria do dia: {disciplinaAtual}
+            </button>)}
         </div>
         <button aria-label={estado?.rodando ? "Pausar cronômetro" : "Iniciar cronômetro"}
           onClick={() => { desbloquearSom();

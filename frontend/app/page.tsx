@@ -1436,10 +1436,10 @@ export default function Home() {
    onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
  const demoBanner = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4">
    <div className="min-w-0 max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
-   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} ou importe o seu material.</p></div>
-   <div className="flex shrink-0 flex-wrap gap-2">
-     <button onClick={ativarBase} disabled={ativandoBase} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
-     <button onClick={()=>setView("importar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Importar meu material</button>
+   <p className="mt-1 text-sm leading-6 text-blue-900/80">O acervo base{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} existe e está intacto no servidor — ele só ainda não foi adicionado a esta conta{bancoStatus&&bancoStatus.questoes_pessoais>0?` (suas ${plural(bancoStatus.questoes_pessoais,"questão pessoal","questões pessoais")} continuam aqui)`:""}. Conta nova nasce assim, separada das outras; zerar o progresso não apaga questões nem desativa o acervo. Toque para adicionar grátis, ou importe o seu material.</p></div>
+   <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+     <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] w-full whitespace-normal rounded-xl bg-blue-600 px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
+     <button onClick={()=>setView("importar")} className="min-h-[44px] w-full whitespace-normal rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-blue-900 hover:bg-blue-50 sm:w-auto">Importar meu material</button>
    </div></div>;
 
  const uploadCard = <div className={card}>
@@ -1859,7 +1859,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15v</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15w</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -1899,17 +1899,17 @@ export default function Home() {
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
   <header className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
-   <div className="flex items-center justify-between gap-2 px-4 py-3">
+   <div className="flex items-center justify-between gap-1.5 px-3 py-3 min-[430px]:gap-2 min-[430px]:px-4">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
-     className="flex min-w-0 items-center gap-2.5 rounded-xl text-left">
-     <span className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
-     <span className="text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
+     className="flex shrink-0 items-center gap-2 rounded-xl text-left">
+     <span className="shrink-0 rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
+     <span className="whitespace-nowrap text-[16px] font-extrabold tracking-tight text-slate-900 min-[430px]:text-[17px]">Editalize</span>
     </button>
-    <div className="flex shrink-0 items-center gap-2">
-     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><CircleHelp size={18}/></button>
-     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={18}/></button>
-     <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
-     <button onClick={()=>abrirConta("entrar")} className="flex max-w-[130px] items-center gap-1.5 rounded-full bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+    <div className="flex min-w-0 items-center gap-1 min-[430px]:gap-2">
+     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10"><CircleHelp size={18}/></button>
+     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10"><Search size={18}/></button>
+     <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 min-[430px]:h-10 min-[430px]:w-10">{temaIcon}</button>
+     <button onClick={()=>abrirConta("entrar")} title={usuario ? (usuario.nome || usuario.email) : "Entrar"} aria-label={usuario ? `Minha conta: ${usuario.nome || usuario.email}` : "Entrar"} className="flex min-w-0 max-w-[96px] items-center gap-1 rounded-full bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white min-[430px]:max-w-[130px] min-[430px]:gap-1.5 min-[430px]:px-3"><CircleUserRound size={16} className="shrink-0"/><span className="min-w-0 truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
     </div>
    </div>
   </header>
@@ -1962,7 +1962,7 @@ export default function Home() {
          <p className="mt-0.5 text-xs leading-5 text-slate-500">{concurso?.preset==="dpe-pb" && proximoBloco.cronograma
            ? proximoBloco.cronograma.data===isoLocal()
              ? `Hoje, ${dataCompleta(isoLocal())} · dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 · ${proximoBloco.cronograma.fase}`
-             : `Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 (${dataCompleta(proximoBloco.cronograma.data)}, empurrado para hoje, ${dataCompleta(isoLocal())}) · ${proximoBloco.cronograma.fase}`
+             : `Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 do cronograma (${dataCompleta(proximoBloco.cronograma.data)}) ainda pendente — mostrado hoje, ${dataCompleta(isoLocal())}, sem dobrar a carga · ${proximoBloco.cronograma.fase}`
            : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Matéria de hoje do acervo DPE-PB, no modo explorar (sem concurso definido). A mesma matéria aparece em Hoje, Planejamento, Objetivos e no cronômetro."}</p>
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
@@ -1971,19 +1971,19 @@ export default function Home() {
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(semanaMin)}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">últimos 7 dias</div></div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
          {!timerSessao || timerSessao.faseIdx>=FASES_MIN.length
            ? <button onClick={()=>pedir("bancoiq:iniciar-timer","iniciar")} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Iniciar sessão</button>
            : rodando
            ? <button onClick={()=>pedir("bancoiq:pausar-timer","pausar")} aria-pressed={true} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600"><Pause size={16}/> Pausar · rodando</button>
            : <button onClick={()=>pedir("bancoiq:retomar-timer","continuar")} aria-pressed={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><Play size={16}/> Continuar · pausado</button>}
          {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Encerrar e gravar</button>}
-         <button onClick={()=>{setSubjectFilter(disciplinaDoDia || proximoBloco.disciplina); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
+         <button onClick={()=>{setSubjectFilter(disciplinaDoDia || proximoBloco.disciplina); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}} className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50 sm:w-auto">Questões do bloco</button>
         </div>
        </div>
        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={metaMin?Math.min(100,Math.round(hojeMin/metaMin*100)):0} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da meta de estudo de hoje">
         <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:`${metaMin?Math.min(100,hojeMin/metaMin*100):0}%`}}/></div>
-       <p className="mt-1.5 text-xs text-slate-500">{!metaMin?"Sem meta diária definida ainda.":hojeMin>=metaMin?"Meta de hoje batida.":`Faltam ${fmtMinutos(metaMin-hojeMin)} para a meta de hoje.`} O tempo líquido do cronômetro grava sozinho{usuario?" na sua conta e continua em qualquer aparelho":" neste aparelho (visitante: sem sincronizar entre aparelhos)"}.</p>
+       <p className="mt-1.5 pr-20 text-xs leading-5 text-slate-500 sm:pr-0">{!metaMin?"Sem meta diária definida ainda.":hojeMin>=metaMin?"Meta de hoje batida.":`Faltam ${fmtMinutos(metaMin-hojeMin)} para a meta de hoje.`} O tempo líquido do cronômetro grava sozinho{usuario?" na sua conta e continua em qualquer aparelho":" neste aparelho (visitante: sem sincronizar entre aparelhos)"}.</p>
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
          const fmtData = dataCompleta;
@@ -2077,7 +2077,7 @@ export default function Home() {
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{session.total===0?"Sessão encerrada":partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
      <h1 className="titulo-tela mt-1.5">{session.total===0?"Nenhuma questão respondida":<>Você acertou {fmtNum(session.correct)} de {plural(session.total,"questão","questões")} ({pct(session.correct,session.total)}%)</>}</h1>{session.total===0&&<p className="mt-2 text-sm leading-6 text-slate-600">A sessão foi encerrada antes da primeira resposta, então não há resultado para mostrar. Nada foi registrado no seu histórico.</p>}
      {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {plural(pendentesOffline,"resposta guardada","respostas guardadas")} neste aparelho, sincronizam quando a internet voltar.</p>}
-     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial&&sessionQuestions.length>session.total?` · ${plural(sessionQuestions.length-session.total,"questão não respondida","questões não respondidas")}`:""}</p>
+     <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)} min {String(sessionElapsed%60).padStart(2,"0")}s{partial&&sessionQuestions.length>session.total?` · ${plural(sessionQuestions.length-session.total,"questão não respondida","questões não respondidas")}`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
      {attempts.some(a=>!a.correct) && <div className="mt-6"><div className="font-bold">Questões que você errou</div><div className="mt-3 divide-y divide-slate-100">{attempts.filter(a=>!a.correct).map(a=><div key={a.id} className="py-3"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-wide text-blue-600">{a.subject}</span><SeloOrigem questao={a}/></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{a.statement}</div><div className="mt-1 text-xs text-slate-600">Sua resposta: <b className="text-red-700">{a.selected??"—"}</b> · Gabarito: <b className="text-emerald-700">{a.correctOption??"—"}</b></div></div>)}</div></div>}
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
