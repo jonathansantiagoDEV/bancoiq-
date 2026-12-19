@@ -1212,12 +1212,7 @@ export default function Home() {
  };
  const continuarComDadosDoAparelho = () => {
    try{ localStorage.setItem("bancoiq_visitante","1"); }catch{}
-   setVisitanteEscolha(null); setAuthModal(false);
-   // Visitante legado (dados antigos, nunca escolheu objetivo): pergunta
-   // agora em vez de ficar para sempre em "Configure seu concurso".
-   try{ if(!concurso && localStorage.getItem("bancoiq_onboarding_visitante")!=="1"){
-     setOnboarding({passo:1,modo:"dpe"}); return; } }catch{}
-   setMostrarLanding(false);
+   setVisitanteEscolha(null); setAuthModal(false); setMostrarLanding(false);
  };
  const comecarVisitanteZerado = () => {
    // Novo id de visitante = progresso zerado de verdade. NADA é
@@ -1301,13 +1296,7 @@ export default function Home() {
    img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
    img.src = url;
  };
- // FONTE ÚNICA da matéria de hoje (Hoje, fila, Planejamento, Objetivos
- // e seletor do cronômetro leem daqui): DPE = dia vigente do cronograma;
- // outro concurso = gira as matérias dele; explorar/sem concurso = gira
- // as 13 do acervo DPE-PB (rotulado como explorar, sem inventar objetivo).
- const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "")
-   || materiaDoDiaGenerica(concurso) || materiaDoDiaGenerica(CONCURSO_DPE) || "";
- const rotuloObjetivo = concurso ? rotuloConcurso(concurso) : "Modo explorar · acervo DPE-PB";
+ const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || proximoBloco?.disciplina || "";
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -1611,7 +1600,6 @@ export default function Home() {
         <p className="mt-1 text-sm text-slate-500">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
         <button onClick={abrirConcurso} className="mt-3 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{concurso?"Trocar de concurso":"Configurar meu concurso"}</button>
        </section>
-       <button onClick={sair} className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-800 sm:hidden"><LogOut size={16}/> Sair da conta</button>
       </div>}
 
       {contaSecao==="acesso" && <div className="mt-5 space-y-4">
@@ -1814,7 +1802,7 @@ export default function Home() {
    <div role="dialog" aria-modal="true" aria-label="Primeira entrada" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
     {onboarding.passo===1 ? <>
      <h3 className="text-xl font-extrabold text-slate-900">Como você quer começar?</h3>
-     <p className="mt-1 text-sm leading-6 text-slate-500">Escolha o objetivo para Hoje, Planejamento e cronômetro apontarem para a mesma matéria. Nada é apagado.</p>
+     <p className="mt-1 text-sm leading-6 text-slate-500">Você começa zerado, sem progresso de outra pessoa. Nada é apagado.</p>
      <div className="mt-5 grid gap-3">
       <button autoFocus onClick={()=>setOnboarding({passo:2,modo:"dpe"})} className="rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-4 text-left hover:border-violet-400">
        <span className="block font-extrabold text-slate-900">Estudar para a DPE-PB</span>
@@ -1851,7 +1839,7 @@ export default function Home() {
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
         <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15o</span></span>
-      <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
+      <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
@@ -1954,7 +1942,7 @@ export default function Home() {
            ? proximoBloco.cronograma.data===isoLocal()
              ? `Hoje, ${dataCompleta(isoLocal())} · dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 · ${proximoBloco.cronograma.fase}`
              : `Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 (${dataCompleta(proximoBloco.cronograma.data)}, empurrado para hoje, ${dataCompleta(isoLocal())}) · ${proximoBloco.cronograma.fase}`
-           : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Matéria de hoje do acervo DPE-PB, no modo explorar (sem concurso definido). A mesma matéria aparece em Hoje, Planejamento, Objetivos e no cronômetro."}</p>
+           : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Configure seu concurso para a matéria do dia sair do seu edital."}</p>
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
@@ -1997,7 +1985,7 @@ export default function Home() {
         <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>30min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros (lei e artigo nas questões já classificadas). Execução: {proximoBloco.cronograma.execucao}</span>
+        <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
