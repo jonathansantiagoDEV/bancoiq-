@@ -269,8 +269,6 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     <span className="min-w-0 flex-1 basis-56"><b>Sem conexão agora:</b> mostrando a última fila guardada neste aparelho. {erro}</span>
     <button onClick={carregar} className="shrink-0 rounded-full bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Tentar de novo</button></div> : null;
   const ind = dados.indicadores || {};
-  const hora = new Date().getHours();
-  const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const cards = [
     { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? 0, destaque: true,
       dica: ind.revisoes_hoje ? "vencidas esperando" : "nada vencido agora" },
@@ -296,12 +294,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   return (
     <div className="space-y-3.5 sm:space-y-4">
     {avisoErroCache}
-    <div>
-      <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje</div>
-      <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
-        {saudacao}, <span className="text-violet-600">rumo à aprovação.</span>
-      </h1>
-    </div>
+    {/* Saudação/H1 e data ficam no topo da tela Hoje (page.tsx), antes do Próximo bloco — aqui não repete. */}
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
         <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
@@ -374,7 +367,7 @@ Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          {totalEst} de {metaMin} min
+          Fila planejada: {totalEst} de {metaMin} min da meta
         </div>
       </div>
       <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
@@ -385,9 +378,9 @@ Fila do dia
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
-          ? <>{totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
+          ? <>Fila planejada de {totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
               {faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h). A fila cobre
+                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h) — e não soma com o tempo já estudado do cartão Próximo bloco. A fila cobre
                     revisões e tópicos fracos; o restante é o cronograma do dia — Português (30),
                     principal (75), manutenção (60) e fechamento (15) — sem dobrar se o dia render menos.</>
                 : <> · a fila já fecha a meta de {metaMin} min de hoje.</>}</>
