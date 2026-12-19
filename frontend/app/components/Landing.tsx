@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
-// e ao sair da conta. Textos próprios, foco no edital de cada aluno e tudo
-// gratuito. Animações suaves com IntersectionObserver; quem prefere
+// e ao sair da conta. Textos próprios, foco por enquanto na DPE-PB
+// (Técnico da Defensoria, banca FCC) e tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
 // Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
 const DISCIPLINAS = [
@@ -15,12 +15,12 @@ const DISCIPLINAS = [
   ["Direito do Consumidor", "CDC na prática: práticas abusivas, defeitos e prazos."],
   ["Raciocínio Lógico", "Proposições, conjuntos e sequências sem decorar fórmula solta."],
   ["Informática", "Sistemas, redes, segurança e pacote de escritório do edital."],
-  ["Sua matéria específica", "Monte o edital do seu concurso e a plataforma se organiza por ele."],
+  ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
 ] as const;
 
 const ROTA = [
-  ["Edital mapeado", "Cada disciplina e tópico do seu edital no seu lugar, do seu concurso.", Layers],
-  ["Hoje, sem pensar", "A fila do dia monta suas 3 horas: revisão, matéria e Português.", Compass],
+  ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
+  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo.", Compass],
   ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com a lei e o artigo de cada resposta.", ListChecks],
   ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
   ["Simulados no peso da prova", "20 gerais + 40 específicos, nota ponderada até 100.", Timer],
@@ -28,10 +28,10 @@ const ROTA = [
 ] as const;
 
 const MODULOS = [
-  ["Planejamento", "Ciclo, semana ou dia, com metas e blocos de 50 + 10 minutos. Ex.: hoje, 30 de Português, 75 da matéria principal, 60 de manutenção.", CalendarRange],
+  ["Planejamento", "Ciclo, semana ou dia, com as metas que você define e blocos de 50 + 10 minutos.", CalendarRange],
   ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
   ["Flashcards dos seus erros", "Errou um prazo? Vira card frente/verso e volta em 1, 3, 7 e 15 dias até você acertar sem pensar.", NotebookTabs],
-  ["Objetivos e sessões", "Contagem até a data da sua prova, constância da semana e tempo líquido real — cronômetro de 3h com pausas.", Target],
+  ["Objetivos e sessões", "Contagem até a data da prova da DPE-PB, constância da semana e tempo líquido real no cronômetro em blocos.", Target],
 ] as const;
 
 function useRevelar() {
@@ -97,7 +97,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           Seu rumo até a <span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões comentadas da sua banca, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — organizados para as suas 3 horas por dia.
+          Questões comentadas da FCC, lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -134,7 +134,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
               <div className="mt-1 text-xs text-violet-100/60">{dataProvaTexto}</div>
             </div> : <div className="px-6">
-              <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Seu concurso"}</div>
+              <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</div>
               <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">configure a data da prova e a contagem aparece aqui</div>
             </div>}
           </div>
@@ -147,10 +147,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <div className="landing-flutua mx-auto mt-6 w-full max-w-sm rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
-            <span className="text-xs text-violet-100/60">3h líquidas no total</span>
+            <span className="text-xs text-violet-100/60">exemplo de um dia</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "75 min"], ["3 · Língua Portuguesa", "30 min"], ["4 · Fechamento: lista de erros", "15 min"]].map(([a, b]) =>
+            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "todo dia"], ["4 · Fechamento: lista de erros", "lei e artigo"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}

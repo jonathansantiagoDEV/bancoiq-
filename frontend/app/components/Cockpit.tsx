@@ -6,6 +6,7 @@ import {
   Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
 import { rolarParaTopo } from "../lib/rolagem";
+import { lerMetaDiariaMinutos, fmtMetaDiaria } from "../lib/metaDiaria";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
 // Identidade visual do Editalize (azul/slate, claro/escuro): só a estrutura
@@ -287,7 +288,10 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);
-  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
+  // Visitante sem horas informadas: sem meta definida (nada de 3h
+  // inventadas, nem do backend). Logado mantém a meta da conta/3h.
+  const metaMin = lerMetaDiariaMinutos(!!authToken, dados.meta_minutos);
+  const temMeta = metaMin > 0;
   const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
   // A soma exibida é a dos blocos listados (não um total solto do
   // backend que não fecha com a lista).
@@ -374,25 +378,37 @@ Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          {totalEst} de {metaMin} min
+          {temMeta ? `${totalEst} de ${metaMin} min` : `${totalEst} min na fila · sem meta definida`}
         </div>
       </div>
       <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
-        aria-valuenow={Math.min(metaMin, totalEst)} aria-valuemin={0} aria-valuemax={metaMin}
-        aria-label={`Fila do dia: ${totalEst} de ${metaMin} minutos`}>
+        aria-valuenow={temMeta ? Math.min(metaMin, totalEst) : 0} aria-valuemin={0}
+        aria-valuemax={temMeta ? metaMin : 100}
+        aria-label={temMeta ? `Fila do dia: ${totalEst} de ${metaMin} minutos`
+                            : `Fila do dia: ${totalEst} minutos, sem meta definida`}>
         <div className="h-2 rounded-full bg-violet-500"
-             style={{ width: `${Math.min(100, totalEst / metaMin * 100)}%` }} />
+             style={{ width: `${temMeta ? Math.min(100, totalEst / metaMin * 100) : 0}%` }} />
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
           ? <>{totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
-              {faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h). A fila cobre
-                    revisões e tópicos fracos; o restante é o cronograma do dia — Português (30),
-                    principal (75), manutenção (60) e fechamento (15) — sem dobrar se o dia render menos.</>
-                : <> · a fila já fecha a meta de {metaMin} min de hoje.</>}</>
-          : <>0 de {metaMin} min na fila por enquanto · a meta de 3h é o cronograma do dia:
-              Português (30) + principal (75) + manutenção (60) + fechamento (15).</>}
+              {!temMeta
+                ? <> · <b>sem meta diária definida</b> — a fila cobre revisões e tópicos
+                    fracos no seu ritmo, sem dobrar se o dia render menos.</>
+                : faltamFila > 0
+                ? <> · <b>faltam {faltamFila} min</b> para a sua meta de {metaMin} min
+                    ({fmtMetaDiaria(metaMin)}). A fila cobre revisões e tópicos fracos;
+                    o restante é o cronograma do dia{metaMin === 180
+                      ? " — Português (30), principal (75), manutenção (60) e fechamento (15)"
+                      : ""} — sem dobrar se o dia render menos.</>
+                : <> · a fila já fecha a sua meta de {metaMin} min de hoje.</>}</>
+          : temMeta
+          ? <>0 de {metaMin} min na fila por enquanto · sua meta de hoje é de{" "}
+              {fmtMetaDiaria(metaMin)}{metaMin === 180
+                ? ": Português (30) + principal (75) + manutenção (60) + fechamento (15)"
+                : ""}.</>
+          : <>0 min na fila por enquanto · <b>sem meta diária definida</b>: estude no
+              seu ritmo, em blocos, sem dobrar se o dia render menos.</>}
       </p>
       {itens.length === 0
         ? <div className="mt-4">
@@ -477,8 +493,9 @@ Fila do dia
           </ol>}
       <p className="mt-3 text-xs leading-5 text-slate-400">
         Fila montada das suas revisões vencidas, scores por tópico e do
-        cronograma semanal, dentro da meta de 3h. O cronômetro flutuante
-        acompanha em todas as telas.
+        cronograma semanal{temMeta ? `, dentro da sua meta de ${fmtMetaDiaria(metaMin)}`
+                                   : ", sem meta diária definida"}. O cronômetro
+        flutuante acompanha em todas as telas.
       </p>
     </div>
     </div>

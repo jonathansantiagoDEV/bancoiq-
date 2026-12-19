@@ -24,6 +24,7 @@ import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
 import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
+import { lerMetaDiariaMinutos } from "./lib/metaDiaria";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
 // John ou o edital que outro usuário montar); "A classificar" fecha a lista.
@@ -757,7 +758,7 @@ export default function Home() {
      if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
      else window.history.pushState(null,"",desejado); } }catch{}
    rotaInicialRef.current = false;
-   document.title = mostrarLanding ? (concurso ? `Editalize — ${rotuloConcurso(concurso)}` : "Editalize — seu concurso, um dia de cada vez")
+   document.title = mostrarLanding ? (concurso ? `Editalize — ${rotuloConcurso(concurso)}` : "Editalize — DPE-PB · Técnico da Defensoria")
      : `${shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"} · Editalize`;
  },[view,mostrarLanding,concurso]);
  // Simulado em prova: estado real via /simulados/atual (mesmo endpoint da
@@ -1824,7 +1825,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15h</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15i</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1903,7 +1904,7 @@ export default function Home() {
     {demoBanner}
     {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
     {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
-      const metaMin = usuario ? 180 : (()=>{ try{ const h=parseFloat((localStorage.getItem("bancoiq_horas_dia_visitante")||"").replace(",",".")); return h>0?Math.round(h*60):0; }catch{ return 0; } })();
+      const metaMin = lerMetaDiariaMinutos(!!usuario); // logado 3h; visitante em branco = sem meta
       const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
         return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);
       const rodando = !!timerSessao && timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;

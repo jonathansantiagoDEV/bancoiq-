@@ -5,14 +5,15 @@ import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concurso } from "../lib/concurso";
+import { lerMetaDiariaMinutos, fmtMetaDiaria, parseHorasDiaMinutos, metaSemanalHoras, CHAVE_HORAS_VISITANTE } from "../lib/metaDiaria";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
 
 export type TelaNova = "objetivos"|"planejamento"|"sessoes"|"mural"|"estante"|"flashcards"|"vespera"|"revisoes";
-type Q = { id:number; subject:string; topic:string; statement:string; correct_option:string|null; explanation:string; legal_basis:string; option_a?:string; option_b?:string; option_c?:string; option_d?:string; option_e?:string; contexto?:string; enunciado?:string };
+type Q = { id:number; subject:string; topic:string; statement:string; correct_option:string|null; explanation:string; legal_basis:string };
 type Props = {
   tela: TelaNova; api:string; authToken:string; dono:string;
   urlComAluno:(u:string)=>string;
-  stats:any; questions:Q[]; sources:any[]; history:{answered_ids:number[];error_ids:number[];tentativas_total?:number;tentativas_hoje?:number;tentativas_semana?:number}|null;
+  stats:any; questions:Q[]; sources:any[]; history:{answered_ids:number[];error_ids:number[]}|null;
   disciplinas:string[];
   ir:(v:string)=>void; revisarQuestoes:(ids:number[],titulo:string)=>void;
   abrirLei:()=>void; abrirMapas:()=>void; importar:()=>void;
@@ -166,6 +167,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
   const cobertura = p.topicos ? p.topicosPraticados/p.topicos*100 : 0;
+  const metaDiaMin = lerMetaDiariaMinutos(!!p.authToken);
   const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
@@ -225,7 +227,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
               {p.dias===1?"dia até a prova":"dias até a prova"}<br/>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</div>
           </div> : <div className="max-w-[180px] text-center">
             <div className="text-[22px] font-extrabold leading-tight text-slate-900">Sem data definida</div>
-            <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova no seu concurso e a contagem aparece aqui</div>
+            <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova e a contagem aparece aqui</div>
           </div>}
           <div className="text-center">
             <div className="relative h-[104px] w-[104px]">
@@ -319,9 +321,11 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
           <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até {dataProvaBR(p.concurso ?? null)} ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
-          <li>Em 3h por dia: até <b>{p.dias*3}h</b> de estudo líquido.</li></>
-          : <li>Data da prova ainda não configurada — sem contagem inventada. Defina a data no seu concurso para ver dias e horas restantes.</li>}
-          <li>Planejamento em blocos de 50 min + 10 de descanso, dentro das 3h do dia.</li>
+          {metaDiaMin > 0
+            ? <li>Nas suas {fmtMetaDiaria(metaDiaMin)} por dia: até <b>{(p.dias*metaDiaMin/60).toFixed(1).replace(".",",")}h</b> de estudo líquido.</li>
+            : <li><b>Sem meta diária definida</b> — sem estimativa de horas inventada.</li>}</>
+          : <li>Data da prova ainda não configurada — sem contagem inventada. Defina a data da prova para ver dias e horas restantes.</li>}
+          <li>Planejamento em blocos de 50 min + 10 de descanso{metaDiaMin > 0 ? `, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia` : ", no seu ritmo"}.</li>
         </ul>
         <button onClick={()=>p.ir("planejamento")} className="mt-3 rounded-full border border-violet-200 px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">Ajustar o planejamento</button></div>
     </div>
@@ -332,10 +336,24 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
 function Planejamento(p:Props & {dias:number}){
   const [formato,setFormato] = useLocal<"ciclo"|"semana"|"dia">(`bancoiq_plano_formato_${p.dono}`,"ciclo");
   const [feitos,setFeitos] = useLocal<number[]>(`bancoiq_plano_feitos_${p.dono}`,[]);
-  const [metas,setMetas] = useLocal(`bancoiq_plano_metas_${p.dono}`,{horas:18,dias:6,questoes:200,reservarRevisoes:true,portuguesDiario:true});
-  // Meta semanal coerente com o dia: 3h x dias escolhidos (15h = 3h x 5).
-  const diasEstudo = Math.min(7,Math.max(1,Math.round((metas as any).dias ?? (((metas as any).horas||15)/3))));
-  const metaHoras = diasEstudo*3;
+  const logado = !!p.authToken;
+  // Conta logada mantém o padrão dela (3h x 6 dias); visitante novo
+  // nasce SEM meta (0) — nada de 18h/6 dias inventados.
+  const [metas,setMetas] = useLocal(`bancoiq_plano_metas_${p.dono}`,
+    logado ? {horas:18,dias:6,questoes:200,reservarRevisoes:true,portuguesDiario:true}
+           : {horas:0,dias:0,questoes:0,reservarRevisoes:true,portuguesDiario:true});
+  const [metaDiaMin,setMetaDiaMin] = useState(()=>lerMetaDiariaMinutos(logado));
+  const [horasDiaTexto,setHorasDiaTexto] = useState(()=>{ try{ return localStorage.getItem(CHAVE_HORAS_VISITANTE) || ""; }catch{ return ""; } });
+  // Meta semanal = meta diária da própria pessoa x dias escolhidos.
+  // Sem meta diária ou sem dias: sem meta semanal definida (0), mesmo
+  // que um padrão antigo tenha ficado salvo neste aparelho.
+  const diasSalvos = (metas as any).dias;
+  const diasEstudo = Math.min(7,Math.max(0,Math.round(
+    typeof diasSalvos === "number" ? diasSalvos
+    : metaDiaMin > 0 && (metas as any).horas ? ((metas as any).horas*60)/metaDiaMin
+    : logado ? 6 : 0)));
+  const metaHoras = metaSemanalHoras(metaDiaMin, diasEstudo);
+  const fmtHorasSemana = (h:number)=>Number.isInteger(h) ? `${h}h` : `${h.toFixed(1).replace(".",",")}h`;
   const blocos = p.disciplinas.filter(d=>!/não classificado|a classificar/i.test(d));
   const estudar = (d:string)=>{ if(p.estudarDisciplina) p.estudarDisciplina(d); else p.ir("resolver"); };
   // semana atual (segunda a domingo) e progresso real
@@ -346,11 +364,7 @@ function Planejamento(p:Props & {dias:number}){
   const [baseSemana,setBaseSemana] = useLocal<{semana:string;tentativas:number}|null>(`bancoiq_plano_base_${p.dono}`,null);
   useEffect(()=>{ if(p.stats && (!baseSemana || baseSemana.semana!==chaveSemana))
     setBaseSemana({semana:chaveSemana,tentativas:p.stats.attempts??0}); },[p.stats,chaveSemana]); // eslint-disable-line
-  // Fonte única: servidor conta pela data real (seg-dom Fortaleza),
-  // igual Estatísticas. Base local só como reserva p/ servidor antigo.
-  const questoesSemana = typeof p.history?.tentativas_semana==="number"
-    ? p.history.tentativas_semana
-    : baseSemana?.semana===chaveSemana && p.stats
+  const questoesSemana = baseSemana?.semana===chaveSemana && p.stats
     ? Math.max(0,(p.stats.attempts??0)-baseSemana.tentativas) : 0;
   // Mesma sequência seg→dom da disciplinaDoDia da page (fonte única
   // ideal é a prop proximoBloco/disciplinaDoDia, ainda não passada).
@@ -398,12 +412,12 @@ function Planejamento(p:Props & {dias:number}){
     const errosIds = new Set(p.history?.error_ids??[]);
     const erros = qs.filter(q=>errosIds.has(q.id)).length;
     const pct = p.questions.length ? Math.round(qs.length/p.questions.length*100) : 0;
-    const minutos = d===disciplinaHoje ? 75 : qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
+    const minutos = qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
     const peso = { questoes:qs.length, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
   return <div className="space-y-4">
-    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria.{p.concurso?.dataProva?<> {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova, nas suas 3h por dia.</>:" Configure a data da prova para ver a contagem."}</p></div>
+    <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria.{p.concurso?.dataProva?<> {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova{metaDiaMin>0?`, nas suas ${fmtMetaDiaria(metaDiaMin)} por dia`:" · sem meta diária definida"}.</>:" Configure a data da prova para ver a contagem."}</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="tablist" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} role="tab" aria-selected={formato===id} onClick={()=>setFormato(id)}
         className={`rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -419,7 +433,9 @@ function Planejamento(p:Props & {dias:number}){
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
         Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>75 min</b>,
-        dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).
+        {metaDiaMin===180 ? "dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros)"
+          : metaDiaMin>0 ? `dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia`
+          : "sem meta diária definida, no seu ritmo"}.
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
@@ -455,19 +471,20 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Segunda a domingo, com dado real: horas do cronômetro e questões respondidas na semana.</p>
         <div className="mt-5 space-y-5">
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Horas de estudo</span>
-            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")} de {metaHoras}h · {barraTxt(minutosSemana,metaHoras*60)}</b></div>
+            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")}{metaHoras>0?` de ${fmtHorasSemana(metaHoras)} · ${barraTxt(minutosSemana,metaHoras*60)}`:" · sem meta definida"}</b></div>
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(minutosSemana,metaHoras*60)}%`,minWidth:minutosSemana>0?6:0}}/></div>
             {minutosSemana===0&&<p className="mt-1.5 text-xs text-slate-500">Sem tempo registrado nesta semana — inicie o cronômetro na bolinha para contar.</p>}</div>
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Questões respondidas</span>
-            <b className="tabular-nums">{questoesSemana} de {metas.questoes} · {barraTxt(questoesSemana,metas.questoes)}</b></div>
+            <b className="tabular-nums">{questoesSemana}{metas.questoes>0?` de ${metas.questoes} · ${barraTxt(questoesSemana,metas.questoes)}`:" · sem meta definida"}</b></div>
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`,minWidth:questoesSemana>0?6:0}}/></div>
-            <p className="mt-1.5 text-xs text-slate-500">Contagem real de segunda a domingo, a mesma das Estatísticas.</p></div>
+            <p className="mt-1.5 text-xs text-slate-500">Contagem da semana a partir do seu total de respostas{baseSemana?.semana===chaveSemana?"":", calibrando agora"}.</p></div>
           <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
             {(()=>{ const diasRestantes = 7-hojeIdx;
               const faltaMin = Math.max(0,metaHoras*60-minutosSemana);
               const faltaQ = Math.max(0,metas.questoes-questoesSemana);
+              if(metaHoras<=0&&metas.questoes<=0) return "Sem meta semanal definida — defina suas horas por dia e os dias de estudo ao lado, ou siga no seu ritmo.";
               return faltaMin===0&&faltaQ===0 ? "Metas da semana fechadas. O resto é revisão e erro."
-                : <>Faltam <b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b> e <b>{faltaQ} {plural(faltaQ,"questão","questões")}</b> em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {Math.ceil(faltaMin/diasRestantes)} min e {Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")} por dia.</>; })()}
+                : <>Faltam {metaHoras>0?<><b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b></>:""}{metaHoras>0&&metas.questoes>0?" e ":""}{metas.questoes>0?<><b>{faltaQ} {plural(faltaQ,"questão","questões")}</b></>:""} em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje){metaHoras>0?`: cerca de ${Math.ceil(faltaMin/diasRestantes)} min por dia`:""}{metas.questoes>0?`${metaHoras>0?" e ":""}: cerca de ${Math.ceil(faltaQ/diasRestantes)} ${plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")} por dia`:""}.</>; })()}
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -477,13 +494,22 @@ function Planejamento(p:Props & {dias:number}){
       </div>
       <div className="space-y-4">
         <div className={card}><div className="font-bold">Metas da semana</div>
+          {!logado && <label className="mt-4 block text-sm text-slate-600">Suas horas por dia
+            <input inputMode="decimal" value={horasDiaTexto} placeholder="Ex.: 2 — em branco = sem meta"
+              onChange={e=>{ const v=e.target.value; setHorasDiaTexto(v);
+                try{ localStorage.setItem(CHAVE_HORAS_VISITANTE, v.trim()); }catch{}
+                setMetaDiaMin(parseHorasDiaMinutos(v)); }}
+              className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5"/></label>}
           <label className="mt-4 block text-sm text-slate-600">Dias de estudo na semana
             <select value={diasEstudo} onChange={e=>{const d=Number(e.target.value);
-                setMetas(m=>({...m,dias:d,horas:d*3}));}}
+                setMetas(m=>({...m,dias:d,horas:metaDiaMin>0?d*metaDiaMin/60:0}));}}
               className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-              {[1,2,3,4,5,6,7].map(d=><option key={d} value={d}>{d} {plural(d,"dia","dias")} × 3h = {d*3}h</option>)}
+              <option value={0}>Sem meta definida</option>
+              {[1,2,3,4,5,6,7].map(d=><option key={d} value={d}>{d} {plural(d,"dia","dias")}{metaDiaMin>0?` × ${fmtMetaDiaria(metaDiaMin)} = ${fmtHorasSemana(d*metaDiaMin/60)}`:""}</option>)}
             </select></label>
-          <p className="mt-1.5 text-xs leading-5 text-slate-500">Meta semanal = 3h por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{metaHoras}h</b>. Nada de meta solta que não fecha com o dia.</p>
+          <p className="mt-1.5 text-xs leading-5 text-slate-500">{metaHoras>0
+            ? <>Meta semanal = {fmtMetaDiaria(metaDiaMin)} por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{fmtHorasSemana(metaHoras)}</b>. Nada de meta solta que não fecha com o dia.</>
+            : "Sem meta semanal definida: informe suas horas por dia e escolha os dias — ou siga no seu ritmo, sem meta inventada."}</p>
           <label className="mt-3 block text-sm text-slate-600">Questões
             <input type="number" min={0} max={2000} step={10} value={metas.questoes} onChange={e=>setMetas(m=>({...m,questoes:Number(e.target.value)||0}))}
               className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5"/></label>
@@ -516,7 +542,7 @@ function Planejamento(p:Props & {dias:number}){
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
             {[...new Set([...blocos,...gradePadrao, disc])].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
-          <p className="mt-2 text-xs text-slate-500">{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.</p>
+          <p className="mt-2 text-xs text-slate-500">{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}{metaDiaMin===180?"30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.":metaDiaMin>0?`Blocos de 50 min + 10 de descanso, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia.`:"Sem meta diária definida — blocos de 50 min + 10 de descanso, no seu ritmo."}</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
       </div>
@@ -834,16 +860,9 @@ function Flashcards(p:Props){
     `bancoiq_flash_agenda_${p.dono}`,{});
   const hoje = isoDia(new Date());
   const baralho = useMemo(()=>{
-    const deErros = erros.map(q=>{
-      const opcoes:Record<string,string|undefined>={A:q.option_a,B:q.option_b,C:q.option_c,D:q.option_d,E:q.option_e};
-      const limpa=(s:string)=>(s||"").replace(/[^.!?\n]*(?:Tipo\s*\d+\)\s*:\s*alternativa\s*[A-E]|Gabarito\s*:\s*[A-E]|Comentário\s*:)[^.!?\n]*[.!?]?/gi," ").replace(/\s{2,}/g," ").trim();
-      const enunciado=limpa(q.enunciado||q.statement);
-      const frente=[q.contexto?.trim(),enunciado].filter(Boolean).join("\n\n")
-        || "Questão sem enunciado no cadastro — veja o gabarito comentado no verso.";
-      const textoAlt=q.correct_option?opcoes[q.correct_option]:"";
-      return { id:`erro-${q.id}`, frente,
-      verso:`Resposta certa: ${q.correct_option}${textoAlt?` — ${textoAlt}`:""}${q.explanation?`\n\n${q.explanation}`:""}${q.legal_basis?`\nFundamentação: ${q.legal_basis}`:""}`,
-      disciplina:`${rotuloAssunto(q.subject)} · ${rotuloAssunto(q.topic)}`, origem:"Dos meus erros" }; });
+    const deErros = erros.map(q=>({ id:`erro-${q.id}`, frente:q.statement,
+      verso:`Alternativa ${q.correct_option}${q.explanation?` — ${q.explanation}`:""}${q.legal_basis?`\nFundamentação: ${q.legal_basis}`:""}`,
+      disciplina:`${rotuloAssunto(q.subject)} · ${rotuloAssunto(q.topic)}`, origem:"Dos meus erros" }));
     const todos = [...deErros.filter(c=>!ocultos.includes(c.id)), ...manuais];
     return todos.sort((a,b)=>{
       const va = agenda[a.id]?.vence ?? "0000", vb = agenda[b.id]?.vence ?? "0000";
@@ -1151,7 +1170,7 @@ function Flashcards(p:Props){
           <button onClick={()=>setVirado(v=>!v)}
             aria-label={virado?"Voltar para a frente do card":"Virar o card e ver o verso"}
             className={`flash-3d-inner block w-full text-left ${virado?"virado":""}`}>
-            <span className="flash-face block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
+            <span className="flash-face block rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
@@ -1161,7 +1180,7 @@ function Flashcards(p:Props){
               <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-violet-700">
                 <RotateCcw size={16}/> Toque para virar a carta e ver o gabarito comentado</span>
             </span>
-            <span className="flash-face flash-face-verso block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
+            <span className="flash-face flash-face-verso block rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-emerald-800">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">VERSO · GABARITO</span>
@@ -1237,7 +1256,7 @@ function Flashcards(p:Props){
                 <span className="titulo-assunto titulo-assunto-2 min-w-0 text-xs font-bold uppercase tracking-wider text-violet-700" title={c.disciplina}>{c.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">{(c as CardManual).tipo ? {prazo:"prazo seco",lei:"lei",conceito:"conceito",excecao:"pegadinha"}[(c as CardManual).tipo!] || c.origem : c.origem}</span></span>
               <span className={`mt-2 whitespace-pre-line break-words text-sm font-semibold leading-6 text-slate-900 ${expandido===c.id?"":"line-clamp-4"}`}><TextoFormatado texto={c.frente}/></span>
-              {c.frente.length>160 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}
+              {c.frente.length>220 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}
                 aria-expanded={expandido===c.id}
                 className="mt-1 self-start text-xs font-bold text-violet-700 underline">
                 {expandido===c.id?"Mostrar menos":"Ver enunciado completo"}</button>}
@@ -1282,7 +1301,7 @@ function Vespera(p:Props & {dias:number}){
           <div className="min-w-0 flex-1 basis-64">
             <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              {!temData ? "Configure a data da prova no seu concurso: a lista de véspera abre nas semanas finais e, até lá, só acumula seus erros, grifos e revisões vencidas."
+              {!temData ? "Configure a data da prova: a lista de véspera abre nas semanas finais e, até lá, só acumula seus erros, grifos e revisões vencidas."
               : aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
               : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova ({dataProvaBR(p.concurso ?? null)}). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>

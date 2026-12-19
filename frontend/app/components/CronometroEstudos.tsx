@@ -6,6 +6,7 @@
 // (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown, PictureInPicture2 } from "lucide-react";
+import { lerMetaDiariaMinutos, CHAVE_HORAS_VISITANTE } from "../lib/metaDiaria";
 import {
   FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase, fasesDe, metaDe,
   CONFIG_TIMER_PADRAO, configTimerValida, fasesDaConfig, metaDaConfig,
@@ -339,6 +340,17 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [erroEdicao, setErroEdicao] = useState("");
   const [vistaBola, setVistaBola] = useState<"principal" | "editar" | "alertas" | "ajustes">("principal");
   const [config, setConfig] = useState<ConfigTimer>(CONFIG_TIMER_PADRAO);
+  // Meta diária da própria pessoa: logado mantém 3h; visitante em
+  // branco não vê rótulo de "meta de 3h" (o ciclo em blocos segue o
+  // mesmo, só o texto não afirma uma meta que ele não definiu).
+  const [metaDiaMin, setMetaDiaMin] = useState(()=>lerMetaDiariaMinutos(!!authToken));
+  const metaEh3h = metaDiaMin === 180;
+  useEffect(()=>{
+    const aoStorage = (e:StorageEvent)=>{ if(e.key===CHAVE_HORAS_VISITANTE)
+      setMetaDiaMin(lerMetaDiariaMinutos(!!authToken)); };
+    window.addEventListener("storage", aoStorage);
+    return ()=>window.removeEventListener("storage", aoStorage);
+  },[authToken]);
   const configRef = useRef(config); configRef.current = config;
   const [disciplinaSel, setDisciplinaSel] = useState("");
   const [telaCheia, setTelaCheia] = useState(false);
@@ -702,7 +714,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         if (entrouEm.length && !concluido(atual)) {
           setAviso(`Você voltou na fase: ${fasesDe(atual)[atual.faseIdx].rotulo}.`);
         } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < fasesDe(bruto).length)) {
-          setAviso("Sessão de 3h concluída enquanto você estava fora.");
+          setAviso(metaEh3h ? "Sessão de 3h concluída enquanto você estava fora." : "Sessão de estudos concluída enquanto você estava fora.");
         }
       }
     } catch {}
@@ -756,9 +768,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : fasesDe(novo)[novo.faseIdx].tipo;
         dispararAlerta(tipo, explodir);
         setAviso(concluido(novo)
-          ? "Meta de 3h de estudo concluída."
+          ? (metaEh3h ? "Meta de 3h de estudo concluída." : "Sessão de estudos concluída.")
           : tipo === "pausa" ? "Bloco concluído. Pausa de 10 minutos: levante-se, hidrate-se e afaste-se da tela."
-          : tipo === "reta-final" ? "Reta final: 30 minutos para concluir as 3h."
+          : tipo === "reta-final" ? (metaEh3h ? "Reta final: 30 minutos para concluir as 3h." : "Reta final: 30 minutos para concluir a sessão.")
           : "Pausa encerrada. Início do próximo bloco de estudo.");
         window.setTimeout(() => setAviso(""), 15000);
         return;
@@ -1326,7 +1338,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <select aria-label="Modo do timer" value={config.modo}
           onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
           className={campoSelect}>
-          <option value="cronograma">Cronograma 3h (50+10)</option>
+          <option value="cronograma">{metaEh3h ? "Cronograma 3h (50+10)" : "Cronograma em blocos (50+10)"}</option>
           <option value="progressiva">Contagem progressiva</option>
           <option value="regressiva">Contagem regressiva</option>
           <option value="pomodoro">Pomodoro</option>
@@ -1555,8 +1567,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           top: Math.min(Math.max(8, posClamp.y), Math.max(8, vh - 54 - reservaInferior)) }}>
         {icone}
         <span className="whitespace-nowrap font-mono font-bold leading-none"
-          style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7 ? 9.5 : 11 }}>
-          {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
+          style={{ fontSize: (fim ? (metaEh3h ? "3h ✓" : "✓") : fase ? fmtRelogio(restante) : (metaEh3h ? "3h" : "—")).length >= 7 ? 9.5 : 11 }}>
+          {fim ? (metaEh3h ? "3h ✓" : "✓") : fase ? fmtRelogio(restante) : (metaEh3h ? "3h" : "—")}
         </span>
       </button>
     ) : (
@@ -1565,7 +1577,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam }}>
       <button type="button" aria-label={fase
           ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover.`
-          : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover."}
+          : metaEh3h ? "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover." : "Cronômetro de estudos em blocos, sem meta diária definida. Toque para abrir, arraste para mover."}
         onPointerDown={aoPressionar} onPointerMove={aoMover}
         onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
         onClick={() => { if (Date.now() > cliqueSuprimidoAte.current) alternarPainel(); }}
@@ -1592,9 +1604,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <span className="cronometro-miolo absolute inset-0 z-10 flex flex-col items-center justify-center px-1 text-center" style={{ gap: 2 }}>
           <span aria-hidden className="leading-none text-white">{icone}</span>
           <span className="whitespace-nowrap font-mono font-bold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
-            style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7
+            style={{ fontSize: (fim ? (metaEh3h ? "3h ✓" : "✓") : fase ? fmtRelogio(restante) : (metaEh3h ? "3h" : "—")).length >= 7
               ? (tam < 80 ? 12 : 13.5) : (tam < 80 ? 15.5 : 17) }}>
-            {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
+            {fim ? (metaEh3h ? "3h ✓" : "✓") : fase ? fmtRelogio(restante) : (metaEh3h ? "3h" : "—")}
           </span>
           <span className="max-w-[86%] whitespace-nowrap font-bold uppercase leading-none text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
             style={{ fontSize: tam < 80 ? 8.5 : 9.5, letterSpacing: "0.04em" }}>
