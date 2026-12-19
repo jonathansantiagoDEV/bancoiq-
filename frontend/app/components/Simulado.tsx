@@ -560,7 +560,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       <button onClick={iniciar} disabled={busy}
         className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
         <Play size={18} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
-      <p className="mt-3 text-xs text-slate-400">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima do dia da prova.</p>
+      <p className="mt-3 pr-24 text-[13px] font-medium leading-5 text-slate-600 sm:pr-28">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima do dia da prova.</p>
     </div>
 
     <div className={card}>

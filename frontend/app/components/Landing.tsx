@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15x</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15y</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -138,7 +138,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             {temData ? <div>
               <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
-              <div className="mt-1 text-xs text-violet-100/60">prova prevista: {dataProvaTexto}</div>
+              <div className="mx-auto mt-1.5 max-w-[150px] text-[11px] leading-snug text-violet-100/60">prova prevista: {dataProvaTexto}</div>
             </div> : <div className="px-6">
               <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</div>
               <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">configure a data da prova e a contagem aparece aqui</div>
@@ -158,7 +158,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <ul className="mt-3 space-y-2 text-sm">
             {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "sugestão diária"], ["4 · Fechamento: lista de erros", "lei e artigo nas classificadas"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
-                <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
+                <span className="min-w-0 break-words leading-snug">{a}</span><b className="max-w-[42%] shrink-0 break-words text-right leading-snug text-violet-300">{b}</b>
               </li>)}
           </ul>
         </div>
@@ -221,8 +221,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </ul>
         <p className="mt-4 text-sm leading-6 text-violet-100/75">
           Exemplo: acertar muito mas não revisar há semanas derruba a recência — o painel mostra qual dos quatro pontos segurar hoje.</p>
-        <button onClick={logado ? onVoltarApp : onCriar} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-950/50 ring-1 ring-violet-300/40 transition hover:-translate-y-0.5 hover:bg-violet-500">
-          {logado ? "Voltar ao estudo" : "Começar agora"} <ArrowRight size={16} />
+        <button onClick={irComoFunciona} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full border border-violet-300/40 px-6 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-white/10">
+          Ver como funciona <ArrowRight size={16} />
         </button>
       </div>
     </section>
@@ -232,7 +232,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB</span>
         <span className="flex gap-2">
           {logado
-            ? <button onClick={onVoltarApp} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Voltar ao estudo</button>
+            ? <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Como funciona</button>
             : <>
               <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
               <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>

@@ -1512,6 +1512,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
+      {disciplinaAtual && disciplinaTimer !== disciplinaAtual && !(recolherEfetivo && barraRecolhida) && (
+        <button type="button" title={`Voltar à matéria do dia: ${disciplinaAtual}`}
+          className="absolute -top-11 left-3 z-10 max-w-[min(420px,90%)] truncate rounded-full border border-violet-300 bg-violet-100 px-3.5 py-2 text-xs font-bold text-violet-800 shadow-lg hover:bg-violet-200 dark:border-violet-400/40 dark:bg-[#2d2054] dark:text-violet-100 dark:hover:bg-[#3a2a6b]"
+          onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
+            try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
+            if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
+          Voltar à matéria do dia: {disciplinaAtual}
+        </button>)}
       <div className="flex items-center justify-between gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-5">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
@@ -1525,14 +1533,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
-          {disciplinaAtual && disciplinaTimer !== disciplinaAtual && (
-            <button type="button" title={`Voltar à matéria do dia: ${disciplinaAtual}`}
-              className="mt-0.5 block max-w-[220px] truncate rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-200 dark:bg-violet-500/25 dark:text-violet-100"
-              onClick={() => { setEscolhaManual(false); setDisciplinaSel(disciplinaAtual);
-                try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, disciplinaAtual); } catch {}
-                if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: disciplinaAtual }); }}>
-              Voltar à matéria do dia: {disciplinaAtual}
-            </button>)}
         </div>
         <button aria-label={estado?.rodando ? "Pausar cronômetro" : "Iniciar cronômetro"}
           onClick={() => { desbloquearSom();

@@ -153,7 +153,7 @@ export default function OfflineCard(p: Props) {
           </select>
         </label>
       </div>
-      <p className="mt-2 text-xs leading-5 text-slate-500">
+      <p className="mt-2 pr-24 text-xs leading-5 text-slate-600 sm:pr-28">
         {!acervoCarregado
           ? "Estimativa indisponível até o acervo carregar nesta tela — o download busca as questões direto no servidor."
           : estimativa.total > 0

@@ -1565,3 +1565,18 @@ html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
 /* v17.15v: rotulo do menu nunca cortado (Quadro de erros) */
 .sidebar-app .menu-item{min-width:0;}
 .sidebar-app .menu-nome{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:break-word;}
+
+/* v17.15y: menu lateral inteiro em janela baixa (743px) sem rolagem
+   escondida — compacta cabecalho, grupos, itens e rodape da sidebar
+   so quando a altura aperta; em janela alta nada muda. */
+@media(min-width:1024px) and (max-height:860px){
+  .sidebar-app>div:first-child{padding-top:12px!important;padding-bottom:8px!important;}
+  .sidebar-app .sidebar-rolagem{padding-bottom:6px;}
+  .sidebar-app .sidebar-rolagem>div{margin-top:8px!important;}
+  .sidebar-app .sidebar-rolagem>div:first-child{margin-top:2px!important;}
+  .sidebar-app .menu-grupo{padding-bottom:3px;font-size:10px;}
+  .sidebar-app .menu-item{padding-top:4px!important;padding-bottom:4px!important;font-size:13px;line-height:18px;}
+  .sidebar-app .menu-item svg{width:18px;height:18px;}
+  .sidebar-app>div:last-child{padding:8px 12px!important;}
+  .sidebar-app>div:last-child>button{padding-top:6px!important;padding-bottom:6px!important;}
+}

@@ -1254,12 +1254,12 @@ export default function Home() {
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
  };
- const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
+ const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setNomeConta(nomeExibicaoConta(usuario?.nome)); setAuthModal(true); aquecerBackend(); loadStats(); };
  const salvarNomeConta = async () => {
    if(!authToken || salvandoNome) return;
    setSalvandoNome(true); setContaMsg("");
    try{
-     const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({nome:nomeConta.trim()})});
+     const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({nome:nomeExibicaoConta(nomeConta)})});
      const data = await r.json().catch(()=>({}));
      if(!r.ok) throw new Error(data.detail || "Não foi possível salvar o nome.");
      setUsuario(data);
@@ -1268,7 +1268,7 @@ export default function Home() {
    }catch(e){ setContaMsg(e instanceof TypeError ? "Sem conexão com o servidor. Tente novamente." : (e instanceof Error ? e.message : "Não foi possível salvar o nome.")); }
    finally{ setSalvandoNome(false); }
  };
- const nomeExibicaoConta = (n?: string | null) => (n || "").trim().replace(/\S+/g, w => /^(de|da|do|das|dos|e)$/i.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1));
+ const nomeExibicaoConta = (n?: string | null) => (n || "").trim().replace(/\S+/g, w => /^(de|da|do|das|dos|e)$/i.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + (w === w.toLowerCase() || w === w.toUpperCase() ? w.slice(1).toLowerCase() : w.slice(1)));
  const inicialConta = (usuario?.nome || usuario?.email || "B").trim().charAt(0).toUpperCase();
  const [enviandoFoto,setEnviandoFoto] = useState(false);
  const salvarFotoConta = async (foto:string) => {
@@ -1551,8 +1551,8 @@ export default function Home() {
         </label>
        </div>
        <div className="min-w-0">
-        <div className="truncate text-sm font-extrabold text-slate-900">{nomeExibicaoConta(usuario.nome) || "Minha conta"}</div>
-        <div className="truncate text-xs text-slate-500">{usuario.email}</div>
+        <div className="break-words text-sm font-extrabold leading-snug text-slate-900">{nomeExibicaoConta(usuario.nome) || "Minha conta"}</div>
+        <div className="break-all text-xs leading-snug text-slate-500">{usuario.email}</div>
         <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Tudo grátis</span>
        </div>
       </div>
@@ -1594,7 +1594,7 @@ export default function Home() {
        <section className="conta-secao rounded-2xl p-5">
         <label className="block text-sm font-semibold text-slate-700">Nome
          <span className="mt-1.5 flex gap-2">
-          <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm"/>
+          <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} onBlur={e=>setNomeConta(nomeExibicaoConta(e.target.value))} placeholder="Como quer ser chamado" className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm"/>
           <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40">{salvandoNome?"Salvando…":"Salvar"}</button>
          </span>
         </label>
@@ -1860,7 +1860,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15x</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15y</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -1892,7 +1892,7 @@ export default function Home() {
     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
-      <span className="block truncate text-[14px] font-semibold leading-tight">{usuario ? (nomeExibicaoConta(usuario.nome) || usuario.email) : "Entrar ou criar conta"}</span>
+      <span className="block break-words text-[14px] font-semibold leading-tight">{usuario ? (nomeExibicaoConta(usuario.nome) || usuario.email) : "Entrar ou criar conta"}</span>
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
@@ -2016,7 +2016,8 @@ export default function Home() {
     {offlineCard}
     <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
-      <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
+      <p className="mt-0.5 text-xs leading-5 text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
+      {loaded && !isDemo && bySubject.length>0 && <p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Escopo desta distribuição: <b>{fmtNum(apiQuestions.length)} questões visíveis nesta conta</b>{bancoStatus ? <> = acervo base {bancoStatus.base_ativada ? <><b>{fmtNum(bancoStatus.questoes_base)}</b> (ativado)</> : <><b>0</b> (base de {fmtNum(bancoStatus.questoes_base)} ainda não ativada nesta conta)</>} + suas questões pessoais <b>{fmtNum(bancoStatus.questoes_pessoais)}</b>. O acervo base total no servidor é {fmtNum(bancoStatus.questoes_base)}; a soma acima pode passar dele porque inclui as pessoais.</> : "."}</p>}
       {!loaded?<div className="mt-4 space-y-3" aria-label="carregando">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
       :bySubject.length&&!isDemo?<div className="mt-3 grid gap-x-5 gap-y-1 xl:grid-cols-2">{bySubject.map(([s,n])=>{ const maior=Math.max(1,...bySubject.map(([,x])=>x));
         const share=apiQuestions.length?Math.round(n/apiQuestions.length*100):0;
