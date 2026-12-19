@@ -1859,7 +1859,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15u</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15v</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>
@@ -2003,10 +2003,10 @@ export default function Home() {
           </div>
          </div>; })()}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid gap-2 text-sm leading-6 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
         <div className="rounded-xl bg-slate-50 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros (lei e artigo nas questões já classificadas). Execução: {proximoBloco.cronograma.execucao}</span>
+        <div className="rounded-xl bg-slate-50 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros (lei e artigo nas questões já classificadas). Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
@@ -2321,8 +2321,8 @@ export default function Home() {
     <div className="grid grid-cols-3 gap-2">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); setMenuMais(false); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
-       className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
-       <Icon size={20}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+       className={`flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
+       <Icon size={20}/><span className="w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}

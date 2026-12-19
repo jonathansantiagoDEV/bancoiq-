@@ -1561,3 +1561,7 @@ html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
   .entrada-cartao form { margin-top: 0.6rem !important; }
   .entrada-cartao form button[type="submit"] { padding-top: 0.65rem !important; padding-bottom: 0.65rem !important; }
 }
+
+/* v17.15v: rotulo do menu nunca cortado (Quadro de erros) */
+.sidebar-app .menu-item{min-width:0;}
+.sidebar-app .menu-nome{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:break-word;}
