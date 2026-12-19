@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
@@ -477,6 +478,15 @@ export function FerramentaDestaque() {
   useEffect(() => { const medir = () => setLarguraTela(window.innerWidth);
     medir(); window.addEventListener("resize", medir);
     return () => window.removeEventListener("resize", medir); }, []);
+  /* Tela inteira da lei: o navegador só mostra/interage com a subárvore
+     do elemento em fullscreen. A barra é montada na página (fora da área
+     de leitura), então sem portal ela some/não clica no modo ampliado —
+     o marcador aparecia mas não marcava. Com fullscreen ativo, a barra
+     é portada para DENTRO do elemento em tela inteira. */
+  const [elementoTelaInteira, setElementoTelaInteira] = useState<Element | null>(null);
+  useEffect(() => { const f = () => setElementoTelaInteira(document.fullscreenElement);
+    f(); document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f); }, []);
   // Roda: vermelho à direita (0°), amarelo embaixo-direita, verde embaixo,
   // ciano à esquerda, azul em cima-esquerda, magenta em cima-direita —
   // o conic-gradient usa "from 90deg" para casar com atan2(dy, dx).
@@ -538,7 +548,7 @@ export function FerramentaDestaque() {
   const iconeBtn = "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white";
   const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-[10px] border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
   const popoverEstilo = { background: "#1E1B2E", borderColor: "#3B3556", color: "#e7e5f4" } as const;
-  return <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
+  const conteudo = <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
     onPointerDown={e => {
       // arrastar pelo fundo da barra; botões/inputs/popovers não arrastam
@@ -553,7 +563,9 @@ export function FerramentaDestaque() {
     onPointerUp={() => { arrastoBarra.current = null; }}
     onPointerCancel={() => { arrastoBarra.current = null; }}
     style={{ position: "fixed", top: b.top + desloc.y,
-      left: Math.max(150, Math.min(b.left + desloc.x, larguraTela - 150)), zIndex: 80,
+      // zIndex acima da leitura ampliada reserva (.lei-leitura-tela-inteira, z-80):
+      // com z-80 a camada da lei cobria a barra e engolia os cliques
+      left: Math.max(150, Math.min(b.left + desloc.x, larguraTela - 150)), zIndex: 120,
       transform: `translate(-50%, ${b.abaixo ? "0" : "-100%"})`,
       width: "fit-content", maxHeight: 38, borderRadius: 10,
       background: "#1E1B2E", border: "1px solid #3B3556", padding: "4px 8px" }}
@@ -623,6 +635,7 @@ export function FerramentaDestaque() {
         Salvar</button>
     </div>}
   </div>;
+  return elementoTelaInteira ? createPortal(conteudo, elementoTelaInteira) : conteudo;
 }
 
 
