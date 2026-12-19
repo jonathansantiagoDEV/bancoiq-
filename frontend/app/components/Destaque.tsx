@@ -217,6 +217,23 @@ function desfazer() {
 type Segmento = { scope: string; rotulo: string; inicio: number; fim: number; texto: string; antes: string; depois: string };
 const registro = new Map<HTMLElement, { scope: string; text: string; rotulo: string }>();
 let barra: { segmentos: Segmento[]; grupoExistente?: string; top: number; left: number; abaixo: boolean } | null = null;
+/* Posição da barra de cores. Desktop: acima da seleção (spec do John).
+   Celular (toque): ABAIXO do texto selecionado — o menu nativo do
+   Chrome/Android (Traduzir/Copiar/Selecionar tudo) abre acima e não dá
+   pra remover sem matar a seleção/alças; abaixo, com folga pras alças,
+   a nossa barra fica livre e clicável. Perto do rodapé, sobe pra cima
+   com folga extra pra não brigar com o menu nativo nem com a navegação. */
+function posicaoBarra(r: DOMRect): { top: number; left: number; abaixo: boolean } {
+  const toque = typeof window !== "undefined" &&
+    (window.innerWidth < 640 || window.matchMedia?.("(pointer: coarse)").matches);
+  if (toque) {
+    const abaixo = window.innerHeight - r.bottom > 170;
+    return { top: abaixo ? r.bottom + 30 : r.top - 64,
+      left: r.left + r.width / 2, abaixo };
+  }
+  const abaixo = r.top < 170 && r.bottom + 56 < window.innerHeight;
+  return { top: abaixo ? r.bottom + 8 : r.top - 8, left: r.left + r.width / 2, abaixo };
+}
 let listenersInstalados = false;
 let ultimaAssinatura = "";
 
@@ -260,11 +277,7 @@ function capturarSelecao() {
   // ainda viva): não reinstala o supressor — era isso que engolia o clique na
   // alternativa e obrigava a clicar fora antes de responder
   const assinatura = segmentos.map(x => `${x.scope}:${x.inicio}-${x.fim}`).join("|");
-  const posicao = () => { const r = range.getBoundingClientRect();
-    // acima da seleção; só vai pra baixo se não couber acima (perto do topo)
-    // e couber abaixo — no celular o duplo toque perto do topo cortava a barra
-    const abaixo = r.top < 170 && r.bottom + 56 < window.innerHeight;
-    return { top: abaixo ? r.bottom + 8 : r.top - 8, left: r.left + r.width / 2, abaixo }; };
+  const posicao = () => posicaoBarra(range.getBoundingClientRect());
   if (assinatura === ultimaAssinatura && !barra) return; // fechada: não reabre sozinha
   if (assinatura === ultimaAssinatura && barra) {
     // mesma seleção (ajuste das alças no celular, rolagem): só reposiciona
@@ -476,11 +489,9 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
         }
         if (ferramenta !== "selecionar") return;
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const abaixo = r.top < 150;
         barra = { segmentos: [{ scope, rotulo, inicio: ini, fim, texto: text.slice(ini, fim),
             antes: principal.antes, depois: principal.depois }],
-          grupoExistente: principal.grupo, top: abaixo ? r.bottom + 8 : r.top - 8,
-          left: r.left + r.width / 2, abaixo };
+          grupoExistente: principal.grupo, ...posicaoBarra(r) };
         avisar(); }}
       style={{ background: dest ? infoCor(dest.cor).fundo : "transparent",
         color: "inherit", borderRadius: 3, padding: "0 1px", cursor: "pointer",
