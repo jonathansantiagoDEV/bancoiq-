@@ -131,7 +131,7 @@ export default function TelasNovas(p:Props){
     // (259 x 232 na auditoria de 2026-12-19).
     if(p.tela==="objetivos")
       fetch(p.urlComAluno(`${p.api}/cockpit/topicos`),{headers:h}).then(r=>r.ok?r.json():null)
-        .then(setTopicosCockpit).catch(()=>{});
+        .then(d=>setTopicosCockpit(d??false)).catch(()=>setTopicosCockpit(false));
   },[p.api,p.authToken,p.tela]); // eslint-disable-line
   const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
@@ -145,11 +145,16 @@ export default function TelasNovas(p:Props){
     return new Set(p.questions.filter(q=>ids.has(q.id)&&ehClassificado(q))
       .map(q=>`${q.subject}|${q.topic}`)).size;
   },[p.questions,p.history]); // eslint-disable-line
+  // Enquanto a fonte oficial não responde, NÃO mostrar a contagem local
+  // transitória com o rótulo de "mesmo total de Disciplinas" (auditoria
+  // ao vivo v17.16g viu 3/204 por segundos antes de virar 3/190).
+  // null = conferindo; a reserva local só entra se a chamada falhar.
   const topicos = typeof topicosCockpit?.resumo?.total_topicos==="number"
-    ? topicosCockpit.resumo.total_topicos : topicosLocal;
+    ? topicosCockpit.resumo.total_topicos
+    : topicosCockpit===false ? topicosLocal : null;
   const topicosPraticados = Array.isArray(topicosCockpit?.topicos)
     ? topicosCockpit.topicos.filter((t:any)=>!t.a_classificar&&(t.respondidas??0)>0).length
-    : topicosPraticadosLocal;
+    : topicosCockpit===false ? topicosPraticadosLocal : null;
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
   if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
@@ -164,8 +169,8 @@ export default function TelasNovas(p:Props){
   return <Revisoes {...p} revisao={revisao}/>;
 }
 
-function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number;
-  topicosPraticados:number;ultimoSimulado:any;revisao:any}){
+function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number|null;
+  topicosPraticados:number|null;ultimoSimulado:any;revisao:any}){
   const [extras,setExtras] = useLocal<{id:number;texto:string;feito:boolean}[]>(
     `bancoiq_objetivos_${p.dono}`,[]);
   const [novoAberto,setNovoAberto] = useState(false);
@@ -184,14 +189,14 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
   const [coberturaToda,setCoberturaToda] = useState(false);
-  const cobertura = p.topicos ? p.topicosPraticados/p.topicos*100 : 0;
+  const cobertura = p.topicos && p.topicosPraticados!==null ? p.topicosPraticados/p.topicos*100 : 0;
   const metaDiaMin = lerMetaDiariaMinutos(!!p.authToken);
   const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
-    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos classificados do acervo — mesmo total da tela Disciplinas; os a classificar ficam fora`:"acervo ainda sem tópicos classificados"],
+    ["Tópicos praticados", p.topicos===null?"conferindo…":p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos===null?"conferindo o total classificado na mesma fonte da tela Disciplinas":p.topicos?`${coberturaTxt} dos tópicos classificados do acervo — mesmo total da tela Disciplinas; os a classificar ficam fora`:"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"meta 80+/100":"faça o primeiro para ter termômetro"],
   ];
