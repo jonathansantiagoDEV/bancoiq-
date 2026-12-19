@@ -1745,11 +1745,11 @@ export default function Home() {
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
      <h3 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
      
-     <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
+     <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
       <button onClick={()=>{setAuthMode("criar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
      </div>
-     {GOOGLE_ATIVO && <button type="button" onClick={entrarComGoogle} className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50">
+     {GOOGLE_ATIVO && <button type="button" onClick={entrarComGoogle} className="mt-2 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50">
        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.8-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
        Continuar com o Google</button>}
      <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); googleVinculo ? vincularGoogle() : enviarAuth();}}>
@@ -1859,7 +1859,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15s</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15t</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>

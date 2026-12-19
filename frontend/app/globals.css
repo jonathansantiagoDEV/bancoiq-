@@ -1551,3 +1551,13 @@ html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
   .entrada-cartao input { padding-top: 0.55rem !important; padding-bottom: 0.55rem !important; }
   .entrada-cartao form > * + * { margin-top: 0.5rem !important; }
 }
+
+/* v17.15t: janela baixa de verdade (599px): cabecalho enxuto do modal
+   visitante para Entrar + Continuar nascerem visiveis sem rolar. */
+@media (max-height: 720px) {
+  .entrada-cartao > div:first-child { margin-bottom: 0 !important; }
+  .entrada-cartao > div:first-child p { display: none !important; }
+  .entrada-cartao .entrada-aba { padding-top: 0.45rem !important; padding-bottom: 0.45rem !important; }
+  .entrada-cartao form { margin-top: 0.6rem !important; }
+  .entrada-cartao form button[type="submit"] { padding-top: 0.65rem !important; padding-bottom: 0.65rem !important; }
+}
