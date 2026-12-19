@@ -9,13 +9,18 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 // Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
 const DISCIPLINAS = [
   ["Língua Portuguesa", "Interpretação, crase, concordância e regência. Sugestão: 30 min por dia, no seu ritmo."],
-  ["Direito Constitucional", "Art. 5º, organização do Estado e competências: lei seca diária."],
+  ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
+  ["Conhecimentos Jurídicos e Institucionais", "Instituições, funções essenciais à Justiça e noções do edital."],
+  ["Administração Pública Aplicada às Defensorias", "Gestão pública, planejamento e atendimento na Defensoria."],
+  ["Direito do Consumidor", "CDC na prática: práticas abusivas, defeitos e prazos."],
+  ["Direito Constitucional", "Art. 5º, organização do Estado e competências."],
   ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
   ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
-  ["Direito do Consumidor", "CDC na prática: práticas abusivas, defeitos e prazos."],
-  ["Raciocínio Lógico", "Proposições, conjuntos e sequências sem decorar fórmula solta."],
-  ["Informática", "Sistemas, redes, segurança e pacote de escritório do edital."],
-  ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
+  ["Direito da Criança e do Adolescente", "ECA: proteção, medidas e prazos que a FCC cobra."],
+  ["Direito do Idoso", "Prioridades, direitos e prazos do Estatuto do Idoso."],
+  ["Direito da Pessoa com Deficiência", "LBI: acessibilidade, inclusão e direitos."],
+  ["Direito da Mulher", "Lei Maria da Penha e proteção integral."],
+  ["Direito da Pessoa em Situação de Rua", "Política nacional e atendimento humanizado."],
 ] as const;
 
 const ROTA = [
