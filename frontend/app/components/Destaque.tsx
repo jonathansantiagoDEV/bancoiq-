@@ -260,7 +260,20 @@ function capturarSelecao() {
   // ainda viva): não reinstala o supressor — era isso que engolia o clique na
   // alternativa e obrigava a clicar fora antes de responder
   const assinatura = segmentos.map(x => `${x.scope}:${x.inicio}-${x.fim}`).join("|");
-  if (assinatura === ultimaAssinatura && barra) return;
+  const posicao = () => { const r = range.getBoundingClientRect();
+    // acima da seleção; só vai pra baixo se não couber acima (perto do topo)
+    // e couber abaixo — no celular o duplo toque perto do topo cortava a barra
+    const abaixo = r.top < 170 && r.bottom + 56 < window.innerHeight;
+    return { top: abaixo ? r.bottom + 8 : r.top - 8, left: r.left + r.width / 2, abaixo }; };
+  if (assinatura === ultimaAssinatura && !barra) return; // fechada: não reabre sozinha
+  if (assinatura === ultimaAssinatura && barra) {
+    // mesma seleção (ajuste das alças no celular, rolagem): só reposiciona
+    const nova = posicao();
+    if (Math.abs(nova.top - barra.top) > 2 || Math.abs(nova.left - barra.left) > 2) {
+      barra = { ...barra, ...nova }; avisar();
+    }
+    return;
+  }
   ultimaAssinatura = assinatura;
   // selecionar texto numa alternativa NUNCA marca a resposta: engole só o
   // clique que encerra ESTA seleção e cai dentro do trecho selecionado.
@@ -283,9 +296,7 @@ function capturarSelecao() {
     return;
   }
   if (ferramenta !== "selecionar") return; // mão/apagador/desenho etc.: sem barrinha
-  const r = range.getBoundingClientRect();
-  const abaixo = r.top < 150;
-  barra = { segmentos, top: abaixo ? r.bottom + 8 : r.top - 8, left: r.left + r.width / 2, abaixo };
+  barra = { segmentos, ...posicao() };
   avisar();
 }
 function instalarListeners() {
@@ -293,10 +304,26 @@ function instalarListeners() {
   listenersInstalados = true;
   const talvez = (e: Event) => {
     if ((e.target as HTMLElement)?.closest?.("[data-marcador-ui]")) return;
+    // duplo toque no celular: a seleção da palavra finaliza depois do
+    // touchend; tentar de novo em seguida em vez de perder a barrinha
     setTimeout(capturarSelecao, 30);
+    setTimeout(capturarSelecao, 180);
+    setTimeout(() => { const sel = window.getSelection();
+      if (barra && (!sel || sel.isCollapsed)) { barra = null; ultimaAssinatura = ""; avisar(); }
+      else capturarSelecao(); }, 380);
   };
   document.addEventListener("mouseup", talvez);
   document.addEventListener("touchend", talvez);
+  // ajustar as alças da seleção no celular não gera touchend no texto:
+  // selectionchange recaptura/reposiciona a barra sobre a seleção nova
+  let timerSel: ReturnType<typeof setTimeout> | undefined;
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return;
+    if ((sel.anchorNode as HTMLElement)?.parentElement?.closest?.("[data-marcador-ui]")) return;
+    clearTimeout(timerSel); timerSel = setTimeout(capturarSelecao, 280);
+  });
+  document.addEventListener("scroll", () => { if (barra) capturarSelecao(); }, { capture: true, passive: true });
   document.addEventListener("keyup", e => { if (e.shiftKey) talvez(e); });
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" &&
@@ -309,6 +336,10 @@ function instalarListeners() {
   // mouseup/touchend não recapturar a seleção velha e reabrir a barra
   document.addEventListener("pointerdown", e => {
     if ((e.target as HTMLElement)?.closest?.("[data-marcador-ui]")) return;
+    // toque: NÃO limpar a seleção no pointerdown — é assim que as alças do
+    // celular ajustam o trecho; limpar aqui matava o duplo toque/alças.
+    // Toque fora com seleção colapsada fecha a barra no touchend (acima).
+    if (e.pointerType === "touch") return;
     const sel = window.getSelection();
     const tinhaSelecao = !!sel && !sel.isCollapsed;
     if (!barra && !tinhaSelecao) return;
@@ -545,7 +576,7 @@ export function FerramentaDestaque() {
     else aplicarTipo(b.segmentos, t, corAtual || "amarelo", nota);
     fechar();
   };
-  const iconeBtn = "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white";
+  const iconeBtn = "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white sm:h-[26px] sm:w-[26px]";
   const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-[10px] border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
   const popoverEstilo = { background: "#1E1B2E", borderColor: "#3B3556", color: "#e7e5f4" } as const;
   const conteudo = <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
@@ -557,7 +588,8 @@ export function FerramentaDestaque() {
       arrastoBarra.current = { x: e.clientX, y: e.clientY, dx: desloc.x, dy: desloc.y };
     }}
     onPointerMove={e => { const a = arrastoBarra.current; if (!a) return;
-      const nx = Math.max(150 - b.left, Math.min(a.dx + e.clientX - a.x, larguraTela - 150 - b.left));
+      const meia = Math.min(162, Math.max(120, larguraTela / 2 - 4));
+      const nx = Math.max(meia - b.left, Math.min(a.dx + e.clientX - a.x, larguraTela - meia - b.left));
       const ny = Math.max(48 - b.top, Math.min(a.dy + e.clientY - a.y, window.innerHeight - 48 - b.top));
       setDesloc({ x: nx, y: ny }); }}
     onPointerUp={() => { arrastoBarra.current = null; }}
@@ -565,18 +597,19 @@ export function FerramentaDestaque() {
     style={{ position: "fixed", top: b.top + desloc.y,
       // zIndex acima da leitura ampliada reserva (.lei-leitura-tela-inteira, z-80):
       // com z-80 a camada da lei cobria a barra e engolia os cliques
-      left: Math.max(150, Math.min(b.left + desloc.x, larguraTela - 150)), zIndex: 120,
+      left: (() => { const meia = Math.min(162, Math.max(120, larguraTela / 2 - 4));
+        return Math.max(meia, Math.min(b.left + desloc.x, larguraTela - meia)); })(), zIndex: 120,
       transform: `translate(-50%, ${b.abaixo ? "0" : "-100%"})`,
       width: "fit-content", maxHeight: 38, borderRadius: 10,
       background: "#1E1B2E", border: "1px solid #3B3556", padding: "4px 8px" }}
-    className="relative flex cursor-grab touch-none items-center gap-1.5 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing">
+    className="relative flex cursor-grab touch-none items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing sm:gap-1.5">
     {CORES_RAPIDAS.map(c => <button key={c.id} type="button" title={`Destacar em ${c.nome.toLowerCase()}`}
       aria-label={`Destacar em ${c.nome.toLowerCase()}`} onClick={() => aplicarDestaque(c.id)}
-      className="h-4 w-4 shrink-0 rounded-full transition hover:scale-110"
-      style={{ background: c.hex }} />)}
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-full transition hover:scale-110 sm:h-4 sm:w-4">
+      <span aria-hidden className="pointer-events-none h-4 w-4 rounded-full" style={{ background: c.hex }} /></button>)}
     <button type="button" title="Cor personalizada" aria-label="Cor personalizada" aria-expanded={coresAbertas}
       onClick={() => { setCoresAbertas(v => !v); setNotaAberta(false); }}
-      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 sm:h-5 sm:w-5 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
       <Plus size={13} strokeWidth={2.5} /></button>
     <span aria-hidden className="h-[18px] w-px shrink-0" style={{ background: "#3B3556" }} />
     <button type="button" title="Sublinhado" aria-label="Sublinhado" aria-pressed={tipoBar === "sublinhado"}
