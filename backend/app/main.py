@@ -145,6 +145,11 @@ def _manutencao_boot():
 
 app = FastAPI(title="Editalize API", version="0.2.0")
 
+# API de agentes spider x mengão (v17.16e): tabelas novas aditivas,
+# chave só como hash; sem AGENT_KEY_* no ambiente responde 401.
+from .agents import router as _agents_router
+app.include_router(_agents_router)
+
 # Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
 if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
     _manutencao_boot()
