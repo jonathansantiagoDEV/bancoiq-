@@ -1530,3 +1530,9 @@ html.dark .lei-leitura-tela-inteira{background:#17122a;}
 .lei-expandir:hover{background:rgba(124,58,237,.22);}
 html.dark .lei-expandir{background:rgba(139,92,246,.18);color:#c4b5fd;border-color:rgba(255,255,255,.10);}
 html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
+
+/* v17.15p: faixa reservada à direita no desktop para a bolinha do
+   cronômetro no dock não cobrir texto nem botões do conteúdo. */
+@media (min-width: 1024px) {
+  main.app-shell > .conteudo-app > .conteudo-interno { padding-right: 118px; }
+}
