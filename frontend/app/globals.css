@@ -316,7 +316,7 @@ pre, table { max-width: 100%; }
 /* ===== Tema violeta (pedido do John, referência visual do vídeo) =====
    Fundo escuro quase preto, roxo/violeta primário, cards escuros
    arredondados, menu 13-14px com hover realçando nome e fundo.
-   Claro coerente: branco com violeta. Marca e textos são do Editalize. */
+   Claro coerente: branco com violeta. Marca e textos são do BancoIQ. */
 body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; font-size: 15px; }
 h1 { letter-spacing: -0.02em; }
 /* primário azul -> violeta em todo o app */
@@ -366,7 +366,7 @@ h1 { letter-spacing: -0.02em; }
 .dark .shadow-sm { box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #23232f; }
 /* menu: hover realça nome + fundo, suave */
-.menu-item { font-size: 13.5px; transition: color .18s ease, transform .18s ease; } /* fundo troca na hora: sem resíduo do item anterior */
+.menu-item { font-size: 13.5px; transition: background-color .18s ease, color .18s ease, transform .18s ease; }
 .menu-item:hover { background-color: #f3efff; color: #4c1d95; }
 .menu-item:hover .menu-nome { font-weight: 700; }
 .dark .menu-item { color: #b3b0c4; }
@@ -418,7 +418,7 @@ h1 { letter-spacing: -0.02em; }
   .menu-item, .menu-item:hover, .menu-item:active { transform: none; transition: none; }
 }
 
-/* ===== Landing pública do Editalize (página inicial / sair da conta) ===== */
+/* ===== Landing pública do BancoIQ (página inicial / sair da conta) ===== */
 .landing { background:
   radial-gradient(1000px 560px at 88% -8%, rgba(124,58,237,.5), transparent 60%),
   radial-gradient(800px 520px at -12% 32%, rgba(109,40,217,.32), transparent 60%),
@@ -494,25 +494,25 @@ h1 { letter-spacing: -0.02em; }
    Auditoria: ícones em 13 tamanhos e fontes de 9–32px sem escala davam
    o ar amador. Escala única nos tokens do Tailwind + regras abaixo. */
 html { -webkit-text-size-adjust: 100%; }
-body { font-size: 14.5px; line-height: 1.55; letter-spacing: 0;
+body { font-size: 14.5px; line-height: 1.55; letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-h1, h2, h3 { letter-spacing: -0.01em; text-wrap: balance; }
+h1, h2, h3 { letter-spacing: -0.018em; text-wrap: balance; }
 p { text-wrap: pretty; }
 /* ícones: mesmo peso óptico em qualquer tamanho, nunca espremidos */
 svg.lucide { stroke-width: 1.8; flex-shrink: 0; }
 .menu-item svg.lucide { stroke-width: 1.9; }
 /* menu: 13.5/20, ícone 18 num trilho fixo de 20px — alinhamento óptico */
 .menu-item { font-size: 13.5px; line-height: 20px; font-weight: 500; }
-.menu-item .menu-nome { letter-spacing: 0; }
+.menu-item .menu-nome { letter-spacing: -0.01em; }
 .menu-badge { font-size: 11px; line-height: 16px; min-width: 20px; text-align: center; }
 /* botões e campos: altura e transição consistentes, toque confortável */
 button { transition: background-color .16s ease, color .16s ease,
   border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
 button:active:not(:disabled) { transform: scale(.985); }
 button:disabled { cursor: not-allowed; }
-input, select, textarea { letter-spacing: 0; }
+input, select, textarea { letter-spacing: -0.006em; }
 select { min-height: 42px; }
-label { letter-spacing: 0; }
+label { letter-spacing: -0.006em; }
 /* legenda mínima legível (badges, selos, microtexto) */
 .text-\[11px\] { font-size: 11.5px; line-height: 16px; }
 .selo-origem { font-size: 11.5px; padding: 3px 10px; }
@@ -1501,82 +1501,14 @@ a.bg-emerald-500:hover,a.bg-emerald-600:hover{background-color:#065f46;}
 /* v17.14p: hover nao finge segundo item ativo no menu */
 html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(.ativo):hover{background-color:transparent!important;color:inherit!important;}
 
-/* ===== v17.15a: Acervo leitura Linear/Readwise =====
-   Bordas sutis, profundidade em tons próximos (sidebar < fundo <
-   card < leitura no escuro), chips de artigos e controles 36px. */
-.acervo-lei-card{border:1px solid rgba(15,23,42,.08);}
-.acervo-controle{border:1px solid rgba(15,23,42,.08);}
-.lei-leitura{border:1px solid rgba(15,23,42,.08);background:#fbfcfe;}
-.lei-leitura-topo{border-bottom:1px solid rgba(15,23,42,.08);background:rgba(15,23,42,.02);}
-.lei-chip{background:rgba(124,58,237,.10);color:#5b21b6;border:1px solid rgba(124,58,237,.16);}
-.lei-chip:hover:not(:disabled){background:rgba(124,58,237,.18);}
-.lei-leitura-topo>div>button{background:rgba(124,58,237,.10)!important;color:#5b21b6!important;box-shadow:none!important;}
-.lei-leitura-topo>div>button:hover{background:rgba(124,58,237,.18)!important;}
-html.dark .acervo-lei-card{border-color:rgba(255,255,255,.08);background:var(--superficie);}
-html.dark .acervo-controle{border-color:rgba(255,255,255,.08);}
-html.dark .lei-leitura{border-color:rgba(255,255,255,.08);background:#17122a;}
-html.dark .lei-leitura-topo{border-bottom-color:rgba(255,255,255,.08);background:rgba(255,255,255,.025);}
-html.dark .lei-chip{background:rgba(139,92,246,.16);color:#c4b5fd;border-color:rgba(255,255,255,.08);}
-html.dark .lei-chip:hover:not(:disabled){background:rgba(139,92,246,.28);}
-html.dark .lei-leitura-topo>div>button{background:rgba(139,92,246,.16)!important;color:#c4b5fd!important;}
-html.dark .lei-leitura-topo>div>button:hover{background:rgba(139,92,246,.28)!important;}
+/* v17.14t: foco retido no item anterior nao imita item ativo (menu duplo) */
+.sidebar-app .menu-item:not(.ativo):focus,.sidebar-app .menu-item:not(.ativo):active{background-color:transparent!important;color:inherit!important;box-shadow:none!important;}
+.sidebar-app .menu-item:not(.ativo):focus-visible{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
 
-/* v17.15b: leitura ampla de volta, tela inteira e menu da lei */
-.lei-leitura:fullscreen{border-radius:0;background:#fbfcfe;}
-html.dark .lei-leitura:fullscreen{background:#17122a;}
-.lei-leitura-tela-inteira{position:fixed!important;inset:0;z-index:80;margin:0!important;border-radius:0;background:#fbfcfe;}
-html.dark .lei-leitura-tela-inteira{background:#17122a;}
-.lei-expandir{background:rgba(124,58,237,.12);color:#5b21b6;border:1px solid rgba(124,58,237,.18);}
-.lei-expandir:hover{background:rgba(124,58,237,.22);}
-html.dark .lei-expandir{background:rgba(139,92,246,.18);color:#c4b5fd;border-color:rgba(255,255,255,.10);}
-html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
-
-/* v17.15p: faixa reservada à direita no desktop para a bolinha do
-   cronômetro no dock não cobrir texto nem botões do conteúdo. */
-@media (min-width: 1024px) {
-  main.app-shell > .conteudo-app > .conteudo-interno { padding-right: 118px; }
-}
-
-/* v17.15r: menu troca de destaque na hora. A transição global de
-   `button` (background .16s) deixava o item anterior lilás/roxo por
-   instantes junto do atual (fiscalização 14:18, item 2). */
-.menu-item { transition: none !important; }
-.menu-item:hover:not(.ativo) { background-color: #f5f0ff; }
-.dark .menu-item:hover:not(.ativo) { background-color: #1d1736; }
-
-/* v17.15s: modal do visitante cabe em janela baixa (599px): compacta
-   espacamentos para o botao Entrar nascer visivel, sem rolar. */
-@media (max-height: 720px) {
-  .entrada-cartao { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; }
-  .entrada-cartao input { padding-top: 0.55rem !important; padding-bottom: 0.55rem !important; }
-  .entrada-cartao form > * + * { margin-top: 0.5rem !important; }
-}
-
-/* v17.15t: janela baixa de verdade (599px): cabecalho enxuto do modal
-   visitante para Entrar + Continuar nascerem visiveis sem rolar. */
-@media (max-height: 720px) {
-  .entrada-cartao > div:first-child { margin-bottom: 0 !important; }
-  .entrada-cartao > div:first-child p { display: none !important; }
-  .entrada-cartao .entrada-aba { padding-top: 0.45rem !important; padding-bottom: 0.45rem !important; }
-  .entrada-cartao form { margin-top: 0.6rem !important; }
-  .entrada-cartao form button[type="submit"] { padding-top: 0.65rem !important; padding-bottom: 0.65rem !important; }
-}
-
-/* v17.15v: rotulo do menu nunca cortado (Quadro de erros) */
-.sidebar-app .menu-item{min-width:0;}
-.sidebar-app .menu-nome{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:break-word;}
-
-/* v17.15y: menu lateral inteiro em janela baixa (743px) sem rolagem
-   escondida — compacta cabecalho, grupos, itens e rodape da sidebar
-   so quando a altura aperta; em janela alta nada muda. */
-@media(min-width:1024px) and (max-height:860px){
-  .sidebar-app>div:first-child{padding-top:12px!important;padding-bottom:8px!important;}
-  .sidebar-app .sidebar-rolagem{padding-bottom:6px;}
-  .sidebar-app .sidebar-rolagem>div{margin-top:8px!important;}
-  .sidebar-app .sidebar-rolagem>div:first-child{margin-top:2px!important;}
-  .sidebar-app .menu-grupo{padding-bottom:3px;font-size:10px;}
-  .sidebar-app .menu-item{padding-top:4px!important;padding-bottom:4px!important;font-size:13px;line-height:18px;}
-  .sidebar-app .menu-item svg{width:18px;height:18px;}
-  .sidebar-app>div:last-child{padding:8px 12px!important;}
-  .sidebar-app>div:last-child>button{padding-top:6px!important;padding-bottom:6px!important;}
-}
+/* v17.16k: barra fixa inferior nunca cobre o fim do conteudo */
+.conteudo-app{padding-bottom:calc(104px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){.conteudo-app{padding-bottom:32px;}}
+html.dark .assuntos-classificar{background-color:#221a3f;border-color:rgba(167,139,250,.45);}
+html.dark .assuntos-classificar h2{color:#f5f3ff;}
+html.dark .assuntos-classificar p{color:#d8ccff;}
+html.dark .assuntos-classificar button{background-color:#2e2452;color:#ede9fe;border-color:rgba(167,139,250,.55);}

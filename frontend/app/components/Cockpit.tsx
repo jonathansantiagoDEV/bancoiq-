@@ -6,10 +6,9 @@ import {
   Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
 import { rolarParaTopo } from "../lib/rolagem";
-import { lerMetaDiariaMinutos, fmtMetaDiaria } from "../lib/metaDiaria";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
-// Identidade visual do Editalize (azul/slate, claro/escuro): só a estrutura
+// Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
 // é nova — tópico do edital reunindo lei, questões, notas, mapa e score.
 
 type Componente = { nome: string; pontos: number; maximo: number; explicacao: string };
@@ -95,7 +94,7 @@ const rotuloTopico = (t: { disciplina: string; topico: string }) =>
   ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina)
     ? "Assuntos a classificar" : t.topico;
 const fmtDuracao = (min: number) => min >= 60
-  ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min} min`;
+  ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min}min`;
 
 function alunoLocal() {
   try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; }
@@ -208,14 +207,14 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
-    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${disciplinaGenerica ? `&disciplina=${encodeURIComponent(disciplinaGenerica)}` : ""}`).then((j) => {
+    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
       try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
     }).catch((e) => setErro(
       e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
                              : e.message));
-  }, [chamar, authToken, disciplinaGenerica]);
+  }, [chamar, authToken]);
   useEffect(() => { carregar(); }, [carregar]);
   const [blocoCronograma, setBlocoCronograma] = useState<string>("");
   useEffect(() => {
@@ -285,14 +284,10 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  // FONTE ÚNICA: a matéria de hoje vem da page (disciplinaGenerica =
-  // disciplinaDoDia), igual em Planejamento/Objetivos/cronômetro.
-  const materiaDoDia = disciplinaGenerica || blocoCronograma
-    || (dados.disciplina_do_dia as string | undefined);
-  // Visitante sem horas informadas: sem meta definida (nada de 3h
-  // inventadas, nem do backend). Logado mantém a meta da conta/3h.
-  const metaMin = lerMetaDiariaMinutos(!!authToken, dados.meta_minutos);
-  const temMeta = metaMin > 0;
+  const materiaDoDia = presetDpe
+    ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
+    : (disciplinaGenerica || undefined);
+  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
   const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
   // A soma exibida é a dos blocos listados (não um total solto do
   // backend que não fecha com a lista).
@@ -379,37 +374,25 @@ Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          {temMeta ? `${totalEst} de ${metaMin} min` : `${totalEst} min na fila · sem meta definida`}
+          {totalEst} de {metaMin} min
         </div>
       </div>
       <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
-        aria-valuenow={temMeta ? Math.min(metaMin, totalEst) : 0} aria-valuemin={0}
-        aria-valuemax={temMeta ? metaMin : 100}
-        aria-label={temMeta ? `Fila do dia: ${totalEst} de ${metaMin} minutos`
-                            : `Fila do dia: ${totalEst} minutos, sem meta definida`}>
+        aria-valuenow={Math.min(metaMin, totalEst)} aria-valuemin={0} aria-valuemax={metaMin}
+        aria-label={`Fila do dia: ${totalEst} de ${metaMin} minutos`}>
         <div className="h-2 rounded-full bg-violet-500"
-             style={{ width: `${temMeta ? Math.min(100, totalEst / metaMin * 100) : 0}%` }} />
+             style={{ width: `${Math.min(100, totalEst / metaMin * 100)}%` }} />
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
           ? <>{totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
-              {!temMeta
-                ? <> · <b>sem meta diária definida</b> — a fila cobre revisões e tópicos
-                    fracos no seu ritmo, sem dobrar se o dia render menos.</>
-                : faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a sua meta de {metaMin} min
-                    ({fmtMetaDiaria(metaMin)}). A fila cobre revisões e tópicos fracos;
-                    o restante é o cronograma do dia{metaMin === 180
-                      ? " — Português (30), principal (75), manutenção (60) e fechamento (15)"
-                      : ""} — sem dobrar se o dia render menos.</>
-                : <> · a fila já fecha a sua meta de {metaMin} min de hoje.</>}</>
-          : temMeta
-          ? <>0 de {metaMin} min na fila por enquanto · sua meta de hoje é de{" "}
-              {fmtMetaDiaria(metaMin)}{metaMin === 180
-                ? ": Português (30) + principal (75) + manutenção (60) + fechamento (15)"
-                : ""}.</>
-          : <>0 min na fila por enquanto · <b>sem meta diária definida</b>: estude no
-              seu ritmo, em blocos, sem dobrar se o dia render menos.</>}
+              {faltamFila > 0
+                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h). A fila cobre
+                    revisões e tópicos fracos; o restante é o cronograma do dia — Português (30),
+                    principal (75), manutenção (60) e fechamento (15) — sem dobrar se o dia render menos.</>
+                : <> · a fila já fecha a meta de {metaMin} min de hoje.</>}</>
+          : <>0 de {metaMin} min na fila por enquanto · a meta de 3h é o cronograma do dia:
+              Português (30) + principal (75) + manutenção (60) + fechamento (15).</>}
       </p>
       {itens.length === 0
         ? <div className="mt-4">
@@ -494,9 +477,8 @@ Fila do dia
           </ol>}
       <p className="mt-3 text-xs leading-5 text-slate-400">
         Fila montada das suas revisões vencidas, scores por tópico e do
-        cronograma semanal{temMeta ? `, dentro da sua meta de ${fmtMetaDiaria(metaMin)}`
-                                   : ", sem meta diária definida"}. O cronômetro
-        flutuante acompanha em todas as telas.
+        cronograma semanal, dentro da meta de 3h. O cronômetro flutuante
+        acompanha em todas as telas.
       </p>
     </div>
     </div>
@@ -871,7 +853,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     <li key={i} className="py-3">
                       <button onClick={() => acoes.onQuestao(e.question_id)}
                         className="block w-full text-left">
-                        <span className="line-clamp-3 break-words text-sm leading-6 text-slate-800" title={e.statement}>
+                        <span className="line-clamp-3 break-words text-sm leading-6 text-slate-800">
                           {e.statement}
                         </span>
                         <span className="mt-1 block text-xs text-slate-500">
@@ -897,9 +879,6 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     <CalendarClock size={16} />
                     Próxima revisão: {fmtData(detalhe.proxima_revisao)}
                   </div>
-                  {detalhe.score !== null && <div className="mt-1 text-xs text-slate-500">
-                    score baseado em {detalhe.tentativas} {plural(detalhe.tentativas,"tentativa","tentativas")}
-                  </div>}
                   <div className="mt-1 text-sm text-slate-600">
                     {detalhe.revisao_vencidas} {plural(detalhe.revisao_vencidas,"vencida","vencidas")} · {detalhe.revisao_ativas} na fila
                   </div>
@@ -940,7 +919,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                       <span className="ml-2 text-xs text-slate-500">
                         vence {fmtData(i.vencimento)}
                       </span>
-                      <p className="mt-1 line-clamp-3 break-words leading-5 text-slate-700" title={i.titulo}>{i.titulo}</p>
+                      <p className="mt-1 line-clamp-3 break-words leading-5 text-slate-700">{i.titulo}</p>
                     </li>
                   ))}
                 </ul>
@@ -1082,7 +1061,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `mostrando ${Math.min(limite,classificados.length)} de ${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
+            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1125,7 +1104,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
                         <span className="text-xs font-medium text-slate-500">
-                          {g.total > g.topicos.length ? `mostrando ${g.topicos.length} de ${g.total}` : g.total} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
+                          {g.topicos.length}{g.total > g.topicos.length ? ` de ${g.total}` : ""} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
@@ -1134,26 +1113,14 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                       </div>
                     </section>))}
                 </div>
-                {classificados.length > 60 &&
-                  <div className="flex flex-wrap gap-2">
-                    {classificados.length > limite && <>
-                      <button onClick={() => setLimite((n) => n + 60)}
-                        className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
-                        Mostrar mais {Math.min(60, classificados.length - limite)} (mostrando {Math.min(limite, classificados.length)} de {classificados.length} tópicos)
-                      </button>
-                      <button onClick={() => setLimite(classificados.length)}
-                        className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
-                        Mostrar todos
-                      </button></>}
-                    {limite >= classificados.length &&
-                      <button onClick={() => setLimite(60)}
-                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
-                        Mostrar menos (voltar aos primeiros 60 de {classificados.length} tópicos)
-                      </button>}
-                  </div>}
+                {classificados.length > limite &&
+                  <button onClick={() => setLimite((n) => n + 60)}
+                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                    Mostrar mais {Math.min(60, classificados.length - limite)} de {classificados.length} tópicos
+                  </button>}
               </>}
               {semClasse.length > 0 && (
-                <section className="rounded-2xl border border-dashed border-violet-300 bg-violet-50/60 p-4">
+                <section className="rounded-2xl border border-dashed border-violet-300 bg-violet-50 p-4 assuntos-classificar">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="font-bold text-slate-900">Assuntos a classificar</h2>
@@ -1213,13 +1180,10 @@ function normalizarBusca(j: any, termo: string) {
       (t: any) => `t|${semAcento(limparTexto(rotuloTopico(t)))}|${semAcento(limparTexto(t.disciplina))}`),
     leis: ordenarRelevantes(lista(j?.leis), termo,
       (l: any) => l.titulo || "", (l: any) => l.trecho || "",
-      // Mesma lei em chaves sobrepostas (ex.: CF em 3 entradas, uma com
-      // título truncado) vira uma entrada só: chave = título-base sem o
-      // parêntese final, normalizado.
-      (l: any) => `l|${semAcento(limparTexto(l.titulo)).split("(")[0].trim() || l.key}`),
+      (l: any) => `l|${l.key}|${semAcento(limparTexto(l.trecho)).slice(0, 180) || (l.linha ?? "")}`),
     questoes: ordenarRelevantes(lista(j?.questoes), termo,
       (q: any) => `${q.disciplina || ""} ${q.topico || ""}`, (q: any) => q.trecho || "",
-      (q: any) => q.id != null ? `q|${q.id}` : `q|${semAcento(limparTexto(q.trecho)).slice(0, 180)}`),
+      (q: any) => `q|${semAcento(limparTexto(q.trecho)).slice(0, 180) || q.id}`),
     anotacoes: ordenarRelevantes(lista(j?.anotacoes), termo,
       (a: any) => a.texto || a.nota || "", (a: any) => `${a.rotulo || ""} ${a.nota || ""}`,
       (a: any) => `a|${a.grupo}`),
