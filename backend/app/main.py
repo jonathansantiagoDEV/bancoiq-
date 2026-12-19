@@ -143,24 +143,14 @@ def _manutencao_boot():
     except Exception:
         logging.exception("Falha ao aplicar comentários oficiais")
 
-app = FastAPI(title="Editalize API", version="0.2.0")
-
-# API de agentes spider x mengão (v17.16e): tabelas novas aditivas,
-# chave só como hash; sem AGENT_KEY_* no ambiente responde 401.
-from .agents import router as _agents_router
-app.include_router(_agents_router)
+app = FastAPI(title="BancoIQ API", version="0.2.0")
 
 # Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
 if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
     _manutencao_boot()
 else:
     import threading as _threading
-    def _boot_atrasado():
-        # Espera as primeiras cargas da tela passarem: manutenção pesada
-        # (seed/backfill/comentários) disputando o pool no cold start
-        # derrubava /questions e /attempts/resumo com TimeoutError.
-        import time as _t; _t.sleep(25); _manutencao_boot()
-    _threading.Thread(target=_boot_atrasado, name="boot-manutencao", daemon=True).start()
+    _threading.Thread(target=_manutencao_boot, name="boot-manutencao", daemon=True).start()
 
 # Keep-alive: o Render gratuito dorme após ~15 min sem tráfego e o login
 # paga o cold start. O próprio servidor se visita a cada 10 min pela URL
@@ -363,28 +353,18 @@ def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
-def _ip_real(request: Request) -> str:
-    # Atrás do proxy do Render, o IP real é o ÚLTIMO do X-Forwarded-For
-    # (acrescentado pelo proxy); o começo da cadeia pode ser forjado pelo
-    # cliente. Sem o header (local), vale o IP direto da conexão. P1.6.
-    xff = request.headers.get("x-forwarded-for", "")
-    partes = [p.strip() for p in xff.split(",") if p.strip()]
-    if partes:
-        return partes[-1]
-    return request.client.host if request.client else "?"
-
-
 @app.post("/auth/entrar", response_model=AuthOut)
 def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     email = auth_svc.normalizar_email(data.email)
-    ip = _ip_real(request)
-    if auth_svc.login_bloqueado(email, ip):
+    ip = request.client.host if request.client else "?"
+    chave = f"{email}|{ip}"
+    if auth_svc.login_bloqueado(chave):
         raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
     user = db.query(User).filter_by(email=email).first()
     if not auth_svc.conferir_ou_queimar(data.senha or "", user):
-        auth_svc.registrar_falha(email, ip)
+        auth_svc.registrar_falha(chave)
         raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
-    auth_svc.limpar_falhas(email, ip)
+    auth_svc.limpar_falhas(chave)
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
@@ -395,12 +375,12 @@ class _SupabaseGoogleIn(_BaseModel):
     senha_atual: str = ""
 
 @app.post("/auth/supabase-google", response_model=AuthOut)
-def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Session = Depends(get_db)):
+def entrar_supabase_google(data: _SupabaseGoogleIn, db: Session = Depends(get_db)):
     """Login com Google via Supabase Auth.
 
     O frontend autentica no Supabase (provider Google) e manda o
     access_token; aqui validamos no próprio Supabase e entramos na conta
-    Editalize do MESMO e-mail (cria se não existir) — a conta atual do John,
+    BancoIQ do MESMO e-mail (cria se não existir) — a conta atual do John,
     com todo o progresso, é preservada. Sem SUPABASE_URL/ANON_KEY no
     servidor, responde 501 honesto em vez de fingir que funciona.
 
@@ -442,17 +422,9 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
         db.add(user); db.commit(); db.refresh(user)
     elif not getattr(user, "email_verificado", False):
         # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
-        # Senha atual errada entra no mesmo freio do login (P1.6); pedir o
-        # vínculo sem senha não conta como falha.
-        ip = _ip_real(request)
-        if data.senha_atual and auth_svc.login_bloqueado(email, ip):
-            raise HTTPException(429, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.")
         if not auth_svc.conferir_senha(data.senha_atual or "", user.password_hash):
-            if data.senha_atual:
-                auth_svc.registrar_falha(email, ip)
             raise HTTPException(409, "VINCULAR: Já existe uma conta com este e-mail e senha. "
                                      "Para vincular o Google a ela, informe a senha atual da conta uma única vez.")
-        auth_svc.limpar_falhas(email, ip)
         user.email_verificado = True
         if nome and not (user.name or "").strip():
             user.name = nome
@@ -491,7 +463,7 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
                         "redefinir a senha (vale por 1 hora)."
                         if configurado else
                         "A recuperação por e-mail ainda não está configurada "
-                        "neste servidor. Fale com o responsável pelo Editalize "
+                        "neste servidor. Fale com o responsável pelo BancoIQ "
                         "para recuperar o acesso.")}
 
 @app.post("/auth/redefinir-senha")
@@ -1239,27 +1211,9 @@ def provas_catalogo(q: str = Query("", max_length=120),
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     provas = catalogo.filtrar(catalogo.carregar_catalogo(), q=q, nivel=nivel_norm, ano=ano)
-    # 2 consultas agrupadas no lugar de até 46 (2 por prova): com o pool
-    # apertado, o N+1 estourava os 30s do cliente (fiscalização 14:18).
-    donos = _owners(db, aluno)
-    por_arquivo = dict(
-        db.query(SourceFile.original_name, func.count(Question.id))
-        .join(Question, Question.source_file_id == SourceFile.id)
-        .filter(Question.owner_id.in_(donos))
-        .group_by(SourceFile.original_name).all())
-    por_orgao = {
-        (orgao or "", cargo or "", ano_q): n
-        for orgao, cargo, ano_q, n in
-        db.query(Question.orgao, Question.cargo, Question.year,
-                 func.count(Question.id))
-        .filter(Question.owner_id.in_(donos),
-                Question.fonte == "oficial_fcc")
-        .group_by(Question.orgao, Question.cargo, Question.year).all()}
     itens = []
     for p in provas:
-        no_acervo = (por_arquivo.get(p.get("arquivo_preparado", ""), 0)
-                     or por_orgao.get((p.get("orgao", ""), p.get("cargo", ""),
-                                       p.get("ano")), 0))
+        no_acervo = _prova_no_acervo(db, p, aluno)
         itens.append({**p, "ja_no_acervo": no_acervo > 0, "questoes_no_acervo": no_acervo})
     todas = catalogo.carregar_catalogo()
     return {
@@ -1382,13 +1336,29 @@ def preview(file_id: int, start: int = 0, chars: int = 3000, aluno: str = Depend
 @app.get("/attempts/resumo")
 def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Ids respondidos e ids cuja última tentativa foi erro (modos só-erros / só-não-respondidas)."""
-    rows = (db.query(Attempt.question_id, Attempt.is_correct)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
+    # Mesmo critério de /stats (questão em curadoria fora) para os
+    # contadores baterem entre Estatísticas, Hoje e Planejamento.
+    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.created_at)
+            .join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None),
+                    Question.needs_review.isnot(True))
             .order_by(Attempt.id.asc()).all())
     last: dict[int, bool] = {}
-    for qid, ok in rows:
+    for qid, ok, _criada in rows:
         last[qid] = bool(ok)
-    return {"answered_ids": sorted(last), "error_ids": sorted(q for q, ok in last.items() if not ok)}
+    # Semana seg-dom e hoje no fuso America/Fortaleza (UTC-3, sem DST):
+    # contagem pela data real da resposta, nunca calibrada na 1ª visita.
+    from datetime import datetime as _dt, timedelta as _td
+    agora_local = _dt.utcnow() - _td(hours=3)
+    inicio_hoje = agora_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio_semana = inicio_hoje - _td(days=inicio_hoje.weekday())
+    def _local(criada):
+        return (criada - _td(hours=3)) if criada else None
+    return {"answered_ids": sorted(last),
+            "error_ids": sorted(q for q, ok in last.items() if not ok),
+            "tentativas_total": len(rows),
+            "tentativas_hoje": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_hoje),
+            "tentativas_semana": sum(1 for _q, _o, c in rows if _local(c) and _local(c) >= inicio_semana)}
 
 
 @app.delete("/attempts")
@@ -1637,15 +1607,11 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
 # e busca em lei, anotações, questões, mapas e tópicos.
 @app.get("/hoje")
 def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
-              disciplina: str = Query("", max_length=120),
               aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # P1.7: "hoje" é o dia do aluno (America/Fortaleza = -180), não o UTC
     # do servidor, que zerava as questões às 21h daqui.
-    # disciplina = matéria de hoje da fonte única do front (cronograma
-    # vigente/concurso/explorar); sem ela, vale a grade por dia da semana.
     _garantir_colunas_modelos()
-    return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos,
-                            disciplina_do_dia=disciplina)
+    return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos)
 
 
 @app.get("/cockpit/topicos")
@@ -1944,30 +1910,13 @@ def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(
     return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
 
 
-_CACHE_FACETAS: dict = {}
-
-
 @app.get("/questions/facetas")
 def questions_facetas(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Valores distintos + contagem por filtro (disciplina, assunto, banca,
     ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
     ids do filtro atual — para a tela mostrar a contagem antes de começar.
     A contagem de cada dimensão reflete os OUTROS filtros ativos."""
-    # Cache curto em memória: são 9 contagens agrupadas por chamada e a
-    # tela pede a cada filtro; 60s segura a rajada sem esconder mudança
-    # por muito tempo (importação limpa o cache, ver importar_prova_catalogo).
-    import time as _time
-    donos = tuple(sorted(_owners(db, aluno)))
-    chave = (donos, tuple(sorted((filtros or {}).items())))
-    agora = _time.time()
-    guardado = _CACHE_FACETAS.get(chave)
-    if guardado and agora - guardado[0] < 60:
-        return guardado[1]
-    resultado = metadados.facetas(db, list(donos), filtros)
-    if len(_CACHE_FACETAS) > 64:
-        _CACHE_FACETAS.clear()
-    _CACHE_FACETAS[chave] = (agora, resultado)
-    return resultado
+    return metadados.facetas(db, _owners(db, aluno), filtros)
 
 
 @app.get("/questions/sessao", response_model=list[QuestionOut])
@@ -2141,6 +2090,11 @@ STALE_DAYS = 7
 # compartilham a mesma linha guardada, nunca divergem.
 _CHAVE_CANONICA = {"cf88-b": "cf88"}
 
+def _sanitizar_texto_lei(texto: str) -> str:
+    """Remove caracteres de controle (ex.: \x07/\x08 nos titulos da CF)
+    apenas na resposta/exibicao; o banco nao e alterado."""
+    return "".join(c for c in (texto or "") if c in "\n\t" or ord(c) >= 32 and ord(c) != 127)
+
 def _legal_row(db: Session, key: str):
     return db.query(LegalText).filter_by(
         owner_id=OWNER, key=_CHAVE_CANONICA.get(key, key)).first()
@@ -2199,7 +2153,7 @@ def legal_text(key: str, db: Session = Depends(get_db)):
             warning = f"Mostrando a cópia guardada ({exc.detail})"
     if not row or not row.content:
         raise HTTPException(404, "Ainda não há texto desta norma. Informe o link oficial ou cole o texto.")
-    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": warning}
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": warning}
 
 @app.post("/lei-seca/{key}/refresh")
 def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):
@@ -2211,7 +2165,7 @@ def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = D
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     row = _refresh_legal(db, entry)
-    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": ""}
 
 def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     entry = lei_seca.find_entry(key)
@@ -2313,4 +2267,4 @@ def legal_set_source(key: str, data: LegalSource, aluno: str = Depends(aluno_id)
         row = _refresh_legal(db, entry, data.url)
     else:
         raise HTTPException(400, "Envie url ou content.")
-    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": row.content, "warning": ""}
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": ""}
