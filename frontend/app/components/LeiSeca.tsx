@@ -406,6 +406,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   };
   // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
   const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
+  const pdfBuscaVazia = !!term && shown.length === 0;
   // Botão nunca morto: sem artigo selecionado, clicar leva à busca com dica visível.
   const pedirArtigo = (acao: string) => {
     setDicaLei(`${acao}: digite o artigo ou trecho na busca abaixo (ex.: 5,11 ou 37 §6) ou marque as caixinhas dos artigos — aí clique de novo.`);
@@ -540,10 +541,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       className="flex h-9 w-full shrink-0 items-center justify-center gap-0.5 self-center rounded-full bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:w-auto sm:px-4"><ChevronLeft size={15} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
     {law && <div className="contents text-[13px] sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2">
         <span aria-hidden className="hidden min-w-2 flex-1 sm:block" />
-        <button type="button" onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
-          title={buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Sem artigo selecionado: gera o PDF da lei toda"}
+        <button type="button" disabled={pdfBuscaVazia} onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
+          title={pdfBuscaVazia ? "Nenhum trecho encontrado nesta busca: PDF indisponível" : buscaArtigos ? (temPartes ? `PDF dos trechos ${busca.trim()}` : `PDF dos artigos ${busca.trim()}`) : term ? `PDF dos artigos com “${term}”` : arts.trim() ? `PDF dos artigos marcados (${fmtMilhar(selected.size)})` : "Sem artigo selecionado: gera o PDF da lei toda"}
           aria-label="PDF dos artigos selecionados ou da lei toda"
-          className="flex h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 font-semibold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:w-auto"><FileDown size={15} className="shrink-0" /> PDF</button>
+          className="flex h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 font-semibold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"><FileDown size={15} className="shrink-0" /> PDF</button>
         {!buscaArtigos && term && <>
           <span className="col-span-2 self-center text-center font-semibold text-violet-200 sm:col-span-1 sm:text-left">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
@@ -620,7 +621,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
                   className="grid h-8 w-8 place-items-center rounded-lg text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
               </div>
               <div aria-hidden className="my-1.5 h-px bg-slate-100" />
-              {(buscaArtigos || term || arts.trim()) && <button type="button" role="menuitem" disabled={pdfBusy}
+              {(buscaArtigos || term || arts.trim()) && <button type="button" role="menuitem" disabled={pdfBusy || pdfBuscaVazia}
                 onClick={() => { setMenuLei(false); setDicaLei(""); buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({ articles: arts }); }}
                 className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                 <FileDown size={15} className="shrink-0" /> PDF da seleção{buscaArtigos ? ` (${busca.trim()})` : term ? ` (trechos com “${term}”)` : ` (${fmtMilhar(selected.size)} marcados)`}
@@ -754,10 +755,16 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </button>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
         <div className="relative min-h-full w-full px-4 py-3 pr-5 sm:px-6 sm:pr-8">
+        {shown.length === 0 && <div role="status" className="py-8 text-center">
+          <p className="font-semibold text-slate-700">Nenhum trecho encontrado{term ? <> para “{term}”</> : ""} nesta lei.</p>
+          <p className="mt-1 text-sm text-slate-500">Confira a grafia ou limpe a busca para ver o texto todo.</p>
+          <button type="button" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
+            className="mt-3 rounded-full bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700">Limpar busca</button>
+        </div>}
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
           <p id={`ln-${i}`} style={{ marginBottom: 14, ...(coresLinha.has(i) ? { borderLeft: `3px solid ${coresLinha.get(i)}`, paddingLeft: 12, marginLeft: -15 } : {}) }} className={`${isHead(l) ? "mt-4 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
-          {a && <input type="checkbox" title="Incluir no PDF" checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p></div>; })}
+          {a && <input type="checkbox" title={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} aria-label={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p></div>; })}
         <CamadaAnotacoes superficie={`lei:${law.key}:superficie`} rotulo={law.title}/>
         </div>
       </div>
@@ -786,7 +793,15 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-1 mt-4 break-words text-xs font-semibold uppercase tracking-wider text-blue-600">{nomeExibicao(g.group)}</div>}
         <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex w-full items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="min-w-0 flex-1 break-words">{nomeExibicao(g.subject)}</span><span className="shrink-0 text-xs font-normal text-slate-400">{fmtMilhar(g.topics.length)} {g.topics.length===1?'norma':'normas'}</span></button>
-        {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block break-words text-sm text-slate-800">{nomeExibicao(t.title)}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : t.url ? "Será baixada ao abrir" : "Informe o link oficial"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
+        {isOpen && <div className="ml-4 mt-1 divide-y divide-slate-100 border-l border-slate-100 pl-3">{g.topics.map(t => !t.downloaded && !t.url
+          ? <div key={t.key} className="flex w-full flex-wrap items-center gap-3 py-3 text-left">
+              <span className="min-w-0 flex-1"><span className="block break-words text-sm text-slate-500">{nomeExibicao(t.title)}</span>
+              <span className="block text-xs text-slate-500">Indisponível — ainda sem fonte oficial cadastrada</span></span>
+              <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Indisponível</span>
+              <button type="button" onClick={() => openLaw(t.key)} aria-label={`Informar link oficial de ${nomeExibicao(t.title)}`}
+                className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Informar link oficial</button>
+            </div>
+          : <button key={t.key} onClick={() => openLaw(t.key)} className="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block break-words text-sm text-slate-800">{nomeExibicao(t.title)}</span><span className="block text-xs text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : "Será baixada ao abrir"}</span></span><ChevronRight size={16} className="text-slate-400" /></button>)}</div>}
       </div>; }); })()}</div>}
   </div>;
 }

@@ -113,11 +113,6 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   const [pendentes, setPendentes] = useState<Record<number, string | null>>({});
   const [cortadasSim, setCortadasSim] = useState<Record<number, string[]>>({});
   const entregandoRef = useRef(false);
-  // Callbacks do pai mudam a cada render (inline): guardar em ref para
-  // load() não mudar de identidade e recarregar/piscar a prova inteira.
-  const onEntregueRef = useRef(onEntregue); onEntregueRef.current = onEntregue;
-  const onAbandonarRef = useRef(onAbandonar); onAbandonarRef.current = onAbandonar;
-  const carregouRef = useRef(false);
 
   const headers = useCallback((): Record<string, string> =>
     authToken ? { Authorization: `Bearer ${authToken}` } : {}, [authToken]);
@@ -132,7 +127,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   }, [url, headers]);
 
   const load = useCallback(async () => {
-    if (!carregouRef.current) setCarregando(true); // recarga silenciosa: sem piscar
+    setCarregando(true);
     try {
       const r = await fetchComTimeout(url("/simulados/atual"), { headers: headers() });
       if (!r.ok) throw new Error();
@@ -140,17 +135,16 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const atual: Simulado | null = data.simulado;
       setSimulado(atual && atual.status === "em_andamento" ? atual : null);
       if (atual?.status === "entregue") { // tempo zerou enquanto estava fora
-        setSimulado(atual); setVerErros(false); onEntregueRef.current?.();
+        setSimulado(atual); setVerErros(false); onEntregue?.();
       }
       setErro("");
     } catch { setErro("Não foi possível carregar o simulado agora. Confira a conexão e toque em Tentar de novo em instantes."); }
-    finally { carregouRef.current = true; setCarregando(false); }
+    finally { setCarregando(false); }
     loadHistorico();
-  }, [url, headers, loadHistorico]);
+  }, [url, headers, loadHistorico, onEntregue]);
   useEffect(() => { load(); }, [load]);
 
   const emProva = simulado?.status === "em_andamento";
-  useEffect(() => { try { window.dispatchEvent(new CustomEvent("bancoiq:simulado", { detail: { emProva } })); } catch {} }, [emProva]);
   // Cronômetro regressivo pelo prazo gravado no servidor.
   useEffect(() => {
     if (!emProva || !simulado?.prazo_em) return;
@@ -174,12 +168,12 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
       setSimulado(data); setVerErros(false); setIdx(0);
-      loadHistorico(); onEntregueRef.current?.();
+      loadHistorico(); onEntregue?.();
       rolarParaTopo({ top: 0 });
     } catch (e) {
       if (!automatico) setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
     } finally { setBusy(false); entregandoRef.current = false; }
-  }, [simulado, url, headers, loadHistorico]);
+  }, [simulado, url, headers, loadHistorico, onEntregue]);
 
   // Entrega automática ao zerar o tempo.
   useEffect(() => {
@@ -229,7 +223,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       setConfirmAbandonar(false); setConfirmEntregar(false);
       setMapaAberto(false); setVerErros(false); setErro("");
       loadHistorico();
-      (onAbandonarRef.current ?? onEntregueRef.current)?.();
+      (onAbandonar ?? onEntregue)?.();
       rolarParaTopo({ top: 0 });
     } catch {
       // Modal continua aberto com o erro: nunca fecha fingindo que saiu.
@@ -273,7 +267,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           <Trash2 size={16} /> Abandonar simulado</button>
       </div>
     </div>
-    {confirmAbandonar && <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
+    {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
       <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
         <h3 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">As respostas marcadas serão descartadas e nada fica registrado no seu estudo.</p>
@@ -512,7 +506,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         </div>
       </div>
 
-      {confirmEntregar && <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
+      {confirmEntregar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
         <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h3>
@@ -527,7 +521,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
               {busy ? "Corrigindo…" : "Entregar"}</button>
           </div>
         </div></div>}
-      {confirmAbandonar && <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
+      {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
         <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
@@ -566,7 +560,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       <button onClick={iniciar} disabled={busy}
         className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
         <Play size={18} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
-      <p className="mt-3 text-xs text-slate-400">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima da prova de fevereiro.</p>
+      <p className="mt-3 text-xs text-slate-400">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima do dia da prova.</p>
     </div>
 
     <div className={card}>
@@ -579,12 +573,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-4">
             <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">
               Nenhum simulado entregue ainda. O primeiro vira seu termômetro — a meta de trabalho é
-              <b> 32 a 34 acertos nas 40 de Específicos</b>. Reserve 3 horas e comece quando puder terminar de uma vez.
+              <b> 32 a 34 acertos nas 40 de Específicos</b> (só Específicos: até 68 pontos;
+              Gerais contam à parte, até 20 pontos — a meta não é a nota total).
+              Reserve 3 horas e comece quando puder terminar de uma vez.
             </p>
-            <button onClick={iniciar} disabled={busy}
-              className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-              <Play size={16} /> {busy ? "Montando…" : "Fazer o primeiro"}
-            </button>
           </div>
         : <>
           <p className="mt-2 text-sm text-slate-600">{historico.length} {plural(historico.length,"simulado","simulados")} · melhor nota <b>{melhor}/100</b>

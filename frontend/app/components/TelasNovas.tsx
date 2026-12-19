@@ -166,6 +166,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const revisarAgora = ()=>{ const ids=p.history?.error_ids??[];
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
+  const [coberturaToda,setCoberturaToda] = useState(false);
   const cobertura = p.topicos ? p.topicosPraticados/p.topicos*100 : 0;
   const metaDiaMin = lerMetaDiariaMinutos(!!p.authToken);
   const coberturaTxt = fmtPct(cobertura);
@@ -309,12 +310,20 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           {(p.history?.error_ids?.length??0)>0?"Refazer meus erros":"Ver revisões"}</button></div>
       <div className={card}><div className="text-base font-bold text-slate-900">Cobertura do acervo</div>
         {porDisciplina.length
-          ? <ul className="mt-2.5 space-y-2.5">{[...porDisciplina].sort((a,b)=>b.total-a.total).slice(0,5).map(d=>
-              <li key={d.disciplina}><div className="flex justify-between gap-2 text-xs">
+          ? <><ul className="mt-2.5 space-y-2.5">{[...porDisciplina].sort((a,b)=>b.total-a.total).slice(0,coberturaToda?undefined:5).map(d=>{
+              const clicavel = !!p.estudarDisciplina && d.disciplina!=="Assuntos a classificar";
+              const conteudo = <><div className="flex justify-between gap-2 text-xs">
                 <span className="min-w-0 break-words font-semibold text-slate-700">{d.disciplina}</span>
                 <span className="shrink-0 tabular-nums text-slate-500">{d.respondidas}/{d.total}</span></div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></li>)}</ul>
+                  <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></>;
+              return <li key={d.disciplina}>{clicavel
+                ? <button onClick={()=>p.estudarDisciplina!(d.disciplina)} title={`Estudar ${d.disciplina}`}
+                    className="block w-full rounded-lg px-1 py-0.5 text-left transition hover:bg-violet-50">{conteudo}</button>
+                : conteudo}</li>; })}</ul>
+            {porDisciplina.length>5 && <button onClick={()=>setCoberturaToda(v=>!v)} aria-expanded={coberturaToda}
+              className="mt-2.5 text-xs font-bold text-violet-700 underline">
+              {coberturaToda?"Mostrar menos":`Ver todas as ${porDisciplina.length} disciplinas`}</button>}</>
           : <p className="mt-1.5 text-sm leading-6 text-slate-600">Acervo vazio por aqui: importe um PDF ou abra Resolver para carregar as questões do edital.</p>}
         <p className="mt-2.5 text-xs text-slate-500">{p.questions.length} {plural(p.questions.length,"questão","questões")} no acervo · contagem por questão distinta.</p></div>
       <div className={card}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
@@ -416,6 +425,10 @@ function Planejamento(p:Props & {dias:number}){
     const peso = { questoes:qs.length, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
+  // Fonte única da duração do bloco principal: aviso, cartão, grade e
+  // total da volta leem daqui (antes: aviso 75, cartão 50, total 50).
+  const minutosPrincipal = metaDiaMin===180 ? 75 : pesoDe(disciplinaHoje).minutos;
+  const minutosBloco = (d:string)=> d===disciplinaHoje ? minutosPrincipal : pesoDe(d).minutos;
   return <div className="space-y-4">
     <div><h1 className={titulo}>Planejamento</h1><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria.{p.concurso?.dataProva?<> {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova{metaDiaMin>0?`, nas suas ${fmtMetaDiaria(metaDiaMin)} por dia`:" · sem meta diária definida"}.</>:" Configure a data da prova para ver a contagem."}</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="tablist" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
@@ -432,14 +445,14 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir um bloco avança a fila para o próximo. Estudar abre questões da disciplina do bloco.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>75 min</b>,
+        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>{minutosPrincipal} min</b>,
         {metaDiaMin===180 ? "dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros)"
           : metaDiaMin>0 ? `dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia`
           : "sem meta diária definida, no seu ritmo"}.
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
-        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===disciplinaHoje?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
+        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===disciplinaHoje?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {minutosBloco(atualNome)} min</div>
           <div className="break-words font-extrabold leading-snug">{atualNome}</div>
           <div className="mt-0.5 text-xs text-violet-100">{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</div></div>
         <button onClick={()=>estudar(atualNome)} className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
@@ -458,11 +471,11 @@ function Planejamento(p:Props & {dias:number}){
             className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
           <div className="min-w-0 flex-1"><div className="titulo-assunto titulo-assunto-2 text-sm font-semibold leading-snug" title={d}>{d}</div>
-          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
+          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {minutosBloco(d)} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
           <button onClick={()=>estudar(d)} className="shrink-0 rounded-full border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
-      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {(ordemCiclo.reduce((n,d)=>n+pesoDe(d).minutos,0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
+      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {(ordemCiclo.reduce((n,d)=>n+minutosBloco(d),0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
     </div>}
 
     {formato==="semana" && <div className="grid items-start gap-4 xl:grid-cols-[1fr_340px]">
@@ -542,7 +555,7 @@ function Planejamento(p:Props & {dias:number}){
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
             {[...new Set([...blocos,...gradePadrao, disc])].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
-          <p className="mt-2 text-xs text-slate-500">{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}{metaDiaMin===180?"30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.":metaDiaMin>0?`Blocos de 50 min + 10 de descanso, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia.`:"Sem meta diária definida — blocos de 50 min + 10 de descanso, no seu ritmo."}</p>
+          <p className="mt-2 text-xs text-slate-500">{ehHoje?`Próximo bloco: ${minutosBloco(disc)} min desta matéria. `:""}{metaDiaMin===180?"30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.":metaDiaMin>0?`Blocos de 50 min + 10 de descanso, dentro da sua meta de ${fmtMetaDiaria(metaDiaMin)} por dia.`:"Sem meta diária definida — blocos de 50 min + 10 de descanso, no seu ritmo."}</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
       </div>
@@ -588,7 +601,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         ["Dias seguidos",String(seguidos),seguidos?"com tempo registrado":"registre hoje para começar a sequência"],
         ["Tentativas",String(tentativas),"respostas contando repetições"],
         ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
-        ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?`${p.stats?.correct??0} certas em ${tentativas} tentativas`:"nasce da primeira questão"],
+        ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?`${p.stats?.correct??0} ${plural(p.stats?.correct??0,"certa","certas")} em ${tentativas} ${plural(tentativas,"tentativa","tentativas")}`:"nasce da primeira questão"],
         ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)}min${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -966,7 +979,7 @@ function Flashcards(p:Props){
           <Sparkles size={16}/> Criar do artigo</button>
         <button disabled={!baralho.length} onClick={()=>{setEstudando(true);setIdx(0);setVirado(false);}}
           className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Play size={16}/> Estudar{vencidos?` (${vencidos} vencidos)`:""}</button>
+          <Play size={16}/> Estudar{vencidos?` (${vencidos} ${plural(vencidos,"vencido","vencidos")})`:""}</button>
       </div>
     </div>
     {msg && <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
@@ -1215,8 +1228,8 @@ function Flashcards(p:Props){
         </div>
       : <div className="space-y-3">
           <div className="grid gap-2.5 sm:grid-cols-3">
-            {[[`${baralho.length}`,"cards no baralho"],[`${vencidos}`,"vencidos para hoje"],
-              [`${erros.length}`,"nascidos dos seus erros"]].map(([v,r])=>
+            {[[`${baralho.length}`,plural(baralho.length,"card no baralho","cards no baralho")],[`${vencidos}`,plural(vencidos,"vencido para hoje","vencidos para hoje")],
+              [`${erros.length}`,plural(erros.length,"nascido dos seus erros","nascidos dos seus erros")]].map(([v,r])=>
               <div key={r} className="kpi-card rounded-2xl bg-white shadow-sm">
                 <div className="kpi-valor">{v}</div><div className="kpi-rotulo">{r}</div></div>)}
           </div>
@@ -1301,7 +1314,7 @@ function Vespera(p:Props & {dias:number}){
           <div className="min-w-0 flex-1 basis-64">
             <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              {!temData ? "Configure a data da prova: a lista de véspera abre nas semanas finais e, até lá, só acumula seus erros, grifos e revisões vencidas."
+              {!temData ? "A data da prova ainda não está definida no seu concurso: quando ela existir, a lista de véspera abre nas semanas finais; até lá, ela só acumula seus erros, grifos e revisões vencidas."
               : aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
               : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova ({dataProvaBR(p.concurso ?? null)}). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>
@@ -1327,7 +1340,7 @@ function Vespera(p:Props & {dias:number}){
         {erros>0
           ? <button onClick={()=>p.revisarQuestoes(p.history!.error_ids,"Revisão de véspera — seus erros")}
               className="mt-4 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
-              {aberta?"Revisar meus erros agora":`Pré-visualizar meus ${erros} ${plural(erros,"erro","erros")}`}</button>
+              {aberta?(erros===1?"Revisar meu erro agora":"Revisar meus erros agora"):`Revisar ${erros===1?"meu":"meus"} ${erros} ${plural(erros,"erro","erros")} agora, antes da abertura`}</button>
           : <p className="mt-4 text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — a lista de véspera nasce dos seus erros. <button onClick={()=>p.ir("resolver")} className="font-bold text-violet-700 underline">Resolver questões</button> para alimentá-la.</p>}
       </div>
       <div className={card}>
@@ -1375,6 +1388,7 @@ function Revisoes(p:Props & {revisao:any}){
       <Kpi rotulo="Erros registrados" valor={String(p.history?.error_ids?.length??0)} dica={(p.history?.error_ids?.length??0)?"alimentam a fila e a véspera":"aparece quando você errar a primeira questão"}/>
       <Kpi rotulo="Próxima revisão" valor={vencidas>0?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
         dica={vencidas>0?`${vencidas} ${plural(vencidas,"vencida esperando","vencidas esperando")}.`
+          : proximaIso?"Revisão agendada para esse dia."
           : r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
     </div>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
@@ -1395,7 +1409,16 @@ function Revisoes(p:Props & {revisao:any}){
       <div className={card}>
         <Calendario selecionado={diaSel} onSelecionar={setDiaSel} contagens={contagens}
           destaque={p.concurso?.dataProva || ""}
-          legenda={`Ponto = revisão vencida ou próxima agendada.${p.concurso?.dataProva ? ` Vermelho = prova em ${dataProvaBR(p.concurso)}.` : ""}${diaSel===isoDia(new Date())?" Você está vendo hoje.":` Dia selecionado: ${new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR")}.`}`}/>
+          legenda={`Ponto = revisão vencida ou próxima agendada.${p.concurso?.dataProva ? ` Vermelho = prova em ${dataProvaBR(p.concurso)}.` : ""}`}/>
+        <div className="mt-3 border-t border-slate-100 pt-3" aria-live="polite">
+          <div className="text-sm font-bold text-slate-900">{diaSel===isoDia(new Date())?"Hoje":new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{day:"numeric",month:"long"})}</div>
+          {diaSel===isoDia(new Date()) && vencidas>0
+            ? <><p className="mt-1 text-sm leading-6 text-slate-600">{vencidas} {plural(vencidas,"revisão vencida esperando","revisões vencidas esperando")} neste dia.</p>
+              <button onClick={revisarAgora} className="mt-2 rounded-full bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Revisar agora</button></>
+            : diaSel===proximaIso && vencidas===0
+            ? <p className="mt-1 text-sm leading-6 text-slate-600">Próxima revisão agendada para este dia{(r?.total_fila??0)>0?` · ${r.total_fila} ${plural(r.total_fila,"questão","questões")} na fila`:""}.</p>
+            : <p className="mt-1 text-sm leading-6 text-slate-600">Nenhuma revisão agendada para este dia{diaSel===p.concurso?.dataProva?" — é o dia da prova":""}. Errou uma questão, ela entra na fila de 1, 3, 7 e 15 dias.</p>}
+        </div>
       </div>
     </div>
   </div>;
@@ -1453,17 +1476,17 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
       <p className="mt-0.5 text-xs text-slate-500">Só o treino gerado na lei seca (IA e banco de inéditas), separado do progresso oficial. Toda questão gerada vira flashcard automaticamente.</p></div>
       <button onClick={irFlashcards}
         className="shrink-0 rounded-full bg-violet-700 px-4 py-2 text-xs font-bold text-white hover:bg-violet-800">
-        Revisar flashcards{dados.vencidos ? ` (${dados.vencidos} vencidos)` : ""}</button>
+        Revisar flashcards{dados.vencidos ? ` (${dados.vencidos} ${plural(dados.vencidos,"vencido","vencidos")})` : ""}</button>
     </div>
     {dados.geradas === 0
       ? <p className="mt-3 text-sm leading-6 text-slate-600">Nenhuma questão gerada ainda. Abra uma lei no Acervo, selecione o artigo e toque em <b>Gerar IA</b> — as métricas e os flashcards nascem daí, com dados reais.</p>
       : <>
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-        {([[dados.geradas, "questões geradas"], [dados.respondidas, "respondidas"],
+        {([[dados.geradas, plural(dados.geradas,"questão gerada","questões geradas")], [dados.respondidas, plural(dados.respondidas,"respondida","respondidas")],
            [taxa === null ? "—" : `${taxa}%`, "taxa de acerto"],
            [`${dados.acertos}/${dados.erros}`, "acertos / erros"],
-           [dados.sessoes, "sessões de geração"],
-           [dados.cardsIa, "flashcards de IA"]] as const).map(([v, r]) =>
+           [dados.sessoes, plural(dados.sessoes,"sessão de geração","sessões de geração")],
+           [dados.cardsIa, plural(dados.cardsIa,"flashcard de IA","flashcards de IA")]] as const).map(([v, r]) =>
           <div key={r} className="rounded-2xl bg-violet-50 px-3 py-3 text-center">
             <div className="text-xl font-extrabold tabular-nums text-violet-950">{v}</div>
             <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700">{r}</div>
@@ -1474,7 +1497,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
           <span className="text-emerald-700">Acertadas: {dados.acertos}</span>
           <span className="text-red-700">Erradas: {dados.erros}</span></div>
         <div className="mt-1.5 flex h-4 overflow-hidden rounded-full bg-slate-100" role="img"
-          aria-label={`${dados.acertos} questões acertadas e ${dados.erros} erradas nas geradas por IA`}>
+          aria-label={`${dados.acertos} ${plural(dados.acertos,"questão acertada","questões acertadas")} e ${dados.erros} ${plural(dados.erros,"errada","erradas")} nas geradas por IA`}>
           <div className="bg-emerald-500 transition-all" style={{width:`${dados.acertos/dados.respondidas*100}%`}}/>
           <div className="bg-red-500 transition-all" style={{width:`${dados.erros/dados.respondidas*100}%`}}/>
         </div></div>}
@@ -1489,7 +1512,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
                 <span className="min-w-0 break-words font-medium text-slate-700">{l.lei}</span>
                 <b className="tabular-nums">{p === null ? "sem respostas" : `${p}%`}
-                  <span className="text-xs font-normal text-slate-400"> · {l.acertos}/{l.resp} respondidas · {l.geradas} geradas</span></b></div>
+                  <span className="text-xs font-normal text-slate-400"> · {l.acertos}/{l.resp} {plural(l.resp,"respondida","respondidas")} · {l.geradas} {plural(l.geradas,"gerada","geradas")}</span></b></div>
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
                 <div className={`h-full rounded-full ${p === null ? "bg-slate-200" : p < 50 ? "bg-red-500" : p < 70 ? "bg-amber-500" : "bg-emerald-500"}`}
                   style={{ width: `${p ?? 0}%` }}/></div>
@@ -1498,7 +1521,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
         <div>
           <div className="text-sm font-bold text-slate-900">Respostas nos últimos 7 dias</div>
           <div className="mt-2 flex h-28 items-end gap-2" role="img"
-            aria-label={dados.seteDias.map(d => `${d.rotulo}: ${d.resp} respostas, ${d.acertos} acertos`).join("; ")}>
+            aria-label={dados.seteDias.map(d => `${d.rotulo}: ${d.resp} ${plural(d.resp,"resposta","respostas")}, ${d.acertos} ${plural(d.acertos,"acerto","acertos")}`).join("; ")}>
             {dados.seteDias.map(d => <div key={d.iso} className="flex min-w-0 flex-1 flex-col items-center gap-1">
               <span className="text-[11px] font-bold tabular-nums text-slate-600">{d.resp || ""}</span>
               <div className="flex w-full max-w-[44px] flex-col justify-end overflow-hidden rounded-t-lg bg-violet-100"

@@ -360,6 +360,21 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   const soErros = useMemo(() => history ? ids.filter(id => history.error_ids.includes(id)).length : null, [ids, history]);
   const naoRespondidas = useMemo(() => history ? ids.filter(id => !history.answered_ids.includes(id)).length : null, [ids, history]);
   const temFiltro = Object.values(filtros).some(Boolean);
+  // Filtro local do catálogo, espelhando o do servidor (todos os termos em
+  // banca/ano/órgão/cargo/nível/disciplinas, sem acento): a busca textual
+  // vale na tela mesmo se a resposta vier sem filtrar.
+  const provasFiltradas = useMemo(() => {
+    const semAcento = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const termos = semAcento(busca).split(/\s+/).filter(Boolean);
+    return (catalogo?.provas ?? []).filter(p => {
+      if (nivelCat && p.nivel !== nivelCat) return false;
+      if (anoCat && String(p.ano) !== anoCat) return false;
+      if (!termos.length) return true;
+      const texto = semAcento([p.banca, String(p.ano), p.orgao, p.cargo, p.nivel,
+        ...p.disciplinas.map(d => d.nome)].join(" "));
+      return termos.every(t => texto.includes(t));
+    });
+  }, [catalogo, busca, nivelCat, anoCat]);
 
   const titulo = useMemo(() => {
     const partes = ["Provas anteriores"];
@@ -442,9 +457,9 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
           <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
           {[0,1].map(i => <div key={i} className="h-10 animate-pulse rounded-xl bg-slate-100" />)}</div>}
-        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(catalogo.provas.length)} {plural(catalogo.provas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
-        {catalogo && catalogo.provas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
-        {(catalogo?.provas ?? []).map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
+        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")}{carregandoCat ? " · atualizando…" : ""}</p>}
+        {catalogo && provasFiltradas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
+        {provasFiltradas.map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 break-words font-bold text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
             <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-900">{nomeExibicao(p.banca)} oficial</span>
@@ -455,6 +470,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <p className="mt-1 break-words text-xs leading-5 text-slate-500" title={p.disciplinas.map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}>{fmtMilhar(p.questoes_aproveitaveis)} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}{p.disciplinas.length > 4 && <> · +{fmtMilhar(p.disciplinas.length - 4)} {plural(p.disciplinas.length - 4,"outra disciplina","outras disciplinas")}</>}</p>
           {resultadoCat[p.id] && <p className="mt-2 break-words rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{limpaCopy(resultadoCat[p.id])}</p>}
           {!p.ja_no_acervo && <button disabled={importando === p.id} onClick={() => importarProva(p)}
+            aria-label={`Importar prova ${nomeExibicao(p.orgao)} ${p.ano} — ${nomeExibicao(p.cargo)}`}
             className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold sm:w-auto ${importando === p.id ? "cursor-wait bg-slate-200 text-slate-500" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
             {importando === p.id ? <><RefreshCw size={18} className="shrink-0 animate-spin" /> Buscando e lendo a prova…</>
               : <><Download size={18} className="shrink-0" /> Importar prova</>}
@@ -467,7 +483,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         <ul className="mt-3 space-y-2">
           {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
             <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
-            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" className="font-semibold text-violet-700 underline">Página oficial FCC</a></span>
+            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="font-semibold text-violet-700 underline">Página oficial FCC</a></span>
           </li>)}
         </ul>
       </div>}

@@ -60,14 +60,13 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
   aberto: boolean; fechar: () => void; irPara: (tela: string) => void;
 }) {
   const [passo, setPasso] = useState(0);
-  const telaAnteriorRef = useRef<string | null>(null);
   const irParaRef = useRef(irPara); irParaRef.current = irPara;
-  // Ao fechar (pular/concluir/Esc), volta para a tela de onde o tour saiu.
+  // Ao fechar (pular/concluir/Esc), volta para Hoje — nunca fica preso
+  // na última tela do tour nem devolve para uma tela qualquer (ex.:
+  // Importar) só porque o tour foi aberto de lá.
   const fecharRestaurando = useCallback(() => {
-    const anterior = telaAnteriorRef.current;
-    telaAnteriorRef.current = null;
     fechar();
-    if (anterior) irParaRef.current(anterior);
+    irParaRef.current("painel");
   }, [fechar]);
   const [ret, setRet] = useState<Retangulo | null>(null);
   const [alturaCartao, setAlturaCartao] = useState(240);
@@ -81,9 +80,7 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
     if (h) setAlturaCartao(h);
   }, [passo]);
 
-  useEffect(() => { if (aberto) { setPasso(0);
-    try { telaAnteriorRef.current = localStorage.getItem("bancoiq_ultima_tela"); } catch {}
-  } }, [aberto]);
+  useEffect(() => { if (aberto) setPasso(0); }, [aberto]);
 
   useEffect(() => {
     if (!aberto) return;

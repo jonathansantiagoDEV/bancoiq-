@@ -134,6 +134,13 @@ const nomeAmigavel = (nome?:string|null) => {
   const base = limpo ? limpo.charAt(0).toUpperCase()+limpo.slice(1) : "Arquivo";
   return gabarito ? `${base} (gabarito)` : base;
 };
+/* Questão sem disciplina de verdade (vazio ou rótulo de pendência)
+   conta e filtra como "A classificar" — o seletor não pode dizer
+   "sem questões" havendo milhares esperando classificação. */
+const ehSemClassificacao = (s?:string|null) =>
+  ["","a classificar","sem classificação","sem classificacao",
+   "não classificado","nao classificado","sem disciplina"]
+  .includes((s||"").trim().toLowerCase());
 const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",ready:"importado",processing:"processando",pending:"aguardando",error:"com erro",failed:"com erro"} as Record<string,string>)[(st||"").toLowerCase()] || "importado";
 /* ===== Fonte ÚNICA do próximo bloco (Hoje × barra do cronômetro × Planejamento)
    A grade por dia da semana é a mesma chave que o Planejamento
@@ -274,7 +281,9 @@ export default function Home() {
  const [authChecked,setAuthChecked] = useState(()=>{ try{
    return !localStorage.getItem("bancoiq_token")
      || !!JSON.parse(localStorage.getItem("bancoiq_usuario")||"null")?.id; }catch{ return true; } });
- const [concurso,setConcurso] = useState<Concurso|null>(null);
+ const [concurso,setConcurso] = useState<Concurso|null>(()=>{ try{
+   const c=JSON.parse(localStorage.getItem("bancoiq_concurso_visitante")||"null");
+   return concursoValido(c)?c:null; }catch{ return null; } });
  const [concursoAberto,setConcursoAberto] = useState(false);
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
  const EDITAL = useMemo(()=>[...((concurso?.materias?.length?concurso.materias:MATERIAS_GENERICAS)),"A classificar"],[concurso]);
@@ -305,6 +314,7 @@ export default function Home() {
  const [revisaoMsg,setRevisaoMsg] = useState("");
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [tourAberto,setTourAberto] = useState(false); // tour guiado (botão ?)
+ const [avisoRota,setAvisoRota] = useState(""); // link/rota que não existe
  const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{
   if(rotaDoHash()==="inicio") return true;
   if(TELA_POR_ROTA[rotaDoHash()]) return false;
@@ -475,8 +485,8 @@ export default function Home() {
    : pacote?.questoes.length ? pacote.questoes : [];
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
- const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)&&!ehSemClassificacao(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(x=>ehSemClassificacao(x.subject)) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
@@ -680,7 +690,11 @@ export default function Home() {
    const aplicar = () => { const rota = rotaDoHash();
      if(rota==="inicio"){ setMostrarLanding(true); return; }
      const tela = TELA_POR_ROTA[rota];
-     if(tela){ setMostrarLanding(false); setView(tela); } };
+     if(tela){ setMostrarLanding(false); setView(tela); return; }
+     if(rota){ // rota que não existe: Hoje, com aviso — nunca silêncio
+       setMostrarLanding(false); setView("painel");
+       setAvisoRota(`O endereço "#/${rota}" não é uma tela do Editalize. Você caiu em Hoje — use o menu para ir aonde queria.`);
+       try{ window.history.replaceState(null,"","#/hoje"); }catch{} } };
    aplicar();
    window.addEventListener("hashchange",aplicar);
    return ()=>window.removeEventListener("hashchange",aplicar);
@@ -1825,7 +1839,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15i</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15j</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1843,7 +1857,7 @@ export default function Home() {
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{grupo}</div>}
       <div className="space-y-0.5">
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
-        <button key={id} data-tour={`nav-${id}`} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
+        <button key={id} data-tour={`nav-${id}`} onClick={e=>{setView(id); e.currentTarget.blur();}} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
          <span className="grid w-6 shrink-0 place-items-center"><Icon size={22}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
          {id==="revisoes" && revisoesVencidas!==null && revisoesVencidas>0 &&
@@ -1882,7 +1896,9 @@ export default function Home() {
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
    <div className={`conteudo-interno w-full px-3 pb-32 sm:px-5 lg:px-5 lg:pb-36 2xl:px-6 ${view==="acervo"?"pt-2 sm:pt-2.5 lg:pt-3":"pt-4 sm:pt-5 lg:pt-6"}`}>
    {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="acervo"?"mb-1.5 py-0.5":"mb-2.5 py-1.5"}`}>
-    <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>
+    {view==="acervo"
+      ? <h1 className="titulo-topo shrink-0">{shortLabel[view] || "Editalize"}</h1>
+      : <p className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</p>}
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="mx-auto flex min-h-[42px] w-full max-w-[560px] min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3.5 text-left text-[13.5px] text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:min-h-[44px]">
      <Search size={17} className="shrink-0 text-slate-400"/>
@@ -1895,6 +1911,10 @@ export default function Home() {
     </button>
    </div>}
    <section className="min-w-0 space-y-3.5">
+   {avisoRota && <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+     <span className="min-w-0 flex-1 basis-64">{avisoRota}</span>
+     <button onClick={()=>setAvisoRota("")} className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Entendi</button>
+   </div>}
    {Object.keys(errosRede).length>0 && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
      <span className="min-w-0 flex-1 basis-64"><b>Falha de conexão.</b> {Object.values(errosRede)[0]}{Object.keys(errosRede).length>1?` (+${Object.keys(errosRede).length-1} outra${Object.keys(errosRede).length>2?"s":""} carga${Object.keys(errosRede).length>2?"s":""} com problema)`:""}</span>
      <button onClick={tentarDeNovoRede} className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"><RefreshCw size={15}/> Tentar de novo</button>
@@ -2007,10 +2027,10 @@ export default function Home() {
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=s==="A classificar"?byFile.filter(x=>ehSemClassificacao(x.subject)).length:byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
       </label>
      </div>
-     {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
+     {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo{shuffleQuestions?", embaralhadas (desmarque Embaralhar questões para seguir a ordem do arquivo).":", na ordem em que aparecem nele."}</p>}
      <div className="mt-4 grid gap-4 sm:grid-cols-3">
       <label className="block text-sm font-medium text-slate-700">Tamanho da sessão
        <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({fmtNum(availableCount)})</option></select>
@@ -2025,6 +2045,7 @@ export default function Home() {
       <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5 shrink-0 accent-violet-600" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>
      </div>
      
+     {sessionSize==="all" && availableCount>50 && <p role="note" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-900"><b>Sessão longa:</b> você escolheu responder todas as {fmtNum(availableCount)} questões deste filtro (3 min cada). Dá para encerrar no meio e ficar com o resultado parcial — ou troque o tamanho da sessão para 10, 20 ou 50.</p>}
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
       <button onClick={startSession} disabled={!availableCount} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40 sm:flex-none sm:min-w-[220px]"><Play size={18}/> Iniciar sessão</button>

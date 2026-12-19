@@ -8,7 +8,7 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
 // Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
 const DISCIPLINAS = [
-  ["Língua Portuguesa", "Interpretação, crase, concordância e regência: 30 min todo dia."],
+  ["Língua Portuguesa", "Interpretação, crase, concordância e regência. Sugestão: 30 min por dia, no seu ritmo."],
   ["Direito Constitucional", "Art. 5º, organização do Estado e competências: lei seca diária."],
   ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
   ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
@@ -21,7 +21,7 @@ const DISCIPLINAS = [
 const ROTA = [
   ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
   ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo.", Compass],
-  ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com a lei e o artigo de cada resposta.", ListChecks],
+  ["Questões com gabarito comentado", "Oficiais FCC e inéditas, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
   ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
   ["Simulados no peso da prova", "20 gerais + 40 específicos, nota ponderada até 100.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
@@ -150,7 +150,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <span className="text-xs text-violet-100/60">exemplo de um dia</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "todo dia"], ["4 · Fechamento: lista de erros", "lei e artigo"]].map(([a, b]) =>
+            {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "sugestão diária"], ["4 · Fechamento: lista de erros", "lei e artigo"]].map(([a, b]) =>
               <li key={a} className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
                 <span className="min-w-0 truncate">{a}</span><b className="shrink-0 text-violet-300">{b}</b>
               </li>)}
@@ -166,7 +166,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
             <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
             <div className="mt-2 text-xs leading-5 text-violet-100/60">{foco}</div>
-            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score 0–100 no seu painel</div>
+            <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-violet-300/80">score no seu painel: sem dados até você praticar</div>
           </div>)}
       </div>
     </section>

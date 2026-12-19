@@ -870,7 +870,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     <li key={i} className="py-3">
                       <button onClick={() => acoes.onQuestao(e.question_id)}
                         className="block w-full text-left">
-                        <span className="line-clamp-3 break-words text-sm leading-6 text-slate-800">
+                        <span className="line-clamp-3 break-words text-sm leading-6 text-slate-800" title={e.statement}>
                           {e.statement}
                         </span>
                         <span className="mt-1 block text-xs text-slate-500">
@@ -896,6 +896,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     <CalendarClock size={16} />
                     Próxima revisão: {fmtData(detalhe.proxima_revisao)}
                   </div>
+                  {detalhe.score !== null && <div className="mt-1 text-xs text-slate-500">
+                    score baseado em {detalhe.tentativas} {plural(detalhe.tentativas,"tentativa","tentativas")}
+                  </div>}
                   <div className="mt-1 text-sm text-slate-600">
                     {detalhe.revisao_vencidas} {plural(detalhe.revisao_vencidas,"vencida","vencidas")} · {detalhe.revisao_ativas} na fila
                   </div>
@@ -936,7 +939,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                       <span className="ml-2 text-xs text-slate-500">
                         vence {fmtData(i.vencimento)}
                       </span>
-                      <p className="mt-1 line-clamp-3 break-words leading-5 text-slate-700">{i.titulo}</p>
+                      <p className="mt-1 line-clamp-3 break-words leading-5 text-slate-700" title={i.titulo}>{i.titulo}</p>
                     </li>
                   ))}
                 </ul>
@@ -1078,7 +1081,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
+            {carregando ? "Carregando…" : `mostrando ${Math.min(limite,classificados.length)} de ${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1121,7 +1124,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
                         <span className="text-xs font-medium text-slate-500">
-                          {g.topicos.length}{g.total > g.topicos.length ? ` de ${g.total}` : ""} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
+                          {g.total > g.topicos.length ? `mostrando ${g.topicos.length} de ${g.total}` : g.total} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
@@ -1130,11 +1133,23 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                       </div>
                     </section>))}
                 </div>
-                {classificados.length > limite &&
-                  <button onClick={() => setLimite((n) => n + 60)}
-                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
-                    Mostrar mais {Math.min(60, classificados.length - limite)} de {classificados.length} tópicos
-                  </button>}
+                {classificados.length > 60 &&
+                  <div className="flex flex-wrap gap-2">
+                    {classificados.length > limite && <>
+                      <button onClick={() => setLimite((n) => n + 60)}
+                        className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                        Mostrar mais {Math.min(60, classificados.length - limite)} (mostrando {Math.min(limite, classificados.length)} de {classificados.length} tópicos)
+                      </button>
+                      <button onClick={() => setLimite(classificados.length)}
+                        className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                        Mostrar todos
+                      </button></>}
+                    {limite >= classificados.length &&
+                      <button onClick={() => setLimite(60)}
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                        Mostrar menos (voltar aos primeiros 60 de {classificados.length} tópicos)
+                      </button>}
+                  </div>}
               </>}
               {semClasse.length > 0 && (
                 <section className="rounded-2xl border border-dashed border-violet-300 bg-violet-50/60 p-4">
@@ -1197,10 +1212,13 @@ function normalizarBusca(j: any, termo: string) {
       (t: any) => `t|${semAcento(limparTexto(rotuloTopico(t)))}|${semAcento(limparTexto(t.disciplina))}`),
     leis: ordenarRelevantes(lista(j?.leis), termo,
       (l: any) => l.titulo || "", (l: any) => l.trecho || "",
-      (l: any) => `l|${l.key}|${semAcento(limparTexto(l.trecho)).slice(0, 180) || (l.linha ?? "")}`),
+      // Mesma lei em chaves sobrepostas (ex.: CF em 3 entradas, uma com
+      // título truncado) vira uma entrada só: chave = título-base sem o
+      // parêntese final, normalizado.
+      (l: any) => `l|${semAcento(limparTexto(l.titulo)).split("(")[0].trim() || l.key}`),
     questoes: ordenarRelevantes(lista(j?.questoes), termo,
       (q: any) => `${q.disciplina || ""} ${q.topico || ""}`, (q: any) => q.trecho || "",
-      (q: any) => `q|${semAcento(limparTexto(q.trecho)).slice(0, 180) || q.id}`),
+      (q: any) => q.id != null ? `q|${q.id}` : `q|${semAcento(limparTexto(q.trecho)).slice(0, 180)}`),
     anotacoes: ordenarRelevantes(lista(j?.anotacoes), termo,
       (a: any) => a.texto || a.nota || "", (a: any) => `${a.rotulo || ""} ${a.nota || ""}`,
       (a: any) => `a|${a.grupo}`),
