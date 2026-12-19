@@ -519,7 +519,10 @@ export default function Home() {
  const buscarCache = useCallback((chave:string, url:string, headers:Record<string,string>, ttl=30000, forcar=false)=>{
    const agora=Date.now(); const c=cacheRef.current[chave];
    if(!forcar && c && agora-c.em<ttl) return c.promessa;
-   const promessa=fetch(url,{headers}).then(async r=>r.ok?r.json():null).catch(()=>null);
+   // Servidor gratuito acordando/manutenção de boot: tenta de novo com
+   // espera crescente antes de mostrar falha; falha nunca fica no cache.
+   const promessa=(async()=>{ for(let i=0;i<3;i++){ try{ const r=await fetch(url,{headers}); if(r.ok) return await r.json(); if(r.status<500) return null; }catch{} if(i<2) await new Promise(res=>setTimeout(res,2000*(i+1)+2000)); } return null; })()
+     .then(d=>{ if(!d && cacheRef.current[chave]?.promessa===promessa) delete cacheRef.current[chave]; return d; });
    cacheRef.current[chave]={em:agora,promessa}; return promessa;
  },[]);
  const loadQuestions = useCallback(async(forcar=false)=>{ const d=await buscarCache(`q:${authToken||"v"}`,comAluno(`${API}/questions`),authToken?{Authorization:`Bearer ${authToken}`}:{},60000,forcar);
@@ -1849,7 +1852,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15p</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.15q</span></span>
       <span title={rotuloObjetivo} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloObjetivo}</span>
      </span>
     </button>

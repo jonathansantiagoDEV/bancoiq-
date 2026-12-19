@@ -150,7 +150,12 @@ if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
     _manutencao_boot()
 else:
     import threading as _threading
-    _threading.Thread(target=_manutencao_boot, name="boot-manutencao", daemon=True).start()
+    def _boot_atrasado():
+        # Espera as primeiras cargas da tela passarem: manutenção pesada
+        # (seed/backfill/comentários) disputando o pool no cold start
+        # derrubava /questions e /attempts/resumo com TimeoutError.
+        import time as _t; _t.sleep(25); _manutencao_boot()
+    _threading.Thread(target=_boot_atrasado, name="boot-manutencao", daemon=True).start()
 
 # Keep-alive: o Render gratuito dorme após ~15 min sem tráfego e o login
 # paga o cold start. O próprio servidor se visita a cada 10 min pela URL
