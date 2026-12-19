@@ -209,10 +209,27 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     setTimeout(tentar, 60);
   }, []);
   const irAoDestaque = (h: Hl) => {
-    const m = h.scope.match(/^lei:([^:]+):(\d+)$/); if (!m) return;
-    const linha = Number(m[2]);
-    if (law && law.key === m[1]) { setBusca(""); setFiltroAtivo(""); rolarAteLinha(linha, h.id); }
-    else { pendenteRef.current = linha; openLaw(m[1]); }
+    const m = h.scope.match(/^lei:([^:]+):(\d+)$/);
+    if (m) {
+      const linha = Number(m[2]);
+      if (law && law.key === m[1]) { setBusca(""); setFiltroAtivo(""); rolarAteLinha(linha, h.id); }
+      else { pendenteRef.current = linha; openLaw(m[1]); }
+      return;
+    }
+    // anotação espacial (nota/caixa/balão/desenho/área): scope é a superfície;
+    // a âncora guardada nos dados aponta a linha, senão rola até o elemento
+    const sup = h.scope.match(/^lei:([^:]+):superficie$/);
+    if (!sup) return;
+    let ancora = "";
+    try { ancora = JSON.parse(h.dados || "{}").ancora || ""; } catch {}
+    const linhaAncora = ancora.match(/^ln-(\d+)$/);
+    if (law && law.key === sup[1]) {
+      setBusca(""); setFiltroAtivo("");
+      if (linhaAncora) rolarAteLinha(Number(linhaAncora[1]), h.id);
+      else setTimeout(() => document.querySelector(`[data-anotacao-id="${h.id}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+    } else if (linhaAncora) { pendenteRef.current = Number(linhaAncora[1]); openLaw(sup[1]); }
+    else openLaw(sup[1]);
   };
   const [linhaDestacada, setLinhaDestacada] = useState<number | null>(null);
   useEffect(() => {
@@ -554,6 +571,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             </span>}
           </span>))}
       </div>}
+    {law && <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>}
     {law && <div className="z-30 flex shrink-0 items-center self-center"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>}
     {law && <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
       className="flex h-9 w-11 shrink-0 items-center justify-center self-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={16} /></button>}
@@ -729,17 +747,13 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </div>;
       })() : <>
       <div ref={leituraRef} className={`lei-leitura relative z-0 mt-2 overflow-hidden rounded-xl text-slate-800 ${telaInteira && typeof document !== "undefined" && !document.fullscreenElement ? "lei-leitura-tela-inteira" : ""}`}>
-        <div className="lei-leitura-topo flex items-center gap-2 px-3 py-1.5">
-          <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-slate-500">Anotações desta lei</span>
-          <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
-        </div>
 <button type="button" onClick={alternarTelaInteira}
           title={telaInteira ? "Sair da tela inteira (Esc)" : "Ver a lei em tela inteira"}
           aria-label={telaInteira ? "Sair da tela inteira" : "Ver a lei em tela inteira"}
-          className="lei-expandir absolute right-4 top-12 z-20 grid h-9 w-9 place-items-center rounded-lg shadow-sm transition">
+          className="lei-expandir absolute right-4 top-3 z-20 grid h-9 w-9 place-items-center rounded-lg shadow-sm transition">
           {telaInteira ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[calc(100dvh-41px)]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
         <div className="relative min-h-full w-full px-4 py-3 pr-5 sm:px-6 sm:pr-8">
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}

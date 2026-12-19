@@ -656,6 +656,18 @@ export function usarCoresPorLinha(prefixo: string): Map<number, string> {
   return mapa;
 }
 
+/* A barra de seleção nova grava a cor em hex (#FACC15…) e o painel filtra
+   pelas cores nomeadas: sem canonizar, filtrar esvaziava a lista mesmo com
+   anotações existentes (título contava 1, lista dizia "nenhum com filtro"). */
+const HEX_PARA_COR: Record<string, string> = {
+  "#facc15": "amarelo", "#eab308": "amarelo", "#4ade80": "verde", "#22c55e": "verde",
+  "#f472b6": "rosa", "#ec4899": "rosa", "#60a5fa": "azul", "#3b82f6": "azul",
+  "#fb923c": "laranja", "#f97316": "laranja", "#a855f7": "roxo", "#c084fc": "roxo",
+  "#f87171": "vermelho", "#ef4444": "vermelho", "#2dd4bf": "turquesa", "#14b8a6": "turquesa",
+};
+const corCanonica = (c: string) => CORES[c] ? c : (HEX_PARA_COR[(c || "").toLowerCase()] || (c || "").toLowerCase());
+const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
 export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
   { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
@@ -673,8 +685,19 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     tipo: segs[0].tipo || "destaque",
     texto: segs.map(s => s.texto).join(" … "), nota: segs.find(s => s.nota)?.nota || "",
     rotulo: segs.find(s => s.rotulo)?.rotulo || "" }))
-    .filter(x => (!corFiltro || x.cor === corFiltro) &&
-      (!busca.trim() || (x.texto + " " + x.nota + " " + x.rotulo).toLowerCase().includes(busca.trim().toLowerCase())));
+    .filter(x => (!corFiltro || corCanonica(x.cor) === corCanonica(corFiltro)) &&
+      (!busca.trim() || semAcento(x.texto + " " + x.nota + " " + x.rotulo + " " + (ROTULO_TIPO[x.tipo] || ""))
+        .includes(semAcento(busca.trim()))));
+  const alternar = () => { if (!aberto) { setBusca(""); setCorFiltro(""); setEditandoNota(null); } setAberto(v => !v); };
+  const painelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto || !modoIcone) return;
+    const fora = (e: PointerEvent) => { if (!painelRef.current?.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
+    document.addEventListener("pointerdown", fora);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
+  }, [aberto, modoIcone]);
   const ir = (segs: Hl[]) => {
     if (modoIcone) setAberto(false);
     if (onIr) { onIr(segs[0]); return; }
@@ -693,12 +716,23 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         <button type="button" onClick={() => setCorFiltro("")}
           className={`min-h-[36px] rounded-full px-3 text-xs font-bold ${!corFiltro ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-600"}`}>Todas</button>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
-          aria-label={`Filtrar ${info.nome}`} onClick={() => setCorFiltro(corFiltro === cor ? "" : cor)}
-          className={`h-9 w-9 rounded-full border-2 ${corFiltro === cor ? "border-slate-900" : "border-black/20"}`}
-          style={{ background: info.fundo }} />)}
+          aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
+          onClick={() => setCorFiltro(corCanonica(corFiltro) === cor ? "" : cor)}
+          className={`h-9 w-9 rounded-full border-2 ${corCanonica(corFiltro) === cor ? "border-slate-900 ring-2 ring-slate-900/30" : "border-black/20"}`}
+          style={{ background: info.solido }} />)}
+        {[...new Set([...grupos.values()].flat().map(h => corCanonica(h.cor)))]
+          .filter(c => c && !CORES[c]).map(c => <button key={c} type="button" title={`Cor personalizada ${c}`}
+          aria-label={`Filtrar cor personalizada ${c}`} aria-pressed={corCanonica(corFiltro) === c}
+          onClick={() => setCorFiltro(corCanonica(corFiltro) === c ? "" : c)}
+          className={`h-9 w-9 rounded-full border-2 ${corCanonica(corFiltro) === c ? "border-slate-900 ring-2 ring-slate-900/30" : "border-black/20"}`}
+          style={{ background: c }} />)}
       </div>
-      {lista.length === 0 ? <p className="mt-3 text-sm text-slate-500">
-        {grupos.size === 0 ? "Nenhum destaque ainda. Selecione um trecho do texto e escolha a cor." : "Nenhum destaque com esse filtro."}</p> :
+      {lista.length === 0 ? <div className="mt-3 text-sm text-slate-500">
+        <p>{grupos.size === 0 ? "Nenhum destaque ainda. Selecione um trecho do texto e escolha a cor." : "Nenhum destaque com esse filtro."}</p>
+        {grupos.size > 0 && <button type="button" onClick={() => { setBusca(""); setCorFiltro(""); }}
+          className="mt-1 min-h-[36px] rounded-full px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+          Limpar busca e filtro — mostrar {grupos.size === 1 ? "a anotação" : `as ${grupos.size} anotações`}</button>}
+      </div> :
         <ul className="mt-2 max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
           {lista.map(x => <li key={x.grupo} className="py-2.5">
             <div className="flex items-start gap-2">
@@ -732,8 +766,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         </ul>}
       <p className="mt-2 text-[11px] text-slate-400">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>;
-  if (modoIcone) return <div data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
-    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto}
+  if (modoIcone) return <div ref={painelRef} data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
+    <button type="button" onClick={alternar} aria-expanded={aberto}
       title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} anotações`}
       className="relative flex h-9 w-11 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
       <Highlighter size={16} aria-hidden/>
@@ -749,7 +783,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     </div>}
   </div>;
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
-    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto}
+    <button type="button" onClick={alternar} aria-expanded={aberto}
       className="flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm font-bold text-slate-800">
       <span aria-hidden>🖍</span> {titulo} ({grupos.size})
       <span className="ml-auto text-slate-400">{aberto ? "▲" : "▼"}</span>
