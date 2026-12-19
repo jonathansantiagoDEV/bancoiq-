@@ -21,7 +21,7 @@ export default function RegistrarOffline() {
     navigator.serviceWorker.addEventListener("controllerchange", aoTrocar);
     let intervalo: number | undefined;
     const registrar = () => {
-      navigator.serviceWorker.register("/sw.js")
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
         .then((reg) => {
           reg.update().catch(() => {});
           intervalo = window.setInterval(() => { reg.update().catch(() => {}); }, 60000);

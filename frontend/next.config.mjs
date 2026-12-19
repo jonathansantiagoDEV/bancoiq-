@@ -9,6 +9,12 @@ const nextConfig = {
         source: "/",
         headers: [{ key: "Cache-Control", value: "no-store, must-revalidate" }],
       },
+      {
+        // O próprio service worker nunca pode ficar preso em cache HTTP/
+        // CDN: sem isso o navegador demora a perceber deploy novo.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
     ];
   },
 };
