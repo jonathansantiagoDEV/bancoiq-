@@ -1543,3 +1543,11 @@ html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}
 .menu-item { transition: none !important; }
 .menu-item:hover:not(.ativo) { background-color: #f5f0ff; }
 .dark .menu-item:hover:not(.ativo) { background-color: #1d1736; }
+
+/* v17.15s: modal do visitante cabe em janela baixa (599px): compacta
+   espacamentos para o botao Entrar nascer visivel, sem rolar. */
+@media (max-height: 720px) {
+  .entrada-cartao { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; }
+  .entrada-cartao input { padding-top: 0.55rem !important; padding-bottom: 0.55rem !important; }
+  .entrada-cartao form > * + * { margin-top: 0.5rem !important; }
+}
