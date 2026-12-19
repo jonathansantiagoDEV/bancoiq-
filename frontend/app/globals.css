@@ -1520,3 +1520,13 @@ html.dark .lei-chip{background:rgba(139,92,246,.16);color:#c4b5fd;border-color:r
 html.dark .lei-chip:hover:not(:disabled){background:rgba(139,92,246,.28);}
 html.dark .lei-leitura-topo>div>button{background:rgba(139,92,246,.16)!important;color:#c4b5fd!important;}
 html.dark .lei-leitura-topo>div>button:hover{background:rgba(139,92,246,.28)!important;}
+
+/* v17.15b: leitura ampla de volta, tela inteira e menu da lei */
+.lei-leitura:fullscreen{border-radius:0;background:#fbfcfe;}
+html.dark .lei-leitura:fullscreen{background:#17122a;}
+.lei-leitura-tela-inteira{position:fixed!important;inset:0;z-index:80;margin:0!important;border-radius:0;background:#fbfcfe;}
+html.dark .lei-leitura-tela-inteira{background:#17122a;}
+.lei-expandir{background:rgba(124,58,237,.12);color:#5b21b6;border:1px solid rgba(124,58,237,.18);}
+.lei-expandir:hover{background:rgba(124,58,237,.22);}
+html.dark .lei-expandir{background:rgba(139,92,246,.18);color:#c4b5fd;border-color:rgba(255,255,255,.10);}
+html.dark .lei-expandir:hover{background:rgba(139,92,246,.30);}

@@ -4,7 +4,7 @@ import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usar
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
-import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen, Menu, Maximize2, Minimize2 } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
 type Group = { group: string; subject: string; topics: Item[] };
@@ -165,6 +165,23 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const [cortadasGeradas, setCortadasGeradas] = useState<Record<number, string[]>>({});
   const [comentarioLiberado, setComentarioLiberado] = useState<Record<number, boolean>>({});
   const textRef = useRef<HTMLDivElement>(null);
+  const leituraRef = useRef<HTMLDivElement>(null);
+  const [menuLei, setMenuLei] = useState(false);
+  const [telaInteira, setTelaInteira] = useState(false);
+  useEffect(() => { const f = () => setTelaInteira(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f); }, []);
+  useEffect(() => { if (!telaInteira) return;
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) setTelaInteira(false); };
+    document.addEventListener("keydown", f);
+    return () => document.removeEventListener("keydown", f); }, [telaInteira]);
+  const alternarTelaInteira = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (telaInteira) setTelaInteira(false);
+      else await leituraRef.current?.requestFullscreen();
+    } catch { setTelaInteira(v => !v); }
+  };
   const pendenteRef = useRef<number | null>(null);
   const scrollSalvoRef = useRef(0);
   const usuarioMexeuScrollRef = useRef(false);
@@ -568,17 +585,37 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100"><X size={15} /></button>}
         </label>
-        <div className="acervo-controle flex h-9 shrink-0 items-center gap-0.5 rounded-[10px] bg-white px-1" aria-label="Tamanho da letra">
-          <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
-            className="grid h-8 w-8 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
-          <span className="hidden w-10 text-center text-xs font-bold text-slate-500 min-[420px]:block">{zoom}%</span>
-          <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
-            className="grid h-8 w-8 place-items-center rounded-lg text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
+        <div className="relative shrink-0">
+          <button type="button" aria-haspopup="menu" aria-expanded={menuLei} aria-label="Opções da lei: fonte e PDF"
+            title="Opções: tamanho da fonte e PDF" onClick={() => setMenuLei(v => !v)}
+            className="acervo-controle grid h-9 w-9 place-items-center rounded-[10px] bg-white text-slate-600 transition hover:bg-slate-100">
+            <Menu size={18} />
+          </button>
+          {menuLei && <>
+            <button type="button" aria-hidden tabIndex={-1} onClick={() => setMenuLei(false)} className="fixed inset-0 z-30 cursor-default" />
+            <div role="menu" aria-label="Opções da lei" className="absolute right-0 top-full z-40 mt-1.5 w-60 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+              <div className="flex items-center gap-1 px-1 py-0.5" aria-label="Tamanho da letra">
+                <span className="min-w-0 flex-1 text-[13px] font-semibold text-slate-600">Fonte</span>
+                <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
+                <span className="w-10 text-center text-xs font-bold text-slate-500">{zoom}%</span>
+                <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
+              </div>
+              <div aria-hidden className="my-1.5 h-px bg-slate-100" />
+              {(buscaArtigos || term || arts.trim()) && <button type="button" role="menuitem" disabled={pdfBusy}
+                onClick={() => { setMenuLei(false); setDicaLei(""); buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({ articles: arts }); }}
+                className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                <FileDown size={15} className="shrink-0" /> PDF da seleção{buscaArtigos ? ` (${busca.trim()})` : term ? ` (trechos com “${term}”)` : ` (${fmtMilhar(selected.size)} marcados)`}
+              </button>}
+              <button type="button" role="menuitem" disabled={pdfBusy}
+                onClick={() => { setMenuLei(false); gerarPdf({}); }}
+                className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                <FileDown size={15} className="shrink-0" /> PDF da lei toda
+              </button>
+            </div>
+          </>}
         </div>
-        <button type="button" disabled={pdfBusy} onClick={() => gerarPdf({})} title="Gerar PDF da lei toda" aria-label="Gerar PDF da lei toda"
-          className="acervo-controle flex h-9 shrink-0 items-center gap-1 rounded-[10px] bg-[#261847] px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">
-          <FileDown size={15} /> PDF
-        </button>
       </form>
       {gerando && <p className="mt-2 text-xs font-semibold text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
       {gerarMsg && !sessao && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
@@ -691,13 +728,19 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           </div>}
         </div>;
       })() : <>
-      <div className="lei-leitura relative z-0 mt-2 overflow-hidden rounded-xl text-slate-800">
+      <div ref={leituraRef} className={`lei-leitura relative z-0 mt-2 overflow-hidden rounded-xl text-slate-800 ${telaInteira && typeof document !== "undefined" && !document.fullscreenElement ? "lei-leitura-tela-inteira" : ""}`}>
         <div className="lei-leitura-topo flex items-center gap-2 px-3 py-1.5">
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-slate-500">Anotações desta lei</span>
           <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
         </div>
-      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className="relative max-h-[max(460px,calc(100dvh-275px))] overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]">
-        <div className="relative mx-auto min-h-full w-full max-w-[820px] px-4 py-3 pr-5 sm:px-6 sm:pr-8">
+<button type="button" onClick={alternarTelaInteira}
+          title={telaInteira ? "Sair da tela inteira (Esc)" : "Ver a lei em tela inteira"}
+          aria-label={telaInteira ? "Sair da tela inteira" : "Ver a lei em tela inteira"}
+          className="lei-expandir absolute right-4 top-12 z-20 grid h-9 w-9 place-items-center rounded-lg shadow-sm transition">
+          {telaInteira ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+        </button>
+      <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[calc(100dvh-41px)]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
+        <div className="relative min-h-full w-full px-4 py-3 pr-5 sm:px-6 sm:pr-8">
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
           <p id={`ln-${i}`} style={{ marginBottom: 14, ...(coresLinha.has(i) ? { borderLeft: `3px solid ${coresLinha.get(i)}`, paddingLeft: 12, marginLeft: -15 } : {}) }} className={`${isHead(l) ? "mt-4 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
