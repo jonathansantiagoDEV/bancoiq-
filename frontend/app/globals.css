@@ -1579,3 +1579,21 @@ input[type="search"],input[type="text"]{text-overflow:ellipsis;}
 .titulo-assunto{display:-webkit-box;-webkit-box-orient:vertical;
   -webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;
   overflow-wrap:anywhere;}
+
+/* ===== v17.16u: barra fixa + bolinha sem cobrir cards =====
+   Respiro inferior real maior em todas as telas do shell (Hoje,
+   Objetivos, Disciplinas, Estatisticas): o ultimo card rola para
+   acima da barra fixa, do menu inferior e da bolinha do
+   cronometro (84px). Scroll-padding acompanha. So CSS. */
+.conteudo-interno{padding-bottom:calc(196px + env(safe-area-inset-bottom));}
+.conteudo-app{padding-bottom:calc(180px + env(safe-area-inset-bottom));}
+main.app-shell>.conteudo-app{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
+html{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){
+  .conteudo-interno{padding-bottom:calc(var(--rodape-h) + 132px);}
+  .conteudo-app{padding-bottom:96px;}
+  main.app-shell>.conteudo-app{scroll-padding-bottom:calc(var(--rodape-h) + 148px);}
+  html{scroll-padding-bottom:calc(var(--rodape-h) + 148px);}
+  /* seletor de disciplina da barra: nome inteiro, sem truncar */
+  .barra-rodape .cronometro-barra-select{max-width:240px;}
+}

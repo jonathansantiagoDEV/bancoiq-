@@ -127,11 +127,19 @@ export default function TelasNovas(p:Props){
   const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
   const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
-  const topicos = useMemo(()=>new Set(p.questions.map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]);
+  // Fonte unica com Disciplinas: topico so conta classificado
+  // (disciplina e assunto etiquetados). Grupo "a classificar" nao
+  // entra no denominador nem no praticado -- era 217 x 190.
+  const classificada = (q:Q)=>!!q.topic?.trim()
+    && !/não classificado|a classificar|sem classifica/i.test(q.topic)
+    && !/não classificado|a classificar|sem classifica/i.test(q.subject||"");
+  const topicos = useMemo(()=>new Set(p.questions.filter(classificada)
+    .map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]); // eslint-disable-line
   const topicosPraticados = useMemo(()=>{
     const ids = new Set(p.history?.answered_ids??[]);
-    return new Set(p.questions.filter(q=>ids.has(q.id)).map(q=>`${q.subject}|${q.topic}`)).size;
-  },[p.questions,p.history]);
+    return new Set(p.questions.filter(q=>ids.has(q.id)&&classificada(q))
+      .map(q=>`${q.subject}|${q.topic}`)).size;
+  },[p.questions,p.history]); // eslint-disable-line
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
   if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
@@ -171,7 +179,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
-    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos do acervo`:"acervo ainda sem tópicos"],
+    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos com assunto (mesma conta de Disciplinas; a classificar fora)`:"acervo ainda sem tópicos"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"meta 80+/100":"faça o primeiro para ter termômetro"],
   ];
@@ -208,7 +216,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
             {rotuloConcurso(p.concurso ?? null)}</div>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-            {p.concurso?.dataProva ? `Prova em ${dataProvaBR(p.concurso)}` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
+            {p.concurso?.dataProva ? `Prova prevista em ${dataProvaBR(p.concurso)} (previsão, sem confirmação oficial da banca)` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("simulado")}
               className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">

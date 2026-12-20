@@ -1483,7 +1483,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
-            className="cronometro-barra-select min-h-9 max-w-[148px] truncate min-[1400px]:max-w-[220px] rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
+            className="cronometro-barra-select min-h-9 w-[210px] max-w-[210px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px] rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
@@ -1748,7 +1748,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </div>
 
             {temMaisAbaixo && (
-              <span aria-hidden className="pointer-events-none absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30">
+              <span aria-hidden className="pointer-events-none absolute bottom-16 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30">
                 Role para ver mais <ChevronDown size={14}/>
               </span>)}
           </div>
