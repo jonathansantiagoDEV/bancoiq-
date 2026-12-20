@@ -1775,7 +1775,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16s</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16t</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>

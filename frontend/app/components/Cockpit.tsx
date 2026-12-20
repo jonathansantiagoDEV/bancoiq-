@@ -307,50 +307,20 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       ))}
     </div>
     {disciplinas.length > 0 && (
-      <div>
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas</h2>
-          <span className="text-sm text-slate-400">{disciplinas.length}</span>
+      <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-400">{disciplinas.length}</span></h2>
+          <span className="text-xs text-slate-500">score por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
         </div>
-        <div className="mt-2.5 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-3 flex flex-wrap gap-2">
           {disciplinas.map((d) => (
-            <button key={d.disciplina}
-              onClick={() => acoes.onDisciplina?.(d.disciplina)}
-              className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 text-left shadow-sm transition hover:shadow-md">
-              <div className="flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                  <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] font-extrabold tracking-wide" title={rotuloDisciplina(d.disciplina)}>{sigla(d.disciplina)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-[15px] font-bold leading-snug text-slate-900" title={rotuloDisciplina(d.disciplina)}>{rotuloDisciplina(d.disciplina)}</span>
-                    <span className="block break-words text-xs text-slate-500">{d.topicos > 0
-                      ? <>{d.topicos} {plural(d.topicos,"tópico","tópicos")} · {d.questoes} {plural(d.questoes,"questão","questões")}</>
-                      : d.questoes > 0
-                      ? <>{d.questoes} {plural(d.questoes,"questão","questões")} · assuntos a classificar</>
-                      : "sem questões ainda"}</span>
-                  </span>
-                </div>
-                <span className="shrink-0 text-right">
-                  <span className="block font-mono text-2xl font-extrabold leading-none text-slate-900">
-                    {d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}
-                  </span>
-                  <span className="mt-0.5 block whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[11px]">
-                    {d.score_medio === null || d.score_medio === undefined ? "sem dados" : "score"}
-                  </span>
-                </span>
-              </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-emerald-500"
-                     style={{ width: `${d.topicos ? Math.round((d.topicos_concluidos || 0) / d.topicos * 100) : 0}%` }} />
-              </div>
-              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
-                <span>{d.topicos > 0
-                  ? `${d.topicos_concluidos || 0} de ${d.topicos} ${plural(d.topicos,"tópico","tópicos")} com score bom`
-                  : d.questoes > 0
-                  ? "Questões aguardando classificação por assunto — dá para resolver normalmente"
-                  : "Importe questões para esta disciplina nascer"}</span>
-                {d.revisao_vencidas > 0 &&
-                  <span className="font-bold text-red-600">{d.revisao_vencidas} {plural(d.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>}
-              </div>
+            <button key={d.disciplina} onClick={() => acoes.onDisciplina?.(d.disciplina)}
+              title={rotuloDisciplina(d.disciplina)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
+              <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
+              <span className="max-w-[180px] truncate text-[13px] font-semibold text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
+              <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
+              {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
           ))}
         </div>

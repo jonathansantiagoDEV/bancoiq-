@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16s</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16t</span>
         <span className="ml-1 hidden rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold text-violet-200 sm:inline">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -93,7 +93,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </header>
 
     {/* hero */}
-    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-14 lg:pb-20 lg:pt-10">
+    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-20 lg:pt-10">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
           <Sparkles size={14} /> Grátis no acesso atual, sem plano e sem cadeado
@@ -123,8 +123,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       </div>
 
       {/* bússola de score + card flutuante */}
-      <div className="relative mx-auto w-full max-w-md min-w-0" aria-hidden>
-        <div className="landing-bussola relative mx-auto aspect-square w-[min(62vw,248px)] sm:w-[264px]">
+      <div className="relative mx-auto w-full max-w-lg min-w-0 lg:max-w-none" aria-hidden>
+        <div className="landing-bussola relative mx-auto aspect-square w-[min(72vw,300px)] sm:w-[324px]">
           <svg viewBox="0 0 200 200" className="h-full w-full">
             <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(167,139,250,.18)" strokeWidth="10" />
             <circle cx="100" cy="100" r="92" fill="none" stroke="url(#gradBussola)" strokeWidth="10"
@@ -149,7 +149,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
           })}
         </div>
-        <div className="landing-flutua mx-auto mt-6 w-full max-w-sm rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
+        <div className="landing-flutua mx-auto mt-6 w-full max-w-md rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
             <span className="text-xs text-violet-100/60">exemplo de um dia</span>
