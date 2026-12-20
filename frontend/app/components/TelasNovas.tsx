@@ -124,26 +124,53 @@ export default function TelasNovas(p:Props){
     fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h}).then(r=>r.ok?r.json():null)
       .then(d=>setSimulados(d?.simulados??[])).catch(()=>setSimulados([]));
   },[p.api,p.authToken]); // eslint-disable-line
+  // Fonte unica Objetivos = Disciplinas: /cockpit/topicos (mesma
+  // lista que a tela Disciplinas exibe), nao as questoes locais --
+  // que podem estar em carga parcial e divergiam (217 x 190).
+  const [topicosCockpit,setTopicosCockpit] = useState<{total:number;praticados:number}|null>(null);
+  const [topicosErro,setTopicosErro] = useState(false);
+  useEffect(()=>{
+    if(p.tela!=="objetivos") return;
+    let vivo = true;
+    const h = p.authToken ? {Authorization:`Bearer ${p.authToken}`} : undefined;
+    fetch(p.urlComAluno(`${p.api}/cockpit/topicos`),{headers:h})
+      .then(r=>r.ok?r.json():Promise.reject(new Error(String(r.status))))
+      .then(j=>{
+        if(!vivo) return;
+        const lista:any[] = Array.isArray(j?.topicos)?j.topicos:[];
+        const classif = lista.filter(t=>t?.topico?.trim() && t?.disciplina?.trim()
+          && !/não classificado|a classificar|sem classifica/i.test(t.topico)
+          && !/não classificado|a classificar|sem classifica/i.test(t.disciplina));
+        // Topicos personalizados locais entram em Disciplinas; entram aqui tambem.
+        let custom:any[] = [];
+        try{
+          const u = JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+          const aluno = localStorage.getItem("bancoiq_aluno")||"";
+          const id = String(u?.id || u?.email || aluno || "visitante");
+          custom = JSON.parse(localStorage.getItem(`bancoiq_topicos_custom_${id}`)||"[]");
+        }catch{}
+        const extras = (Array.isArray(custom)?custom:[]).filter(c=>c?.disciplina?.trim() && c?.topico?.trim()
+          && !classif.some(t=>t.disciplina===c.disciplina && t.topico===c.topico));
+        setTopicosCockpit({
+          total: classif.length + extras.length,
+          praticados: classif.filter(t=>(t.tentativas??0)>0 || (t.respondidas??0)>0).length,
+        });
+        setTopicosErro(false);
+      })
+      .catch(()=>{ if(vivo) setTopicosErro(true); });
+    return ()=>{ vivo=false; };
+  },[p.tela,p.api,p.authToken]); // eslint-disable-line
   const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
   const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
-  // Fonte unica com Disciplinas: topico so conta classificado
-  // (disciplina e assunto etiquetados). Grupo "a classificar" nao
-  // entra no denominador nem no praticado -- era 217 x 190.
-  const classificada = (q:Q)=>!!q.topic?.trim()
-    && !/não classificado|a classificar|sem classifica/i.test(q.topic)
-    && !/não classificado|a classificar|sem classifica/i.test(q.subject||"");
-  const topicos = useMemo(()=>new Set(p.questions.filter(classificada)
-    .map(q=>`${q.subject}|${q.topic}`)).size,[p.questions]); // eslint-disable-line
-  const topicosPraticados = useMemo(()=>{
-    const ids = new Set(p.history?.answered_ids??[]);
-    return new Set(p.questions.filter(q=>ids.has(q.id)&&classificada(q))
-      .map(q=>`${q.subject}|${q.topic}`)).size;
-  },[p.questions,p.history]); // eslint-disable-line
+  // Sem resposta do cockpit ainda: null (carregando/erro), nunca um
+  // numero local divergente piscando na tela.
+  const topicos = topicosCockpit?.total ?? null;
+  const topicosPraticados = topicosCockpit?.praticados ?? null;
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
   if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
-    topicos={topicos} topicosPraticados={topicosPraticados} ultimoSimulado={ultimoSimulado} revisao={revisao}/>;
+    topicos={topicos} topicosPraticados={topicosPraticados} topicosErro={topicosErro} ultimoSimulado={ultimoSimulado} revisao={revisao}/>;
 
   if(p.tela==="planejamento") return <Planejamento {...p} dias={dias}/>;
   if(p.tela==="sessoes") return <Sessoes {...p} acerto={acerto}/>;
@@ -154,8 +181,8 @@ export default function TelasNovas(p:Props){
   return <Revisoes {...p} revisao={revisao}/>;
 }
 
-function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number;
-  topicosPraticados:number;ultimoSimulado:any;revisao:any}){
+function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number|null;
+  topicosPraticados:number|null;topicosErro:boolean;ultimoSimulado:any;revisao:any}){
   const [extras,setExtras] = useLocal<{id:number;texto:string;feito:boolean}[]>(
     `bancoiq_objetivos_${p.dono}`,[]);
   const [novoAberto,setNovoAberto] = useState(false);
@@ -173,13 +200,16 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const revisarAgora = ()=>{ const ids=p.history?.error_ids??[];
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
-  const cobertura = p.topicos ? p.topicosPraticados/p.topicos*100 : 0;
+  const cobertura = p.topicos && p.topicosPraticados!==null ? p.topicosPraticados/p.topicos*100 : 0;
   const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
-    ["Tópicos praticados", p.topicos?`${p.topicosPraticados}/${p.topicos}`:"0/0", p.topicos?`${coberturaTxt} dos tópicos com assunto (mesma conta de Disciplinas; a classificar fora)`:"acervo ainda sem tópicos"],
+    ["Tópicos praticados",
+      p.topicos===null ? "carregando" : p.topicos?`${p.topicosPraticados??0}/${p.topicos}`:"0/0",
+      p.topicos===null ? (p.topicosErro?"não consegui carregar os tópicos agora — recarregue em instantes":"contando os tópicos de Disciplinas…")
+        : p.topicos?`${coberturaTxt} dos tópicos com assunto (mesma conta de Disciplinas; a classificar fora)`:"acervo ainda sem tópicos"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"meta 80+/100":"faça o primeiro para ter termômetro"],
   ];
@@ -241,7 +271,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                   strokeDashoffset={C*(1-Math.min(100,cobertura)/100)}/>
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-[22px] font-extrabold tabular-nums text-slate-900">{coberturaTxt}</span>
+                <span className="text-[22px] font-extrabold tabular-nums text-slate-900">{p.topicos===null?"…":coberturaTxt}</span>
               </div>
             </div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">tópicos praticados</div>
