@@ -29,9 +29,9 @@ OWNER_ACERVO = "local-dev"
 
 def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
     """Preset que manda na exibição: o explícito do cliente; sem ele, o
-    da conta (concurso_json). Conta antiga sem configuração mantém o
-    preset DPE-PB (como o front); visitante/conta nova sem preset é
-    genérico — nada é escondido fora do preset dpe-pb."""
+    da conta (concurso_json). Conta logada sem concurso salvo nasce no
+    preset DPE-PB, como o front; concurso próprio salvo sem preset é
+    genérico e visitante sem preset também."""
     if preset and str(preset).strip():
         return str(preset).strip().lower()
     if dono.startswith("user:"):
@@ -50,9 +50,7 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             return str(c["preset"]).strip().lower()
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
-        criado = _sem_tz(getattr(u, "created_at", None))
-        if criado is None or criado < datetime(2026, 12, 18):
-            return "dpe-pb"
+        return "dpe-pb"
     return ""
 
 

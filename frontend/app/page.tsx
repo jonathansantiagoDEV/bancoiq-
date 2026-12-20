@@ -733,19 +733,18 @@ export default function Home() {
    localStorage.setItem("bancoiq_ultima_tela",view);
    localStorage.setItem("bancoiq_acervo_aba",acervoTab);
  }catch{} } },[view,acervoTab,mostrarLanding]);
- // Concurso da conta: salvo no servidor (logado) ou neste aparelho
- // (visitante). Conta existente sem configuração mantém o preset DPE-PB
- // (concurso do John); conta nova escolhe/configura o próprio edital.
+ // Concurso da conta: o salvo no servidor manda. Conta logada sem
+ // concurso salvo nasce no preset DPE-PB (produto atual), sem herdar
+ // concurso velho deste aparelho (ex.: INSS de outro uso/teste) e sem
+ // abrir modal antes de estudar. Visitante usa o salvo local.
  useEffect(()=>{
    if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); return; }
+   if(usuario){ setConcurso(CONCURSO_DPE); return; }
    try{
-     const dono = usuario ? `user:${usuario.id}` : "visitante";
-     const salvo = JSON.parse(localStorage.getItem(`bancoiq_concurso_${dono}`)||"null");
+     const salvo = JSON.parse(localStorage.getItem("bancoiq_concurso_visitante")||"null");
      if(concursoValido(salvo)){ setConcurso(salvo); return; }
    }catch{}
-   if(usuario && (!usuario.criado_em || usuario.criado_em < "2026-12-18")) setConcurso(CONCURSO_DPE);
-   else if(usuario) setConcursoAberto(true);
-   else setConcurso(null);
+   setConcurso(null);
  },[usuario?.id, usuario?.concurso]); // eslint-disable-line
  const salvarConcurso = async (c:Concurso) => {
    setConcurso(c); setConcursoAberto(false);
@@ -1389,12 +1388,12 @@ export default function Home() {
    questoesOnline={apiQuestions} onBaixar={baixarPacoteOffline} onApagar={apagarPacoteOffline}
    onSincronizar={sincronizarOffline}
    onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
- const demoBanner = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4">
-   <div className="min-w-0 max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
+ const demoBanner = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+   <div className="min-w-0 w-full max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
    <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} ou importe o seu material.</p></div>
-   <div className="flex shrink-0 flex-wrap gap-2">
-     <button onClick={ativarBase} disabled={ativandoBase} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
-     <button onClick={()=>setView("importar")} className="rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-900 hover:bg-blue-50">Importar meu material</button>
+   <div className="grid w-full min-w-0 grid-cols-1 gap-2 min-[430px]:grid-cols-2 sm:w-auto sm:min-w-[22rem]">
+     <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl bg-blue-600 px-3 py-2.5 text-center text-sm font-bold leading-5 text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
+     <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
  const uploadCard = <div className={card}>
@@ -1789,7 +1788,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17e</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17f</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1848,9 +1847,9 @@ export default function Home() {
       ? <span aria-hidden className="titulo-topo hidden shrink-0 lg:inline-flex">{shortLabel[view] || "Hoje"}</span>
       : <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>}
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
-     className="mx-auto flex min-h-[42px] w-full max-w-[560px] min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3.5 text-left text-[13.5px] text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:min-h-[44px]">
+     className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:mx-auto sm:flex sm:min-h-[44px] sm:w-full sm:max-w-[560px] sm:min-w-0 sm:flex-1 sm:items-center sm:gap-2 sm:px-3.5 sm:text-left sm:text-[13.5px]">
      <Search size={17} className="shrink-0 text-slate-400"/>
-     <span className="min-w-0 flex-1 truncate">Buscar lei, questão, tópico, mapa…</span>
+     <span className="hidden min-w-0 flex-1 truncate sm:block">Buscar lei, questão, tópico, mapa…</span>
      <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 lg:block">Ctrl+K</span>
     </button>
     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
