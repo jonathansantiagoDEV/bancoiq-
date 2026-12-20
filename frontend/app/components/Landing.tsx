@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17f</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17g</span>
         <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1 sm:rounded-full">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial da banca)` : " · prova prevista (previsão, sem confirmação oficial da banca)"}</span>
       </div>
       <nav className="flex items-center gap-2">
