@@ -1542,3 +1542,40 @@ section .grid.md\:grid-cols-2 > button.cartao-topico{
   flex-direction:row;height:auto;align-self:start;padding:14px;}
 section .grid.md\:grid-cols-2 > button.cartao-topico > div:first-child{
   width:auto;min-height:0;}
+
+/* ===== v17.16s: global barra fixa / acessibilidade / truncamentos =====
+   Rotulo visivel nos 5 itens em toda largura <1024 (nao so <=430),
+   respiro inferior maior, foco nao cortado pela barra, pilulas 44px
+   centradas, cinza secundario/placeholder com contraste, reticencias
+   limpas em titulo de topico e placeholder de busca. So CSS. */
+@media(max-width:1023px){
+  .menu-inferior{overflow:visible;}
+  nav[aria-label="Menu"] button{min-height:60px;min-width:44px;}
+  nav[aria-label="Menu"] button>span:last-child{display:block;width:100%;
+    white-space:normal;overflow:visible;text-overflow:clip;
+    font-size:11px;line-height:1.15;letter-spacing:-.01em;}
+  nav[aria-label="Menu"] button:focus-visible{outline-offset:-3px;
+    border-radius:16px;}
+  .conteudo-app{padding-bottom:calc(124px + env(safe-area-inset-bottom));}
+  .conteudo-interno{padding-bottom:calc(132px + env(safe-area-inset-bottom));}
+  main.app-shell>.conteudo-app{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
+  html{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
+}
+button[aria-pressed],button.rounded-full,a.rounded-full{
+  min-height:44px;display:inline-flex;align-items:center;justify-content:center;}
+button[aria-pressed]{min-width:44px;}
+summary:focus-visible,[role="tab"]:focus-visible,[role="menuitem"]:focus-visible{
+  outline:3px solid #7c3aed;outline-offset:2px;}
+html.dark summary:focus-visible,html.dark [role="tab"]:focus-visible,
+html.dark [role="menuitem"]:focus-visible{outline-color:#c4b5fd;}
+html:not(.dark) .text-slate-500{color:#526176;}
+html.dark .text-slate-400,html.dark .text-slate-500{color:#c9c2e0;}
+html.dark nav[aria-label="Menu"] button{color:#c9c2e0;}
+html.dark nav[aria-label="Menu"] button[aria-current="page"]{color:#ddd6fe;}
+input::placeholder,textarea::placeholder{color:#5b6577;opacity:1;
+  text-overflow:ellipsis;overflow:hidden;white-space:nowrap;}
+html.dark input::placeholder,html.dark textarea::placeholder{color:#b6aed0;}
+input[type="search"],input[type="text"]{text-overflow:ellipsis;}
+.titulo-assunto{display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;
+  overflow-wrap:anywhere;}
