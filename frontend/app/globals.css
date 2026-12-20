@@ -1531,3 +1531,14 @@ button[aria-pressed]{min-height:44px;}
   nav[aria-label="Menu"] button>span:last-child{display:block;white-space:normal;
     overflow:visible;text-overflow:clip;font-size:11px;line-height:1.15;}
 }
+
+/* ===== v17.16r: cartões de tópico (Disciplinas) compactos =====
+   A regra dos cards de disciplinas do Hoje (section .grid.md:grid-cols-2
+   > button, coluna + height:100% + stretch) também casava com os cartões
+   de tópico e os esticava (~230px vazios, score em cima do título).
+   Aqui o cartão de tópico volta a ser linha, altura do conteúdo. */
+section .grid.md\:grid-cols-2.grade-topicos{align-items:start;}
+section .grid.md\:grid-cols-2 > button.cartao-topico{
+  flex-direction:row;height:auto;align-self:start;padding:14px;}
+section .grid.md\:grid-cols-2 > button.cartao-topico > div:first-child{
+  width:auto;min-height:0;}

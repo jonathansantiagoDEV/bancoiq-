@@ -628,7 +628,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex min-h-[84px] w-full min-w-0 items-center gap-3 self-start rounded-2xl border border-slate-200/70 bg-white p-3.5 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        className="cartao-topico group flex min-h-[84px] w-full min-w-0 items-center gap-3 self-start rounded-2xl border border-slate-200/70 bg-white p-3.5 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
         <ScoreAnel score={t.score} status={t.status} tamanho={48} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="titulo-assunto text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900" title={titulo}>
@@ -1131,7 +1131,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
-                      <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      <div className="grade-topicos grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                         {g.topicos.map((t) => cardTopico(t))}
                       </div>
                     </section>))}
@@ -1158,7 +1158,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     </button>}
                   </div>
                   {(mostrarSemClasse || buscando || filtroDisciplina !== "todas") &&
-                    <div className="mt-3 grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grade-topicos mt-3 grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}
