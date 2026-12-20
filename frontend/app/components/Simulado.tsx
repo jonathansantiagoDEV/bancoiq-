@@ -437,7 +437,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
             aria-label={`Questão ${x.ordem}${x.resposta ? ", respondida" : ", em branco"}${x.marcada_revisar ? ", marcada para revisar" : ""}`}
             aria-current={i === idx ? "true" : undefined}
             className={`relative grid h-9 place-items-center rounded-lg text-xs font-bold transition ${
-              x.marcada_revisar ? "bg-amber-500 text-white"
+              x.marcada_revisar ? "bg-amber-700 text-white"
               : x.resposta ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
               i === idx ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>{x.ordem}</button>)}
         </div>}

@@ -1609,15 +1609,17 @@ def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id)
 
 
 @app.get("/revisao/hoje")
-def revisao_hoje(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def revisao_hoje(preset: str = Query("", max_length=20),
+                 aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Revisão espaçada do dono: vencidas para revisar hoje (1/3/7/15 dias),
     total na fila e próxima data. Questões erradas antes desta versão entram
     na fila automaticamente pela última tentativa."""
-    return revisao_svc.fila(db, aluno)
+    return revisao_svc.fila(db, aluno, preset=cockpit_svc.preset_efetivo(db, aluno, preset))
 
 
 @app.get("/stats/assuntos")
 def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
+                   preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Desempenho por disciplina e assunto, mais fracos primeiro (assuntos
     com menos de 5 tentativas marcados como poucos dados). Filtros opcionais
@@ -1628,7 +1630,8 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
         raise HTTPException(400, "Fonte inválida: use oficial_fcc, inedita ou material_john.")
     if nivel and nivel not in ("medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio ou superior.")
-    return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel)
+    return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel,
+                                             preset=cockpit_svc.preset_efetivo(db, aluno, preset))
 
 
 # ------------------------------------------- cockpit / Hoje / busca global
@@ -1638,6 +1641,7 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
 @app.get("/hoje")
 def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
               disciplina: str = Query("", max_length=120),
+              preset: str = Query("", max_length=20),
               aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # P1.7: "hoje" é o dia do aluno (America/Fortaleza = -180), não o UTC
     # do servidor, que zerava as questões às 21h daqui.
@@ -1645,20 +1649,22 @@ def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
     # vigente/concurso/explorar); sem ela, vale a grade por dia da semana.
     _garantir_colunas_modelos()
     return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos,
-                            disciplina_do_dia=disciplina)
+                            disciplina_do_dia=disciplina, preset=preset)
 
 
 @app.get("/cockpit/topicos")
-def cockpit_topicos(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def cockpit_topicos(preset: str = Query("", max_length=20),
+                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     _garantir_colunas_modelos()
-    return cockpit_svc.listar_topicos(db, aluno)
+    return cockpit_svc.listar_topicos(db, aluno, preset=preset)
 
 
 @app.get("/cockpit/topico")
 def cockpit_topico(disciplina: str = Query(..., max_length=120),
                    topico: str = Query(..., max_length=160),
+                   preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    detalhe = cockpit_svc.detalhe_topico(db, aluno, disciplina, topico)
+    detalhe = cockpit_svc.detalhe_topico(db, aluno, disciplina, topico, preset=preset)
     if detalhe is None:
         raise HTTPException(404, "Tópico não encontrado no acervo.")
     return detalhe
@@ -1704,13 +1710,15 @@ def concluir_item_revisao(item_id: int, aluno: str = Depends(aluno_id),
 
 @app.get("/busca")
 def busca_global(q: str = Query("", max_length=120),
+                 preset: str = Query("", max_length=20),
                  aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    return cockpit_svc.busca(db, aluno, q)
+    return cockpit_svc.busca(db, aluno, q, preset=preset)
 
 
 @app.get("/busca/indice")
-def busca_indice(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    return cockpit_svc.indice_busca(db, aluno)
+def busca_indice(preset: str = Query("", max_length=20),
+                 aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    return cockpit_svc.indice_busca(db, aluno, preset=preset)
 
 
 # ------------------------------------------- sessões de estudo (cronômetro)
@@ -1868,7 +1876,8 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 
 @app.get("/stats", response_model=StatsOut)
-def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def stats(preset: str = Query("", max_length=20),
+          aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
@@ -1882,11 +1891,15 @@ def stats(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
         chave = curadoria.disciplina_canonica(r[0])
         atual = agrupado.setdefault(chave, [0, 0])
         atual[0] += r[1]; atual[1] += int(r[2] or 0)
+    preset = cockpit_svc.preset_efetivo(db, aluno, preset)
+    # listagem por disciplina esconde fora-do-edital no DPE-PB; os
+    # totais gerais abaixo NÃO zeram sem decisão do dono (reportado)
     by = [SubjectStat(subject=k, total=v[0], correct=v[1], wrong=v[0] - v[1])
-          for k, v in sorted(agrupado.items())]
+          for k, v in sorted(agrupado.items())
+          if not (preset == "dpe-pb" and curadoria.fora_do_edital_dpe(k))]
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
            .filter(Attempt.owner_id == aluno, Question.needs_review.isnot(True)).scalar() or 0)
-    attempts = sum(b.total for b in by); correct = sum(b.correct for b in by)
+    attempts = sum(v[0] for v in agrupado.values()); correct = sum(v[1] for v in agrupado.values())
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
 def level_for(rate: int) -> str:
@@ -1894,7 +1907,9 @@ def level_for(rate: int) -> str:
     return "red" if rate >= 50 else "yellow" if rate >= 25 else "green"
 
 @app.get("/errors", response_model=ErrorsOut)
-def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def errors(preset: str = Query("", max_length=20),
+           aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    preset = cockpit_svc.preset_efetivo(db, aluno, preset)
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
@@ -1902,6 +1917,8 @@ def errors(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
     for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subject):
+            continue
         subject = curadoria.disciplina_canonica(subject)
         topic = curadoria.topico_canonico(subject, topic)
         t = topics.setdefault((subject, topic), [0, 0]); t[0] += 1; t[1] += 0 if ok else 1
@@ -1939,16 +1956,21 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 
 
 @app.get("/questions", response_model=list[QuestionOut])
-def list_questions(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def list_questions(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
+                   aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True))
-    return metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+    linhas = metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+    if cockpit_svc.preset_efetivo(db, aluno, preset) == "dpe-pb":
+        linhas = [x for x in linhas if not curadoria.fora_do_edital_dpe(x.subject)]
+    return linhas
 
 
 _CACHE_FACETAS: dict = {}
 
 
 @app.get("/questions/facetas")
-def questions_facetas(filtros: dict = Depends(filtros_prova), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def questions_facetas(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
+                      aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Valores distintos + contagem por filtro (disciplina, assunto, banca,
     ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
     ids do filtro atual — para a tela mostrar a contagem antes de começar.
@@ -1958,12 +1980,13 @@ def questions_facetas(filtros: dict = Depends(filtros_prova), aluno: str = Depen
     # por muito tempo (importação limpa o cache, ver importar_prova_catalogo).
     import time as _time
     donos = tuple(sorted(_owners(db, aluno)))
-    chave = (donos, tuple(sorted((filtros or {}).items())))
+    preset = cockpit_svc.preset_efetivo(db, aluno, preset)
+    chave = (donos, preset, tuple(sorted((filtros or {}).items())))
     agora = _time.time()
     guardado = _CACHE_FACETAS.get(chave)
     if guardado and agora - guardado[0] < 60:
         return guardado[1]
-    resultado = metadados.facetas(db, list(donos), filtros)
+    resultado = metadados.facetas(db, list(donos), filtros, preset=preset)
     if len(_CACHE_FACETAS) > 64:
         _CACHE_FACETAS.clear()
     _CACHE_FACETAS[chave] = (agora, resultado)
@@ -1975,6 +1998,7 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
                      tamanho: int = Query(20, ge=0, le=5000),
                      embaralhar: bool = Query(True),
                      modo: str = Query("all"),
+                     preset: str = Query("", max_length=20),
                      aluno: str = Query("", max_length=64),
                      authorization: str = Header(""),
                      db: Session = Depends(get_db)):
@@ -1987,11 +2011,14 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
-    q = db.query(Question.id, Question.statement).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
+    q = db.query(Question.id, Question.statement, Question.subject).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
-    for _i, _st in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all():
+    _preset_sessao = cockpit_svc.preset_efetivo(db, dono_sessao, preset)
+    for _i, _st, _subj in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all():
+        if _preset_sessao == "dpe-pb" and curadoria.fora_do_edital_dpe(_subj):
+            continue
         _chave = banco_svc.chave_enunciado(_st)
         if _chave and _chave in _vistos:
             continue
@@ -2093,6 +2120,7 @@ def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = 
 @app.get("/offline/pacote")
 def offline_pacote(disciplina: str = Query("", max_length=120),
                    nivel: str = Query("medio", max_length=20),
+                   preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     """Pacote de questões para baixar no aparelho e resolver sem
@@ -2102,7 +2130,8 @@ def offline_pacote(disciplina: str = Query("", max_length=120),
     if nivel_norm not in ("", "medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio, superior ou vazio.")
     try:
-        return offline_svc.montar_pacote(db, _owners(db, aluno), disciplina.strip(), nivel_norm)
+        return offline_svc.montar_pacote(db, _owners(db, aluno), disciplina.strip(), nivel_norm,
+                                        preset=cockpit_svc.preset_efetivo(db, aluno, preset))
     except ValueError as exc:
         raise HTTPException(413, str(exc))
 

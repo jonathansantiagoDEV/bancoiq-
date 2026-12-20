@@ -18,6 +18,7 @@ export type TopicoScore = {
   respondidas: number; ultima_pratica: string | null;
   revisao_ativas: number; revisao_vencidas: number; revisao_concluidas: number;
   proxima_revisao: string | null; score: number | null; status: string;
+  a_classificar?: boolean;
   componentes: Componente[]; motivo: string;
 };
 type ItemHoje = {
@@ -138,10 +139,10 @@ export function ScoreAnel({ score, status, tamanho = 72 }: {
     : status === "bom" ? "#7c3aed" : status === "forte" ? "#10b981" : "#cbd5e1";
   // Em anel pequeno, "SEM DADOS" não cabe dentro do círculo: mostra só o traço
   // (o chip de status ao lado já diz "Sem dados"). Nada fica cortado.
-  const rotulo = score === null ? (tamanho >= 72 ? "sem dados" : "") : "score";
+  const rotulo = score === null ? (tamanho >= 72 ? "sem dados" : "") : "pontos";
   return (
     <div className="relative shrink-0" style={{ width: tamanho, height: tamanho }}
-         role="img" aria-label={score === null ? "Score sem dados" : `Score ${score} de 100`}>
+         role="img" aria-label={score === null ? "Pontuação sem dados" : `Pontuação ${score} de 100`}>
       <svg width={tamanho} height={tamanho} viewBox={`0 0 ${tamanho} ${tamanho}`}
            className="-rotate-90 overflow-visible" aria-hidden="true">
         <circle cx={tamanho / 2} cy={tamanho / 2} r={r} fill="none"
@@ -207,7 +208,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
-    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}`).then((j) => {
+    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${presetDpe ? "&preset=dpe-pb" : ""}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
       try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
@@ -310,7 +311,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-400">{disciplinas.length}</span></h2>
-          <span className="text-xs text-slate-500">score por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
+          <span className="text-xs text-slate-500">pontuação por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {disciplinas.map((d) => (
@@ -439,7 +440,7 @@ Fila do dia
             ))}
           </ol>}
       <p className="mt-3 text-xs leading-5 text-slate-400">
-        Fila montada das suas revisões vencidas, scores por tópico e do
+        Fila montada das suas revisões vencidas, pontuações por tópico e do
         cronograma semanal, dentro da meta de 3h. O cronômetro flutuante
         acompanha em todas as telas.
       </p>
@@ -449,8 +450,9 @@ Fila do dia
 }
 
 // --------------------------------------------------------------- Tópicos
-export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, onAtivarBase, ativandoBase }: {
+export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, onAtivarBase, ativandoBase, preset = "" }: {
   api: string; authToken: string; acoes: AcoesCockpit; onAtivarBase?: () => void; ativandoBase?: boolean;
+  preset?: string;
   abrir: { disciplina: string; topico: string; nonce: number } | null;
   disciplinaInicial?: { nome: string; nonce: number } | null;
 }) {
@@ -495,12 +497,12 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
     c.disciplina === t.disciplina && c.topico === t.topico);
 
   useEffect(() => {
-    chamar("/cockpit/topicos")
+    chamar(`/cockpit/topicos${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`)
       .then((j) => { setLista(j.topicos || []); setDisciplinas(j.disciplinas || []); })
       .catch((e) => setErro(e instanceof TypeError
         ? "Servidor acordando… recarregue em instantes." : e.message))
       .finally(() => setCarregando(false));
-  }, [chamar]);
+  }, [chamar, preset]);
 
   const abrirTopico = useCallback(async (disciplina: string, topico: string) => {
     setErro(""); setNotaMsg(""); setGrifoMsg("");
@@ -516,13 +518,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         erros: 0, taxa_acerto: null, respondidas: 0, ultima_pratica: null,
         revisao_ativas: 0, revisao_vencidas: 0, revisao_concluidas: 0,
         proxima_revisao: null, score: null, status: "sem_dados", componentes: [],
-        motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar score; a nota abaixo já fica salva na sua conta.",
+        motivo: "Tópico personalizado criado por você. Importe questões com esta disciplina e assunto para ele ganhar pontuação; a nota abaixo já fica salva na sua conta.",
         sessao_ids: [], erros_ids: [], leis: [], anotacoes: [], mapas: [],
         erros_recentes: [], nota: "", nota_atualizada_em: null, itens_revisao: [] });
       setNota(""); setNotaSalva(""); setAbrindoTopico(""); rolarParaTopo({ top: 0 }); return;
     }
     try {
-      const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}`);
+      const j = await chamar(`/cockpit/topico?disciplina=${encodeURIComponent(disciplina)}&topico=${encodeURIComponent(topico)}${preset ? `&preset=${encodeURIComponent(preset)}` : ""}`);
       setDetalhe(j); setNota(j.nota || ""); setNotaSalva(j.nota || "");
       rolarParaTopo({ top: 0 });
     } catch (e: any) { setErro(e.message || "Falha ao abrir o tópico."); }
@@ -587,8 +589,15 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
       .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);
   // "Não classificado" não vira muro de cards repetidos: agrupa recolhido no fim.
-  const classificados = visiveis.filter((t) => !ehNaoClassificado(t.topico) && !ehNaoClassificado(t.disciplina));
-  const semClasse = visiveis.filter((t) => ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina));
+  const ehSemClasse = (t: TopicoScore) => !!t.a_classificar
+    || ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina);
+  const classificados = visiveis.filter((t) => !ehSemClasse(t));
+  const semClasse = visiveis.filter(ehSemClasse);
+  // Denominador do edital = só itens do backend; personalizado local
+  // continua cartão, fora da contagem (mesma conta de Objetivos)
+  const classificadosBackend = classificados.filter((t) =>
+    lista.some((x) => x.disciplina === t.disciplina && x.topico === t.topico));
+  const personalizadosVisiveis = classificados.length - classificadosBackend.length;
   const questoesSemClasse = semClasse.reduce((n, t) => n + t.questoes, 0);
   const buscando = busca.trim().length > 0;
   const cardTopico = (t: TopicoScore, tituloDisciplina = false) => {
@@ -640,7 +649,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       arr.push(t); mapa.set(t.disciplina, arr);
     });
     return [...mapa.entries()].map(([disciplina, topicos]) => {
-      const todos = classificados.filter((t) => t.disciplina === disciplina);
+      const todos = classificadosBackend.filter((t) => t.disciplina === disciplina);
       return {
         disciplina, topicos,
         // "questoes" é só dos tópicos exibidos nesta carga; o total da
@@ -688,7 +697,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               </h1>
               {(ehNaoClassificado(detalhe.topico) || ehNaoClassificado(detalhe.disciplina)) &&
                 <p className="mt-1 text-xs leading-5 text-slate-500">
-                  Questões ainda sem assunto etiquetado em {detalhe.disciplina}. Dá para resolver normalmente; o score entra quando forem classificadas.
+                  Questões ainda sem assunto etiquetado em {detalhe.disciplina}. Dá para resolver normalmente; a pontuação entra quando forem classificadas.
                 </p>}
               <p className="mt-2 text-sm leading-6 text-slate-600">{detalhe.motivo}</p>
               <div className="mt-4 flex flex-wrap gap-2">
@@ -860,7 +869,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               {detalhe.componentes.length > 0 && (
                 <div className="mt-5 space-y-4">
                   <div className="text-sm font-bold text-slate-900">
-                    De onde vem o score
+                    De onde vem a pontuação
                   </div>
                   {detalhe.componentes.map((c) => (
                     <div key={c.nome}>
@@ -907,19 +916,19 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   const disciplinasEfetivas = [...disciplinas,
     ...[...new Set(custom.map(c => c.disciplina))]
       .filter(d => !disciplinas.some((x: any) => x.disciplina === d))
-      .map(d => ({ disciplina: d, topicos: custom.filter(c => c.disciplina === d).length,
-        score_medio: null }))]
+      .map(d => ({ disciplina: d, topicos: 0, score_medio: null }))]
     .map((d: any) => {
-      // Contagem coerente: tópico só conta se estiver classificado;
-      // questão sem assunto entra como "a classificar", nunca como
-      // "0 tópicos" solto ao lado de dezenas de questões.
-      const daDisc = listaEfetiva.filter(t => t.disciplina === d.disciplina);
-      const classif = daDisc.filter(t => !ehNaoClassificado(t.topico));
-      const semAssunto = daDisc.filter(t => ehNaoClassificado(t.topico));
+      // Seletor conta só o backend (denominador do edital); tópico
+      // personalizado local vai rotulado à parte, fora da contagem.
+      const daDisc = lista.filter(t => t.disciplina === d.disciplina);
+      const semAssunto = daDisc.filter(ehSemClasse);
       const totalQuestoes = daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0);
       const semAssuntoQ = semAssunto.reduce((n, t) => n + t.questoes, 0);
+      const personalizados = custom.filter(c => c.disciplina === d.disciplina
+        && !lista.some(t => t.disciplina === c.disciplina && t.topico === c.topico)).length;
       return { ...d,
-        topicos: classif.length || d.topicos || 0,
+        topicos: d.topicos ?? daDisc.filter(t => !ehSemClasse(t)).length,
+        personalizados,
         questoes: totalQuestoes,
         questoesClassificadas: Math.max(0, totalQuestoes - semAssuntoQ),
         questoesSemAssunto: semAssuntoQ };
@@ -953,8 +962,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <h1 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h1>
             </div>
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
-              As disciplinas do edital já vêm prontas, com score dos seus
-              tópicos. Fracos primeiro; sem prática, sem score inventado.
+              As disciplinas do edital já vêm prontas, com pontuação dos seus
+              tópicos. Fracos primeiro; sem prática, sem pontuação inventada.
             </p>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
               Como ler as contagens: <strong>tópico</strong> é um assunto do
@@ -981,10 +990,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             onSubmit={e => { e.preventDefault(); criarNova(); }}>
             <input autoFocus value={novaDisciplina} onChange={e => setNovaDisciplina(e.target.value)}
               maxLength={80} placeholder="Nome da disciplina" aria-label="Nome da nova disciplina"
-              className="min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+              className="min-h-[44px] min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
             <input value={novoTopico} onChange={e => setNovoTopico(e.target.value)}
               maxLength={100} placeholder="Primeiro tópico" aria-label="Primeiro tópico"
-              className="min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+              className="min-h-[44px] min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
             <button type="submit" disabled={!novaDisciplina.trim() || !novoTopico.trim()}
               className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
               Criar</button>
@@ -999,7 +1008,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 Para outra disciplina, escreva: Disciplina | Tópico</span>
               <textarea autoFocus value={loteTexto} onChange={e => setLoteTexto(e.target.value)}
                 rows={5} placeholder={"Licitação\nDireito Constitucional | Direitos fundamentais"}
-                className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm" />
+                className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
             </label>
             <div className="mt-2.5 flex flex-wrap gap-2">
               <button type="submit" disabled={!loteTexto.trim()}
@@ -1018,13 +1027,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               aria-label="Filtrar disciplinas e tópicos" placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
               className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
             {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
               <X size={16} /></button>}
           </div>
           <label className="block min-w-0 text-sm font-medium text-slate-700">Disciplina
             <select value={filtroDisciplina}
               onChange={(e) => setFiltroDisciplina(e.target.value)}
-              className="filtro-disciplina mt-1 block w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              className="filtro-disciplina mt-1 block min-h-[44px] w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-base sm:text-sm">
               <option value="todas">Todas as disciplinas</option>
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
@@ -1032,20 +1041,22 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     ? `${d.topicos} ${plural(d.topicos,"tópico do edital","tópicos do edital")} · ${d.questoes} ${plural(d.questoes,"questão no total","questões no total")} (${d.questoesClassificadas} com assunto${d.questoesSemAssunto ? ` · ${d.questoesSemAssunto} a classificar` : ""})`
                     : d.questoes > 0
                     ? `${d.questoes} ${plural(d.questoes,"questão","questões")} ainda a classificar (sem assunto)`
+                    : d.personalizados
+                    ? `${d.personalizados} ${plural(d.personalizados,"tópico personalizado","tópicos personalizados")} (fora da contagem do edital)`
                     : "sem questões"}
-                  {d.score_medio !== null && d.score_medio !== undefined ? ` · score ${d.score_medio}` : ""})
+                  {d.score_medio !== null && d.score_medio !== undefined ? ` · pontuação ${d.score_medio}` : ""})
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por situação do score">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por situação da pontuação">
           {([["todos","Todos"],["poucos_dados","Poucos dados"],["critico","Crítico"],["atencao","Atenção"],["bom","Bom"],["forte","Forte"],["sem_dados","Sem dados"]] as const).map(([v,rotulo]) => (
             <button key={v} onClick={() => { setFiltroStatus(v); setLimite(60); }} aria-pressed={filtroStatus === v}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico com assunto","tópicos com assunto")} · ${classificados.reduce((n,t)=>n+t.questoes,0)} ${plural(classificados.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
+            {carregando ? "Carregando…" : `${classificadosBackend.length} ${plural(classificadosBackend.length,"tópico com assunto","tópicos com assunto")} · ${classificadosBackend.reduce((n,t)=>n+t.questoes,0)} ${plural(classificadosBackend.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${personalizadosVisiveis?` · ${personalizadosVisiveis} ${plural(personalizadosVisiveis,"personalizado","personalizados")} fora da contagem do edital`:""}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1094,8 +1105,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
                         <span className="text-xs font-medium text-slate-500">
-                          {g.total > g.topicos.length
-                            ? <>exibindo {g.topicos.length} de {g.total} {plural(g.total,"tópico","tópicos")} nesta carga · {g.questoes} {plural(g.questoes,"questão","questões")} nos exibidos · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>
+                          {g.total === 0
+                            ? <>personalizado · fora da contagem do edital</>
+                            : g.total > g.topicos.filter(t=>lista.some(x=>x.disciplina===t.disciplina&&x.topico===t.topico)).length
+                            ? <>exibindo {g.topicos.filter(t=>lista.some(x=>x.disciplina===t.disciplina&&x.topico===t.topico)).length} de {g.total} {plural(g.total,"tópico","tópicos")} nesta carga · {g.questoes} {plural(g.questoes,"questão","questões")} nos exibidos · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>
                             : <>{g.total} {plural(g.total,"tópico","tópicos")} · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>}
                           {g.questoesSemAssunto > 0 && <> · {g.questoesSemAssunto} a classificar</>}
                         </span>
@@ -1229,9 +1242,9 @@ function buscarNoIndice(indice: IndiceBusca, termo: string) {
     anotacoes: filtrar(indice.anotacoes),
   }, termo);
 }
-export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
+export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = "" }: {
   api: string; authToken: string; aberta: boolean; fechar: () => void;
-  acoes: AcoesCockpit;
+  acoes: AcoesCockpit; preset?: string;
 }) {
   const chamar = useApi(api, authToken);
   const [termo, setTermo] = useState("");
@@ -1245,12 +1258,12 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
   const [indicePronto, setIndicePronto] = useState(false);
   // Pré-carrega o índice em segundo plano (não compete com a abertura).
   useEffect(() => {
-    const chave = `${api}|${authToken || "visitante"}`;
+    const chave = `${api}|${authToken || "visitante"}|${preset}`;
     if (indiceCache?.chave === chave) { setIndicePronto(true); return; }
     let vivo = true;
     const t = setTimeout(() => {
       if (!indicePromessa) {
-        indicePromessa = chamar("/busca/indice")
+        indicePromessa = chamar(`/busca/indice${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`)
           .then((j) => { const dados = montarIndice(j);
             indiceCache = { chave, dados }; return dados; })
           .catch(() => null)
@@ -1283,7 +1296,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
     setBuscando(true);
     const pedido = ++pedidoRef.current;
     const t = setTimeout(() => {
-      chamar(`/busca?q=${encodeURIComponent(limpo)}`)
+      chamar(`/busca?q=${encodeURIComponent(limpo)}${preset ? `&preset=${encodeURIComponent(preset)}` : ""}`)
         .then((j) => { const r = normalizarBusca(j, limpo);
           resultadosCache.set(chaveCache, r); setErroBusca("");
           if (pedidoRef.current === pedido) setResultados(r); })
@@ -1329,7 +1342,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />
           <button onClick={fechar} aria-label="Fechar busca"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
             <X size={18} />
           </button>
         </div>
@@ -1348,7 +1361,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes }: {
         {resultados && <>
           {secao("Tópicos", resultados.topicos, (t: TopicoScore) =>
             linha(`t-${t.disciplina}-${t.topico}`, rotuloTopico(t),
-              `${rotuloDisciplina(t.disciplina)}${t.score !== null ? ` · score ${t.score}` : " · sem dados"}`,
+              `${rotuloDisciplina(t.disciplina)}${t.score !== null ? ` · pontuação ${t.score}` : " · sem dados"}`,
               () => acoes.onTopico(t.disciplina, t.topico)))}
           {secao("Lei seca", resultados.leis, (l: any) =>
             linha(`l-${l.key}`, l.titulo, l.trecho, () => acoes.onLei(l.key, l.linha)))}

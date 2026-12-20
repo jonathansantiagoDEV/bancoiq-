@@ -3,10 +3,9 @@ import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "rea
 import { CheckCircle2, Scissors, XCircle } from "lucide-react";
 
 // Alternativas estilo QConcursos (pedido do John, v17.14l/n):
-// - tesourinha na margem ESQUERDA da alternativa (como no QConcursos):
-//   no desktop só aparece no hover da linha; no toque fica discreta.
-//   Corta/risca a alternativa (clicar de novo desfaz). Fica fora do card
-//   para não distorcer o formato original da questão;
+// - tesoura SEMPRE visível (ordem Jon 22:47 item 11), alvo >=44px,
+//   dentro da margem esquerda do card: elimina/risca a alternativa
+//   (toque de novo restaura), com selo "eliminada" e aria-pressed;
 // - clicar na alternativa só MARCA (seleciona) — não responde. Assim dá
 //   para grifar/destacar palavra na alternativa sem responder sem querer:
 //   com texto selecionado, o clique nem marca;
@@ -85,27 +84,28 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
         <div role="button" data-anotacao-ancora={ancora?.(letra)}
           aria-pressed={isMarcada}
           aria-disabled={bloqueado || undefined}
-          aria-label={cortada ? `Alternativa ${letra} cortada. Toque para desfazer o corte` : `Marcar alternativa ${letra}. Duplo clique numa palavra para destacar o texto sem responder`}
+          aria-label={cortada ? `Alternativa ${letra} eliminada. Toque para restaurar` : `Marcar alternativa ${letra}. Duplo clique numa palavra para destacar o texto sem responder`}
           title="Clique para marcar · duplo clique numa palavra para destacar sem responder"
           tabIndex={bloqueado ? -1 : 0}
           onClick={clicar(letra, cortada)}
           onDoubleClick={duploClique(letra)}
           onKeyDown={tecla(letra, cortada)}
-          className={`flex w-full min-w-0 items-start gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
+          className={`flex w-full min-w-0 items-start gap-3 rounded-xl border py-3 pl-[52px] pr-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
           <span className={`min-w-0 flex-1 cursor-text select-text break-words pt-1 text-sm leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
+          {cortada && !resultado && <span className="ml-auto mt-1 shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">eliminada</span>}
           {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} /> Gabarito</span>}
           {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} /> Sua resposta</span>}
         </div>
         {!bloqueado && <button type="button"
           aria-pressed={cortada}
-          aria-label={cortada ? `Desfazer corte da alternativa ${letra}` : `Cortar alternativa ${letra}`}
-          title={cortada ? "Desfazer corte" : "Cortar alternativa"}
+          aria-label={cortada ? `Restaurar alternativa ${letra} eliminada` : `Eliminar alternativa ${letra}`}
+          title={cortada ? "Restaurar alternativa" : "Eliminar alternativa"}
           onClick={() => onCortar(letra)}
-          className={`absolute -left-3 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white shadow ring-1 ring-slate-200 transition focus-visible:opacity-100 dark:bg-[#1b1233] dark:ring-white/15 ${cortada
-            ? "text-red-600 opacity-100"
-            : "text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-500 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-40"}`}>
-          <Scissors size={17} />
+          className={`absolute left-1 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full shadow ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${cortada
+            ? "bg-red-100 text-red-700 ring-red-300 hover:bg-red-200 dark:bg-red-900/40 dark:text-red-200"
+            : "bg-white text-slate-500 ring-slate-200 hover:bg-red-50 hover:text-red-600 dark:bg-[#1b1233] dark:ring-white/15"}`}>
+          <Scissors size={18} />
         </button>}
       </div>;
     })}
@@ -125,7 +125,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
     <span className="text-xs text-slate-500">
       {marcada
         ? "Confira e confirme — só aí a resposta vale."
-        : "Marque uma alternativa e confirme. Duplo clique numa palavra destaca o texto sem responder; tesourinha corta a descartada."}
+        : "Marque uma alternativa e confirme. Duplo clique numa palavra destaca o texto sem responder; tesoura elimina a descartada."}
     </span>
   </div>;
 }

@@ -63,7 +63,7 @@ def _questao_dict(q: Question) -> dict:
 
 
 def montar_pacote(db: Session, owner: str, disciplina: str = "",
-                  nivel: str = "medio") -> dict:
+                  nivel: str = "medio", preset: str | None = None) -> dict:
     """Pacote offline. Levanta ValueError com mensagem para a tela quando
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
     q = (db.query(Question)
@@ -74,7 +74,11 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
         q = q.filter(Question.subject == disciplina)
     if nivel:
         q = q.filter(Question.nivel == nivel)
-    questoes = [_questao_dict(x) for x in q.order_by(Question.id.asc()).all()]
+    linhas = q.order_by(Question.id.asc()).all()
+    if preset == "dpe-pb":
+        from . import curadoria as _cur
+        linhas = [x for x in linhas if not _cur.fora_do_edital_dpe(x.subject)]
+    questoes = [_questao_dict(x) for x in linhas]
     tamanho = len(json.dumps(questoes, ensure_ascii=False).encode("utf-8"))
     if len(questoes) > MAX_QUESTOES_PACOTE or tamanho > MAX_BYTES_PACOTE:
         raise ValueError(

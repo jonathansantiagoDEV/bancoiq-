@@ -105,7 +105,7 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     return novas
 
 
-def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
+def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | None = None) -> dict:
     """Fila do dono: vencidas (para revisar hoje) + total ativo + próxima."""
     agora = _agora(agora)
     garantir_fila(db, dono, agora)
@@ -118,6 +118,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
               .all())
     vencidas, proximas = [], []
     for linha, q in linhas:
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(q.subject):
+            continue  # fora do edital DPE-PB: fora da fila exibida, dado intacto
         item = {
             "id": q.id, "subject": curadoria.disciplina_canonica(q.subject),
             "topic": curadoria.topico_canonico(q.subject, q.topic),
@@ -148,7 +150,7 @@ def fila(db: Session, dono: str, agora: datetime | None = None) -> dict:
 
 
 def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
-                          nivel: str = "") -> dict:
+                          nivel: str = "", preset: str | None = None) -> dict:
     """Desempenho por disciplina e assunto, do mais fraco para o mais forte.
 
     Assuntos com menos de MIN_TENTATIVAS_ASSUNTO tentativas vão para o fim
@@ -191,14 +193,23 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
                 "poucos_dados": total < MIN_TENTATIVAS_ASSUNTO,
                 **({"question_ids": sorted(item["question_ids"])} if "question_ids" in item else {})}
 
+    # total geral (tentativas) NÃO zera sem decisão do dono; só a
+    # listagem por disciplina/assunto esconde o fora-do-edital no DPE-PB
+    total_geral = sum(d["attempts"] for d in disciplinas.values())
+    acertos_geral = sum(d["correct"] for d in disciplinas.values())
+    if preset == "dpe-pb":
+        assuntos = {k: v for k, v in assuntos.items()
+                    if not curadoria.fora_do_edital_dpe(k[0])}
+        disciplinas = {k: v for k, v in disciplinas.items()
+                       if not curadoria.fora_do_edital_dpe(k)}
     lista_assuntos = [fechar(a) for a in assuntos.values()]
     # fracos primeiro; poucos dados por último; desempate por mais tentativas
     lista_assuntos.sort(key=lambda a: (a["poucos_dados"], a["accuracy"],
                                        -a["attempts"], a["subject"], a["topic"]))
     lista_disciplinas = [fechar(d) for d in disciplinas.values()]
     lista_disciplinas.sort(key=lambda d: (d["poucos_dados"], d["accuracy"], -d["attempts"]))
-    total = sum(d["attempts"] for d in lista_disciplinas)
-    acertos = sum(d["correct"] for d in lista_disciplinas)
+    total = total_geral
+    acertos = acertos_geral
     return {"fonte": fonte, "nivel": nivel,
             "min_tentativas": MIN_TENTATIVAS_ASSUNTO,
             "attempts": total, "correct": acertos, "wrong": total - acertos,

@@ -312,15 +312,23 @@ def aplicar_filtros(query, filtros: dict, ignorar: str | None = None):
     return query
 
 
+def _sem_fora_do_edital(query, preset: str | None):
+    if preset == "dpe-pb":
+        query = query.filter(func.lower(func.coalesce(Question.subject, ""))
+                             .notin_(["direito previdenciário",
+                                      "direito previdenciario"]))
+    return query
+
+
 def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
-               sempre: tuple = ()) -> list[dict]:
+               sempre: tuple = (), preset: str | None = None) -> list[dict]:
     coluna = DIMENSOES[dimensao]
     q = (db.query(coluna, func.count(Question.id))
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
         q = q.filter(Question.fonte == "oficial_fcc")
-    q = aplicar_filtros(q, filtros, ignorar=dimensao)
+    q = _sem_fora_do_edital(aplicar_filtros(q, filtros, ignorar=dimensao), preset)
     linhas = q.group_by(coluna).all()
     cont = {}
     for valor, n in linhas:
@@ -340,15 +348,15 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     return itens
 
 
-def facetas(db: Session, owner: str, filtros: dict) -> dict:
+def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -> dict:
     """Contagens por filtro + total e ids do filtro atual (para a UI mostrar
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
     base = (db.query(Question.id)
             .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
-    ids = [i for (i,) in aplicar_filtros(base, filtros).order_by(Question.id).all()]
-    fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES)
-    anos = _contagens(db, owner, filtros, "ano")
+    ids = [i for (i,) in _sem_fora_do_edital(aplicar_filtros(base, filtros), preset).order_by(Question.id).all()]
+    fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES, preset=preset)
+    anos = _contagens(db, owner, filtros, "ano", preset=preset)
     por_fonte = {str(i["valor"]): i["questoes"] for i in fontes}
     oficiais = por_fonte.get("oficial_fcc", 0)
     oficiais_com_ano = sum(i["questoes"] for i in anos
@@ -368,12 +376,12 @@ def facetas(db: Session, owner: str, filtros: dict) -> dict:
         },
         "oficiais_fcc": oficiais,
         "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),
-        "disciplinas": _contagens(db, owner, filtros, "disciplina"),
-        "assuntos": _contagens(db, owner, filtros, "assunto")[:500],
-        "bancas": _contagens(db, owner, filtros, "banca"),
+        "disciplinas": _contagens(db, owner, filtros, "disciplina", preset=preset),
+        "assuntos": _contagens(db, owner, filtros, "assunto", preset=preset)[:500],
+        "bancas": _contagens(db, owner, filtros, "banca", preset=preset),
         "anos": anos,
-        "orgaos": _contagens(db, owner, filtros, "orgao"),
-        "cargos": _contagens(db, owner, filtros, "cargo"),
-        "niveis": _contagens(db, owner, filtros, "nivel", sempre=NIVEIS),
+        "orgaos": _contagens(db, owner, filtros, "orgao", preset=preset),
+        "cargos": _contagens(db, owner, filtros, "cargo", preset=preset),
+        "niveis": _contagens(db, owner, filtros, "nivel", sempre=NIVEIS, preset=preset),
         "fontes": fontes,
     }

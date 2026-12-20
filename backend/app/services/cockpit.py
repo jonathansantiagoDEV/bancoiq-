@@ -13,6 +13,7 @@ Score do tópico (0-100), composição sempre mostrada ao aluno:
 - recência (0-15): decaimento pelo tempo desde a última prática
   (<=1d:15, <=3d:12, <=7d:9, <=15d:5, <=30d:2, depois 0).
 """
+import json
 import re
 import time
 import unicodedata
@@ -21,10 +22,43 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
-                      MapaMental, NotaTopico, Question, RevisaoEspacada)
+                      MapaMental, NotaTopico, Question, RevisaoEspacada, User)
 from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
+
+def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
+    """Preset que manda na exibição: o explícito do cliente; sem ele, o
+    da conta (concurso_json). Conta antiga sem configuração mantém o
+    preset DPE-PB (como o front); visitante/conta nova sem preset é
+    genérico — nada é escondido fora do preset dpe-pb."""
+    if preset and str(preset).strip():
+        return str(preset).strip().lower()
+    if dono.startswith("user:"):
+        try:
+            uid = int(dono.split(":", 1)[1])
+        except ValueError:
+            return ""
+        u = db.query(User).filter(User.id == uid).first()
+        if u is None:
+            return ""
+        try:
+            c = json.loads(getattr(u, "concurso_json", "") or "")
+        except Exception:
+            c = None
+        if isinstance(c, dict) and c.get("preset"):
+            return str(c["preset"]).strip().lower()
+        if isinstance(c, dict) and c.get("nome"):
+            return ""  # concurso próprio sem preset: genérico
+        criado = _sem_tz(getattr(u, "created_at", None))
+        if criado is None or criado < datetime(2026, 12, 18):
+            return "dpe-pb"
+    return ""
+
+
+def _fora_dpe(preset: str, disciplina: str | None) -> bool:
+    return preset == "dpe-pb" and curadoria.fora_do_edital_dpe(disciplina)
+
 
 def _owners(db, dono):
     from . import banco as _banco
@@ -102,9 +136,10 @@ def _status(score):
     return "forte"
 
 
-def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
+def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None = None) -> dict:
     """Agrega por (disciplina, tópico): questões do acervo, tentativas do
     aluno, fila de revisão e última prática."""
+    preset = preset_efetivo(db, dono, preset)
     questoes = (db.query(Question.id, Question.subject, Question.topic)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
                         Question.needs_review.isnot(True)).all())
@@ -115,6 +150,8 @@ def _dados_topicos(db: Session, dono: str, agora: datetime) -> dict:
         # "Não classificado"/tópico=disciplina não viram tópicos à parte
         disciplina = disciplina if isinstance(disciplina, str) else ""
         topico = topico if isinstance(topico, str) else ""
+        if _fora_dpe(preset, disciplina):
+            continue  # fora do edital DPE-PB: dado intacto, fora da tela
         chave = (curadoria.disciplina_canonica(disciplina),
                  curadoria.topico_canonico(disciplina, topico))
         questao_topico[qid] = chave
@@ -215,7 +252,8 @@ def _topico_out(t: dict, agora: datetime) -> dict:
     s = _score(t, agora)
     return {
         "disciplina": t["disciplina"], "topico": t["topico"],
-        "a_classificar": t["topico"] == curadoria.A_CLASSIFICAR,
+        "a_classificar": t["topico"] == curadoria.A_CLASSIFICAR
+                         or t["disciplina"] == curadoria.A_CLASSIFICAR,
         "questoes": t["questoes"], "tentativas": t["tentativas"],
         "acertos": t["acertos"], "erros": t["erros"],
         "taxa_acerto": round(t["acertos"] / t["tentativas"] * 100)
@@ -232,9 +270,9 @@ def _topico_out(t: dict, agora: datetime) -> dict:
     }
 
 
-def listar_topicos(db: Session, dono: str, agora=None) -> dict:
+def listar_topicos(db: Session, dono: str, agora=None, preset: str | None = None) -> dict:
     agora = _agora(agora)
-    topicos = _dados_topicos(db, dono, agora)
+    topicos = _dados_topicos(db, dono, agora, preset)
     lista = [_topico_out(t, agora) for t in topicos.values()]
     # fracos primeiro; sem dados por último; desempate por mais questões
     lista.sort(key=lambda x: (x["score"] is None,
@@ -255,17 +293,24 @@ def listar_topicos(db: Session, dono: str, agora=None) -> dict:
             "questoes_sem_topico": sum(x["questoes"] for x in itens
                                        if x["a_classificar"]),
             "tentativas": sum(x["tentativas"] for x in itens),
+            "acertos": sum(x["acertos"] for x in itens),
+            "erros": sum(x["erros"] for x in itens),
             "respondidas": sum(x["respondidas"] for x in itens),
             # tópico "concluído" = score bom (>=65); sem prática não conta
             "topicos_concluidos": sum(1 for x in classificados
                                       if x["score"] is not None and x["score"] >= 65),
-            "topicos_com_pratica": sum(1 for x in itens if x["score"] is not None),
+            # praticado só conta tópico classificado (a classificar fora)
+            "topicos_com_pratica": sum(1 for x in classificados
+                                       if x["tentativas"] > 0),
             "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
             "revisao_vencidas": sum(x["revisao_vencidas"] for x in itens),
         })
     resumo = {
         "total_questoes": sum(x["questoes"] for x in lista),
         "total_topicos": sum(1 for x in lista if not x["a_classificar"]),
+        "total_topicos_praticados": sum(1 for x in lista
+                                        if not x["a_classificar"]
+                                        and x["tentativas"] > 0),
         "total_topicos_com_a_classificar": len(lista),
         "questoes_sem_topico": sum(x["questoes"] for x in lista
                                    if x["a_classificar"]),
@@ -284,11 +329,13 @@ def _leis_da_disciplina(disciplina: str) -> list[dict]:
 
 
 def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
-                   agora=None) -> dict | None:
+                   agora=None, preset: str | None = None) -> dict | None:
     agora = _agora(agora)
     disciplina = curadoria.disciplina_canonica(disciplina)
+    if _fora_dpe(preset_efetivo(db, dono, preset), disciplina):
+        return None
     topico = curadoria.topico_canonico(disciplina, topico)
-    topicos = _dados_topicos(db, dono, agora)
+    topicos = _dados_topicos(db, dono, agora, preset)
     t = topicos.get((disciplina, topico))
     if t is None:
         return None
@@ -468,7 +515,7 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
 
 # ------------------------------------------------------------------- Hoje
 def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
-         disciplina_do_dia: str = "") -> dict:
+         disciplina_do_dia: str = "", preset: str | None = None) -> dict:
     """Fila curta do dia dentro da meta de 3h: revisões vencidas, grifos
     para revisar, tópico fraco, matéria do cronograma e tópico novo."""
     agora = _agora(agora)
@@ -477,8 +524,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # Revisão vencida continua em UTC (instante, não dia civil).
     offset = timedelta(minutes=max(-720, min(int(tz_offset_minutos or 0), 840)))
     agora_local = agora + offset
-    fila_revisao = revisao_svc.fila(db, dono, agora)
-    topicos = _dados_topicos(db, dono, agora)
+    preset = preset_efetivo(db, dono, preset)
+    fila_revisao = revisao_svc.fila(db, dono, agora, preset=preset)
+    topicos = _dados_topicos(db, dono, agora, preset)
     outs = {(t["disciplina"], t["topico"]): _topico_out(t, agora)
             for t in topicos.values()}
     itens = []
@@ -618,9 +666,15 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             "questoes_sem_topico": sum(o["questoes"] for o in itens_d
                                        if o["a_classificar"]),
             "tentativas": sum(o["tentativas"] for o in itens_d),
+            "acertos": sum(o["acertos"] for o in itens_d),
+            "erros": sum(o["erros"] for o in itens_d),
             "respondidas": sum(o["respondidas"] for o in itens_d),
+            "topicos_com_pratica": sum(1 for o in itens_d
+                                       if not o["a_classificar"]
+                                       and o["tentativas"] > 0),
             "topicos_concluidos": sum(1 for o in itens_d
-                                      if o["score"] is not None and o["score"] >= 65),
+                                      if not o["a_classificar"]
+                                      and o["score"] is not None and o["score"] >= 65),
             "score_medio": round(sum(com_score) / len(com_score)) if com_score else None,
             "revisao_vencidas": sum(o["revisao_vencidas"] for o in itens_d),
         })
@@ -646,18 +700,21 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
 
 
 # ------------------------------------------------------------- busca global
-def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
+def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | None = None) -> dict:
     termo = (termo or "").strip()
     if len(termo) < 2:
         return {"termo": termo, "questoes": [], "anotacoes": [],
                 "mapas": [], "leis": [], "topicos": []}
     alvo = _sem_acento(termo)
+    preset = preset_efetivo(db, dono, preset)
     questoes = []
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
+        if _fora_dpe(preset, q.subject):
+            continue
         if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
             _chave = _banco.chave_enunciado(q.statement)
             if _chave and _chave in _enunciados_vistos:
@@ -677,6 +734,8 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
         grupo = d.grupo or d.client_id
         if grupo in grupos:
             continue
+        if _fora_dpe(preset, d.rotulo):
+            continue
         if alvo in _sem_acento(f"{d.texto} {d.nota} {d.rotulo}"):
             grupos.add(grupo)
             anotacoes.append({"client_id": d.client_id, "grupo": grupo,
@@ -691,7 +750,8 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
               "disciplina": m.disciplina}
              for m in db.query(MapaMental)
              .filter(MapaMental.owner_id == dono).all()
-             if alvo in _sem_acento(f"{m.titulo} {m.nome_original} {m.disciplina}")][:limite]
+             if not _fora_dpe(preset, m.disciplina)
+             and alvo in _sem_acento(f"{m.titulo} {m.nome_original} {m.disciplina}")][:limite]
     leis = []
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
@@ -720,7 +780,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
             break
     agora = _agora()
     topicos = []
-    for t in _dados_topicos(db, dono, agora).values():
+    for t in _dados_topicos(db, dono, agora, preset).values():
         if alvo in _sem_acento(f"{t['disciplina']} {t['topico']}"):
             topicos.append(_topico_out(t, agora))
             if len(topicos) >= limite:
@@ -736,9 +796,11 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8) -> dict:
 _INDICE_CACHE: dict = {}
 _INDICE_TTL = 180
 
-def indice_busca(db: Session, dono: str) -> dict:
+def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     agora = time.monotonic()
-    guardado = _INDICE_CACHE.get(dono)
+    preset = preset_efetivo(db, dono, preset)
+    chave_cache = (dono, preset)
+    guardado = _INDICE_CACHE.get(chave_cache)
     if guardado and agora - guardado[0] < _INDICE_TTL:
         return guardado[1]
     questoes, vistos = [], set()
@@ -746,6 +808,8 @@ def indice_busca(db: Session, dono: str) -> dict:
               .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True))
               .order_by(Question.id.asc()).all()):
+        if _fora_dpe(preset, q.subject):
+            continue
         chave = _banco.chave_enunciado(q.statement)
         if chave and chave in vistos:
             continue
@@ -757,6 +821,8 @@ def indice_busca(db: Session, dono: str) -> dict:
     for d in (db.query(DestaqueTexto)
               .filter(DestaqueTexto.owner_id == dono)
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(1000).all()):
+        if _fora_dpe(preset, d.rotulo):
+            continue
         grupo = d.grupo or d.client_id
         if grupo in grupos:
             continue
@@ -769,7 +835,8 @@ def indice_busca(db: Session, dono: str) -> dict:
     mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
               "disciplina": m.disciplina}
              for m in db.query(MapaMental)
-             .filter(MapaMental.owner_id == dono).all()]
+             .filter(MapaMental.owner_id == dono).all()
+             if not _fora_dpe(preset, m.disciplina)]
     leis = []
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
@@ -791,8 +858,8 @@ def indice_busca(db: Session, dono: str) -> dict:
             break
     agora_dt = _agora()
     topicos = [_topico_out(t, agora_dt)
-               for t in _dados_topicos(db, dono, agora_dt).values()]
+               for t in _dados_topicos(db, dono, agora_dt, preset).values()]
     dados = {"questoes": questoes, "anotacoes": anotacoes, "mapas": mapas,
              "leis": leis, "topicos": topicos}
-    _INDICE_CACHE[dono] = (agora, dados)
+    _INDICE_CACHE[chave_cache] = (agora, dados)
     return dados

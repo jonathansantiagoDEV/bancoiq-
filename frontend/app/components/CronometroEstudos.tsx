@@ -1113,7 +1113,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (!tituloOriginalRef.current) tituloOriginalRef.current = document.title;
     const tempo = estado.modo === "progressiva" ? fmtRelogio(estudadoMs(estado, agora))
       : fmtRelogio(restanteMs(estado, agora));
-    document.title = `${tempo} · ${disciplinaTimer} · BancoIQ`;
+    document.title = `${tempo} · ${disciplinaTimer} · Editalize`;
   });
   // Modo foco: sem extensão não dá para bloquear outros sites; o que
   // dá é registrar as saídas da aba durante o foco e avisar na volta.
@@ -1181,7 +1181,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     els.barra.style.background = fase?.tipo === "pausa" ? "#34d399" : "#a78bfa";
     els.botao.textContent = !estado || fim ? "▶ Iniciar"
       : estado.rodando ? "⏸ Pausar" : "▶ Retomar";
-    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · BancoIQ`; } catch {}
+    try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · Editalize`; } catch {}
   });
 
   // anel de progresso (SVG)
@@ -1211,7 +1211,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const tam = tamAtual();
   const vw = typeof window !== "undefined" ? window.innerWidth : 400;
   const vh = typeof window !== "undefined" ? window.innerHeight : 700;
-  const reservaInferior = vw >= 1024 ? 104 : 116;
+  const reservaInferior = vw >= 1024 ? 88 : 140;
   // Bola gigante: quase a largura da tela no celular, proporcional no
   // desktop centrada na área de conteúdo (fora da sidebar), sempre
   // acima do menu inferior. Cresce a partir da bolinha.
@@ -1222,9 +1222,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // border-radius:50% com fill both = oval gigante cortando abas e
   // botões dos cantos, mesmo com rounded-[28px] na classe.)
   const larguraCartao = Math.max(272, Math.min(560, vw - deslocSidebar - 24));
-  const origemX = Math.min(larguraCartao, Math.max(0,
-    posClamp.x + tam / 2 - (deslocSidebar + (vw - deslocSidebar - larguraCartao) / 2)));
-  const origemY = posClamp.y + tam / 2 > vh / 2 ? "bottom" : "top";
+  const origemX = larguraCartao / 2;
+  const origemY = "bottom";
   const painelPos = {
     left: Math.min(Math.max(deslocSidebar + 8, posClamp.x + tam / 2 - 128), Math.max(deslocSidebar + 8, vw - 264)),
     top: posClamp.y > vh / 2 ? undefined : posClamp.y + tam + 10,
@@ -1250,7 +1249,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const secaoAlertas = (
     <div className="flex flex-col items-center gap-2.5 text-center">
       <button onClick={testarAlerta}
-        className="flex min-h-11 items-center gap-1.5 rounded-full bg-amber-500 px-4 py-2 text-sm font-bold text-white hover:bg-amber-600">
+        className="flex min-h-11 items-center gap-1.5 rounded-full bg-amber-700 px-4 py-2 text-sm font-bold text-white hover:bg-amber-800">
         <Volume2 size={14}/> Testar alerta agora
       </button>
       <div className="w-full">
@@ -1392,7 +1391,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
           className="mt-2 min-h-11 w-full rounded-xl border border-white/40 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-violet-300"/>
         <p className="mt-1.5 text-[13px] leading-5 text-white/75">
-          Sem extensão no navegador, o BancoIQ não bloqueia outros sites.
+          Sem extensão no navegador, o Editalize não bloqueia outros sites.
           O modo foco registra as saídas da aba e avisa na volta
           {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
         </p>
@@ -1469,21 +1468,22 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         redondo continua arrastável por cima, sem duplicar o controle:
         clicar no relógio da barra abre o mesmo painel do círculo. */}
     <div onMouseEnter={()=>setBarraRecolhida(false)} onFocus={()=>setBarraRecolhida(false)}
-         className="barra-rodape fixed bottom-0 right-0 z-30 hidden border-t border-slate-200 bg-white/95 text-slate-900 backdrop-blur transition-all duration-500 dark:border-white/15 dark:bg-[#1b1433]/95 dark:text-white lg:block"
+         onClick={()=>setBarraRecolhida(false)}
+         className="barra-rodape fixed bottom-0 right-0 z-30 block border-t border-slate-200 bg-white/95 text-slate-900 backdrop-blur transition-all duration-500 dark:border-white/15 dark:bg-[#1b1433]/95 dark:text-white"
          style={{ paddingBottom: "env(safe-area-inset-bottom)", ["--sidebar-w" as string]: `${larguraSidebar}px`,
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
       <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+          <div className="hidden text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300 sm:block">
             Para estudar
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
             onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
-            className="cronometro-barra-select min-h-11 w-[148px] max-w-[148px] min-[1280px]:w-[190px] min-[1280px]:max-w-[190px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px] truncate rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
+            className="cronometro-barra-select min-h-11 w-[104px] max-w-[104px] truncate rounded-lg border border-transparent bg-white px-1 text-base font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054] sm:w-[148px] sm:max-w-[148px] sm:text-sm min-[1280px]:w-[190px] min-[1280px]:max-w-[190px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px]">
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
@@ -1494,38 +1494,29 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             else if (estado.rodando) { creditarEstudo(estado, Date.now());
               guardarOndeParei(estado); salvar(pausar(estado, Date.now())); }
             else salvar(retomar(estado, Date.now())); }}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white shadow hover:bg-violet-700">
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white shadow hover:bg-violet-700">
           {estado?.rodando && !fim ? <Pause size={17}/> : <Play size={17}/>}
         </button>
         <button onClick={alternarPainel}
           aria-label="Abrir painel do cronômetro de estudos"
-          className="flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-sm font-bold text-slate-900 hover:bg-slate-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15">
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-mono text-sm font-bold text-slate-900 hover:bg-slate-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15">
           <Timer size={16}/> {fim ? "concluído" : fase
             ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante))
             : fmtHoras(metaAtual)}
         </button>
         <button aria-label="Cronômetro em tela cheia" onClick={() => setTelaCheia(true)}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
+          className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 sm:grid">
           <Maximize2 size={16}/></button>
         <button aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
           title={pipAberto ? "Fechar janela flutuante" : "Janela flutuante (acompanha fora do Editalize)"}
           onClick={() => void abrirJanelaFlutuante()}
-          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-violet-50 dark:hover:bg-white/10 ${pipAberto ? "bg-violet-600 text-white hover:bg-violet-500 dark:hover:bg-violet-500" : "text-slate-700 dark:text-slate-100"}`}>
+          className={`hidden h-11 w-11 shrink-0 place-items-center rounded-xl hover:bg-violet-50 dark:hover:bg-white/10 sm:grid ${pipAberto ? "bg-violet-600 text-white hover:bg-violet-500 dark:hover:bg-violet-500" : "text-slate-700 dark:text-slate-100"}`}>
           <PictureInPicture2 size={16}/></button>
         <button aria-label="Configurações do timer"
           onClick={() => { setVistaBola("ajustes"); if (!painel) alternarPainel(); }}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
+          className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 sm:grid">
           <Settings2 size={16}/></button>
-        <button aria-label="Recolocar bolinha do cronômetro no canto seguro" title="Recolocar bolinha no canto"
-          onClick={recolocarNoDock}
-          className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 min-[1280px]:grid">
-          <Crosshair size={16}/></button>
-        <button aria-label={recolhida ? "Expandir bolinha do cronômetro" : "Recolher bolinha do cronômetro"}
-          title={recolhida ? "Expandir bolinha" : "Recolher bolinha"}
-          onClick={() => alternarRecolhida(!recolhida)}
-          className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 min-[1280px]:grid">
-          {recolhida ? <Maximize2 size={16}/> : <Minimize2 size={16}/>}</button>
-        <div className="shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 min-[1400px]:text-sm">
+        <div className="hidden shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 sm:block min-[1400px]:text-sm">
           Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
           <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span>
         </div>
@@ -1535,84 +1526,20 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </span>)}
         <span className="flex-1"/>
         {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
-          className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
+          className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
           <ListChecks size={16}/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
         {onRevisao && <button onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
-          className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10">
-          <RotateCcw size={16}/> <span className="hidden min-[1400px]:inline">Flashcard</span></button>}
+          className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
+          <RotateCcw size={16}/> <span className="hidden min-[1400px]:inline">Flashcards</span></button>}
       </div>
     </div>
-    {/* círculo flutuante + controles acessíveis ao lado (recolocar
-        no canto seguro / recolher). Recolhida, vira botãozinho na
-        borda e não tampa conteúdo; o timer segue contando. */}
-    {recolhida && !painel && !modalExterno ? (
-      <button type="button" data-cronometro-flutuante
-        aria-label={`Cronômetro recolhido${fase ? `: ${fase.rotulo}, faltam ${fmtRelogio(restante)}` : ""}. Toque para expandir a bolinha.`}
-        title="Expandir cronômetro"
-        onClick={() => alternarRecolhida(false)}
-        className={`fixed z-[80] flex select-none flex-col items-center justify-center gap-0 rounded-full text-white ring-1 ring-violet-300/60 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${explosao ? "cronometro-explodindo" : ""}`}
-        style={{ width: 54, height: 54, background: fundoBolinha, boxShadow: sombraBolinha,
-          left: posClamp.x + tam / 2 < vw / 2 ? (vw >= 1024 ? larguraSidebar + 16 : 16) : vw - 62,
-          top: Math.min(Math.max(8, posClamp.y), Math.max(8, vh - 54 - reservaInferior)) }}>
-        {icone}
-        <span className="whitespace-nowrap font-mono font-bold leading-none"
-          style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7 ? 9.5 : 11 }}>
-          {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
-        </span>
-      </button>
-    ) : (
-    <div data-cronometro-flutuante aria-hidden={modalExterno || painel}
-      className={`group fixed z-[80] transition-[opacity,transform] duration-200 ${painel || modalExterno ? "pointer-events-none scale-75 opacity-0" : "pointer-events-none"}`}
-      style={{ left: posClamp.x, top: posClamp.y, width: tam, height: tam }}>
-      <button type="button" aria-label={fase
-          ? `Cronômetro de estudos: ${fase.rotulo}, faltam ${fmtRelogio(restante)} do bloco e ${fmtHoras(faltando)} de estudo. Toque para detalhes, arraste para mover.`
-          : "Cronômetro de estudos de 3 horas. Toque para abrir, arraste para mover."}
-        onPointerDown={aoPressionar} onPointerMove={aoMover}
-        onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
-        onClick={() => { if (Date.now() > cliqueSuprimidoAte.current) alternarPainel(); }}
-        onContextMenu={e => e.preventDefault()}
-        tabIndex={modalExterno || painel ? -1 : 0}
-        className={`cronometro-circulo pointer-events-auto absolute inset-0 select-none rounded-full ring-1 ring-violet-300/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${arrastando ? "cursor-grabbing" : "cursor-pointer"} ${alerta10 && !modalExterno ? "cronometro-alerta10" : ""} ${explosao && !painel ? "cronometro-explodindo" : ""}`}
-        style={{ width: tam, height: tam, touchAction: "none",
-          background: fundoBolinha, boxShadow: sombraBolinha,
-          ...(alerta10 ? { animationDuration: `${pulsoAlertaSeg(restante)}s` } : {}) }}>
-        {calor.chamas && fase && <span aria-hidden className="esfera-chamas"/>}
-        <svg viewBox="0 0 84 84" aria-hidden className="cronometro-anel absolute inset-0 h-full w-full -rotate-90">
-          <circle cx="42" cy="42" r={R} fill="none" strokeWidth="6" stroke="rgba(255,255,255,0.35)"/>
-          <circle cx="42" cy="42" r={R} fill="none" stroke="rgba(255,255,255,0.95)" strokeWidth="6"
-            strokeLinecap="round" strokeDasharray={CIRC}
-            strokeDashoffset={CIRC * (1 - Math.min(1, Math.max(0, fracaoFase)))}
-            style={{ transition: "stroke-dashoffset .5s linear, stroke .3s" }}/>
-        </svg>
-        {/* miolo sem ponteiros sobre o texto: ícone, tempo e rótulo
-            empilhados com folga — "ESTUDAR" cabe inteiro no celular */}
-        <span aria-hidden className="cronometro-ponteiros">
-          <span className="ponteiro ponteiro-hora"/><span className="ponteiro ponteiro-minuto"/>
-          <span className="ponteiro-centro"/>
-        </span>
-        <span className="cronometro-miolo absolute inset-0 z-10 flex flex-col items-center justify-center px-1 text-center" style={{ gap: 2 }}>
-          <span aria-hidden className="leading-none text-white">{icone}</span>
-          <span className="whitespace-nowrap font-mono font-bold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
-            style={{ fontSize: (fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h").length >= 7
-              ? (tam < 80 ? 12 : 13.5) : (tam < 80 ? 15.5 : 17) }}>
-            {fim ? "3h ✓" : fase ? fmtRelogio(restante) : "3h"}
-          </span>
-          <span className="max-w-[86%] whitespace-nowrap font-bold uppercase leading-none text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.45)]"
-            style={{ fontSize: tam < 80 ? 8.5 : 9.5, letterSpacing: "0.04em" }}>
-            {fim ? "fechado" : fase ? (estado!.rodando ? fase.tipo === "pausa" ? "pausa" : fase.tipo === "reta-final" ? "reta final" : "estudo" : "pausado") : "estudar"}
-          </span>
-        </span>
-        {aviso && <span aria-hidden className="absolute -right-1 -top-1 h-3.5 w-3.5 animate-ping rounded-full bg-amber-400"/>}
-      </button>
-      {/* sem satélites ao lado da bolinha (pedido do John):
-          recolocar/recolher ficam no painel e no rodapé */}
-    </div>
-    )}
-
+    {/* Um cronômetro só (item 14): sem bolinha flutuante cobrindo
+        conteúdo — a barra inferior única comanda play/tempo/painel
+        no celular (acima do menu) e no computador. */}
     {/* aviso de transição */}
     {aviso && !painel && !modalExterno && (
       <div role="status" className="fixed z-[80] max-h-[40dvh] w-[min(16rem,calc(100vw-16px))] overflow-y-auto rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl ring-1 ring-white/20"
-        style={{ left: painelPos.left, top: painelPos.top, bottom: painelPos.bottom }}>
+        style={{ left: "50%", transform: "translateX(-50%)", bottom: reservaInferior + 8 }}>
         {aviso}
       </div>
     )}
@@ -1641,16 +1568,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <div className="bola-conteudo flex min-h-0 w-full flex-1 flex-col px-5 pb-4 pt-3 sm:px-7">
           {/* barra de ações em fluxo: nada absoluto sobre o conteúdo */}
           <div className="relative z-10 flex w-full shrink-0 items-center justify-between gap-2">
-            <button aria-label="Recolocar bolinha no canto seguro" title="Recolocar bolinha no canto"
-              onClick={() => { fecharPainel(); recolocarNoDock(); }}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/40 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={17}/></button>
-            <span className="min-w-0 flex-1 truncate text-center text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">
-              Cronômetro</span>
-            <button aria-label="Recolher bolinha do cronômetro" title="Recolher bolinha"
-              onClick={() => { fecharPainel(); alternarRecolhida(true); }}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/40 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Minimize2 size={17}/></button>
+            <span className="h-11 w-11 shrink-0" aria-hidden />
             <button ref={fecharBtnRef} aria-label="Fechar painel" title="Fechar (Esc)" onClick={fecharPainel}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20 text-white ring-1 ring-white/50 transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={19}/></button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-white ring-1 ring-white/50 transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={19}/></button>
           </div>
           {/* cabeçalho fixo */}
           <div className="w-full shrink-0 px-2 pt-1 text-center">

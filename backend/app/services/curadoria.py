@@ -27,6 +27,15 @@ EDITAL = [
 GRUPOS_VULNERAVEIS = EDITAL[8:]
 TODAS = EDITAL + [A_CLASSIFICAR]
 
+# Fora do edital DPE-PB (confirmado por Jon): continua no banco, só sai
+# da EXPERIÊNCIA do preset dpe-pb (exibição/contagem). Denylist explícita
+# e canonicalizada — nunca apaga nem altera dado.
+FORA_DO_EDITAL_DPE = {"direito previdenciario"}
+
+
+def fora_do_edital_dpe(subject: str | None) -> bool:
+    return norm(disciplina_canonica(subject)) in FORA_DO_EDITAL_DPE
+
 # Apelidos gravados por importações diferentes para a MESMA disciplina do
 # edital (ex.: oficiais entram como "Português", o material como "Língua
 # Portuguesa"). Sem canonicalizar, cada tela contava um número: a mesma

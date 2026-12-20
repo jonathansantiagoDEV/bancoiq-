@@ -12,7 +12,7 @@ type ErrorsData = { topics: TopicError[]; notebooks: Notebook[] };
 
 export const LEVELS = {
   red:    { label: "Estudar mais",        rule: "50% ou mais de erro", card: "border-red-300 bg-red-50",       text: "text-red-800",     badge: "bg-red-600 text-white",     bar: "bg-red-500" },
-  yellow: { label: "Estudar um pouco menos", rule: "25% a 49% de erro", card: "border-amber-300 bg-amber-50",  text: "text-amber-900",   badge: "bg-amber-500 text-white",   bar: "bg-amber-500" },
+  yellow: { label: "Estudar um pouco menos", rule: "25% a 49% de erro", card: "border-amber-300 bg-amber-50",  text: "text-amber-900",   badge: "bg-amber-700 text-white",   bar: "bg-amber-500" },
   green:  { label: "Apenas revisar",      rule: "menos de 25% de erro", card: "border-emerald-300 bg-emerald-50", text: "text-emerald-900", badge: "bg-emerald-600 text-white", bar: "bg-emerald-500" },
 } as const;
 
