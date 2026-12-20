@@ -2076,7 +2076,14 @@ def acervo_classificacao(db: Session = Depends(get_db)):
     antes/depois, por disciplina/evidência, incertas). Sem enunciado nem
     dado pessoal."""
     from .services import classificacao as _classificacao
-    return _classificacao.relatorio_guardado(db) or {"aplicado": False}
+    rel = _classificacao.relatorio_guardado(db)
+    if rel is None:
+        # Boot pode ter sido interrompido por restart no meio dos lotes
+        # (snapshot/lotes commitados, relatório não). Rodar aqui é o
+        # mesmo trabalho idempotente da subida, já autorizado.
+        rel = _classificacao.executar(db, aplicar=True)
+        rel.pop("amostra", None)
+    return rel
 
 
 @app.post("/acervo/classificacao")
