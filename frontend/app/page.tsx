@@ -1502,13 +1502,13 @@ export default function Home() {
         <label title={usuario.foto?"Trocar foto":"Adicionar foto de perfil"} aria-label={usuario.foto?"Trocar foto":"Adicionar foto de perfil"}
          role="button" tabIndex={0}
          onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); e.currentTarget.click(); } }}
-         className={`absolute -bottom-2 -right-2 grid h-11 w-11 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
-         <Camera size={18}/>
+         className={`absolute -bottom-1 -right-1 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+         <Camera size={14}/>
          <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
         </label>
        </div>
        <div className="min-w-0">
-        <div className="break-words text-sm font-extrabold leading-snug text-slate-900">{usuario.nome || "Minha conta"}</div>
+        <div className="break-words text-sm font-extrabold capitalize leading-snug text-slate-900">{usuario.nome || "Minha conta"}</div>
         <div className="break-all text-xs leading-snug text-slate-500">{usuario.email}</div>
         <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Tudo grátis</span>
        </div>
@@ -1520,13 +1520,13 @@ export default function Home() {
          <Icon size={18} className="shrink-0"/><span className="menu-nome max-w-full break-words text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>
-      <div className="mt-4 hidden space-y-2 sm:block">
-       <button onClick={sair} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"><LogOut size={18}/> Sair da conta</button>
+      <div className="mt-3 space-y-2 sm:mt-4">
+       <button onClick={sair} className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100 sm:justify-start sm:border-0"><LogOut size={18}/> Sair da conta</button>
       </div>
      </aside>
 
      {/* conteúdo da seção */}
-     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-7">
+     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-7">
       <div className="flex items-start justify-between gap-3">
        <div>
         <h3 className="text-xl font-extrabold tracking-tight text-slate-900">
@@ -1548,11 +1548,12 @@ export default function Home() {
           <div className="mt-0.5 text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-500 sm:mt-1 sm:text-[11px]">{r}</div>
          </div>)}
        </div>
+       {apiStats && !apiStats.attempts && <p className="text-xs leading-5 text-slate-500">Conta sem respostas ainda — os números começam do zero e sobem conforme você responde questões.</p>}
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <label className="block text-sm font-semibold text-slate-700">Nome
          <span className="mt-1.5 flex flex-col gap-2 sm:flex-row">
           <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-h-[44px] w-full min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-base sm:text-sm"/>
-          <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="min-h-[44px] w-full shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 sm:w-auto">{salvandoNome?"Salvando…":nomeConta.trim()===(usuario.nome||"")?"Nome salvo":"Salvar nome"}</button>
+          <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="min-h-[44px] w-full shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-emerald-100 disabled:text-emerald-800 disabled:opacity-100 sm:w-auto">{salvandoNome?"Salvando…":nomeConta.trim()===(usuario.nome||"")?"Nome salvo":"Salvar nome"}</button>
          </span>
         </label>
         <dl className="mt-4 space-y-2 text-sm">
@@ -1700,7 +1701,6 @@ export default function Home() {
         <p className="mt-3 text-xs leading-5 text-slate-500">Cor, luz azul, módulos e recolhimento ficam salvos neste aparelho.</p>
        </section>
       </div>}
-      <button onClick={sair} className="mt-5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-slate-300 px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 sm:hidden"><LogOut size={16}/> Sair da conta</button>
      </div>
     </div> : <>
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
@@ -1787,8 +1787,7 @@ export default function Home() {
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17g</span></span>
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize</span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
