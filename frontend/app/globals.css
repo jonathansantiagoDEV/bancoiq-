@@ -1615,3 +1615,26 @@ html.dark .assuntos-classificar p{color:#e9e2ff;}
 html.dark .assuntos-classificar button:not(.cartao-topico){background-color:#3b2a6e;color:#ffffff;border-color:rgba(221,214,254,.85);}
 html.dark .cartao-topico:hover .titulo-assunto{color:#ddd6fe;}
 html.dark .assuntos-classificar .cartao-topico{background-color:#241a45;color:#f5f3ff;}
+
+/* ===== v17.16z: respiro inferior sem vao morto =====
+   A area que rola ja reserva o menu inferior (margin-bottom 84px)
+   e a barra-rodape no desktop; os paddings empilhados de u/w
+   (232+208 no celular) criavam ~440px de vao morto no fim de
+   cada tela. Agora um respiro so, dimensionado pela bolinha no
+   dock: celular 74px com topo a 206px do rodape da tela, logo
+   136px alem da reserva do menu deixam o ultimo cartao rolar
+   inteiro acima da bolinha, sem sobra. So CSS. */
+.conteudo-app{padding-bottom:0;}
+.conteudo-interno{padding-bottom:148px;}
+main.app-shell>.conteudo-app{scroll-padding-bottom:160px;}
+html{scroll-padding-bottom:160px;}
+@media(max-width:639px){
+  .conteudo-interno{padding-bottom:136px;}
+  main.app-shell>.conteudo-app{scroll-padding-bottom:148px;}
+  html{scroll-padding-bottom:148px;}
+}
+@media(min-width:1024px){
+  .conteudo-interno{padding-bottom:132px;}
+  main.app-shell>.conteudo-app{scroll-padding-bottom:144px;}
+  html{scroll-padding-bottom:144px;}
+}
