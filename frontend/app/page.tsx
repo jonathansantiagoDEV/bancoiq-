@@ -1775,7 +1775,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16w</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16x</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1815,15 +1815,15 @@ export default function Home() {
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
   <header className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
-   <div className="flex items-center justify-between gap-2 px-4 py-3">
+   <div className="flex items-center justify-between gap-1.5 px-3 py-3 sm:px-4">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
-     className="flex shrink-0 items-center gap-2.5 rounded-xl text-left">
-     <span className="shrink-0 rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
-     <span className="whitespace-nowrap text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
+     className="flex shrink-0 items-center gap-2 rounded-xl text-left">
+     <span className="shrink-0 rounded-xl bg-blue-600 p-1 text-white sm:p-1.5"><GraduationCap size={20}/></span>
+     <span className="whitespace-nowrap text-[16px] sm:text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
     </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
-     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-2.5 text-[13px] font-semibold text-white"><CircleUserRound size={16}/><span className="whitespace-nowrap">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
+     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-2.5 text-[13px] font-semibold text-white sm:px-3.5"><CircleUserRound size={16}/><span className="whitespace-nowrap">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
     </div>
    </div>
   </header>

@@ -1312,7 +1312,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     <div className="flex w-full flex-col gap-2.5 text-left">
       <label className={rotuloCampo}>
         Disciplina
-        <select aria-label="Disciplina para estudar" value={disciplinaTimer}
+        <select aria-label={`Disciplina para estudar: ${disciplinaTimer}`} title={disciplinaTimer} value={disciplinaTimer}
           onChange={e => { setDisciplinaSel(e.target.value);
             try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
             if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
