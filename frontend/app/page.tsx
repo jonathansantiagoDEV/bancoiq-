@@ -1460,7 +1460,7 @@ export default function Home() {
     <p className="mt-1 text-sm leading-6 text-slate-500">A plataforma se organiza pelo seu edital: matérias, objetivos, contagem até a prova e simulado. Dá para trocar depois em Minha conta.</p>
     <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
       <span className="block font-extrabold text-slate-900">DPE-PB · Técnico da Defensoria</span>
-      <span className="text-sm text-slate-500">Banca FCC · prova prevista em 28/02/2027 (confirme no edital oficial) · edital já mapeado</span>
+      <span className="text-sm text-slate-500">Banca FCC · prova prevista em 28/02/2027 (previsão, sem confirmação oficial da banca) · edital já mapeado</span>
     </button>
     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); if(!concursoForm.nome.trim()) return;
       salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias:concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean)});}}>
@@ -1573,7 +1573,7 @@ export default function Home() {
        </section>
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <div className="text-sm font-semibold text-slate-700">Meu concurso</div>
-        <p className="mt-1 text-sm text-slate-500">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
+        <p className="mt-1 text-sm text-slate-500">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova prevista em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
         {concurso?.dataProva && <p className="mt-1 text-xs leading-5 text-amber-800">Data da prova prevista/configurada — confirme sempre no edital oficial da banca; pode mudar por retificação.</p>}
         <button onClick={abrirConcurso} className="mt-3 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{concurso?"Trocar de concurso":"Configurar meu concurso"}</button>
        </section>
@@ -1789,7 +1789,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17a</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17b</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1932,10 +1932,10 @@ export default function Home() {
           </div>
          </div>; })()}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid gap-2 text-sm leading-6 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-3"><b>75min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>60min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>30min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>15min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
+        <div className="rounded-xl bg-slate-50 p-3"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
+        <div className="rounded-xl bg-slate-50 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
@@ -2084,7 +2084,7 @@ export default function Home() {
       <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
        <span className="sr-only">Filtrar questões por texto ou disciplina</span>
        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-       <input type="search" aria-label="Filtrar questões do acervo por texto ou disciplina" value={acervoBusca} onChange={e=>{setAcervoBusca(e.target.value); setAcervoPagina(1);}} placeholder="Filtrar por texto ou disciplina…" className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"/>
+       <input type="search" aria-label="Filtrar questões do acervo por texto ou disciplina" value={acervoBusca} onChange={e=>{setAcervoBusca(e.target.value); setAcervoPagina(1);}} placeholder="Filtrar por texto ou disciplina…" className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"/>
       </label>
      </div>
      {(()=>{ const termo=acervoBusca.trim().toLowerCase();

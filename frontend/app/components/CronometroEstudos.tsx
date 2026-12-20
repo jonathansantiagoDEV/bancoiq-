@@ -1322,7 +1322,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </label>
       <label className={rotuloCampo}>
         Modo do timer
-        <select aria-label="Modo do timer" value={config.modo}
+        <select aria-label="Modo do cronômetro" value={config.modo}
           onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
           className={campoSelect}>
           <option value="cronograma">Cronograma 3h (50+10)</option>

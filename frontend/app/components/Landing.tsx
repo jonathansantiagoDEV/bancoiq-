@@ -79,7 +79,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17a</span>
+        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.17b</span>
         <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1 sm:rounded-full">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial da banca)` : " · prova prevista (previsão, sem confirmação oficial da banca)"}</span>
       </div>
       <nav className="flex items-center gap-2">
@@ -213,7 +213,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           Questão, lei seca, flashcard, simulado e offline são os mesmos para todo mundo, logado ou visitante.</p>
       </div>
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
-        <h2 className="text-2xl font-extrabold tracking-normal">Score que você entende</h2>
+        <h2 className="text-2xl font-extrabold tracking-normal">Pontuação que você entende</h2>
         <p className="mt-3 leading-7 text-violet-100/80">Cada tópico ganha uma nota de 0 a 100 feita de desempenho, prática, revisão e recência. Sem caixa-preta: você vê exatamente o que puxa a nota para baixo — e o que fazer hoje para subir.</p>
         <ul className="mt-5 flex flex-1 flex-col justify-between gap-2.5 text-sm">
           {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
