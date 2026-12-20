@@ -1113,17 +1113,17 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   </button>}
               </>}
               {semClasse.length > 0 && (
-                <section className="rounded-2xl border border-dashed border-violet-300 bg-violet-50 p-4 assuntos-classificar">
+                <section className="rounded-2xl border-2 border-dashed border-violet-500 bg-violet-100 p-4 assuntos-classificar">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="font-bold text-slate-900">Assuntos a classificar</h2>
-                      <p className="mt-0.5 text-sm leading-6 text-slate-600">
+                      <h2 className="font-extrabold text-violet-950">Assuntos a classificar</h2>
+                      <p className="mt-0.5 text-sm font-medium leading-6 text-slate-800">
                         {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado — por isso não entram na contagem de tópicos nem nas questões com assunto acima. Ficam recolhidos para não esconder os tópicos do edital.
                       </p>
                     </div>
                     {!(buscando || filtroDisciplina !== "todas") &&
                     <button onClick={() => setMostrarSemClasse((v) => !v)} aria-expanded={mostrarSemClasse}
-                      className="shrink-0 rounded-full border border-violet-300 bg-white px-4 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100">
+                      className="min-h-[44px] shrink-0 rounded-full border-2 border-violet-600 bg-white px-4 py-2 text-xs font-extrabold text-violet-900 hover:bg-violet-200">
                       {mostrarSemClasse ? "Recolher" : "Ver grupos"}
                     </button>}
                   </div>

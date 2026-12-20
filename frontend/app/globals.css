@@ -1597,3 +1597,21 @@ html{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
   /* seletor de disciplina da barra: nome inteiro, sem truncar */
   .barra-rodape .cronometro-barra-select{max-width:240px;}
 }
+
+/* ===== v17.16w: Hoje celular + contraste Assuntos =====
+   Topo sem aglomerar, respiro inferior maior no celular para a
+   bolinha nao cobrir o ultimo cartao, contraste forte do cartao
+   Assuntos a classificar nos dois temas. So CSS. */
+@media(max-width:639px){
+  .conteudo-interno{padding-bottom:calc(232px + env(safe-area-inset-bottom));}
+  .conteudo-app{padding-bottom:calc(208px + env(safe-area-inset-bottom));}
+}
+.assuntos-classificar{color:#2e1065;}
+.assuntos-classificar h2{color:#2e1065;}
+.assuntos-classificar p{color:#334155;}
+html.dark .assuntos-classificar{background-color:#2a1e52;border-color:rgba(196,181,253,.75);color:#f5f3ff;}
+html.dark .assuntos-classificar h2{color:#ffffff;}
+html.dark .assuntos-classificar p{color:#e9e2ff;}
+html.dark .assuntos-classificar button:not(.cartao-topico){background-color:#3b2a6e;color:#ffffff;border-color:rgba(221,214,254,.85);}
+html.dark .cartao-topico:hover .titulo-assunto{color:#ddd6fe;}
+html.dark .assuntos-classificar .cartao-topico{background-color:#241a45;color:#f5f3ff;}

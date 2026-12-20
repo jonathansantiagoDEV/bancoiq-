@@ -1483,7 +1483,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
-            className="cronometro-barra-select min-h-9 w-[210px] max-w-[210px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px] rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
+            className="cronometro-barra-select min-h-11 w-[148px] max-w-[148px] min-[1280px]:w-[190px] min-[1280px]:max-w-[190px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px] truncate rounded-lg border border-transparent bg-white px-1 text-sm font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054]">
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
               .map(d => <option key={d} value={d}>{d}</option>)}
           </select>
@@ -1668,7 +1668,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {/* miolo rolável: fases, progresso e a seção da aba ativa.
               Ajustes/Editar rolam aqui dentro, toggles inteiros. */}
           <div ref={mioloRef} onScroll={atualizarIndicadorRolagem}
-              className="cronometro-miolo-rolagem min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-3 pt-2 text-center">
+              className="cronometro-miolo-rolagem min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-12 pt-2 text-center">
             <div className="font-semibold text-white/80" style={{ fontSize: Math.max(13, Math.min(17, larguraCartao * 0.034)) }}>
               {semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ")
                 : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
@@ -1748,7 +1748,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </div>
 
             {temMaisAbaixo && (
-              <span aria-hidden className="pointer-events-none absolute bottom-16 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30">
+              <span aria-hidden className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30">
                 Role para ver mais <ChevronDown size={14}/>
               </span>)}
           </div>

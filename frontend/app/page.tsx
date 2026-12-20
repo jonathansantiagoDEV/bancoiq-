@@ -1775,7 +1775,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16v</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16w</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1817,22 +1817,20 @@ export default function Home() {
   <header className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
    <div className="flex items-center justify-between gap-2 px-4 py-3">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
-     className="flex min-w-0 items-center gap-2.5 rounded-xl text-left">
-     <span className="rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
-     <span className="text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
+     className="flex shrink-0 items-center gap-2.5 rounded-xl text-left">
+     <span className="shrink-0 rounded-xl bg-blue-600 p-1.5 text-white"><GraduationCap size={20}/></span>
+     <span className="whitespace-nowrap text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
     </button>
     <div className="flex shrink-0 items-center gap-2">
-     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><CircleHelp size={18}/></button>
-     <button onClick={()=>setBuscaAberta(true)} aria-label="Busca global" className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700"><Search size={18}/></button>
-     <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
-     <button onClick={()=>abrirConta("entrar")} className="flex max-w-[130px] items-center gap-1.5 rounded-full bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white"><CircleUserRound size={16}/><span className="truncate">{usuario ? (usuario.nome || usuario.email) : "Entrar"}</span></button>
+     <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
+     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-2.5 text-[13px] font-semibold text-white"><CircleUserRound size={16}/><span className="whitespace-nowrap">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
     </div>
    </div>
   </header>
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
    <div className={`conteudo-interno w-full px-3 pb-32 sm:px-5 lg:px-5 lg:pb-36 2xl:px-6 ${view==="acervo"?"pt-2 sm:pt-2.5 lg:pt-3":"pt-4 sm:pt-5 lg:pt-6"}`}>
    {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="acervo"?"mb-1.5 py-0.5":"mb-2.5 py-1.5"}`}>
-    <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>
+    <h1 className={`titulo-topo shrink-0 ${view==="painel"?"hidden lg:inline-flex":""}`}>{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>
     <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="mx-auto flex min-h-[42px] w-full max-w-[560px] min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3.5 text-left text-[13.5px] text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:min-h-[44px]">
      <Search size={17} className="shrink-0 text-slate-400"/>
@@ -1840,7 +1838,7 @@ export default function Home() {
      <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 lg:block">Ctrl+K</span>
     </button>
     <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
-     className="hidden h-[44px] w-[44px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50 lg:grid">
+     className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50">
      <CircleHelp size={20}/>
     </button>
    </div>}
@@ -1854,9 +1852,9 @@ export default function Home() {
     {demoBanner}
     {claimMsg && <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="shrink-0"><X size={16}/></button></div>}
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
-      const nome=(usuario?.nome||"").trim().split(/\s+/)[0];
+      const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div>
-       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hoje · {dataCompleta(isoLocal())}</div>
+       <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">{dataCompleta(isoLocal())}</div>
        <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">{saud}{nome?`, ${nome}`:""} — <span className="text-violet-600">rumo à aprovação.</span></h1>
       </div>; })()}
     {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
@@ -1882,9 +1880,9 @@ export default function Home() {
         </div>
         <div className="flex gap-5 text-center" role="status" aria-label="Tempo de estudo registrado">
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(hojeMin)}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">estudado hoje · meta 3h</div></div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje · meta 3h</div></div>
          <div><div className="text-xl font-extrabold tabular-nums text-slate-900">{fmtMinutos(semanaMin)}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">últimos 7 dias</div></div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">total · últimos 7 dias</div></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
          {!timerSessao || timerSessao.faseIdx>=FASES_MIN.length
@@ -1896,7 +1894,10 @@ export default function Home() {
          <button onClick={()=>{setSubjectFilter(disciplinaDoDia || proximoBloco.disciplina); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Questões do bloco</button>
         </div>
        </div>
-       <p className="mt-3 text-xs leading-5 text-slate-500">Como ler os números: <b>estudado hoje</b> é o tempo já registrado (a bola e a barra do cronômetro mostram o andamento da meta). A <b>fila do dia</b>, mais abaixo, é o planejado dentro dos 180 min — fila e estudado <b>não somam</b>. O cronograma reserva <b>75 min</b> para a matéria principal; o cronômetro divide a sessão em ciclos de <b>50 min + 10 de descanso</b>. É a mesma meta de 3h, contada de dois jeitos.</p>
+       <details className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
+         <summary className="flex min-h-[32px] cursor-pointer items-center text-xs font-bold text-slate-600">Como ler os números</summary>
+         <p className="pb-1 pt-1 text-xs leading-5 text-slate-500"><b>Hoje</b> é o tempo já estudado; <b>total · últimos 7 dias</b> soma a semana. A fila do dia é o plano dentro da meta de 3h — fila e estudado <b>não somam</b>. Sessão em ciclos de 50 min + 10 de descanso.</p>
+        </details>
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
          const disciplinaHoje = proximoBloco.hojeCronograma
