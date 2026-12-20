@@ -392,3 +392,25 @@ class SessaoEstudo(Base):
     meta_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class ClassificacaoBackup(Base):
+    """Imagem anterior de cada questão classificada (reversível linha a
+    linha). Criada na classificação autorizada das 'A classificar'."""
+    __tablename__ = "classificacao_backup"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question_id: Mapped[int] = mapped_column(Integer, index=True)
+    owner_id: Mapped[str] = mapped_column(String(120), index=True, default="")
+    subject_antes: Mapped[str] = mapped_column(String(160), default="")
+    topic_antes: Mapped[str] = mapped_column(String(200), default="")
+    subject_depois: Mapped[str] = mapped_column(String(160), default="")
+    topic_depois: Mapped[str] = mapped_column(String(200), default="")
+    evidencia: Mapped[str] = mapped_column(String(60), default="")
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class ClassificacaoRelatorio(Base):
+    """Último relatório agregado da classificação (contagens, sem
+    enunciado nem dado pessoal). Linha única id=1."""
+    __tablename__ = "classificacao_relatorio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dados: Mapped[str] = mapped_column(Text, default="")
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

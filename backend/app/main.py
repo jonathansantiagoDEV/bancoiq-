@@ -128,6 +128,21 @@ def _manutencao_boot():
     except Exception:
         logging.exception("Falha no backfill de metadados de prova")
     try:
+        # Classificação autorizada das questões "A classificar" (Jon,
+        # 2026-12-19): só disciplina/assunto com evidência forte, snapshot
+        # prévio em classificacao_backup, incerta continua a classificar.
+        # Idempotente: tópico real nunca é sobrescrito.
+        from .database import SessionLocal as _SessionLocal
+        from .services import classificacao as _classificacao
+        with _SessionLocal() as _db:
+            _rel = _classificacao.executar(_db, aplicar=True)
+            if _rel["classificadas"]:
+                logging.info("Classificação A classificar: %s classificadas, %s incertas, total %s->%s",
+                             _rel["classificadas"], _rel["incertas"],
+                             _rel["antes"]["total"], _rel["depois"]["total"])
+    except Exception:
+        logging.exception("Falha na classificação das questões a classificar")
+    try:
         # Comentários reais das oficiais FCC: atualiza só o explanation das
         # já importadas (progresso intacto). Idempotente a cada subida.
         from .database import SessionLocal as _SessionLocal
@@ -2053,6 +2068,28 @@ def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db:
     Limpa cabeçalho/rodapé, converte disciplinas para o edital, separa questões
     com problema e remove duplicatas (o histórico de respostas vai para a cópia que fica)."""
     return saneamento.sanear(db, OWNER if _eh_admin(db, aluno) else aluno, aplicar)
+
+
+@app.get("/acervo/classificacao")
+def acervo_classificacao(db: Session = Depends(get_db)):
+    """Relatório agregado da classificação das 'A classificar' (contagens
+    antes/depois, por disciplina/evidência, incertas). Sem enunciado nem
+    dado pessoal."""
+    from .services import classificacao as _classificacao
+    return _classificacao.relatorio_guardado(db) or {"aplicado": False}
+
+
+@app.post("/acervo/classificacao")
+def acervo_classificar(aplicar: bool = False, aluno: str = Depends(aluno_id),
+                       db: Session = Depends(get_db)):
+    """aplicar=false simula; aplicar=true grava (só admin/dono da base).
+    Só disciplina/assunto com evidência forte e snapshot prévio."""
+    if aplicar and not _eh_admin(db, aluno):
+        raise HTTPException(403, "Só o dono do acervo pode aplicar a classificação.")
+    from .services import classificacao as _classificacao
+    rel = _classificacao.executar(db, aplicar=aplicar)
+    rel.pop("amostra", None)
+    return rel
 
 
 @app.get("/acervo/problemas")

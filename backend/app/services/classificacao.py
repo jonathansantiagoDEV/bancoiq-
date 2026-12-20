@@ -1,0 +1,374 @@
+"""Classificação das questões "A classificar" (autorização de Jon, 2026-12-19).
+
+Só atribui disciplina/assunto a questão sem tópico de verdade
+(``curadoria.topico_canonico == A_CLASSIFICAR``) ou sem disciplina.
+Nunca apaga questão/dado, nunca altera gabarito/enunciado/progresso/
+grifos/login e nunca sobrescreve tópico real já gravado.
+
+Evidência forte, nesta ordem:
+1. Enunciado idêntico (normalizado) num arquivo-fonte do próprio acervo
+   (seed auditado, comentários oficiais FCC, banco-spider): usa a
+   disciplina/assunto gravados na fonte.
+2. Regra de assunto por lei/artigo/palavra-chave inequívoca dentro da
+   disciplina já gravada (ou da disciplina que ``curadoria.classificar``
+   já reconhecia pelo rótulo/enunciado).
+3. Sem evidência forte: continua "A classificar" e entra no relatório
+   de incertas. Não inventa assunto. Direito Previdenciário (fora do
+   edital DPE-PB) nunca é destino nem é tocado.
+
+Backup: antes de gravar cada lote, a imagem anterior (id, dono,
+disciplina, assunto) de cada questão alterada vai para a tabela
+``classificacao_backup`` na MESMA transação — reversível linha a linha.
+Contagens antes/depois e o relatório agregado ficam em
+``classificacao_relatorio`` (sem enunciado nem dado pessoal).
+"""
+import json
+import re
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from ..models import ClassificacaoBackup, ClassificacaoRelatorio, Question
+from . import curadoria as C
+
+_DATA = Path(__file__).resolve().parent.parent / "data"
+
+_LEI_DISCIPLINA = {
+    "cf88": "Direito Constitucional",
+    "lc80-1994": "Legislação da Defensoria",
+    "cdc": "Direito do Consumidor",
+    "eca": "Direito da Criança e do Adolescente",
+    "sinase": "Direito da Criança e do Adolescente",
+    "epd": "Direito da Pessoa com Deficiência",
+    "idoso": "Direito do Idoso",
+    "mdp": "Direito da Mulher",
+    "d7053": "Direito da Pessoa em Situação de Rua",
+    "d678": "Direitos Humanos",
+    "lai": "Direito Administrativo",
+    "lgpd": "Direito Administrativo",
+    "l13460": "Direito Administrativo",
+    "l8429": "Direito Administrativo",
+    "l14133": "Direito Administrativo",
+}
+
+
+def _topico_cf(artigo) -> str:
+    try:
+        a = int(artigo)
+    except (TypeError, ValueError):
+        return "Constituição Federal"
+    faixas = [
+        (4, "Princípios fundamentais da CF"), (5, "Direitos e garantias individuais (art. 5º)"),
+        (11, "Direitos sociais"), (13, "Nacionalidade"), (16, "Direitos políticos"),
+        (17, "Partidos políticos"), (19, "Organização do Estado"),
+        (24, "Entes federativos e bens públicos"), (28, "Estados e Distrito Federal"),
+        (31, "Municípios"), (36, "Intervenção federal e estadual"),
+        (38, "Administração pública na CF"), (41, "Servidores públicos na CF"),
+        (43, "Militares na CF"), (69, "Poder Legislativo"), (75, "Fiscalização contábil e financeira"),
+        (91, "Poder Executivo"), (126, "Poder Judiciário"),
+        (135, "Funções essenciais à Justiça"), (144, "Defesa do Estado e segurança pública"),
+        (162, "Sistema tributário nacional"), (169, "Finanças públicas"),
+        (192, "Ordem econômica e financeira"), (232, "Ordem social"),
+    ]
+    for limite, nome in faixas:
+        if a <= limite:
+            return nome
+    return "Disposições constitucionais gerais"
+
+
+def _topico_fonte_spider(item: dict) -> str:
+    topico = (item.get("topico") or "").strip()
+    if item.get("lei") == "cf88" and re.match(r"cf art", C.norm(topico)):
+        return _topico_cf(item.get("artigo"))
+    if re.match(r"lc 80 art", C.norm(topico)):
+        return "LC 80/1994 — organização da Defensoria"
+    return topico
+
+
+_INDICE_FONTES: dict | None = None
+
+
+def _indice_fontes() -> dict:
+    """norm(enunciado) -> (disciplina, assunto, fonte). Só arquivos do acervo."""
+    global _INDICE_FONTES
+    if _INDICE_FONTES is not None:
+        return _INDICE_FONTES
+    indice: dict[str, tuple[str, str, str]] = {}
+
+    def registrar(enunciado, disciplina, assunto, fonte):
+        chave = C.norm(enunciado)
+        disc = C.disciplina_canonica(disciplina)
+        top = C.topico_canonico(disc, assunto)
+        if len(chave) < 25 or disc not in C.EDITAL or top == C.A_CLASSIFICAR:
+            return
+        anterior = indice.get(chave)
+        if anterior and anterior[:2] != (disc, top):
+            indice[chave] = ("", "", "conflito")  # fontes divergem: não usa
+        elif not anterior:
+            indice[chave] = (disc, top, fonte)
+
+    try:
+        for item in json.loads((_DATA / "banco-questoes-deduplicado.json").read_text("utf-8")):
+            registrar(item.get("enunciado"), item.get("disciplina_edital"),
+                      item.get("topico"), "seed-auditado")
+    except Exception:
+        pass
+    try:
+        oficiais = json.loads((_DATA / "comentarios-oficiais.json").read_text("utf-8"))
+        for item in oficiais.get("questoes", []):
+            registrar(item.get("enunciado"), item.get("disciplina"),
+                      item.get("assunto"), "oficial-fcc")
+    except Exception:
+        pass
+    try:
+        for item in json.loads((_DATA / "banco-spider.json").read_text("utf-8")):
+            registrar(item.get("enunciado"), _LEI_DISCIPLINA.get(item.get("lei"), ""),
+                      _topico_fonte_spider(item), "banco-spider")
+    except Exception:
+        pass
+    _INDICE_FONTES = {k: v for k, v in indice.items() if v[2] != "conflito"}
+    return _INDICE_FONTES
+
+
+# Assunto por palavra-chave inequívoca, dentro da disciplina. Texto já
+# normalizado (sem acento). Ordem: específico antes de genérico.
+_REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
+    "Língua Portuguesa": [
+        ("Interpretação de texto", r"interpretacao|compreensao (do|de) texto|depreende|infere|texto (acima|base)|ideia central|sentido d[ao] (palavra|expressao|termo)"),
+        ("Crase", r"\bcrase\b|acento grave"),
+        ("Concordância verbal e nominal", r"concordancia"),
+        ("Regência verbal e nominal", r"regencia"),
+        ("Pontuação", r"pontuacao|virgula|ponto e virgula|dois pontos|travessao"),
+        ("Ortografia e acentuação", r"ortografia|acentuacao|grafia|hifen"),
+        ("Pronomes", r"pronome|colocacao pronominal|proclise|enclise|mesoclise"),
+        ("Verbos: tempos, modos e vozes", r"\bverbo|conjugacao|pretérito|pre terito|subjuntivo|imperativo|infinitivo|gerundio|participio|voz (ativa|passiva)"),
+        ("Sintaxe: orações e períodos", r"sintaxe|oracao (subordinada|coordenada|adverbial|adjetiva|substantiva)|periodo composto|sujeito|predicado|objeto (direto|indireto)|adjunto|complemento nominal|aposto|vocativo"),
+        ("Classes de palavras", r"substantivo|adjetivo|adverbio|preposicao|conjuncao|interjeicao|numeral|artigo definido"),
+        ("Semântica: sinônimos, antônimos e polissemia", r"sinonimo|antonimo|polissemia|homonimo|paronimo|sentido figurado|conotacao|denotacao"),
+        ("Coesão e coerência", r"coesao|coerencia|elemento coesivo|referencia textual"),
+        ("Reescrita e equivalência de frases", r"reescrit|equivalencia|reescrev|mantem o sentido|correcao gramatical|frase correta|redacao"),
+        ("Funções da linguagem e gêneros textuais", r"funcao (da linguagem|referencial|emotiva|conativa|fatica|metalinguistica|poetica)|genero textual|tipologia textual"),
+        ("Formação de palavras", r"formacao de palavras|derivacao|composicao|prefixo|sufixo|radical"),
+    ],
+    "Legislação da Defensoria": [
+        ("LC 80/1994 — funções institucionais", r"funcoes institucionais|lc ?80|lei complementar (n )?80"),
+        ("LC 58/2003 — Defensoria da Paraíba", r"lc ?58|58 2003|lei complementar (n )?58"),
+        ("LC 205/2024 — Defensoria da Paraíba", r"lc ?205|205 2024"),
+        ("Princípios institucionais da Defensoria", r"unidade|indivisibilidade|independencia funcional"),
+        ("Defensor Público-Geral e órgãos da Defensoria", r"defensor publico geral|conselho superior|corregedoria|ouvidoria"),
+        ("Carreira, direitos e deveres do defensor", r"carreira|vitaliciedade|inamovibilidade|promocao|remocao|estagio probatorio"),
+        ("Assistência jurídica integral e gratuita", r"assistencia juridica|hipossuficien|necessitado"),
+    ],
+    "Conhecimentos Jurídicos e Institucionais": [
+        ("Acesso à Justiça e assistência jurídica", r"acesso a justica|assistencia juridica|hipossuficien"),
+        ("Instituições do sistema de Justiça", r"ministerio publico|poder judiciario|tribunal|magistrat|advocacia"),
+        ("Ética no serviço público", r"\betica\b|moralidade|conduta do servidor"),
+        ("Defensoria Pública: papel institucional", r"defensoria publica|defensor publico"),
+    ],
+    "Administração Pública Aplicada às Defensorias": [
+        ("Planejamento estratégico", r"planejamento estrategico|missao|visao|swot|balanced scorecard|\bbsc\b|matriz"),
+        ("Gestão por resultados e indicadores", r"gestao por resultados|indicador|meta|desempenho institucional"),
+        ("Gestão de pessoas", r"gestao de pessoas|recursos humanos|treinamento|capacitacao|avaliacao de desempenho|clima organizacional"),
+        ("Liderança e motivação", r"lideranca|motivacao|teoria (de|da) (maslow|herzberg|mcgregor)"),
+        ("Estrutura e cultura organizacional", r"estrutura organizacional|cultura organizacional|organograma|departamentalizacao|descentralizacao administrativa"),
+        ("Gestão de processos e qualidade", r"gestao de processos|\bpdca\b|qualidade total|melhoria continua|mapeamento de processo"),
+        ("Orçamento público", r"orcament|\bppa\b|\bldo\b|\bloa\b|lei de responsabilidade fiscal|\blrf\b"),
+        ("Atendimento ao usuário e ouvidoria", r"atendimento ao (usuario|publico|cidadao)|ouvidoria|carta de servicos"),
+        ("Transparência e governo eletrônico", r"transparencia|governo eletronico|dados abertos|acesso a informacao"),
+        ("Modelos de gestão pública", r"nova gestao publica|administracao (patrimonialista|burocratica|gerencial)|reforma administrativa|governanca"),
+    ],
+    "Direito do Consumidor": [
+        ("CDC — conceitos de consumidor e fornecedor", r"consumidor|fornecedor|produto|servico"),
+        ("Direitos básicos do consumidor", r"direitos basicos|informacao adequada|protecao contra publicidade"),
+        ("Responsabilidade por vício e defeito", r"vicio|defeito|fato do produto|responsabilidade objetiva"),
+        ("Práticas abusivas e publicidade enganosa", r"pratica abusiva|publicidade (enganosa|abusiva)|venda casada"),
+        ("Cláusulas abusivas e contratos de consumo", r"clausula abusiva|contrato de adesao|nulidade"),
+        ("Cobrança de dívidas e bancos de dados", r"cobranca|banco de dados|cadastro de inadimplentes|negativacao"),
+        ("Prazos de reclamação e prescrição no CDC", r"prazo.*(reclamacao|decadencia|prescricao)|decadencia|prescricao"),
+        ("Proteção contratual e direito de arrependimento", r"arrependimento|desistencia|fora do estabelecimento"),
+    ],
+    "Direito Constitucional": [
+        ("Direitos e garantias individuais (art. 5º)", r"art\.? 5|direitos (e garantias )?individuais|habeas|mandado de (seguranca|injuncao)|acao popular"),
+        ("Princípios fundamentais da CF", r"principios fundamentais|fundamentos da republica|objetivos fundamentais|soberania|cidadania|dignidade da pessoa humana"),
+        ("Direitos sociais", r"direitos sociais|art\.? 6|art\.? 7|greve|sindicato"),
+        ("Nacionalidade e direitos políticos", r"nacionalidade|naturaliz|direitos politicos|voto|elegibilidade|inelegibilidade"),
+        ("Organização do Estado e entes federativos", r"organizacao do estado|uniao|estados|municipios|distrito federal|competencia (privativa|concorrente|comum)|intervencao"),
+        ("Administração pública na CF", r"art\.? 37|principios da administracao|concurso publico|servidor publico|acumulacao de cargos"),
+        ("Poder Legislativo e processo legislativo", r"poder legislativo|congresso nacional|processo legislativo|emenda constitucional|medida provisoria|lei complementar|lei ordinaria"),
+        ("Poder Executivo", r"poder executivo|presidente da republica|ministro de estado"),
+        ("Poder Judiciário", r"poder judiciario|supremo tribunal|superior tribunal|magistrat|sumula vinculante"),
+        ("Funções essenciais à Justiça", r"funcoes essenciais|ministerio publico|defensoria publica|advocacia publica|art\.? 13[3-5]"),
+        ("Controle de constitucionalidade", r"controle de constitucionalidade|acao direta|arguicao de descumprimento|inconstitucionalidade"),
+        ("Ordem social: saúde, educação e seguridade", r"ordem social|seguridade social|saude|educacao|assistencia social"),
+        ("Remédios constitucionais", r"remedios constitucionais|habeas corpus|habeas data|mandado"),
+    ],
+    "Direito Administrativo": [
+        ("Licitações e contratos (Lei 14.133/2021)", r"licitac|14 ?133|pregao|dispensa|inexigibilidade|contrato administrativo|edital"),
+        ("Improbidade administrativa (Lei 8.429/1992)", r"improbidade|8 ?429|enriquecimento ilicito"),
+        ("Servidores públicos (Lei 8.112/1990)", r"8 ?112|servidor|estagio probatorio|processo administrativo disciplinar|\bpad\b|sindicancia|demissao|exoneracao"),
+        ("Atos administrativos", r"ato administrativo|anulacao|revogacao|convalidacao|discricionari|vinculado|motivo|objeto|competencia.*ato"),
+        ("Poderes administrativos", r"poder (de policia|disciplinar|hierarquico|regulamentar|vinculado|discricionario)|abuso de poder|desvio de finalidade"),
+        ("Princípios da Administração Pública", r"principios da administracao|legalidade|impessoalidade|moralidade|publicidade|eficiencia"),
+        ("Responsabilidade civil do Estado", r"responsabilidade (civil )?do estado|dano moral|teoria do risco|regresso"),
+        ("Processo administrativo (Lei 9.784/1999)", r"processo administrativo|9 ?784|recurso administrativo|contraditorio|ampla defesa"),
+        ("Acesso à informação (LAI)", r"acesso a informacao|\blai\b|12 ?527|sigilo|transparencia"),
+        ("LGPD e proteção de dados", r"\blgpd\b|13 ?709|dado pessoal|titular de dados|controlador"),
+        ("Serviços públicos e concessões", r"servico publico|concessao|permissao|autorizacao|agencia reguladora"),
+        ("Bens públicos", r"bens publicos|desafetacao|uso comum do povo|dominical"),
+        ("Organização administrativa", r"administracao (direta|indireta)|autarquia|fundacao publica|empresa publica|sociedade de economia mista|desconcentracao|descentralizacao"),
+        ("Intervenção na propriedade e desapropriação", r"desapropriacao|servidao administrativa|requisicao|tombamento|limitacao administrativa"),
+    ],
+    "Direitos Humanos": [
+        ("Convenção Americana e Sistema Interamericano", r"convencao americana|pacto de san jose|interamerican|corte interamericana|comissao interamericana"),
+        ("Declaração Universal e tratados de direitos humanos", r"declaracao universal|\bdudh\b|tratado.*direitos humanos|pacto internacional"),
+        ("Fundamentos e gerações de direitos humanos", r"geracoes de direitos|dimensoes de direitos|fundamentos dos direitos humanos|dignidade da pessoa humana"),
+        ("Direitos humanos na Constituição", r"prevalencia dos direitos humanos|art\.? 4|tratados.*equivalentes a emendas|art\.? 5.*paragrafo 3"),
+    ],
+    "Direito da Criança e do Adolescente": [
+        ("ECA — proteção integral e prioridade absoluta", r"protecao integral|prioridade absoluta|melhor interesse"),
+        ("ECA — direitos fundamentais", r"direito a vida|direito a saude|educacao|convivencia familiar|adocao|guarda|tutela"),
+        ("ECA — medidas socioeducativas e SINASE", r"medida socioeducativa|internacao|semiliberdade|liberdade assistida|sinase|12 ?594|ato infracional"),
+        ("ECA — medidas de proteção e Conselho Tutelar", r"medida de protecao|conselho tutelar|acolhimento"),
+        ("ECA — trabalho, idade e conceito", r"trabalho infantil|aprendiz|conceito de crianca|adolescente.*12|idade"),
+    ],
+    "Direito do Idoso": [
+        ("Estatuto do Idoso — prioridade e conceito", r"prioridade|pessoa idosa|60 anos|80 anos|10 ?741|estatuto d[ao] (pessoa )?idos"),
+        ("Estatuto do Idoso — saúde e assistência", r"saude|medicamento|assistencia social|\bbpc\b|beneficio de prestacao continuada"),
+        ("Estatuto do Idoso — transporte e gratuidade", r"transporte|gratuidade|assento|vaga"),
+        ("Estatuto do Idoso — violência e crimes", r"violencia|crime|maus tratos|abandono|apropriacao"),
+    ],
+    "Direito da Pessoa com Deficiência": [
+        ("LBI — conceito e avaliação biopsicossocial", r"conceito de deficiencia|avaliacao biopsicossocial|impedimento|13 ?146|\blbi\b|estatuto da pessoa com deficiencia"),
+        ("LBI — acessibilidade e inclusão", r"acessibilidade|inclusao|barreira|desenho universal|tecnologia assistiva"),
+        ("LBI — educação, saúde e trabalho", r"educacao inclusiva|atendimento educacional|habilitacao|reabilitacao|trabalho|reserva de vagas|cotas"),
+        ("LBI — capacidade, curatela e tomada de decisão apoiada", r"curatela|tomada de decisao apoiada|capacidade civil|interdicao"),
+    ],
+    "Direito da Mulher": [
+        ("Lei Maria da Penha — medidas protetivas", r"medida protetiva|afastamento do lar|proibicao de contato"),
+        ("Lei Maria da Penha — âmbito e formas de violência", r"maria da penha|11 ?340|violencia (domestica|fisica|psicologica|sexual|patrimonial|moral)|feminicidio"),
+        ("Lei Maria da Penha — procedimento e competência", r"juizado|delegacia|inquerito|renuncia|representacao"),
+        ("Direitos da mulher e igualdade de gênero", r"igualdade de genero|direitos da mulher|discriminacao contra a mulher"),
+    ],
+    "Direito da Pessoa em Situação de Rua": [
+        ("Decreto 7.053/2009 — conceito e princípios", r"7 ?053|situacao de rua|populacao de rua|politica nacional.*rua"),
+        ("Direitos e atendimento à população em situação de rua", r"acolhimento|abordagem social|centro pop|atendimento.*rua"),
+    ],
+}
+_REGRAS_C = {d: [(nome, re.compile(p)) for nome, p in regras]
+             for d, regras in _REGRAS_ASSUNTO.items()}
+
+
+def classificar_questao(subject, topic, statement, explanation=""):
+    """(disciplina, assunto, evidencia) ou None se incerta. Não grava nada."""
+    disc_atual = C.disciplina_canonica(subject)
+    if C.fora_do_edital_dpe(subject):
+        return None  # fora do edital: não toca, não usa como destino
+    fonte = _indice_fontes().get(C.norm(statement))
+    if fonte:
+        disc, top, origem = fonte
+        # Fonte só manda se não contradiz disciplina real já gravada.
+        if disc_atual in C.EDITAL and disc != disc_atual:
+            pass
+        else:
+            return disc, top, f"fonte:{origem}"
+    disc = disc_atual if disc_atual in C.EDITAL else C.classificar(subject, topic, statement)
+    if disc not in C.EDITAL:
+        return None
+    # Enunciado manda: comentário só desempata quando o enunciado não diz
+    # o assunto (comentário cita lei/artigo vizinho e já gerou troca).
+    for texto in (C.norm(statement), C.norm(f"{statement or ''} {explanation or ''}")):
+        for nome, pad in _REGRAS_C.get(disc, []):
+            if pad.search(texto):
+                return disc, nome, "regra:assunto"
+    return None
+
+
+def _contagens(db: Session) -> dict:
+    qs = (db.query(Question)
+          .filter(Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+          .all())
+    a_class = [q for q in qs
+               if C.topico_canonico(q.subject, q.topic) == C.A_CLASSIFICAR
+               and not C.fora_do_edital_dpe(q.subject)]
+    return {
+        "total": len(qs),
+        "a_classificar": len(a_class),
+        "por_disciplina": dict(Counter(C.disciplina_canonica(q.subject) for q in qs)),
+        "a_classificar_por_disciplina": dict(
+            Counter(C.disciplina_canonica(q.subject) for q in a_class)),
+        "_a_classificar_ids": [q.id for q in a_class],
+    }
+
+
+def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
+    """Classifica em lotes com snapshot prévio. aplicar=False só simula."""
+    antes = _contagens(db)
+    alvos = (db.query(Question)
+             .filter(Question.id.in_(antes.pop("_a_classificar_ids") or [0]))
+             .order_by(Question.id).all())
+    classificadas = Counter()
+    por_evidencia = Counter()
+    incertas: list[int] = []
+    amostra: list[dict] = []
+    pendentes = 0
+    for q in alvos:
+        resultado = classificar_questao(q.subject, q.topic, q.statement, q.explanation)
+        if not resultado:
+            incertas.append(q.id)
+            continue
+        disc, top, evidencia = resultado
+        classificadas[disc] += 1
+        por_evidencia[evidencia] += 1
+        if len(amostra) < 15:
+            amostra.append({"id": q.id, "disciplina": disc, "assunto": top,
+                            "evidencia": evidencia,
+                            "enunciado": (q.statement or "")[:140]})
+        if aplicar:
+            db.add(ClassificacaoBackup(
+                question_id=q.id, owner_id=q.owner_id,
+                subject_antes=q.subject or "", topic_antes=q.topic or "",
+                subject_depois=disc, topic_depois=top, evidencia=evidencia,
+                criado_em=datetime.utcnow()))
+            q.subject, q.topic = disc, top
+            pendentes += 1
+            if pendentes >= lote:
+                db.commit()
+                pendentes = 0
+    if aplicar and pendentes:
+        db.commit()
+    depois = _contagens(db)
+    depois.pop("_a_classificar_ids", None)
+    relatorio = {
+        "aplicado": aplicar,
+        "antes": antes,
+        "depois": depois,
+        "classificadas": sum(classificadas.values()),
+        "classificadas_por_disciplina": dict(classificadas),
+        "por_evidencia": dict(por_evidencia),
+        "incertas": len(incertas),
+        "incertas_ids": incertas[:100],
+        "amostra": amostra,
+        "total_igual": antes["total"] == depois["total"],
+        "executado_em": datetime.utcnow().isoformat() + "Z",
+    }
+    if aplicar:
+        linha = db.get(ClassificacaoRelatorio, 1) or ClassificacaoRelatorio(id=1)
+        # amostra com enunciado não vai para o relatório guardado/exposto
+        guardado = {k: v for k, v in relatorio.items() if k != "amostra"}
+        linha.dados = json.dumps(guardado, ensure_ascii=False)
+        linha.criado_em = datetime.utcnow()
+        db.add(linha)
+        db.commit()
+    return relatorio
+
+
+def relatorio_guardado(db: Session) -> dict | None:
+    linha = db.get(ClassificacaoRelatorio, 1)
+    if not linha or not linha.dados:
+        return None
+    try:
+        return json.loads(linha.dados)
+    except Exception:
+        return None
