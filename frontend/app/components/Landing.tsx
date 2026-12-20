@@ -66,11 +66,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
-  const temData = !!concurso?.dataProva;
-  const dias = concurso?.dataProva ? Math.max(0, Math.ceil(
-    (new Date(`${concurso.dataProva}T08:00:00-03:00`).getTime() - Date.now()) / 86400000)) : 0;
-  const dataProvaTexto = temData ? new Date(`${concurso!.dataProva}T12:00:00-03:00`)
-    .toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const dataProva = concurso?.dataProva || "2027-02-28";
+  const temData = true;
+  const dias = Math.max(0, Math.ceil(
+    (new Date(`${dataProva}T08:00:00-03:00`).getTime() - Date.now()) / 86400000));
+  const dataProvaTexto = new Date(`${dataProva}T12:00:00-03:00`)
+    .toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
   return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
