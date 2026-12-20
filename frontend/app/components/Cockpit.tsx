@@ -628,8 +628,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="group flex h-full min-h-[92px] w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
-        <ScoreAnel score={t.score} status={t.status} tamanho={56} />
+        className="group flex min-h-[84px] w-full min-w-0 items-center gap-3 self-start rounded-2xl border border-slate-200/70 bg-white p-3.5 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
+        <ScoreAnel score={t.score} status={t.status} tamanho={48} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="titulo-assunto text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900" title={titulo}>
             {titulo}
@@ -669,11 +669,21 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       const arr = mapa.get(t.disciplina) || [];
       arr.push(t); mapa.set(t.disciplina, arr);
     });
-    return [...mapa.entries()].map(([disciplina, topicos]) => ({
-      disciplina, topicos,
-      questoes: topicos.reduce((n, t) => n + t.questoes, 0),
-      total: classificados.filter((t) => t.disciplina === disciplina).length,
-    }));
+    return [...mapa.entries()].map(([disciplina, topicos]) => {
+      const todos = classificados.filter((t) => t.disciplina === disciplina);
+      return {
+        disciplina, topicos,
+        // "questoes" é só dos tópicos exibidos nesta carga; o total da
+        // disciplina vai separado para o cabeçalho não parecer divergente
+        // do filtro (ex.: 36 exibidas x 346 na disciplina).
+        questoes: topicos.reduce((n, t) => n + t.questoes, 0),
+        total: todos.length,
+        totalQuestoes: todos.reduce((n, t) => n + t.questoes, 0),
+        questoesSemAssunto: semClasse
+          .filter((t) => t.disciplina === disciplina)
+          .reduce((n, t) => n + t.questoes, 0),
+      };
+    });
   })();
 
   if (abrindoTopico && !detalhe) return (
@@ -936,10 +946,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       const daDisc = listaEfetiva.filter(t => t.disciplina === d.disciplina);
       const classif = daDisc.filter(t => !ehNaoClassificado(t.topico));
       const semAssunto = daDisc.filter(t => ehNaoClassificado(t.topico));
+      const totalQuestoes = daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0);
+      const semAssuntoQ = semAssunto.reduce((n, t) => n + t.questoes, 0);
       return { ...d,
         topicos: classif.length || d.topicos || 0,
-        questoes: daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0),
-        questoesSemAssunto: semAssunto.reduce((n, t) => n + t.questoes, 0) };
+        questoes: totalQuestoes,
+        questoesClassificadas: Math.max(0, totalQuestoes - semAssuntoQ),
+        questoesSemAssunto: semAssuntoQ };
     });
   const criarNova = () => {
     const d = novaDisciplina.trim(), t = novoTopico.trim();
@@ -972,6 +985,14 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
               As disciplinas do edital já vêm prontas, com score dos seus
               tópicos. Fracos primeiro; sem prática, sem score inventado.
+            </p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+              Como ler as contagens: <strong>tópico</strong> é um assunto do
+              edital; <strong>questão com assunto</strong> já entra num
+              tópico; <strong>questão a classificar</strong> ainda não tem
+              assunto etiquetado. Os totais desta tela são do filtro atual —
+              na primeira carga só parte dos tópicos aparece (o restante
+              entra no “Mostrar mais”).
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -1038,9 +1059,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
                   {rotuloDisciplina(d.disciplina)} ({d.topicos > 0
-                    ? `${d.topicos} ${plural(d.topicos,"tópico","tópicos")} · ${d.questoes} ${plural(d.questoes,"questão","questões")}`
+                    ? `${d.topicos} ${plural(d.topicos,"tópico do edital","tópicos do edital")} · ${d.questoes} ${plural(d.questoes,"questão no total","questões no total")} (${d.questoesClassificadas} com assunto${d.questoesSemAssunto ? ` · ${d.questoesSemAssunto} a classificar` : ""})`
                     : d.questoes > 0
-                    ? `${d.questoes} ${plural(d.questoes,"questão","questões")} · a classificar`
+                    ? `${d.questoes} ${plural(d.questoes,"questão","questões")} ainda a classificar (sem assunto)`
                     : "sem questões"}
                   {d.score_medio !== null && d.score_medio !== undefined ? ` · score ${d.score_medio}` : ""})
                 </option>
@@ -1054,7 +1075,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico","tópicos")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar`:""}`}
+            {carregando ? "Carregando…" : `${classificados.length} ${plural(classificados.length,"tópico com assunto","tópicos com assunto")} · ${classificados.reduce((n,t)=>n+t.questoes,0)} ${plural(classificados.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1090,6 +1111,12 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             </div>
           : <div className="space-y-4">
               {classificados.length > 0 && <>
+                {classificados.length > limite && (
+                  <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-xs font-medium leading-5 text-violet-900" role="status">
+                    Carga parcial neste filtro: exibindo {Math.min(limite, classificados.length)} de {classificados.length} tópicos com assunto
+                    {" "}em {gruposTopicos.length} de {new Set(classificados.map((t) => t.disciplina)).size} {plural(new Set(classificados.map((t) => t.disciplina)).size,"disciplina","disciplinas")}.
+                    As contagens de cada seção separam o que está exibido do total da disciplina; toque em “Mostrar mais” para carregar o restante.
+                  </p>)}
                 <div className="space-y-6">
                   {gruposTopicos.map((g) => (
                     <section key={g.disciplina} aria-label={g.disciplina}>
@@ -1097,11 +1124,14 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
                         <span className="text-xs font-medium text-slate-500">
-                          {g.topicos.length}{g.total > g.topicos.length ? ` de ${g.total}` : ""} {plural(g.total,"tópico","tópicos")} · {g.questoes} {plural(g.questoes,"questão","questões")}
+                          {g.total > g.topicos.length
+                            ? <>exibindo {g.topicos.length} de {g.total} {plural(g.total,"tópico","tópicos")} nesta carga · {g.questoes} {plural(g.questoes,"questão","questões")} nos exibidos · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>
+                            : <>{g.total} {plural(g.total,"tópico","tópicos")} · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>}
+                          {g.questoesSemAssunto > 0 && <> · {g.questoesSemAssunto} a classificar</>}
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
-                      <div className="grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                         {g.topicos.map((t) => cardTopico(t))}
                       </div>
                     </section>))}
@@ -1109,7 +1139,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 {classificados.length > limite &&
                   <button onClick={() => setLimite((n) => n + 60)}
                     className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
-                    Mostrar mais {Math.min(60, classificados.length - limite)} de {classificados.length} tópicos
+                    Mostrar mais {Math.min(60, classificados.length - limite)} tópicos ({Math.min(limite, classificados.length)} de {classificados.length} exibidos nesta carga)
                   </button>}
               </>}
               {semClasse.length > 0 && (
@@ -1118,7 +1148,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     <div className="min-w-0">
                       <h2 className="font-bold text-slate-900">Assuntos a classificar</h2>
                       <p className="mt-0.5 text-sm leading-6 text-slate-600">
-                        {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado. Ficam recolhidos para não esconder os tópicos do edital.
+                        {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado — por isso não entram na contagem de tópicos nem nas questões com assunto acima. Ficam recolhidos para não esconder os tópicos do edital.
                       </p>
                     </div>
                     {!(buscando || filtroDisciplina !== "todas") &&
@@ -1128,7 +1158,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     </button>}
                   </div>
                   {(mostrarSemClasse || buscando || filtroDisciplina !== "todas") &&
-                    <div className="mt-3 grid grid-cols-1 items-stretch gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="mt-3 grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                       {semClasse.map((t) => cardTopico(t, true))}
                     </div>}
                 </section>)}
