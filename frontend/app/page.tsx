@@ -1775,7 +1775,7 @@ export default function Home() {
      <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16o</span></span>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">v17.16p</span></span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -2122,8 +2122,7 @@ export default function Home() {
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-start justify-between gap-3">
      <div><h1 className="titulo-tela titulo-conteudo">Estatísticas</h1>
-     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta (<b>{usuario.email}</b>), em qualquer aparelho.</>:<>Você está como visitante: o progresso fica vinculado a este navegador e não aparece em outro aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
-     <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={14}/> Limpar meu progresso</button>
+     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta, em qualquer aparelho.</>:<>Você está como visitante: o progresso fica vinculado a este navegador e não aparece em outro aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
     </div>
     {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
     {apiStats && apiStats.attempts===0 && <p role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Ainda sem respostas registradas. Responda uma sessão em <button className="font-semibold underline" onClick={()=>setView("resolver")}>Questões</button> e os indicadores e gráficos aparecem aqui com dados reais.</p>}
@@ -2134,16 +2133,16 @@ export default function Home() {
        <div className="kpi-rotulo">{r}</div>
       </div>)}
     </div>
-    <div className="grid gap-4 lg:grid-cols-3">
-     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Responda questões para ver acertos e erros.":"Carregando…"}/>
+    <div className="grid items-start gap-4 lg:grid-cols-3">
+     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Sem respostas ainda. Responda em Questões e o gráfico nasce aqui.":"Carregando…"}/>
      <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
-     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Ainda sem erros registrados.":"Carregando…"}/>
+     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Nenhum erro registrado. Quando errar, a disciplina aparece aqui.":"Carregando…"}/>
     </div>
     <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>
     <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
     <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
      <p className="mt-0.5 text-xs text-slate-500">Escala de 0 a 100%. Faixas: abaixo de 50% reforçar · 50–69% em construção · 70% ou mais firme.</p>
-     {!apiStats||apiStats.by_subject.length===0?<p className="mt-3 text-sm text-slate-500">Responda questões para ver seu desempenho por disciplina.</p>
+     {!apiStats||apiStats.by_subject.length===0?<p className="mt-2 text-sm leading-6 text-slate-500">Ainda sem respostas por disciplina. <button className="font-semibold text-blue-600 underline" onClick={()=>setView("resolver")}>Responder questões</button> e as barras aparecem aqui.</p>
      :<div className="mt-4 space-y-3">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
        const faixa=p<50?"bg-red-500":p<70?"bg-amber-500":"bg-emerald-500";
        const rotulo=p<50?"reforçar":p<70?"em construção":"firme";
@@ -2157,6 +2156,10 @@ export default function Home() {
        </div>; })}
       <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-400" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
      </div>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/60 px-4 py-3">
+     <p className="min-w-0 text-xs leading-5 text-slate-500"><b className="text-slate-700">Gerenciar progresso.</b> Limpar apaga respostas e desempenho {usuario?"da conta, em todos os aparelhos":"neste aparelho"} — pede confirmação antes e não apaga as questões do acervo.</p>
+     <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={13}/> Limpar meu progresso</button>
+    </div>
    </>}
 
    </section>
