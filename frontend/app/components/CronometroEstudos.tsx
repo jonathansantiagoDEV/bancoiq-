@@ -1477,7 +1477,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
       <div className="flex items-center gap-2 px-3 py-0 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
-          <div className="hidden text-[11px] font-semibold uppercase leading-3 tracking-wider text-slate-600 dark:text-slate-200 sm:block">
+          <div className="sr-only">
             Para estudar
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
