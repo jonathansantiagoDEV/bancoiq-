@@ -1909,3 +1909,92 @@ html.dark .menu-item:not(.ativo):hover{background-color:rgba(139,92,246,.10);}
   .entrada-cartao .conta-secao button,.entrada-cartao .conta-secao label[role="button"]{
     border-radius:12px;font-size:13.5px;}
 }
+
+/* v17.18v: Perfil premium de verdade (John: "melhorou o que aqui?").
+   Sem titulo/textos repetidos, KPI em faixa unica com divisores,
+   Meu concurso visivel logo abaixo, botoes proporcionais, icones
+   finos pequenos. Claro e escuro; nenhuma funcao removida. */
+.perfil-selo{display:inline-flex;align-items:center;gap:5px;margin-top:4px;
+  font-size:11px;font-weight:600;color:#047857;}
+.perfil-selo-ponto{width:6px;height:6px;border-radius:999px;background:#10b981;}
+html.dark .perfil-selo{color:#6ee7b7;}
+.perfil-abas{background:rgba(100,116,139,.10);border-radius:14px;padding:3px;}
+html.dark .perfil-abas{background:rgba(255,255,255,.06);}
+.perfil-abas .menu-item{border-radius:11px;background:transparent;}
+.perfil-abas .menu-item.ativo{background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.10);}
+html.dark .perfil-abas .menu-item.ativo{background:rgba(139,92,246,.28);box-shadow:none;}
+.perfil-sair{border:0;background:transparent;}
+.perfil-kpis{display:grid;grid-template-columns:repeat(4,1fr);
+  border:1px solid rgba(100,116,139,.18);border-radius:16px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(139,92,246,.05),transparent);}
+html.dark .perfil-kpis{border-color:rgba(255,255,255,.09);
+  background:linear-gradient(180deg,rgba(139,92,246,.12),transparent);}
+.perfil-kpi{padding:12px 4px 10px;text-align:center;min-width:0;}
+.perfil-kpi+.perfil-kpi{border-left:1px solid rgba(100,116,139,.14);}
+html.dark .perfil-kpi+.perfil-kpi{border-left-color:rgba(255,255,255,.07);}
+.perfil-kpi-valor{font-size:19px;font-weight:800;line-height:1.1;
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#0f172a;}
+html.dark .perfil-kpi-valor{color:#f1f5f9;}
+.perfil-kpi-rotulo{margin-top:3px;font-size:9.5px;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;color:#64748b;white-space:nowrap;}
+html.dark .perfil-kpi-rotulo{color:#9db0ca;}
+.perfil-concurso{position:relative;border-radius:16px;padding:14px 16px;
+  background:linear-gradient(135deg,rgba(124,58,237,.14),rgba(37,99,235,.08));
+  border:1px solid rgba(124,58,237,.22);}
+html.dark .perfil-concurso{background:linear-gradient(135deg,rgba(124,58,237,.30),rgba(37,99,235,.16));
+  border-color:rgba(167,139,250,.35);}
+.perfil-concurso-topo{display:flex;align-items:center;gap:7px;}
+.perfil-concurso-icone{display:grid;place-items:center;width:24px;height:24px;
+  border-radius:8px;background:#7c3aed;color:#fff;}
+.perfil-concurso-rotulo{font-size:10.5px;font-weight:800;letter-spacing:.09em;
+  text-transform:uppercase;color:#6d28d9;}
+html.dark .perfil-concurso-rotulo{color:#c4b5fd;}
+.perfil-concurso-nome{margin-top:8px;font-size:15px;font-weight:700;
+  line-height:1.35;color:#0f172a;padding-right:86px;}
+html.dark .perfil-concurso-nome{color:#f8fafc;}
+.perfil-concurso-nota{margin-top:3px;font-size:11.5px;color:#92400e;}
+html.dark .perfil-concurso-nota{color:#fcd34d;}
+.perfil-concurso-botao{position:absolute;right:12px;bottom:12px;
+  display:inline-flex;align-items:center;gap:2px;min-height:36px;
+  padding:7px 12px;border-radius:999px;border:0;cursor:pointer;
+  background:#7c3aed;color:#fff;font-size:12.5px;font-weight:700;}
+.perfil-concurso-botao:hover{background:#6d28d9;}
+.perfil-dados{padding-top:2px;}
+.perfil-campo-rotulo{display:block;font-size:12px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;color:#64748b;}
+html.dark .perfil-campo-rotulo{color:#9db0ca;}
+.perfil-nome-linha{margin-top:7px;display:flex;gap:8px;align-items:stretch;}
+.perfil-input{flex:1;min-width:0;min-height:44px;border-radius:12px;
+  border:1px solid rgba(100,116,139,.28);padding:10px 14px;
+  font-size:15px;font-weight:600;color:#0f172a;background:transparent;
+  text-transform:none;letter-spacing:normal;}
+html.dark .perfil-input{border-color:rgba(255,255,255,.16);color:#f1f5f9;}
+.perfil-input:focus{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
+.perfil-salvar{display:inline-flex;align-items:center;gap:5px;min-height:44px;
+  padding:10px 16px;border-radius:12px;border:0;cursor:pointer;
+  background:#7c3aed;color:#fff;font-size:13.5px;font-weight:700;white-space:nowrap;}
+.perfil-salvar:hover:not(:disabled){background:#6d28d9;}
+.perfil-salvar:disabled{background:rgba(16,185,129,.14);color:#047857;cursor:default;}
+html.dark .perfil-salvar:disabled{background:rgba(16,185,129,.18);color:#6ee7b7;}
+.perfil-linhas{margin-top:14px;}
+.perfil-linhas>div{display:flex;justify-content:space-between;align-items:baseline;
+  gap:16px;padding:9px 0;border-bottom:1px solid rgba(100,116,139,.13);}
+html.dark .perfil-linhas>div{border-bottom-color:rgba(255,255,255,.07);}
+.perfil-linhas dt{font-size:12.5px;color:#64748b;flex-shrink:0;}
+html.dark .perfil-linhas dt{color:#9db0ca;}
+.perfil-linhas dd{font-size:13px;font-weight:600;color:#1e293b;
+  text-align:right;word-break:break-all;}
+html.dark .perfil-linhas dd{color:#e2e8f0;}
+.perfil-foto-acoes{margin-top:14px;display:flex;align-items:center;gap:14px;}
+.perfil-foto-botao{display:inline-flex;align-items:center;gap:6px;min-height:40px;
+  padding:8px 14px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(124,58,237,.4);color:#6d28d9;
+  font-size:13px;font-weight:700;background:transparent;}
+html.dark .perfil-foto-botao{color:#c4b5fd;border-color:rgba(167,139,250,.45);}
+.perfil-foto-remover{min-height:40px;padding:8px 4px;border:0;background:transparent;
+  cursor:pointer;font-size:13px;font-weight:600;color:#94a3b8;}
+.perfil-foto-remover:hover{color:#dc2626;}
+@media(max-width:639px){
+  .perfil-kpi-valor{font-size:17px;}
+  .perfil-concurso-nome{font-size:14px;padding-right:78px;}
+}

@@ -1655,73 +1655,67 @@ export default function Home() {
        <div className="min-w-0">
         <div className="line-clamp-2 break-words text-sm font-extrabold capitalize leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
         <div className="break-words text-xs leading-snug text-slate-600" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</div>
-        <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Grátis no acesso atual</span>
+        <span className="perfil-selo"><span aria-hidden className="perfil-selo-ponto"/>Grátis no acesso atual</span>
        </div>
       </div>
-      <nav aria-label="Seções da conta" className="mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
+      <nav aria-label="Seções da conta" className="perfil-abas mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
        {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
          className={`menu-item flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${contaSecao===id?"ativo":""}`}>
-         <Icon size={18} className="shrink-0"/><span className="menu-nome max-w-full break-words text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
+         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome max-w-full break-words text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>
       <div className="mt-3 space-y-2 sm:mt-4">
-       <button onClick={sair} className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100 sm:justify-start sm:border-0"><LogOut size={18}/> Sair da conta</button>
+       <button onClick={sair} className="perfil-sair flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-500 transition hover:bg-slate-100 sm:justify-start"><LogOut size={15} strokeWidth={1.8}/> Sair da conta</button>
       </div>
      </aside>
 
      {/* conteúdo da seção */}
      <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-7">
-      <div className="flex items-start justify-between gap-3">
-       <div>
-        <h3 className="text-xl font-extrabold tracking-tight text-slate-900">
-         {contaSecao==="perfil"?"Perfil":contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":"Aparência"}</h3>
-        <p className="mt-1 text-sm text-slate-500">
-         {contaSecao==="perfil"?"Foto, nome e seus números de estudo."
-          :contaSecao==="acesso"?"Tudo liberado, sem plano e sem compra."
+      {contaSecao!=="perfil" && <div>
+        <h3 className="text-lg font-extrabold tracking-tight text-slate-900">
+         {contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":"Aparência"}</h3>
+        <p className="mt-0.5 text-[13px] text-slate-500">
+         {contaSecao==="acesso"?"Tudo liberado, sem plano e sem compra."
           :contaSecao==="armazenamento"?"Uso real dos seus dados, medido neste aparelho e na conta."
           :"Tema, cor, luz azul, módulos e recolhimento automático."}</p>
-       </div>
-      </div>
+      </div>}
 
       {contaMsg && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">{contaMsg}</p>}
       {contaSecao==="perfil" && <div className="mt-5 space-y-4">
-       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        {([[apiStats?fmtNum(apiStats.attempts):"—","respostas registradas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","taxa de acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:"—","tempo médio por questão"],[revisoesVencidas??"—","revisões vencidas"]] as const).map(([v,r])=>
-         <div key={r} className="conta-secao kpi-card rounded-2xl p-3 sm:p-4">
-          <div className="text-lg font-extrabold leading-tight tabular-nums text-slate-900 sm:text-xl">{v}</div>
-          <div className="mt-0.5 text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-500 sm:mt-1 sm:text-[11px]">{r}</div>
+       <div className="perfil-kpis" aria-label="Seus números de estudo">
+        {([[apiStats?fmtNum(apiStats.attempts):"—","Respostas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:"—","Acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:"—","Tempo médio"],[revisoesVencidas??"—","Revisões"]] as const).map(([v,r])=>
+         <div key={r} className="perfil-kpi">
+          <div className="perfil-kpi-valor">{v}</div>
+          <div className="perfil-kpi-rotulo">{r}</div>
          </div>)}
        </div>
-       {apiStats && !apiStats.attempts && <p className="text-xs leading-5 text-slate-500">Conta sem respostas ainda.</p>}
-       <p className="text-xs font-medium leading-5 text-slate-600">Contadores das respostas registradas.</p>
-       <section className="conta-secao rounded-2xl p-4 sm:p-5">
-        <label className="block text-sm font-semibold text-slate-700">Nome
-         <span className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-          <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="min-h-[44px] w-full min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-base sm:text-sm"/>
-          <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="min-h-[44px] w-full shrink-0 rounded-full bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-emerald-100 disabled:text-emerald-800 disabled:opacity-100 sm:w-auto">{salvandoNome?"Salvando…":nomeConta.trim()===(usuario.nome||"")?"Nome salvo":"Salvar nome"}</button>
+       <section className="perfil-concurso">
+        <div className="perfil-concurso-topo"><span className="perfil-concurso-icone"><Target size={15} strokeWidth={1.8}/></span><span className="perfil-concurso-rotulo">Meu concurso</span></div>
+        <p className="perfil-concurso-nome">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova prevista em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
+        {concurso?.dataProva && <p className="perfil-concurso-nota">Confirme a data no edital oficial.</p>}
+        <button onClick={abrirConcurso} className="perfil-concurso-botao">{concurso?"Trocar":"Configurar"}<ChevronRight size={14} strokeWidth={2}/></button>
+       </section>
+       <section className="perfil-dados">
+        <label className="perfil-campo-rotulo">Nome
+         <span className="perfil-nome-linha">
+          <input type="text" autoComplete="name" maxLength={80} value={nomeConta} onChange={e=>setNomeConta(e.target.value)} placeholder="Como quer ser chamado" className="perfil-input"/>
+          <button onClick={salvarNomeConta} disabled={salvandoNome || nomeConta.trim()===(usuario.nome||"")} className="perfil-salvar">{salvandoNome?"Salvando…":nomeConta.trim()===(usuario.nome||"")?<><CheckCircle2 size={14}/> Salvo</>:"Salvar"}</button>
          </span>
         </label>
-        <dl className="mt-4 space-y-2 text-sm">
+        <dl className="perfil-linhas">
          <div className="grid gap-0.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-2"><dt className="text-slate-500">E-mail</dt><dd className="min-w-0 break-words font-semibold text-slate-800" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</dd></div>
          {usuario.criado_em && <div className="grid gap-0.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-2"><dt className="text-slate-500">Conta criada em</dt><dd className="font-semibold text-slate-800">{new Date(usuario.criado_em).toLocaleDateString("pt-BR")}</dd></div>}
         </dl>
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <div className="perfil-foto-acoes">
          <label role="button" tabIndex={enviandoFoto?-1:0} aria-disabled={enviandoFoto||undefined} aria-label={usuario.foto?"Trocar foto":"Adicionar foto de perfil"}
           onKeyDown={e=>{ if(!enviandoFoto&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); e.currentTarget.click(); } }}
-          className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-blue-600 px-2 py-2.5 text-center text-[13px] font-bold leading-tight text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:px-4 sm:text-sm ${usuario.foto?"":"col-span-2"} ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
-          {enviandoFoto ? "Enviando foto…" : usuario.foto ? "Trocar foto" : "Adicionar foto de perfil"}
+          className={`perfil-foto-botao ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+          <Camera size={14} strokeWidth={1.8}/>{enviandoFoto ? "Enviando…" : usuario.foto ? "Trocar foto" : "Adicionar foto"}
           <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
          </label>
-         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="flex min-h-[44px] items-center justify-center rounded-full border border-slate-300 px-2 py-2.5 text-center text-[13px] font-semibold leading-tight text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:px-4 sm:text-sm">Remover foto</button>}
+         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="perfil-foto-remover">Remover</button>}
         </div>
-        <p className="mt-2 text-xs leading-5 text-slate-500">Foto quadrada, até 15 MB.</p>
-       </section>
-       <section className="conta-secao rounded-2xl p-4 sm:p-5">
-        <div className="text-sm font-semibold text-slate-700">Meu concurso</div>
-        <p className="mt-1 text-sm text-slate-500">{concurso ? `${rotuloConcurso(concurso)}${concurso.banca?` · banca ${concurso.banca}`:""}${concurso.dataProva?` · prova prevista em ${concurso.dataProva.split("-").reverse().join("/")}`:""}` : "Nenhum concurso configurado ainda."}</p>
-        {concurso?.dataProva && <p className="mt-1 text-xs leading-5 text-amber-800">Confirme a data no edital oficial.</p>}
-        <button onClick={abrirConcurso} className="mt-3 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{concurso?"Trocar de concurso":"Configurar meu concurso"}</button>
        </section>
       </div>}
 
