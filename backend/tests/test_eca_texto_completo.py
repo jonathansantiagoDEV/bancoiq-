@@ -12,9 +12,9 @@ from app.services import lei_seca  # noqa: E402
 
 def test_eca_tem_marcador_do_artigo_final():
     entry = lei_seca.find_entry("eca")
-    assert entry["marker"] == "Art. 267"
+    assert entry["marker"].startswith("Art. 267. Esta Lei entra em vigor")
     # cópia cortada (como a de produção) não passa no marcador
-    cortada = "Art. 1º texto\nArt. 8º-A. Semana Nacional..."
+    cortada = "Art. 1º texto\nArt. 8º-A. Semana Nacional...\nArt. 267."
     assert entry["marker"] not in cortada
 
 

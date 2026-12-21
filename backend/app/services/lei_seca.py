@@ -28,7 +28,11 @@ CATALOG = [
         L("lc205-2024-pb", "Lei Complementar nº 205/2024 (Paraíba)", None, "Cole o link oficial ou o texto."),
         L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", None, "Cole o link oficial ou o texto."),
     ]},
-    {"group": "Conhecimentos Específicos", "subject": "Administração Pública aplicada às Defensorias", "topics": [
+    {"group": "Conhecimentos Gerais", "subject": "Conhecimentos Jurídicos e Institucionais", "topics": [
+        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Base institucional do edital; o mesmo texto integral da Legislação da Defensoria."), "marker": "Art. 250"},
+        L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"),
+    ]},
+    {"group": "Conhecimentos Específicos", "subject": "Administração Pública Aplicada às Defensorias", "topics": [
         {**L("lai", "Lei nº 12.527/2011 – Lei de Acesso à Informação", f"{P}/_ato2011-2014/2011/lei/l12527.htm"), "marker": "Art. 47"},
         {**L("lgpd", "Lei nº 13.709/2018 – LGPD", f"{P}/_ato2015-2018/2018/lei/l13709.htm"), "marker": "Art. 65"},
         L("l13460", "Lei nº 13.460/2017 – Direitos do usuário do serviço público", f"{P}/_ato2015-2018/2017/lei/l13460.htm"),
@@ -46,15 +50,23 @@ CATALOG = [
     {"group": "Conhecimentos Específicos", "subject": "Direitos Humanos", "topics": [
         L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"),
     ]},
-    {"group": "Conhecimentos Específicos", "subject": "Criança e Adolescente, Idoso, Pessoa com Deficiência, Mulher e Pop. em Situação de Rua", "topics": [
-        {**L("eca", "Lei nº 8.069/1990 – ECA", f"{P}/leis/l8069.htm"), "marker": "Art. 267"},
+    {"group": "Conhecimentos Específicos", "subject": "Direito da Criança e do Adolescente", "topics": [
+        {**L("eca", "Lei nº 8.069/1990 – ECA (texto integral até o art. 267)", f"{P}/leis/l8069.htm"), "marker": "Art. 267. Esta Lei entra em vigor"},
         L("sinase", "Lei nº 12.594/2012 – SINASE", f"{P}/_ato2011-2014/2012/lei/l12594.htm"),
+    ]},
+    {"group": "Conhecimentos Específicos", "subject": "Direito do Idoso", "topics": [
         L("pni", "Lei nº 8.842/1994 – Política Nacional do Idoso", f"{P}/leis/l8842.htm"),
         {**L("idoso", "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa", f"{P}/leis/2003/l10.741.htm"), "marker": "Art. 118"},
+    ]},
+    {"group": "Conhecimentos Específicos", "subject": "Direito da Pessoa com Deficiência", "topics": [
         L("l7853", "Lei nº 7.853/1989 – Apoio às pessoas com deficiência", f"{P}/leis/l7853.htm"),
-        {**L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência", f"{P}/_ato2015-2018/2015/lei/l13146.htm"), "marker": "Art. 127"},
+        {**L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência (LBI)", f"{P}/_ato2015-2018/2015/lei/l13146.htm"), "marker": "Art. 127"},
+    ]},
+    {"group": "Conhecimentos Específicos", "subject": "Direito da Mulher", "topics": [
         {**L("mdp", "Lei nº 11.340/2006 – Lei Maria da Penha", f"{P}/_ato2004-2006/2006/lei/l11340.htm"), "marker": "Art. 46"},
         L("l12845", "Lei nº 12.845/2013 – Atendimento a vítimas de violência sexual", f"{P}/_ato2011-2014/2013/lei/l12845.htm"),
+    ]},
+    {"group": "Conhecimentos Específicos", "subject": "Direito da Pessoa em Situação de Rua", "topics": [
         L("d7053", "Decreto nº 7.053/2009 – Política Nacional para a População em Situação de Rua", f"{P}/_ato2007-2010/2009/decreto/d7053.htm"),
     ]},
 ]

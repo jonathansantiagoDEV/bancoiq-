@@ -388,7 +388,7 @@ Fila do dia
                     <span className="font-semibold text-slate-900">{item.titulo}</span>
                     {item.score !== undefined && item.score !== null &&
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                        score {item.score}
+                        pontuação {item.score}
                       </span>}
                     <span className="flex items-center gap-1 text-xs text-slate-500">
                       <Clock3 size={14} /> ~{item.minutos} min
@@ -613,7 +613,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <span className="titulo-assunto text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900" title={titulo}>
             {titulo}
           </span>
-          <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-700">
             <span className={`rounded-full px-2 py-0.5 font-bold ${st.classe}`}>{st.rotulo}</span>
             <span>{t.questoes} {plural(t.questoes,"questão","questões")}</span>{ehCustom(t) && <span className="rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-800">personalizado</span>}
             {t.tentativas > 0
@@ -624,7 +624,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <span className={`block h-full rounded-full ${st.barra}`}
               style={{ width: `${t.taxa_acerto !== null ? Math.min(100, Math.max(0, t.taxa_acerto)) : t.questoes ? Math.round(t.respondidas / t.questoes * 100) : 0}%` }} />
           </span>
-          <span className="mt-1 block text-[11px] text-slate-400">
+          <span className="mt-1 block text-[11px] font-medium text-slate-600">
             {t.taxa_acerto !== null ? `${t.taxa_acerto}% de acerto nas tentativas`
               : t.questoes ? `${t.respondidas} de ${t.questoes} ${plural(t.questoes,"questão respondida","questões respondidas")}`
               : "sem questões neste tópico ainda"}
@@ -633,7 +633,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <span className="mt-1 text-xs">
               {t.revisao_vencidas > 0
                 ? <span className="font-bold text-red-600">{t.revisao_vencidas} {plural(t.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>
-                : <span className="text-slate-400">última prática em {fmtData(t.ultima_pratica)}</span>}
+                : <span className="font-medium text-slate-600">última prática em {fmtData(t.ultima_pratica)}</span>}
             </span>}
         </span>
         <ChevronRight size={18} className="shrink-0 text-slate-300 transition duration-200 group-hover:translate-x-0.5 group-hover:text-violet-600" />
@@ -890,7 +890,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             {detalhe.itens_revisao.length > 0 && (
               <div className="rounded-2xl bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <RotateCcw size={18} className="text-violet-600" /> Cards de revisão
+                  <RotateCcw size={18} className="text-violet-600" /> Cartões de revisão
                 </div>
                 <ul className="mt-3 space-y-2 text-sm">
                   {detalhe.itens_revisao.slice(0, 10).map((i) => (
@@ -969,7 +969,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               Como ler as contagens: <strong>tópico</strong> é um assunto do
               edital; <strong>questão com assunto</strong> já entra num
               tópico; <strong>questão a classificar</strong> ainda não tem
-              assunto etiquetado. Os totais desta tela são do filtro atual —
+              assunto etiquetado. Escopo: questões visíveis da sua conta
+              (as suas + acervo base ativado), sem arquivadas nem em
+              revisão de gabarito — por isso este número pode diferir de
+              relatórios internos da base. Os totais desta tela são do filtro atual —
               na primeira carga só parte dos tópicos aparece (o restante
               entra no “Mostrar mais”).
             </p>
@@ -1102,9 +1105,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   {gruposTopicos.map((g) => (
                     <section key={g.disciplina} aria-label={g.disciplina}>
                       <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina}>{sigla(g.disciplina)}</span>
+                        <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina} aria-label={`Sigla ${sigla(g.disciplina)}: ${g.disciplina}`}>{sigla(g.disciplina)}</span>
                         <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
-                        <span className="text-xs font-medium text-slate-500">
+                        <span className="text-xs font-semibold text-slate-700">
                           {g.total === 0
                             ? <>personalizado · fora da contagem do edital</>
                             : g.total > g.topicos.filter(t=>lista.some(x=>x.disciplina===t.disciplina&&x.topico===t.topico)).length

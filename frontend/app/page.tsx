@@ -116,8 +116,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Cartões de revisão", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Cartões de revisão",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 const fmtNum = (n:number) => n.toLocaleString("pt-BR");
@@ -127,10 +127,26 @@ const plural = (n:number, sing:string, plur:string) => `${fmtNum(n)} ${n===1?sin
 const nomeAmigavel = (nome?:string|null) => {
   if(!nome) return "Arquivo sem nome";
   const gabarito = /(^|[\s_\-])gabaritos?(?=[\s_\-.]|$)/i.test(nome);
+  const acentos: Record<string,string> = {
+    questao:"questão", questoes:"questões", portugues:"português",
+    legislacao:"legislação", defensoria:"defensoria", administrativo:"administrativo",
+    constitucional:"constitucional", simulado:"simulado", prova:"prova",
+    crianca:"criança", adolescente:"adolescente", deficiencia:"deficiência",
+    situacao:"situação", administracao:"administração", publica:"pública",
+    conhecimentos:"conhecimentos", juridicos:"jurídicos", instituicoes:"instituições",
+  };
+  const siglas = new Set(["fcc","dpe","pb","inss","eca","lbi","cdc","lgpd","lai","cf","lc"]);
   const limpo = nome.replace(/\.[a-z0-9]{2,5}$/i,"")
     .replace(/(^|[\s_\-])gabaritos?(?=[\s_\-]|$)/gi," ")
-    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final)\b/gi," ").replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
-  const base = limpo ? limpo.charAt(0).toUpperCase()+limpo.slice(1) : "Arquivo";
+    .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final)\b/gi," ")
+    .replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
+  const base = limpo ? limpo.split(" ").map((palavra,i)=>{
+    const chave = palavra.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if(siglas.has(chave)) return chave.toUpperCase();
+    const corrigida = acentos[chave] || palavra.toLowerCase();
+    return i===0 || !/^(de|da|do|das|dos|e|a|o)$/.test(corrigida)
+      ? corrigida.charAt(0).toUpperCase()+corrigida.slice(1) : corrigida;
+  }).join(" ") : "Arquivo";
   return gabarito ? `${base} (gabarito)` : base;
 };
 const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",ready:"importado",processing:"processando",pending:"aguardando",error:"com erro",failed:"com erro"} as Record<string,string>)[(st||"").toLowerCase()] || "importado";
@@ -249,6 +265,23 @@ export default function Home() {
  const [impAno,setImpAno] = useState("");
  const [impOrgao,setImpOrgao] = useState("");
  const [impCargo,setImpCargo] = useState("");
+ const [rascunhoImportar,setRascunhoImportar] = useState(false);
+ useEffect(()=>{ try{
+   const bruto = localStorage.getItem("bancoiq_importar_etiqueta_rascunho");
+   if(!bruto) return;
+   const r = JSON.parse(bruto);
+   if(r && (r.tipo||r.nivel||r.banca||r.ano||r.orgao||r.cargo)){
+     setImpTipo(r.tipo||""); setImpNivel(r.nivel||""); setImpBanca(r.banca||"");
+     setImpAno(r.ano||""); setImpOrgao(r.orgao||""); setImpCargo(r.cargo||"");
+     setRascunhoImportar(true);
+   }
+ }catch{} },[]);
+ useEffect(()=>{ try{
+   if(impTipo||impNivel||impBanca||impAno||impOrgao||impCargo)
+     localStorage.setItem("bancoiq_importar_etiqueta_rascunho", JSON.stringify({tipo:impTipo,nivel:impNivel,banca:impBanca,ano:impAno,orgao:impOrgao,cargo:impCargo}));
+   else localStorage.removeItem("bancoiq_importar_etiqueta_rascunho");
+ }catch{} },[impTipo,impNivel,impBanca,impAno,impOrgao,impCargo]);
+ const limparEtiquetaImportar = () => { limparEtiquetaImportar(); setRascunhoImportar(false); };
  const [busyId,setBusyId] = useState<number|null>(null);
  const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
  const [poolIds,setPoolIds] = useState<number[]|null>(null);
@@ -478,7 +511,13 @@ export default function Home() {
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
  const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
- const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]);
+ const semAssunto = (x:Question) => {
+   const norm = (v:string) => (v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+   const sem = ["","a classificar","nao classificado","nao classificada","sem classificacao","sem assunto","sem topico","geral","outros","outras","diversos"];
+   return sem.includes(norm(x.subject)) || sem.includes(norm(x.topic)) || norm(x.topic)===norm(x.subject);
+ };
+ const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
@@ -1310,6 +1349,12 @@ export default function Home() {
  const errMsg = (e:unknown) => e instanceof TypeError ? "Não consegui falar com o servidor agora. Ele pode estar acordando: espere 1 minuto e tente de novo — nada foi perdido." : (e instanceof Error ? e.message : "Falha na operação.");
  const upload = async () => {
    if(!files.length || uploading) return;
+   const extensoesOk = /\.(pdf|doc|docx|odt|rtf|txt|md|csv|html|htm|png|jpg|jpeg|webp|heic|heif|tif|tiff|bmp|gif)$/i;
+   const invalido = files.find(f=>!extensoesOk.test(f.name) && !f.type.startsWith("image/"));
+   if(invalido){ setUploadMessage(`Formato não aceito: ${nomeAmigavel(invalido.name)}. Envie PDF, Word, ODT, RTF, TXT, planilha CSV, HTML ou foto da questão.`); return; }
+   const grande = files.find(f=>f.size>40*1024*1024);
+   if(grande){ setUploadMessage(`Arquivo grande demais: ${nomeAmigavel(grande.name)} tem ${(grande.size/1024/1024).toFixed(1).replace(".",",")} MB. O limite é 40 MB por arquivo.`); return; }
+   if(impAno.trim() && !/^(19|20)\d{2}$/.test(impAno.trim())){ setUploadMessage("Confira o ano da prova: use 4 dígitos, por exemplo 2023, ou deixe em branco."); return; }
    setUploading(true); setUploadMessage(""); setUploadResults([]); setLastImport(null);
    // questões primeiro, "_gabarito" depois (o servidor aceita qualquer ordem, mas assim a mensagem fica mais clara)
    const isKey = (n:string) => /(^|[\s_\-])(gabaritos?|respostas?)([\s_\-.]|$)/i.test(n);
@@ -1398,10 +1443,11 @@ export default function Home() {
 
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, TXT ou foto com questões. O Editalize separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, ODT, RTF, TXT, CSV, HTML ou foto com questões (até 40 MB por arquivo). O Editalize separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
   <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo fica no seu banco pessoal{usuario?"":" de visitante, vinculado a este navegador"}. Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
-  <label className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word, TXT ou foto. Gabarito em arquivo separado? Envie junto, com “gabarito” no nome.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
+  {rascunhoImportar && <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><span><b>Rascunho restaurado:</b> a etiqueta abaixo veio de uma importação anterior neste aparelho. Confira antes de enviar.</span><button type="button" onClick={limparEtiquetaImportar} className="min-h-[44px] shrink-0 rounded-full border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-900">Limpar rascunho</button></div>}
+  <label role="button" tabIndex={uploading?-1:0} aria-label="Selecionar arquivos para importar" aria-disabled={uploading||undefined} onKeyDown={e=>{if(!uploading&&(e.key==="Enter"||e.key===" ")){e.preventDefault();document.getElementById("import-file-input")?.click();}}} className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word, ODT, RTF, TXT, CSV, HTML ou foto · até 40 MB por arquivo. Gabarito em arquivo separado? Envie junto, com “gabarito” no nome.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
   <div className="mt-4 rounded-xl border border-slate-200 p-3">
    <div className="text-sm font-bold text-slate-800">Etiqueta do material <span className="font-normal text-slate-500">(opcional)</span></div>
    <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Tipo de material">
@@ -1419,9 +1465,11 @@ export default function Home() {
     <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Ex.: TRT-13, DPE-PB" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
     <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Ex.: Técnico, Analista" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
    </div>
-   <p className="mt-2 text-xs leading-5 text-slate-500">Sem etiqueta, a importação funciona igual. Reenviar arquivo já importado só atualiza a etiqueta, sem duplicar.</p>
+   <p className="mt-2 text-xs leading-5 text-slate-500">Sem etiqueta, a importação funciona igual. Se o arquivo já estiver no acervo, ele é recusado sem duplicar questões e só completa etiqueta que estiver vazia — não sobrescreve a que já existe.</p>
   </div>
-  <button disabled={!file||uploading} onClick={upload} className="mt-3 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  <div className="pb-[calc(96px+env(safe-area-inset-bottom))] sm:pb-0">
+  <button disabled={!file||uploading} onClick={upload} className="mt-3 min-h-[48px] w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  </div>
   {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
     <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
     <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
@@ -1474,7 +1522,8 @@ export default function Home() {
      <label className="block text-sm font-semibold text-slate-700">Data da prova
       <input type="date" value={concursoForm.dataProva} onChange={e=>setConcursoForm(f=>({...f,dataProva:e.target.value}))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <label className="block text-sm font-semibold text-slate-700">Matérias do edital (uma por linha)
-      <textarea rows={5} value={concursoForm.materias} onChange={e=>setConcursoForm(f=>({...f,materias:e.target.value}))} placeholder={"Língua Portuguesa\nRaciocínio Lógico\nInformática"} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+      <span className="mt-0.5 block text-xs font-normal text-slate-500">{concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean).length} {concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean).length===1?"matéria informada":"matérias informadas"}.</span>
+      <textarea rows={5} value={concursoForm.materias} onChange={e=>setConcursoForm(f=>({...f,materias:e.target.value}))} placeholder={"Língua Portuguesa\nRaciocínio Lógico\nInformática"} aria-label="Matérias do edital, uma por linha" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="flex gap-2 pt-1">
       <button type="submit" className="flex-1 rounded-full bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">Salvar meu concurso</button>
       {concurso && <button type="button" onClick={()=>setConcursoAberto(false)} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>}
@@ -1499,18 +1548,14 @@ export default function Home() {
       <div className="flex items-center gap-3">
        <div className="relative shrink-0">
         <div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full bg-blue-600 text-lg font-extrabold text-white ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
-        <label title={usuario.foto?"Trocar foto":"Adicionar foto de perfil"} aria-label={usuario.foto?"Trocar foto":"Adicionar foto de perfil"}
-         role="button" tabIndex={0}
-         onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); e.currentTarget.click(); } }}
-         className={`absolute -bottom-1 -right-1 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+        <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200">
          <Camera size={14}/>
-         <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
-        </label>
+        </span>
        </div>
        <div className="min-w-0">
-        <div className="break-words text-sm font-extrabold capitalize leading-snug text-slate-900">{usuario.nome || "Minha conta"}</div>
-        <div className="break-all text-xs leading-snug text-slate-500">{usuario.email}</div>
-        <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Tudo grátis</span>
+        <div className="line-clamp-2 break-words text-sm font-extrabold capitalize leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
+        <div className="break-words text-xs leading-snug text-slate-600" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</div>
+        <span className="mt-1 inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Grátis no acesso atual</span>
        </div>
       </div>
       <nav aria-label="Seções da conta" className="mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
@@ -1549,6 +1594,7 @@ export default function Home() {
          </div>)}
        </div>
        {apiStats && !apiStats.attempts && <p className="text-xs leading-5 text-slate-500">Conta sem respostas ainda — os números começam do zero e sobem conforme você responde questões.</p>}
+       <p className="text-xs font-medium leading-5 text-slate-600">Estes contadores são das respostas oficiais registradas. Treino gerado por IA e cartões de revisão têm contadores próprios em Estatísticas e Cartões de revisão.</p>
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <label className="block text-sm font-semibold text-slate-700">Nome
          <span className="mt-1.5 flex flex-col gap-2 sm:flex-row">
@@ -1557,7 +1603,7 @@ export default function Home() {
          </span>
         </label>
         <dl className="mt-4 space-y-2 text-sm">
-         <div className="grid gap-0.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-2"><dt className="text-slate-500">E-mail</dt><dd className="min-w-0 break-all font-semibold text-slate-800">{usuario.email}</dd></div>
+         <div className="grid gap-0.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-2"><dt className="text-slate-500">E-mail</dt><dd className="min-w-0 break-words font-semibold text-slate-800" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</dd></div>
          {usuario.criado_em && <div className="grid gap-0.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-2"><dt className="text-slate-500">Conta criada em</dt><dd className="font-semibold text-slate-800">{new Date(usuario.criado_em).toLocaleDateString("pt-BR")}</dd></div>}
         </dl>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -1589,7 +1635,7 @@ export default function Home() {
          </div>
         </div>
         <ul className="mt-4 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-         {["Questões oficiais FCC e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Flashcards e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e offline","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
+         {["Questões oficiais FCC e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Cartões de revisão e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e pacote sem internet","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
           <li key={item} className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600"/>{item}</li>)}
         </ul>
        </section>
@@ -1735,7 +1781,7 @@ export default function Home() {
         <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-slate-600">
           <input type="checkbox" checked={aceitouTermos} onChange={e=>setAceitouTermos(e.target.checked)}
             className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"/>
-          <span>Li e aceito os <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Tudo grátis, sem plano e sem cadeado.</span>
+          <span>Li e aceito os <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Grátis no acesso atual, sem plano e sem cadeado.</span>
         </label>
         {mostrarLegal==="termos" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
           <p><b>Termos de uso (resumo simples).</b> O Editalize é uma ferramenta gratuita de estudo para concursos. Não promete aprovação nem substitui o edital oficial.</p>
@@ -1752,7 +1798,7 @@ export default function Home() {
       <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
      </form>
      
-     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Tudo grátis, sem plano e sem cadeado.</p>
+     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
      <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
     </>}
@@ -1974,7 +2020,7 @@ export default function Home() {
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
       <label className="block text-sm font-medium text-slate-700">Disciplina
-       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=byFile.filter(x=>x.subject===s).length; return <option key={s} value={s} disabled={n===0}>{s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
+       <select value={subjectFilter} onChange={e=>{setSubjectFilter(e.target.value);setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(byFile.length)})</option>{subjects.map(s=>{ const n=contaDisciplina(s); return <option key={s} value={s} disabled={n===0}>{s==="A classificar"?"A classificar (sem assunto)":s} ({n===0?"sem questões":fmtNum(n)})</option>; })}</select>
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
@@ -2140,7 +2186,7 @@ export default function Home() {
      <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta, em qualquer aparelho.</>:<>Você está como visitante: o progresso fica vinculado a este navegador e não aparece em outro aparelho. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
     </div>
     {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
-    {apiStats && apiStats.attempts===0 && <p role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Ainda sem respostas registradas. Responda uma sessão em <button className="font-semibold underline" onClick={()=>setView("resolver")}>Questões</button> e os indicadores e gráficos aparecem aqui com dados reais.</p>}
+    {apiStats && apiStats.attempts===0 && <p role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Ainda sem respostas oficiais registradas. Responda uma sessão em <button className="font-semibold underline" onClick={()=>setView("resolver")}>Questões</button> e os indicadores oficiais aparecem aqui. O treino gerado por IA e os cartões de revisão, abaixo, são contados à parte.</p>}
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      {([[apiStats?fmtNum(apiStats.attempts):null,"Respostas registradas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:apiStats?"—":null,"Taxa de acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:apiStats?"—":null,"Tempo médio por questão"]] as const).map(([v,r])=>
       <div key={r} className="kpi-card min-w-0 rounded-2xl bg-white p-4 shadow-sm">

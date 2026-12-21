@@ -157,7 +157,7 @@ export default function OfflineCard(p: Props) {
         {!acervoCarregado
           ? "Estimativa indisponível até o acervo carregar nesta tela — o download busca as questões direto no servidor."
           : estimativa.total > 0
-            ? <>Estimativa neste filtro ({disciplina ? nomeExibicao(disciplina) : "todas as disciplinas"} · {nivel === "medio" ? "nível médio" : nivel === "superior" ? "nível superior" : "todos os níveis"} · só com gabarito): <b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")}</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no aparelho. É um recorte do acervo, não o total dele.</>
+            ? <>Questões com gabarito neste filtro ({disciplina ? nomeExibicao(disciplina) : "todas as disciplinas"} · {nivel === "medio" ? "nível médio" : nivel === "superior" ? "nível superior" : "todos os níveis"}): <b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")}</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no aparelho. Este é só o recorte que vai para o pacote sem internet — não é o total do acervo.</>
             : "Nenhuma questão com gabarito neste filtro no acervo carregado."}
         {acimaDoLimite && <span className="block font-semibold text-amber-800">Acima do limite seguro do aparelho: escolha uma disciplina para baixar por partes.</span>}
       </p>

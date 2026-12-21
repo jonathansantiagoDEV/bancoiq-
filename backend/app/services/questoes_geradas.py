@@ -365,8 +365,7 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
                    "cache": True}
             return
     if not ai_extract.available():
-        raise ValueError("A geração por IA está desligada neste servidor (sem chave Gemini/Claude). "
-                         "Cadastre GEMINI_API_KEY no Render para ligar.")
+        raise ValueError("A geração por IA está indisponível agora. Use as questões do banco de inéditas ou tente de novo mais tarde.")
     fatias = _fatias(texto, labels)
     rng = random.Random()
     ordem = list(range(len(fatias))); rng.shuffle(ordem)

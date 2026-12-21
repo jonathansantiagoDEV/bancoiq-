@@ -395,10 +395,10 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           Simulado · questão {q.ordem}/{questoes.length} · <span className={`font-mono ${urgente ? "text-red-700" : "text-slate-600"}`}>{hms(restante)}</span></span>
         <span className="flex shrink-0 gap-2">
           <button onClick={() => setConfirmAbandonar(true)} disabled={busy}
-            className="flex items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+            className="flex min-h-[44px] items-center gap-1 rounded-xl border border-red-300 bg-white px-2 py-2.5 text-[13px] font-semibold text-red-700 sm:gap-1.5 sm:px-3 sm:text-sm hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             <Trash2 size={15} className="shrink-0" /> Abandonar</button>
           <button onClick={() => setConfirmEntregar(true)} disabled={busy}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-600 px-2 py-2.5 text-[13px] font-semibold text-white sm:gap-1.5 sm:px-3 sm:text-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             <ClipboardCheck size={15} className="shrink-0" /> Entregar</button>
         </span>
       </div>
@@ -409,9 +409,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         como começou, sem perder respostas nem tempo. Os próximos já são no formato do edital:
         60 questões (20 Gerais peso 1 + 40 Específicos peso 2) em 3 horas.</p>}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className={`rounded-2xl p-4 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
+        <div className={`min-w-0 rounded-2xl p-3 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide opacity-80"><Timer size={14} className="shrink-0" /> Tempo restante</div>
-          <div className="mt-1 font-mono text-2xl font-extrabold sm:text-3xl">{hms(restante)}</div>
+          <div className="mt-1 break-words font-mono text-lg font-extrabold min-[400px]:text-2xl sm:text-3xl">{hms(restante)}</div>
         </div>
         <div className={card}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
           <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-400">/{questoes.length}</span></div>

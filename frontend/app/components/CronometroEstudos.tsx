@@ -1139,7 +1139,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     const novoRestante = Math.max(60 * 1000, alvoMin * 60 * 1000 - decorrido);
     naoCreditarRef.current = true;
     salvar({ ...editarRestanteBloco(e, Date.now(), novoRestante), atividade });
-    setAviso(`Timer dinâmico: ${atividade} = bloco de ${alvoMin} min.`);
+    setAviso(`Cronômetro dinâmico: ${atividade} = bloco de ${alvoMin} min.`);
   };
 
   // ---- valores exibidos
@@ -1346,7 +1346,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       {config.modo !== "pomodoro" && config.modo !== "revisao" &&
         numeroAjuste("Tempo de revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
       <div className="grid grid-cols-1 gap-1.5">
-        {interruptor("Timer dinâmico (questões/flashcards)", config.dinamico,
+        {interruptor("Cronômetro dinâmico (questões/cartões de revisão)", config.dinamico,
           () => mudarConfig({ dinamico: !config.dinamico }))}
         {interruptor("Voz avisa faltando 5 min", config.vozAviso,
           () => mudarConfig({ vozAviso: !config.vozAviso }))}

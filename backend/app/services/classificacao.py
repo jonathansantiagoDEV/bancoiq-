@@ -1,7 +1,9 @@
 """Classificação das questões "A classificar" (autorização de Jon, 2026-12-19).
 
 Só atribui disciplina/assunto a questão sem tópico de verdade
-(``curadoria.topico_canonico == A_CLASSIFICAR``) ou sem disciplina.
+(``curadoria.topico_canonico == A_CLASSIFICAR``) ou sem disciplina
+(``curadoria.disciplina_canonica == A_CLASSIFICAR``), o mesmo escopo
+que Disciplinas/Objetivos contam como “a classificar”.
 Nunca apaga questão/dado, nunca altera gabarito/enunciado/progresso/
 grifos/login e nunca sobrescreve tópico real já gravado.
 
@@ -20,7 +22,13 @@ Backup: antes de gravar cada lote, a imagem anterior (id, dono,
 disciplina, assunto) de cada questão alterada vai para a tabela
 ``classificacao_backup`` na MESMA transação — reversível linha a linha.
 Contagens antes/depois e o relatório agregado ficam em
-``classificacao_relatorio`` (sem enunciado nem dado pessoal).
+``classificacao_relatorio`` (sem enunciado nem dado pessoal), uma
+linha NOVA por rodada aplicada — histórico nunca sobrescrito.
+
+P0 v17.17j: não roda no boot, não roda sobre contas de alunos
+(escopo padrão = base compartilhada ``local-dev``) e regra AMPLA
+(palavra genérica da disciplina) vira só SUGESTÃO no relatório,
+sem gravar — incerta continua "A classificar", sem inventar assunto.
 """
 import json
 import re
@@ -287,6 +295,28 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
 _REGRAS_C = {d: [(nome, re.compile(p)) for nome, p in regras]
              for d, regras in _REGRAS_ASSUNTO.items()}
 
+# Assuntos cuja regra é palavra genérica da própria disciplina
+# ("texto", "defensoria", "consumidor", "rua"...): casar com ela NÃO
+# é evidência forte do assunto. Vira sugestão no relatório, sem
+# gravar (foi essa regra ampla que inflou a queda 1.606 -> 13).
+_ASSUNTOS_AMPLOS = {
+    "Língua Portuguesa: uso e norma culta",
+    "Defensoria Pública: organização e funcionamento",
+    "Defensoria Pública: papel institucional",
+    "Noções de Direito e instituições",
+    "Gestão pública: conceitos e modelos",
+    "Administração e gestão: conceitos gerais",
+    "CDC — conceitos de consumidor e fornecedor",
+    "Constituição Federal: disposições gerais",
+    "Administração Pública: conceitos gerais",
+    "Direitos humanos: conceito, características e evolução",
+    "ECA — direitos da criança e do adolescente",
+    "Direitos da pessoa idosa",
+    "Direitos da pessoa com deficiência",
+    "Direitos da mulher",
+    "População em situação de rua: direitos",
+}
+
 
 def classificar_questao(subject, topic, statement, explanation=""):
     """(disciplina, assunto, evidencia) ou None se incerta. Não grava nada."""
@@ -309,19 +339,37 @@ def classificar_questao(subject, topic, statement, explanation=""):
     for texto in (C.norm(statement), C.norm(f"{statement or ''} {explanation or ''}")):
         for nome, pad in _REGRAS_C.get(disc, []):
             if pad.search(texto):
+                if nome in _ASSUNTOS_AMPLOS:
+                    return disc, nome, "sugestao:regra-ampla"
                 return disc, nome, "regra:assunto"
     return None
 
 
-def _contagens(db: Session) -> dict:
-    qs = (db.query(Question)
-          .filter(Question.needs_review.isnot(True), Question.arquivada.isnot(True))
-          .all())
+def _contagens(db: Session, owners: list[str]) -> dict:
+    """Contagens num escopo EXPLÍCITO (donos informados), para a tela e
+    o relatório falarem do mesmo universo: fora needs_review,
+    arquivadas e Direito Previdenciário (fora do edital, intocado).
+    As excluídas vão contadas à parte — foi misturar escopos (tela
+    logada x todas as contas, arquivadas dentro/fora) que gerou a
+    divergência 110 a classificar na tela x 13 incertas no relatório."""
+    todas = db.query(Question).filter(Question.owner_id.in_(owners)).all()
+    qs = [q for q in todas
+          if not q.needs_review and not q.arquivada
+          and not C.fora_do_edital_dpe(q.subject)]
     a_class = [q for q in qs
                if C.topico_canonico(q.subject, q.topic) == C.A_CLASSIFICAR
-               and not C.fora_do_edital_dpe(q.subject)]
+               or C.disciplina_canonica(q.subject) == C.A_CLASSIFICAR]
     return {
+        "escopo": ("base compartilhada" if owners == ["local-dev"]
+                   else f"{len(owners)} dono(s)"),
         "total": len(qs),
+        "total_no_escopo": len(todas),
+        "excluidas_arquivadas": sum(1 for q in todas if q.arquivada),
+        "excluidas_needs_review": sum(1 for q in todas
+                                      if q.needs_review and not q.arquivada),
+        "excluidas_fora_do_edital": sum(
+            1 for q in todas if not q.needs_review and not q.arquivada
+            and C.fora_do_edital_dpe(q.subject)),
         "a_classificar": len(a_class),
         "por_disciplina": dict(Counter(C.disciplina_canonica(q.subject) for q in qs)),
         "a_classificar_por_disciplina": dict(
@@ -330,13 +378,19 @@ def _contagens(db: Session) -> dict:
     }
 
 
-def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
-    """Classifica em lotes com snapshot prévio. aplicar=False só simula."""
-    antes = _contagens(db)
+def executar(db: Session, aplicar: bool = True, lote: int = 200,
+             owners: list[str] | None = None) -> dict:
+    """Classifica em lotes com snapshot prévio. aplicar=False só simula.
+
+    Escopo padrão: só a base compartilhada (``local-dev``) — nunca
+    contas de alunos. Regra ampla = sugestão, sem gravar."""
+    owners = owners or ["local-dev"]
+    antes = _contagens(db, owners)
     alvos = (db.query(Question)
              .filter(Question.id.in_(antes.pop("_a_classificar_ids") or [0]))
              .order_by(Question.id).all())
     classificadas = Counter()
+    sugestoes = Counter()
     por_evidencia = Counter()
     incertas: list[int] = []
     amostra: list[dict] = []
@@ -347,6 +401,12 @@ def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
             incertas.append(q.id)
             continue
         disc, top, evidencia = resultado
+        if evidencia.startswith("sugestao:"):
+            # regra ampla: sugere, não grava; segue incerta/a classificar
+            sugestoes[disc] += 1
+            por_evidencia[evidencia] += 1
+            incertas.append(q.id)
+            continue
         classificadas[disc] += 1
         por_evidencia[evidencia] += 1
         if len(amostra) < 15:
@@ -366,7 +426,7 @@ def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
                 pendentes = 0
     if aplicar and pendentes:
         db.commit()
-    depois = _contagens(db)
+    depois = _contagens(db, owners)
     depois.pop("_a_classificar_ids", None)
     relatorio = {
         "aplicado": aplicar,
@@ -374,6 +434,8 @@ def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
         "depois": depois,
         "classificadas": sum(classificadas.values()),
         "classificadas_por_disciplina": dict(classificadas),
+        "sugestoes_regra_ampla": sum(sugestoes.values()),
+        "sugestoes_por_disciplina": dict(sugestoes),
         "por_evidencia": dict(por_evidencia),
         "incertas": len(incertas),
         "incertas_ids": incertas[:100],
@@ -382,18 +444,22 @@ def executar(db: Session, aplicar: bool = True, lote: int = 200) -> dict:
         "executado_em": datetime.utcnow().isoformat() + "Z",
     }
     if aplicar:
-        linha = db.get(ClassificacaoRelatorio, 1) or ClassificacaoRelatorio(id=1)
-        # amostra com enunciado não vai para o relatório guardado/exposto
-        guardado = {k: v for k, v in relatorio.items() if k != "amostra"}
-        linha.dados = json.dumps(guardado, ensure_ascii=False)
-        linha.criado_em = datetime.utcnow()
-        db.add(linha)
+        # Uma linha NOVA por rodada: histórico preservado, nunca
+        # sobrescreve a rodada anterior. Amostra com enunciado e IDs
+        # de incertas não vão para o relatório guardado.
+        guardado = {k: v for k, v in relatorio.items()
+                    if k not in ("amostra", "incertas_ids")}
+        db.add(ClassificacaoRelatorio(
+            dados=json.dumps(guardado, ensure_ascii=False),
+            criado_em=datetime.utcnow()))
         db.commit()
     return relatorio
 
 
 def relatorio_guardado(db: Session) -> dict | None:
-    linha = db.get(ClassificacaoRelatorio, 1)
+    """Rodada aplicada mais recente (histórico fica nas linhas antigas)."""
+    linha = (db.query(ClassificacaoRelatorio)
+             .order_by(ClassificacaoRelatorio.id.desc()).first())
     if not linha or not linha.dados:
         return None
     try:

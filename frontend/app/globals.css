@@ -1636,3 +1636,6 @@ main.app-shell.em-prova .conteudo-interno{padding-bottom:24px;}
 @media(max-width:767px){
   input,select,textarea{font-size:16px;}
 }
+
+/* Tesoura continua visível após o gabarito (só não corta mais). */
+button.tesoura-alternativa:disabled{opacity:1!important;filter:none!important;cursor:not-allowed;}

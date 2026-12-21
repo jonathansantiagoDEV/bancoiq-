@@ -812,14 +812,14 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     </div>;
   if (modoIcone) return <div ref={painelRef} data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
     <button type="button" onClick={alternar} aria-expanded={aberto}
-      title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} anotações`}
+      title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas)`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}`}
       className="relative flex h-9 w-11 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
       <Highlighter size={16} aria-hidden/>
       {grupos.size > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
     </button>
     {aberto && <div className="absolute right-0 top-full z-50 mt-2 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
       <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800">
-        <span aria-hidden>🖍</span> {titulo} ({grupos.size})
+        <span aria-hidden>🖍</span> {titulo} ({grupos.size} {grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"})
         <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
           className="ml-auto grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100">✕</button>
       </div>

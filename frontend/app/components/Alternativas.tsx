@@ -73,13 +73,13 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
       const isMine = !!resultado && resultado.resposta === letra;
       let style = "border-slate-200 bg-white hover:border-violet-400 hover:bg-violet-50";
       if (resultado) {
-        style = isRight ? "border-green-600 bg-green-50 text-green-950"
-          : isMine ? "border-red-600 bg-red-50 text-red-950"
-          : "border-slate-200 bg-white text-slate-600";
+        style = isRight ? "border-green-700 bg-green-50 text-green-950"
+          : isMine ? "border-red-700 bg-red-50 text-red-950"
+          : "border-slate-300 bg-white text-slate-800";
       } else if (isMarcada) {
         style = "border-violet-600 bg-violet-100 text-slate-900 ring-1 ring-violet-600";
       }
-      if (cortada && !resultado) style = "border-slate-200 bg-slate-50 text-slate-400";
+      if (cortada && !resultado) style = "border-slate-300 bg-slate-50 text-slate-700";
       return <div key={letra} className="group relative">
         <div role="button" data-anotacao-ancora={ancora?.(letra)}
           aria-pressed={isMarcada}
@@ -97,15 +97,15 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} /> Gabarito</span>}
           {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} /> Sua resposta</span>}
         </div>
-        {!bloqueado && <button type="button"
+        {<button type="button" disabled={!!bloqueado}
           aria-pressed={cortada}
           aria-label={cortada ? `Restaurar alternativa ${letra} eliminada` : `Eliminar alternativa ${letra}`}
-          title={cortada ? "Restaurar alternativa" : "Eliminar alternativa"}
+          title={bloqueado ? "Tesoura da alternativa (gabarito já confirmado)" : cortada ? "Restaurar alternativa" : "Eliminar alternativa"}
           onClick={() => onCortar(letra)}
-          className={`absolute left-1 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full shadow ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${cortada
-            ? "bg-red-100 text-red-700 ring-red-300 hover:bg-red-200 dark:bg-red-900/40 dark:text-red-200"
-            : "bg-white text-slate-500 ring-slate-200 hover:bg-red-50 hover:text-red-600 dark:bg-[#1b1233] dark:ring-white/15"}`}>
-          <Scissors size={18} />
+          className={`tesoura-alternativa absolute left-1 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full shadow ring-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-default disabled:opacity-100 ${cortada
+            ? "bg-red-100 text-red-800 ring-red-400 hover:bg-red-200 dark:bg-red-900/50 dark:text-red-100"
+            : "bg-violet-50 text-violet-800 ring-violet-300 hover:bg-red-50 hover:text-red-700 dark:bg-[#2a1e52] dark:text-violet-100 dark:ring-violet-300/60"}`}>
+          <Scissors size={20} strokeWidth={2.4} />
         </button>}
       </div>;
     })}

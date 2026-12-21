@@ -140,7 +140,8 @@ def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None =
     preset = preset_efetivo(db, dono, preset)
     questoes = (db.query(Question.id, Question.subject, Question.topic)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
-                        Question.needs_review.isnot(True)).all())
+                        Question.needs_review.isnot(True),
+                        Question.arquivada.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
     for qid, disciplina, topico in questoes:
@@ -200,7 +201,7 @@ def _score(t: dict, agora: datetime) -> dict:
     tentativas = t["tentativas"]
     if tentativas == 0:
         return {"score": None, "status": "sem_dados", "componentes": [],
-                "motivo": "Sem prática ainda neste tópico: o score nasce "
+                "motivo": "Sem prática ainda neste tópico: a pontuação nasce "
                           "das suas respostas, não de chute."}
     taxa = t["acertos"] / tentativas
     confianca = tentativas / (tentativas + 5)
@@ -224,7 +225,7 @@ def _score(t: dict, agora: datetime) -> dict:
                         "Nenhuma questão deste tópico entrou na fila de revisão ainda.")},
         {"nome": "Recência", "pontos": recencia, "maximo": 15,
          "explicacao": (f"Última prática há {max(0, int(dias))} dias; "
-                        "o score decai com o tempo sem revisar."
+                        "a pontuação cai com o tempo sem revisar."
                         if dias is not None else "Sem prática registrada.")},
     ]
     if t["revisao_vencidas"]:
@@ -234,9 +235,9 @@ def _score(t: dict, agora: datetime) -> dict:
         motivo = (f"Acerto de {round(taxa * 100)}% em {tentativas} tentativas: "
                   "tópico fraco, volta para a lei seca e refaz questões.")
     elif dias is not None and dias > 7:
-        motivo = f"Sem prática há {int(dias)} dias: o score está decaindo."
+        motivo = f"Sem prática há {int(dias)} dias: a pontuação está caindo."
     elif tentativas < 5:
-        motivo = "Poucos dados ainda: mais questões deixam o score confiável."
+        motivo = "Poucos dados ainda: mais questões deixam a pontuação confiável."
     else:
         motivo = "Tópico em dia: mantenha com revisão espaçada."
     # Amostra pequena não é "crítico": 1/1 acerto com score baixo por
@@ -596,7 +597,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                 "titulo": f"{disciplina_dia}: {o['topico']}",
                 "disciplina": o["disciplina"], "topico": o["topico"],
                 "motivo": "Matéria principal do cronograma de hoje."
-                          + (f" Score {o['score']}." if o["score"] is not None
+                          + (f" Pontuação {o['score']}." if o["score"] is not None
                              else " Ainda sem prática neste tópico."),
                 "score": o["score"], "minutos": 50,
                 "acao": {"tipo": "topico", "disciplina": o["disciplina"],
@@ -613,7 +614,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             "tipo": "portugues", "titulo": f"Português: {o['topico']}",
             "disciplina": o["disciplina"], "topico": o["topico"],
             "motivo": "30 min de Português do dia normal"
-                      + (f" · score {o['score']}." if o["score"] is not None
+                      + (f" · pontuação {o['score']}." if o["score"] is not None
                          else " · ainda sem prática neste tópico."),
             "score": o["score"], "minutos": 30,
             "acao": {"tipo": "topico", "disciplina": o["disciplina"],

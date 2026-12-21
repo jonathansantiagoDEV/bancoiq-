@@ -408,8 +408,9 @@ class ClassificacaoBackup(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class ClassificacaoRelatorio(Base):
-    """Último relatório agregado da classificação (contagens, sem
-    enunciado nem dado pessoal). Linha única id=1."""
+    """Relatório agregado de UMA rodada de classificação (contagens,
+    sem enunciado nem dado pessoal). Uma linha por rodada aplicada;
+    histórico nunca sobrescrito (P0 v17.17j)."""
     __tablename__ = "classificacao_relatorio"
     id: Mapped[int] = mapped_column(primary_key=True)
     dados: Mapped[str] = mapped_column(Text, default="")

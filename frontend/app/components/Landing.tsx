@@ -25,18 +25,18 @@ const DISCIPLINAS = [
 
 const ROTA = [
   ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
-  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo.", Compass],
-  ["Questões com gabarito comentado", "Oficiais das bancas (FCC, FGV, Cespe e outras) e inéditas, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
-  ["Revisões que voltam", "Errou, o card volta em 1, 3, 7 e 15 dias até fixar.", Repeat],
+  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português na meta diária de 3h, em blocos de 50 + 10 minutos.", Compass],
+  ["Questões com gabarito comentado", "Oficiais da FCC e inéditas do acervo DPE-PB, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
+  ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
   ["Simulados no peso da prova", "20 questões gerais e 40 específicas, com nota ponderada de até 100 pontos.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
 ] as const;
 
 const MODULOS = [
-  ["Planejamento", "Ciclo, semana ou dia, com as metas que você define e blocos de 50 + 10 minutos.", CalendarRange],
+  ["Planejamento", "Ciclo, semana ou dia na meta diária de 3h, com blocos de 50 + 10 minutos e ajustes no planejamento.", CalendarRange],
   ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
-  ["Flashcards dos seus erros", "Errou um prazo? Vira card frente/verso e retorna nas revisões até você acertar sem pensar.", NotebookTabs],
-  ["Objetivos e sessões", "Contagem até a data da prova da DPE-PB, constância da semana e tempo líquido real no cronômetro em blocos.", Target],
+  ["Cartões de revisão dos seus erros", "Errou um prazo? Vira cartão frente/verso e retorna nas revisões; depois de fixar, continua voltando a cada 15 dias.", NotebookTabs],
+  ["Objetivos e sessões", "Contagem até a data prevista da prova da DPE-PB, constância da semana e tempo líquido real no cronômetro em blocos.", Target],
 ] as const;
 
 function useRevelar() {
@@ -96,13 +96,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-20 lg:pt-10">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
-          <Sparkles size={14} /> Grátis no acesso atual, sem plano e sem cadeado
+          <Sparkles size={14} /> Grátis no acesso atual, sem plano
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-normal sm:text-5xl lg:text-[3.35rem]">
           Seu rumo até a{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões de bancas como FCC, FGV e Cespe com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova da DPE-PB — organizados no ritmo que você definir.
+          Questões oficiais da FCC e inéditas do acervo DPE-PB com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — na meta diária de 3h, em blocos de 50 + 10 minutos.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -117,7 +117,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </div>
         {!logado && <p className="mt-5 max-w-xl text-sm leading-6 text-violet-100/70">Como <b className="text-violet-100">visitante</b>, seu progresso fica vinculado a este navegador e não aparece em outro aparelho. Com <b className="text-violet-100">conta grátis</b>, ele acompanha você em qualquer aparelho.</p>}
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
-          {["Conta nova começa zerada", "Seu banco é só seu", "Offline com pacote baixado no aparelho"].map(t =>
+          {["Conta nova começa zerada", "Seu progresso e banco pessoal são só seus", "Sem internet com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
       </div>
@@ -200,7 +200,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* módulos + score */}
     <section className="mx-auto grid w-full max-w-6xl items-stretch gap-4 px-4 pb-16 sm:px-6 lg:grid-cols-2">
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-white/10 bg-white/[.04] p-6">
-        <h2 className="text-2xl font-extrabold tracking-normal">Todos os módulos, sem cadeado</h2>
+        <h2 className="text-2xl font-extrabold tracking-normal">Todos os módulos no acesso atual</h2>
         <div className="mt-5 flex flex-1 flex-col justify-between gap-4">
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-3">
@@ -210,7 +210,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             </div>)}
         </div>
         <p className="mt-5 rounded-2xl bg-white/5 px-4 py-3 text-sm leading-6 text-violet-100/75">
-          Questão, lei seca, flashcard, simulado e offline são os mesmos para todo mundo, logado ou visitante.</p>
+          Questão, lei seca, cartões de revisão, simulado e pacote sem internet são grátis no acesso atual. Gerar questões por IA e ouvir a questão pedem conta grátis; conta nova começa zerada e você adiciona o acervo base grátis num toque.</p>
       </div>
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
         <h2 className="text-2xl font-extrabold tracking-normal">Pontuação que você entende</h2>

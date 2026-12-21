@@ -34,7 +34,8 @@ const nomeExibicao = (v: string) => {
 const limpaCopy = (v: string) => (v || "")
   .replace(/questão\(ões\)/gi, "questões")
   .replace(/oficial\(is\)/gi, "oficiais")
-  .replace(/\b(gemini|chatgpt)\b/gi, "")
+  .replace(/https?:\/\/\S+/gi, "fonte oficial")
+  .replace(/\b(gemini|chatgpt|render|api)\b/gi, "")
   .replace(/\s{2,}/g, " ").trim();
 
 
@@ -290,7 +291,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       // sem rede/servidor: mostra a cópia guardada neste aparelho, se houver
       const { law: cache } = lerCacheLei(key);
       if (cache && !path) { setLaw({ ...cache, warning: "Mostrando a cópia guardada neste aparelho (servidor sem responder agora)." }); }
-      else { setLaw(null); setErr({ key, msg: e instanceof TypeError ? `Não foi possível conectar à API (${api}).` : (e as Error).message }); }
+      else { setLaw(null); setErr({ key, msg: e instanceof TypeError ? "Não foi possível falar com o servidor agora. Ele pode estar acordando: tente de novo em instantes." : limpaCopy((e as Error).message) }); }
     }
     finally { window.clearTimeout(teto); window.clearInterval(relogio); if (!silencioso) setLoading(null); }
   };
@@ -586,18 +587,19 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     </div>}
     {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
     {law?.warning && <div className="mt-3 break-words rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{limpaCopy(law.warning)}</div>}
+    {law?.key === "eca" && !law.text.includes("Art. 267. Esta Lei entra em vigor") && <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900">Esta cópia do ECA está incompleta: não chegou ao art. 267. Feche e abra de novo para conferir na fonte oficial; não estude por esta cópia cortada.</div>}
     {law && <>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] leading-4 text-slate-400">
         <span>Fonte oficial · baixado em {fmt(law.fetched_at)}</span>
-        {law.url && <a href={law.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-blue-600 hover:underline"><ExternalLink size={14} /> Site oficial</a>}
-        {law.url && <button disabled={!!loading} onClick={() => call(law.key, "/refresh", { method: "POST" })} className="flex items-center gap-1 font-semibold text-slate-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"><RefreshCw size={14} /> Atualizar</button>}
+        {law.url && <a href={law.url} target="_blank" rel="noreferrer" aria-label="Abrir o texto no site oficial" className="flex min-h-[44px] items-center gap-1 font-semibold text-blue-700 hover:underline"><ExternalLink size={14} /> Site oficial</a>}
+        <span className="flex min-h-[44px] items-center gap-1 font-semibold text-slate-600"><RefreshCw size={14} /> Conferido na fonte oficial ao abrir, se a cópia tiver mais de 7 dias</span>
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-2.5 flex flex-nowrap items-center gap-2">
         <label className="acervo-controle flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-white px-2.5">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input ref={buscaLeiRef} value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
-            placeholder="Buscar texto ou trecho: 2º–6º, 98, 101 · 5 XXIII · 37 §6…"
+            placeholder="Buscar artigo ou trecho…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
           {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
@@ -784,7 +786,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
 
   return <div className={card}>
     <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca por assunto do edital</div>
-    <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e atualizados automaticamente a cada 7 dias. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
+    <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e conferidos na fonte oficial ao abrir, se a cópia guardada tiver mais de 7 dias. Língua Portuguesa não tem lei seca própria; Conhecimentos Jurídicos e Institucionais usa a Constituição e a LC 80/1994 abaixo. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
     <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
     {catalogErro && catalog === null
       ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{catalogErro}</span><button onClick={loadCatalog} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>

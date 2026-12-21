@@ -262,7 +262,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         {variante === "biblioteca" && <div className="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50 p-4">
           <div className="flex items-center gap-2 font-bold text-slate-800"><ImagePlus size={18} className="shrink-0 text-blue-600" /> Adicionar mapa mental</div>
           <p className="mt-1 text-xs leading-5 text-slate-500">Imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC…) ou PDF, até 15 MB. Isto é só para mapas — questões continuam em <b>Importar materiais</b>.</p>
-          <label className={`mt-3 block rounded-xl border border-slate-200 bg-white p-4 text-center ${enviando ? "pointer-events-none opacity-50" : "cursor-pointer hover:border-blue-400"}`}>
+          <label role="button" tabIndex={enviando?-1:0} aria-label="Escolher imagem ou PDF do mapa mental" aria-disabled={enviando||undefined} onKeyDown={e=>{if(!enviando&&(e.key==="Enter"||e.key===" ")){e.preventDefault();inputRef.current?.click();}}} className={`mt-3 block rounded-xl border border-slate-200 bg-white p-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${enviando ? "pointer-events-none opacity-50" : "cursor-pointer hover:border-blue-400"}`}>
             <FileImage className="mx-auto text-slate-400" />
             <span className="mt-2 block break-words text-sm font-semibold text-slate-700">{arquivo ? nomeLimpo(arquivo.name) : "Toque para escolher a imagem ou o PDF do mapa"}</span>
             {arquivo && <span className="mt-0.5 block text-xs text-slate-400">{tamanhoTexto(arquivo.size)}</span>}

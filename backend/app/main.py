@@ -127,21 +127,10 @@ def _manutencao_boot():
                 logging.info("Metadados de prova (backfill): %s", _bf)
     except Exception:
         logging.exception("Falha no backfill de metadados de prova")
-    try:
-        # Classificação autorizada das questões "A classificar" (Jon,
-        # 2026-12-19): só disciplina/assunto com evidência forte, snapshot
-        # prévio em classificacao_backup, incerta continua a classificar.
-        # Idempotente: tópico real nunca é sobrescrito.
-        from .database import SessionLocal as _SessionLocal
-        from .services import classificacao as _classificacao
-        with _SessionLocal() as _db:
-            _rel = _classificacao.executar(_db, aplicar=True)
-            if _rel["classificadas"]:
-                logging.info("Classificação A classificar: %s classificadas, %s incertas, total %s->%s",
-                             _rel["classificadas"], _rel["incertas"],
-                             _rel["antes"]["total"], _rel["depois"]["total"])
-    except Exception:
-        logging.exception("Falha na classificação das questões a classificar")
+    # Classificação NÃO roda no boot (P0 v17.17j): rodar a cada subida
+    # sobre todas as contas gravava sem revisão e sobrescrevia o
+    # relatório. Só o dono do acervo dispara, via POST autenticado,
+    # restrito à base compartilhada; regra ampla vira só sugestão.
     try:
         # Comentários reais das oficiais FCC: atualiza só o explanation das
         # já importadas (progresso intacto). Idempotente a cada subida.
@@ -203,7 +192,7 @@ async def show_errors(request, call_next):
         return await call_next(request)
     except Exception as exc:
         logging.exception("Erro em %s %s", request.method, request.url.path)
-        return JSONResponse({"detail": f"Erro no servidor ({type(exc).__name__}). Veja os Logs no Render."}, status_code=500)
+        return JSONResponse({"detail": "Erro no servidor. Tente de novo em instantes; nada foi perdido."}, status_code=500)
 
 # CORS restrito (lote 1): produção sempre liberada; previews só os do
 # projeto bancoiq (regex no config) — nunca qualquer *.vercel.app com
@@ -1012,9 +1001,7 @@ def summary_message(parsed: dict, text: str = "") -> str:
             base = ("Li o arquivo, mas não encontrei questões (enunciado + alternativas, com ou sem "
                     "letras A–E, ou itens Certo/Errado).")
         if not ai_extract.available():
-            base += (" A leitura por IA está desligada: para ativá-la, crie uma chave gratuita no "
-                     "Google AI Studio e cadastre a variável GEMINI_API_KEY no Render (Environment). "
-                     "Nunca cole a chave aqui no site.")
+            base += " A leitura por IA está indisponível agora; o leitor automático continua funcionando."
         return base + warn
     partes = [f"Li {read} questões neste arquivo (pelo {parsed.get('method', 'leitor automático')})"]
     partes.append(f"{parsed['found']} novas entraram prontas para resolver")
@@ -1187,12 +1174,9 @@ def imports_status():
         "ai_available": bool(provider),
         "ai_provider": {"gemini": "Gemini (Google)", "anthropic": "Claude (Anthropic)"}.get(provider, ""),
         "ai_mode": (settings.ai_mode or "auto").lower(),
-        "message": ("Leitura por IA ligada (" + provider + "): ela entra quando o leitor automático não dá conta do layout."
+        "message": ("Leitura por IA ligada: ela entra quando o leitor automático não dá conta do layout."
                     if provider else
-                    "Leitura por IA desligada. O leitor automático já lê a maioria dos arquivos; "
-                    "para a IA ajudar nos layouts difíceis e fotos, crie uma chave gratuita no Google AI Studio "
-                    "e cadastre a variável GEMINI_API_KEY no Render (aba Environment do backend), depois faça redeploy. "
-                    "Nunca cole a chave aqui no site nem no chat."),
+                    "Leitura por IA indisponível agora. O leitor automático continua funcionando e já lê a maioria dos arquivos."),
     }
 
 
@@ -2071,30 +2055,36 @@ def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db:
 
 
 @app.get("/acervo/classificacao")
-def acervo_classificacao(db: Session = Depends(get_db)):
-    """Relatório agregado da classificação das 'A classificar' (contagens
-    antes/depois, por disciplina/evidência, incertas). Sem enunciado nem
-    dado pessoal."""
+def acervo_classificacao(aluno: str = Depends(aluno_id),
+                         db: Session = Depends(get_db)):
+    """Último relatório de classificação — só o dono do acervo (admin).
+
+    GET nunca dispara classificação nem escrita (P0 v17.17j): sem
+    relatório guardado, responde que não há, sem expor IDs/amostra."""
+    if not _eh_admin(db, aluno):
+        raise HTTPException(403, "Só o dono do acervo pode ver o relatório de classificação.")
     from .services import classificacao as _classificacao
     rel = _classificacao.relatorio_guardado(db)
     if rel is None:
-        # Boot pode ter sido interrompido por restart no meio dos lotes
-        # (snapshot/lotes commitados, relatório não). Rodar aqui é o
-        # mesmo trabalho idempotente da subida, já autorizado.
-        rel = _classificacao.executar(db, aplicar=True)
-        rel.pop("amostra", None)
+        return {"disponivel": False,
+                "mensagem": "Nenhuma rodada de classificação registrada ainda."}
+    rel = dict(rel)
+    rel.pop("amostra", None)
+    rel.pop("incertas_ids", None)
+    rel["disponivel"] = True
     return rel
 
 
 @app.post("/acervo/classificacao")
 def acervo_classificar(aplicar: bool = False, aluno: str = Depends(aluno_id),
                        db: Session = Depends(get_db)):
-    """aplicar=false simula; aplicar=true grava (só admin/dono da base).
-    Só disciplina/assunto com evidência forte e snapshot prévio."""
-    if aplicar and not _eh_admin(db, aluno):
-        raise HTTPException(403, "Só o dono do acervo pode aplicar a classificação.")
+    """aplicar=false simula; aplicar=true grava. Só admin, só base
+    compartilhada (nunca contas de alunos). Regra ampla = sugestão
+    sem gravar; incerta continua a classificar."""
+    if not _eh_admin(db, aluno):
+        raise HTTPException(403, "Só o dono do acervo pode classificar.")
     from .services import classificacao as _classificacao
-    rel = _classificacao.executar(db, aplicar=aplicar)
+    rel = _classificacao.executar(db, aplicar=aplicar, owners=[OWNER])
     rel.pop("amostra", None)
     return rel
 
@@ -2233,7 +2223,7 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     except Exception as exc:
         if row:
             row.last_error = str(exc)[:500]; db.commit()
-        raise HTTPException(502, f"Não consegui baixar o texto oficial agora: {exc}")
+        raise HTTPException(502, "Não consegui baixar o texto oficial agora. Tente de novo em instantes.")
     if not row:
         row = LegalText(owner_id=OWNER,
                         key=_CHAVE_CANONICA.get(entry["key"], entry["key"]))
@@ -2274,7 +2264,7 @@ def legal_text(key: str, db: Session = Depends(get_db)):
         except HTTPException as exc:
             if not row or not row.content:
                 raise
-            warning = f"Mostrando a cópia guardada ({exc.detail})"
+            warning = "Mostrando a cópia guardada neste servidor; a fonte oficial não respondeu agora."
     if not row or not row.content:
         raise HTTPException(404, "Ainda não há texto desta norma. Informe o link oficial ou cole o texto.")
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": warning}

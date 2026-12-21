@@ -46,7 +46,10 @@ with SessionLocal() as db:
     total_antes = db.query(Question).count()
 
     rel = classificacao.executar(db, aplicar=True)
-    assert rel["total_igual"] and rel["depois"]["total"] == total_antes == 4, rel
+    # v17.17j: total = escopo classificável (Previdenciário fora, contado à parte)
+    assert rel["total_igual"] and rel["depois"]["total"] == 3, rel
+    assert rel["antes"]["total_no_escopo"] == total_antes == 4, rel
+    assert rel["antes"]["excluidas_fora_do_edital"] == 1, rel
     assert rel["classificadas"] == 1 and rel["incertas"] == 1, rel
     assert rel["antes"]["a_classificar"] == 2 and rel["depois"]["a_classificar"] == 1, rel
 

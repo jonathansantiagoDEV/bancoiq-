@@ -127,6 +127,28 @@ def apelidos_da_disciplina(canonica: str) -> list[str]:
                         "Sem classificação"})
     return sorted(rotulos)
 
+# Variantes reais do mesmo assunto gravadas por importações/fontes
+# diferentes. Canonicalizar é só exibição/contagem: nenhum dado é
+# apagado ou reescrito por esta tabela.
+_APELIDOS_TOPICO = {
+    "servidores publicos lei 8 112 1990": "Servidores públicos (Lei 8.112/1990)",
+    "servidores publicos lei 8112 1990": "Servidores públicos (Lei 8.112/1990)",
+    "planejamento estrategico e gestao por resultados": "Planejamento estratégico e gestão por resultados",
+    "planejamento estrategico": "Planejamento estratégico e gestão por resultados",
+    "direitos humanos fundamentos e tratados": "Fundamentos e tratados de direitos humanos",
+    "fundamentos e tratados de direitos humanos": "Fundamentos e tratados de direitos humanos",
+    "eca": "ECA — direitos da criança e do adolescente",
+    "crianca e adolescente": "ECA — direitos da criança e do adolescente",
+    "crianca e do adolescente": "ECA — direitos da criança e do adolescente",
+    "estatuto da pessoa com deficiencia lbi": "LBI — direitos da pessoa com deficiência",
+    "direitos das pessoas com deficiencia": "LBI — direitos da pessoa com deficiência",
+    "direitos para pessoas com deficiencia": "LBI — direitos da pessoa com deficiência",
+    "direito da pessoa com deficiencia": "LBI — direitos da pessoa com deficiência",
+    "pessoa com deficiencia": "LBI — direitos da pessoa com deficiência",
+    "situacao de rua": "População em situação de rua: direitos",
+    "pessoa em situacao de rua": "População em situação de rua: direitos",
+}
+
 
 def topico_canonico(subject: str | None, topic: str | None) -> str:
     """Tópico único para contagem. 'Não classificado', vazio e tópico igual
@@ -134,6 +156,9 @@ def topico_canonico(subject: str | None, topic: str | None) -> str:
     balde honesto: 'A classificar' — não são tópicos de verdade."""
     if eh_sem_classificacao(topic):
         return A_CLASSIFICAR
+    apelido = _APELIDOS_TOPICO.get(norm(topic))
+    if apelido:
+        return apelido
     if norm(topic) in _APELIDOS_DISCIPLINA or norm(topic) == norm(subject):
         return A_CLASSIFICAR
     if disciplina_canonica(topic) == disciplina_canonica(subject) \
