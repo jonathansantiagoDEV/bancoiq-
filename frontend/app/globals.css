@@ -2104,3 +2104,48 @@ html.dark [role="dialog"]:not(.fixed){border:1px solid rgba(167,139,250,.22);}
 @media(prefers-reduced-motion:reduce){
   .sidebar-app .menu-item,nav[aria-label="Menu"] button{transition:none;}
 }
+
+/* v17.19a: Perfil - Sair desce para junto de Remover foto (John:
+   espaco faltante no topo, caixinha animada la embaixo; Remover
+   tambem feio). Armazenamento sem quebrar linha. Claro/escuro. */
+.perfil-aba-rotulo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media(max-width:639px){
+  .perfil-abas .menu-item{padding-inline:2px;}
+  .perfil-aba-rotulo{font-size:clamp(8.5px,2.7vw,10px);letter-spacing:-.02em;}
+}
+.perfil-foto-acoes{flex-wrap:wrap;gap:8px;}
+.perfil-foto-botao{transition:transform .18s ease,background .18s ease,box-shadow .18s ease;}
+.perfil-foto-botao:hover{transform:translateY(-1px);background:rgba(124,58,237,.08);
+  box-shadow:0 6px 16px -8px rgba(124,58,237,.55);}
+.perfil-foto-botao:active{transform:scale(.97);}
+.perfil-acao-caixa{position:relative;overflow:hidden;display:inline-flex;align-items:center;
+  justify-content:center;gap:6px;min-height:44px;padding:9px 14px;border-radius:999px;
+  cursor:pointer;font-size:13px;font-weight:700;white-space:nowrap;
+  transition:transform .18s ease,box-shadow .18s ease,background .18s ease,color .18s ease;}
+.perfil-acao-caixa svg{transition:transform .18s ease;}
+.perfil-acao-caixa::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+  transform:translateX(-120%);transition:transform .55s ease;}
+.perfil-acao-caixa:hover{transform:translateY(-1px);}
+.perfil-acao-caixa:hover::after{transform:translateX(120%);}
+.perfil-acao-caixa:active{transform:scale(.96);}
+.perfil-acao-caixa:focus-visible{outline:2px solid rgba(124,58,237,.65);outline-offset:2px;}
+.perfil-acao-remover{border:1px solid rgba(220,38,38,.32);color:#b91c1c;background:rgba(220,38,38,.05);}
+.perfil-acao-remover:hover{background:rgba(220,38,38,.11);box-shadow:0 6px 16px -8px rgba(220,38,38,.6);}
+.perfil-acao-remover:hover svg{transform:rotate(-8deg) scale(1.08);}
+html.dark .perfil-acao-remover{color:#fca5a5;border-color:rgba(248,113,113,.4);background:rgba(220,38,38,.12);}
+.perfil-acao-sair{border:1px solid rgba(124,58,237,.38);color:#6d28d9;
+  background:linear-gradient(135deg,rgba(124,58,237,.10),rgba(37,99,235,.06));}
+.perfil-acao-sair:hover{background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(37,99,235,.12));
+  box-shadow:0 6px 16px -8px rgba(124,58,237,.65);}
+.perfil-acao-sair:hover svg{transform:translateX(2px);}
+html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
+  background:linear-gradient(135deg,rgba(124,58,237,.22),rgba(37,99,235,.12));}
+@media(max-width:380px){
+  .perfil-foto-acoes{gap:6px;}
+  .perfil-foto-botao,.perfil-acao-caixa{padding-inline:11px;font-size:12.5px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .perfil-acao-caixa,.perfil-acao-caixa::after,.perfil-acao-caixa svg,.perfil-foto-botao{transition:none;}
+  .perfil-acao-caixa:hover,.perfil-foto-botao:hover{transform:none;}
+}

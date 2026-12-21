@@ -1691,12 +1691,9 @@ export default function Home() {
        {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
          className={`menu-item flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${contaSecao===id?"ativo":""}`}>
-         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome max-w-full break-words text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
+         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome perfil-aba-rotulo max-w-full text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>
-      <div className="mt-3 space-y-2 sm:mt-4">
-       <button onClick={sair} className="perfil-sair flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-500 transition hover:bg-slate-100 sm:justify-start"><LogOut size={15} strokeWidth={1.8}/> Sair da conta</button>
-      </div>
      </aside>
 
      {/* conteúdo da seção */}
@@ -1743,7 +1740,8 @@ export default function Home() {
           <Camera size={14} strokeWidth={1.8}/>{enviandoFoto ? "Enviando…" : usuario.foto ? "Trocar foto" : "Adicionar foto"}
           <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
          </label>
-         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="perfil-foto-remover">Remover</button>}
+         {usuario.foto && <button onClick={()=>salvarFotoConta("")} disabled={enviandoFoto} className="perfil-acao-caixa perfil-acao-remover"><Trash2 size={14} strokeWidth={1.8}/>Remover</button>}
+         <button onClick={sair} className="perfil-acao-caixa perfil-acao-sair"><LogOut size={14} strokeWidth={1.8}/>Sair da conta</button>
         </div>
        </section>
       </div>}
