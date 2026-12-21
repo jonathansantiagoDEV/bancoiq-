@@ -2010,7 +2010,7 @@ export default function Home() {
   </header>
   <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
    <div className={`conteudo-interno w-full px-3 pb-32 sm:px-5 lg:px-5 lg:pb-36 2xl:px-6 ${view==="acervo"?"pt-2 sm:pt-2.5 lg:pt-3":"pt-4 sm:pt-5 lg:pt-6"}`}>
-   {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="acervo"?"mb-1.5 py-0.5":"mb-2.5 py-1.5"}`}>
+   {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="painel"&&concurso?"barra-hoje ":""}${view==="acervo"?"mb-1.5 py-0.5":"mb-2.5 py-1.5"}`}>
     {view==="painel"
       ? <span aria-hidden className="titulo-topo hidden shrink-0 lg:inline-flex">{shortLabel[view] || "Hoje"}</span>
       : <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>}
@@ -2041,7 +2041,7 @@ export default function Home() {
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
-      return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      return <div className="saudacao-hoje flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
        <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova":`Faltam ${diasAteProva(concurso)} dias para a prova`}</b></> : ""}</span>
       </div>; })()}
