@@ -25,9 +25,53 @@ type Props = {
   disciplinaDoDia?: string;
   concurso?: Concurso | null;
 };
-const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
-const titulo = "titulo-conteudo text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[28px]";
-const sub = "mt-1 text-sm leading-6 text-slate-500";
+const card = "tn-card min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] sm:p-5";
+const titulo = "titulo-conteudo text-[20px] font-bold leading-7 tracking-tight text-slate-900 sm:text-[24px] sm:leading-8";
+const sub = "mt-1 max-w-2xl text-sm leading-5 text-slate-500";
+
+/* Redesign premium grupo B (v17.18w-design-b): sistema unico e escopado
+   nestas telas. Grid 4/8, cards raio 16 com borda fina, botoes 44-48
+   raio 12, icones finos 16-18, KPI compacto, sem cartao dentro de
+   cartao. Nenhuma funcao muda: so proporcao, alinhamento e respiro. */
+const TN_CSS = `
+.tn-premium{font-size:14px;line-height:20px;color:#0f172a}
+.tn-premium>div{display:flex;flex-direction:column;gap:16px}
+.tn-premium>div>*{margin-top:0!important;margin-bottom:0!important;min-width:0}
+.tn-premium .tn-card,.tn-premium .rounded-2xl.bg-white,.tn-premium .rounded-3xl.bg-white{border-radius:16px;border:1px solid rgba(148,163,184,.32);box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 28px -24px rgba(15,23,42,.35)}
+.tn-premium .bg-white .bg-white:not(input):not(select):not(textarea):not(button){box-shadow:none;border-color:rgba(148,163,184,.22);background:#f8fafc}
+.tn-premium button{min-height:44px;border-radius:12px;font-size:14px;line-height:20px}
+.tn-premium button.rounded-2xl,.tn-premium button.rounded-3xl{border-radius:16px}
+.tn-premium button.rounded-full{border-radius:12px}
+.tn-premium button.h-11{width:44px;height:44px;min-height:44px;padding:0}
+.tn-premium button.text-xs{font-size:12px;line-height:16px}
+.tn-premium .grid-cols-7 button{padding-left:2px;padding-right:2px}
+.tn-premium svg.lucide{width:17px;height:17px;stroke-width:1.8;flex-shrink:0}
+.tn-premium input,.tn-premium select{min-height:44px;border-radius:12px;font-size:16px}
+.tn-premium textarea{border-radius:12px;font-size:16px;line-height:24px}
+.tn-premium input[type=checkbox],.tn-premium input[type=radio]{min-height:0;width:18px;height:18px}
+@media(min-width:640px){.tn-premium input,.tn-premium select,.tn-premium textarea{font-size:14px}}
+.tn-premium :focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.tn-premium .grid:not(.grid-cols-7){gap:12px}
+@media(min-width:1024px){.tn-premium .grid:not(.grid-cols-7){gap:16px}}
+.tn-premium li>.rounded-xl.bg-slate-50,.tn-premium li.rounded-xl.bg-slate-50{border:1px solid rgba(148,163,184,.2)}
+.tn-premium .text-base{font-size:15px;line-height:22px}
+.tn-premium img,.tn-premium svg{max-width:100%}
+@media(max-width:430px){
+ .tn-premium>div{gap:12px}
+ .tn-premium .tn-card{padding:16px}
+ .tn-premium button{padding-left:14px;padding-right:14px}
+ .tn-premium button.h-11{padding:0}
+}
+.tn-premium .flash-face{border:1px solid rgba(124,58,237,.35);border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.tn-premium .flash-face-verso{border-color:rgba(16,185,129,.45)}
+.dark .tn-premium{color:#e2e8f0}
+.dark .tn-premium .tn-card,.dark .tn-premium .rounded-2xl.bg-white,.dark .tn-premium .rounded-3xl.bg-white{border-color:rgba(100,116,139,.35);box-shadow:none}
+.dark .tn-premium .bg-white .bg-white:not(input):not(select):not(textarea):not(button){background:rgba(30,41,59,.55);border-color:rgba(100,116,139,.28)}
+.dark .tn-premium input,.dark .tn-premium select,.dark .tn-premium textarea{background:#0f1b31;color:#e2e8f0;border-color:rgba(100,116,139,.45)}
+`;
+function Premium({children}:{children:React.ReactNode}){
+  return <div className="tn-premium"><style>{TN_CSS}</style>{children}</div>;
+}
 function useLocal<T>(chave:string, inicial:T){
   const [valor,setValor] = useState<T>(()=>{ try{ const v=typeof window!=="undefined"?localStorage.getItem(chave):null; return v?JSON.parse(v):inicial; }catch{ return inicial; } });
   useEffect(()=>{ const ler=()=>{ try{ const v=localStorage.getItem(chave); setValor(v?JSON.parse(v):inicial); }catch{ setValor(inicial); } };
@@ -69,10 +113,10 @@ function Kpi({ rotulo, valor, dica }: { rotulo: string; valor: string | number |
   const vazio = valor === null || valor === undefined
     || (typeof valor === "string" && /^(sem dados|sem respostas|sem registro|carregando)$/i.test(valor.trim()));
   const longo = typeof valor === "string" && valor.length > 7;
-  return <div className={card}>
-    <div className="break-words text-xs font-semibold uppercase tracking-wider text-slate-500">{rotulo}</div>
-    <div className={`mt-1.5 break-words font-extrabold tabular-nums ${longo && !vazio ? "text-xl leading-7 sm:text-2xl" : "text-2xl sm:text-3xl"} ${vazio ? "text-slate-300" : "text-slate-900"}`}>{vazio ? "—" : valor}</div>
-    {(vazio || dica) && <div className="mt-1 text-xs leading-5 text-slate-500">{dica || "Sem dados ainda — aparece com a prática."}</div>}
+  return <div className={`${card} flex h-full flex-col justify-center gap-1 !p-4`}>
+    <div className="break-words text-[11px] font-semibold uppercase leading-4 tracking-wider text-slate-500">{rotulo}</div>
+    <div className={`break-words font-bold tabular-nums ${longo && !vazio ? "text-lg leading-6" : "text-[22px] leading-7"} ${vazio ? "text-slate-300" : "text-slate-900"}`}>{vazio ? "—" : valor}</div>
+    {(vazio || dica) && <div className="text-xs leading-4 text-slate-500">{dica || "Sem dados ainda."}</div>}
   </div>;
 }
 function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legenda }:
@@ -178,18 +222,18 @@ export default function TelasNovas(p:Props){
   const topicosPraticados = topicosCockpit?.praticados ?? null;
   const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
 
-  if(p.tela==="objetivos") return <Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
+  if(p.tela==="objetivos") return <Premium><Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
     topicos={topicos} topicosPraticados={topicosPraticados} topicosErro={topicosErro}
     disciplinasCockpit={topicosCockpit?.disciplinas ?? null}
-    ultimoSimulado={ultimoSimulado} revisao={revisao}/>;
+    ultimoSimulado={ultimoSimulado} revisao={revisao}/></Premium>;
 
-  if(p.tela==="planejamento") return <Planejamento {...p} dias={dias}/>;
-  if(p.tela==="sessoes") return <Sessoes {...p} acerto={acerto}/>;
-  if(p.tela==="mural") return <Mural dono={p.dono} authToken={p.authToken} concurso={p.concurso}/>;
-  if(p.tela==="estante") return <Estante {...p}/>;
-  if(p.tela==="flashcards") return <Flashcards {...p}/>;
-  if(p.tela==="vespera") return <Vespera {...p} dias={dias}/>;
-  return <Revisoes {...p} revisao={revisao}/>;
+  if(p.tela==="planejamento") return <Premium><Planejamento {...p} dias={dias}/></Premium>;
+  if(p.tela==="sessoes") return <Premium><Sessoes {...p} acerto={acerto}/></Premium>;
+  if(p.tela==="mural") return <Premium><Mural dono={p.dono} authToken={p.authToken} concurso={p.concurso}/></Premium>;
+  if(p.tela==="estante") return <Premium><Estante {...p}/></Premium>;
+  if(p.tela==="flashcards") return <Premium><Flashcards {...p}/></Premium>;
+  if(p.tela==="vespera") return <Premium><Vespera {...p} dias={dias}/></Premium>;
+  return <Premium><Revisoes {...p} revisao={revisao}/></Premium>;
 }
 
 function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number|null;
@@ -214,12 +258,12 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
-    ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"nenhuma ainda — comece pela fila de hoje"],
+    ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
     ["Tópicos praticados",
       p.topicos===null || !p.topicos ? "—" : `${p.topicosPraticados??0}/${p.topicos}`,
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
-        : p.topicos?`${coberturaTxt} dos tópicos com assunto (mesma conta de Disciplinas; a classificar fora)`:"acervo ainda sem tópicos classificados"],
+        : p.topicos?`${coberturaTxt} com assunto`:"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"compare com o simulado anterior":"faça o primeiro para ter termômetro"],
   ];
@@ -228,7 +272,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   return <div className="space-y-3.5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className={titulo}>Objetivos</h2>
-      <p className={sub}>Seu alvo, com números reais do seu estudo. Sem dado, sem invenção.</p></div>
+      <p className={sub}>Números reais do seu estudo.</p></div>
       <button onClick={()=>setNovoAberto(v=>!v)} aria-expanded={novoAberto}
         className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
         <Plus size={17}/> Novo objetivo</button>
@@ -247,16 +291,16 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     {/* card principal no padrão da referência: superfície escura/clara
         com acento lateral, número grande solto, anel separado e
         métricas alinhadas à direita — sem laje roxa saturada */}
-    <div className="relative overflow-hidden rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+    <div className="tn-card relative overflow-hidden rounded-2xl bg-white p-4 sm:p-5">
       <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-violet-600"/>
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-5 pl-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4 pl-2">
         <div className="min-w-0 flex-1 basis-60">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-violet-700">
             <Target size={16} className="shrink-0"/> Objetivo principal</div>
-          <div className="mt-2 text-[24px] font-extrabold leading-tight text-slate-900 sm:text-[27px]">
+          <div className="mt-2 text-[20px] font-bold leading-7 text-slate-900 sm:text-[24px] sm:leading-8">
             {rotuloConcurso(p.concurso ?? null)}</div>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">
-            {p.concurso?.dataProva ? `Prova prevista em ${dataProvaBR(p.concurso)} (previsão, sem confirmação oficial da banca)` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. Meta: constância diária até lá.</p>
+            {p.concurso?.dataProva ? `Prova prevista em ${dataProvaBR(p.concurso)} (previsão, sem confirmação oficial da banca)` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("simulado")}
               className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
@@ -265,7 +309,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         </div>
         <div className="flex shrink-0 items-center gap-5">
           {p.concurso?.dataProva ? <div className="text-center">
-            <div className="text-[56px] font-extrabold leading-none tabular-nums text-slate-900">{p.dias}</div>
+            <div className="text-[40px] font-bold leading-none tabular-nums text-slate-900">{p.dias}</div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">
               {p.dias===1?"dia até a prova":"dias até a prova"}<br/>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</div>
           </div> : <div className="max-w-[180px] text-center">
@@ -273,7 +317,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
             <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova no seu concurso e a contagem aparece aqui</div>
           </div>}
           <div className="text-center">
-            <div className="relative h-[104px] w-[104px]">
+            <div className="relative h-[88px] w-[88px]">
               <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90" aria-hidden>
                 <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(139,92,246,.18)" strokeWidth="11"/>
                 <circle cx="66" cy="66" r={R} fill="none" stroke="#7c3aed" strokeWidth="11"
@@ -281,16 +325,16 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                   strokeDashoffset={C*(1-Math.min(100,cobertura)/100)}/>
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-[22px] font-extrabold tabular-nums text-slate-900">{p.topicos===null||!p.topicos?"—":coberturaTxt}</span>
+                <span className="text-[20px] font-bold tabular-nums text-slate-900">{p.topicos===null||!p.topicos?"—":coberturaTxt}</span>
               </div>
             </div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">tópicos praticados</div>
           </div>
         </div>
-        <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-x-6 gap-y-4">
+        <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-x-4 gap-y-3">
           {metricas.map(([r,v,d])=><div key={r} className="min-w-0">
             <dt className="break-words text-xs font-semibold uppercase tracking-wider text-slate-500">{r}</dt>
-            <dd className={`mt-0.5 break-words font-extrabold tabular-nums text-slate-900 ${v.length > 7 ? "text-xl leading-6" : "text-[26px] leading-none"}`}>{v}</dd>
+            <dd className={`mt-0.5 break-words font-extrabold tabular-nums text-slate-900 ${v.length > 7 ? "text-lg leading-6" : "text-[22px] leading-7"}`}>{v}</dd>
             <dd className="mt-1 text-xs text-slate-500">{d}</dd></div>)}
         </dl>
       </div>
@@ -367,7 +411,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
-          <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até a prova prevista em {dataProvaBR(p.concurso ?? null)} (previsão, sem confirmação oficial da banca) ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
+          <li><b>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</b> até {dataProvaBR(p.concurso ?? null)}.</li>
           </>
           : <li>Data da prova não definida.</li>}
           <li>Blocos curtos com descanso ajudam a manter a constância até lá.</li>
@@ -466,14 +510,14 @@ function Planejamento(p:Props & {dias:number}){
   if(!concursoValido(p.concurso)){
     return <div className="space-y-4">
       <div><h2 className={titulo}>Planejamento</h2>
-      <p className={sub}>Cadastre seu concurso e as matérias do seu edital para gerar seu cronograma. Sem matérias cadastradas, nenhum cronograma é montado.</p></div>
+      <p className={sub}>Cadastre seu concurso e as matérias do edital.</p></div>
       <div className={card}><div className="font-bold">Nenhuma matéria cadastrada nesta conta</div>
       <p className="mt-1 text-sm leading-6 text-slate-600">Volte ao Hoje e toque em “Cadastrar meu concurso e matérias”. O cronograma nasce só das matérias que você informar.</p>
       <button onClick={()=>p.ir("painel")} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Ir para o Hoje</button></div>
     </div>;
   }
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}. Escolha o formato — cada um mostra sua tela própria.</p></div>
+    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}.</p></div>
     <div className="grid gap-3 min-[900px]:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} type="button" aria-pressed={formato===id} onClick={()=>setFormato(id)}
         className={`!flex !flex-col !items-stretch !justify-start rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -501,7 +545,7 @@ function Planejamento(p:Props & {dias:number}){
         <button onClick={()=>alternarFeito(atualNome)} className="rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
       </div>}
       {!atualNome && ordemCiclo.length>0 && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-emerald-50 p-4">
-        <Check className="text-emerald-600" size={22}/><p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-emerald-900">Volta completa! Todas as disciplinas passaram pela fila.</p>
+        <Check className="text-emerald-600" size={18}/><p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-emerald-900">Volta completa! Todas as disciplinas passaram pela fila.</p>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white">Começar nova volta</button></div>}
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">Demais blocos da volta</div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{ordemCiclo.map((d,i)=>{
@@ -665,7 +709,7 @@ function Sessoes(p:Props & {acerto:number|null}){
       {msgSessao && <p role="status" className="w-full text-sm font-medium text-emerald-800">{msgSessao}</p>}
     </form>
     {!tem ? <div className={`${card} mx-auto flex max-w-xl flex-col items-center px-6 py-7 text-center`}>
-      <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={24}/></span>
+      <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={18}/></span>
       <div className="mt-3 text-lg font-extrabold text-slate-900">Nenhuma sessão registrada ainda</div>
       <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Inicie o cronômetro ou responda questões: esta tela passa a mostrar hoje, últimos 7 e 30 dias, dias seguidos, ritmo por questão e o gráfico de acertos e erros — só com dado real. Seu acervo já tem {p.questions.length} {plural(p.questions.length,"questão","questões")} esperando.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -716,7 +760,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
   const adicionar = ()=>{ if(!nova.trim()) return;
     setTarefas(t=>[{id:Date.now(),texto:nova.trim(),feita:false,data:diaSel},...t]); setNova(""); };
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Mural</h2><p className={sub}>Tarefas simples do estudo, salvas neste aparelho{authToken?"":" — você está como visitante, então elas não sincronizam com uma conta"}.</p></div>
+    <div><h2 className={titulo}>Mural</h2><p className={sub}>Suas tarefas de estudo{authToken?"":", salvas neste aparelho (visitante)"}.</p></div>
     <div className="grid grid-cols-3 gap-2.5 text-center">
       {[[`${tarefas.filter(t=>t.data===hojeIso&&t.feita).length}/${tarefas.filter(t=>t.data===hojeIso).length}`,"feitas hoje"],
         [String(atrasadas.length),"atrasadas"],[String(proximas),"abertas de hoje em diante"]].map(([v,r])=>
@@ -789,16 +833,16 @@ function Estante(p:Props){
   const disciplinasVisiveis = porDisciplina.filter(d=>
     !buscaDisc.trim() || d.disciplina.toLowerCase().includes(buscaDisc.trim().toLowerCase()));
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Estante</h2><p className={sub}>Seus materiais num lugar só: lei seca, mapas e arquivos importados{p.authToken?"":". Você está como visitante: o acervo abaixo é o deste aparelho"}.</p></div>
+    <div><h2 className={titulo}>Estante</h2><p className={sub}>Lei seca, mapas e arquivos importados{p.authToken?"":" (visitante: acervo deste aparelho)"}.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <button onClick={p.abrirLei} className={`${card} text-left transition hover:bg-violet-50`}>
-        <BookOpen className="text-violet-600" size={28}/><div className="mt-3 font-bold">Lei seca do edital</div>
+        <BookOpen className="text-violet-600" size={18}/><div className="mt-3 font-bold">Lei seca do edital</div>
         <p className="mt-1 text-sm text-slate-500">CF, LC 80/1994, CDC, ECA, LBI e as demais leis, com marcador e filtro por artigo.</p></button>
       <button onClick={p.abrirMapas} className={`${card} text-left transition hover:bg-violet-50`}>
-        <Layers className="text-violet-600" size={28}/><div className="mt-3 font-bold">Mapas mentais</div>
+        <Layers className="text-violet-600" size={18}/><div className="mt-3 font-bold">Mapas mentais</div>
         <p className="mt-1 text-sm text-slate-500">Seus mapas salvos para revisar.</p></button>
       <button onClick={p.importar} className={`${card} text-left transition hover:bg-violet-50`}>
-        <Upload className="text-violet-600" size={28}/><div className="mt-3 font-bold">Adicionar PDF</div>
+        <Upload className="text-violet-600" size={18}/><div className="mt-3 font-bold">Adicionar PDF</div>
         <p className="mt-1 text-sm text-slate-500">Envie um PDF de questões e ele entra no acervo, com gabarito quando houver.</p></button>
     </div>
     {porDisciplina.length>0 && <div className={card}>
@@ -1214,7 +1258,7 @@ function Flashcards(p:Props){
       : baralho.length===0 && !estudando
       ? <div className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-3xl bg-violet-100 text-violet-700">
-            <Layers size={24}/></span>
+            <Layers size={18}/></span>
           <div className="mt-3 text-xl font-extrabold text-slate-900">Nenhum flashcard ainda</div>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
             Prazo, artigo ou exceção. Frente e verso.</p>
@@ -1367,11 +1411,11 @@ function Vespera(p:Props & {dias:number}){
       m.set(d,(m.get(d)??0)+1); } });
     return [...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5); })();
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Revisão de véspera</h2><p className={sub}>A lista final: seus erros, prazos secos e artigos que mais caem, reunidos perto da prova.</p></div>
+    <div><h2 className={titulo}>Revisão de véspera</h2><p className={sub}>Erros, prazos e artigos para a reta final.</p></div>
     <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
       <div className={card}>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Flag size={24}/></span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Flag size={18}/></span>
           <div className="min-w-0 flex-1 basis-64">
             <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
@@ -1520,9 +1564,9 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
   }, [dono, tick]);
   const taxa = dados.respondidas ? Math.round(dados.acertos / dados.respondidas * 100) : null;
   const maxDia = Math.max(1, ...dados.seteDias.map(d => d.resp));
-  return <div className={card}>
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="flex items-center gap-2 font-bold text-slate-900">
+  return <Premium><div className={card}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 className="flex items-center gap-2 text-[15px] font-bold leading-[22px] text-slate-900">
         <Sparkles size={18} className="shrink-0 text-violet-600"/> Questões geradas por IA</h2>
       <p className="mt-0.5 text-xs font-medium leading-5 text-slate-600">Treino da lei seca, separado do progresso oficial.</p></div>
       <button onClick={irFlashcards}
@@ -1585,5 +1629,5 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
           <p className="mt-1 text-[11px] text-slate-500">Verde = acertos dentro das respostas do dia.</p>
         </div>
       </div></>}
-  </div>;
+  </div></Premium>;
 }
