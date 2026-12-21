@@ -216,11 +216,11 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         <span className="block p-3">
           <span className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={tituloMapa(m)}>{tituloMapa(m)}</span>
           <span className="mt-0.5 block break-words text-xs font-semibold text-blue-600">{nomeExibicao(m.disciplina) || "Sem disciplina"}</span>
-          <span className="mt-1 block text-[11px] text-slate-400">{tamanhoTexto(m.tamanho)}{m.criado_em ? ` · ${new Date(m.criado_em).toLocaleDateString("pt-BR")}` : ""}</span>
+          <span className="mt-1 block text-[11px] text-slate-600">{tamanhoTexto(m.tamanho)}{m.criado_em ? ` · ${new Date(m.criado_em).toLocaleDateString("pt-BR")}` : ""}</span>
         </span>
       </button>
       <div className="flex items-center justify-end gap-1 px-2 pb-2">
-        <button onClick={() => baixar(m)} title="Baixar original" aria-label={`Baixar ${tituloMapa(m)}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-blue-600"><Download size={16} /></button>
+        <button onClick={() => baixar(m)} title="Baixar original" aria-label={`Baixar ${tituloMapa(m)}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-blue-700"><Download size={16} /></button>
         <button onClick={() => setConfirmarExcluir(m)} title="Excluir mapa" aria-label={`Excluir ${tituloMapa(m)}`} className="grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
       </div>
     </div>
