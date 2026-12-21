@@ -51,7 +51,9 @@ def _evidencia_ok(nome: str, trecho: str, fonte_norm: str) -> bool:
     n, t = _norm(nome), _norm(trecho)
     if len(n) < 3 or n not in fonte_norm:
         return False
-    return len(t) >= 8 and t in fonte_norm
+    # Nome literal no edital já prova; trecho literal ou contendo o
+    # nome confirma o contexto. Nome fora do edital nunca passa.
+    return (len(t) >= 8 and t in fonte_norm) or n in t
 
 
 def _limpar_nome(s) -> str:

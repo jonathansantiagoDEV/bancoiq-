@@ -59,6 +59,23 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
     return ""
 
 
+def _concurso_da_conta(db, dono: str) -> dict:
+    if not dono.startswith("user:"):
+        return {}
+    try:
+        uid = int(dono.split(":", 1)[1])
+    except ValueError:
+        return {}
+    u = db.query(User).filter(User.id == uid).first()
+    if u is None:
+        return {}
+    try:
+        c = json.loads(getattr(u, "concurso_json", "") or "")
+    except Exception:
+        return {}
+    return c if isinstance(c, dict) else {}
+
+
 def _materias_da_conta(db, dono: str) -> list[str]:
     """Matérias cadastradas pela própria conta (vazio = sem cadastro)."""
     if not dono.startswith("user:"):
@@ -634,12 +651,33 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     disciplina_dia = (disciplina_do_dia or "").strip()[:120] or (
         CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
         if preset == "dpe-pb" else "")
-    if preset != "dpe-pb" and disciplina_dia:
+    concurso_conta = _concurso_da_conta(db, dono)
+    materias_conta = _materias_da_conta(db, dono)
+    if preset != "dpe-pb":
         # Sem matérias cadastradas nesta conta, nenhuma matéria do
         # acervo/outra conta vira "matéria do dia".
-        materias_conta = _materias_da_conta(db, dono)
-        if disciplina_dia not in materias_conta:
+        if disciplina_dia and disciplina_dia not in materias_conta:
             disciplina_dia = ""
+        if not disciplina_dia and materias_conta:
+            # Mesma grade do front: só matérias da conta, deslocamento
+            # pelo concurso/horas dela. Sem cadastro, continua vazio.
+            partes = [str(concurso_conta.get(k) or "") for k in
+                      ("nome", "cargo", "banca", "dataProva")]
+            horas = concurso_conta.get("horasDia")
+            if horas:
+                partes.append(str(int(horas)) if float(horas).is_integer()
+                              else str(horas))
+            semente = "|".join(x for x in partes if x)
+            h = 0
+            for ch in semente:
+                h = ((h << 5) - h + ord(ch)) & 0xFFFFFFFF
+            grade = [materias_conta[(h % len(materias_conta) + i) % len(materias_conta)]
+                     for i in range(7)]
+            disciplina_dia = grade[agora_local.weekday()]
+    try:
+        meta_minutos = int(round(float(concurso_conta.get("horasDia") or 0) * 60)) or None
+    except (TypeError, ValueError):
+        meta_minutos = None
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:
@@ -750,7 +788,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         },
         "data": agora_local.date().isoformat(),
         "disciplina_do_dia": disciplina_dia,
-        "meta_minutos": None,  # sem meta definida no servidor; o cliente usa a meta do aluno ou nenhuma
+        "meta_minutos": meta_minutos,  # só a meta cadastrada nesta conta; sem cadastro, None
         "total_estimado": total,
         "revisoes_vencidas": fila_revisao["vencidas"],
         "proxima_revisao": fila_revisao["proxima"],

@@ -1872,7 +1872,8 @@ def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
     # vigente/concurso/explorar); sem ela, vale a grade por dia da semana.
     _garantir_colunas_modelos()
     return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos,
-                            disciplina_do_dia=disciplina, preset=preset)
+                            disciplina_do_dia=disciplina,
+                            preset=cockpit_svc.preset_efetivo(db, aluno, preset))
 
 
 @app.get("/cockpit/topicos")
