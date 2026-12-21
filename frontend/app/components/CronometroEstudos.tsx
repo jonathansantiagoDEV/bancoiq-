@@ -59,6 +59,22 @@ const CORES: Record<FaseTipo | "fim" | "parado", { anel: string; texto: string; 
   parado:      { anel: "#a78bfa", texto: "text-violet-700",  fundo: "bg-violet-500" },
 };
 
+// Paleta escolhida pelo usuário (Ajustes): muda bolinha, painel e
+// barra sem tocar em arrasto/funções. "roxo" é o padrão de sempre.
+const PALETA_CRONOMETRO = [
+  { id: "roxo", nome: "Roxo", cor: "#7c3aed" },
+  { id: "azul", nome: "Azul", cor: "#2563eb" },
+  { id: "verde", nome: "Verde", cor: "#059669" },
+  { id: "rosa", nome: "Rosa", cor: "#db2777" },
+  { id: "laranja", nome: "Laranja", cor: "#ea580c" },
+  { id: "vermelho", nome: "Vermelho", cor: "#dc2626" },
+  { id: "ciano", nome: "Ciano", cor: "#0891b2" },
+  { id: "preto", nome: "Preto", cor: "#1f2937" },
+] as const;
+const corCronometro = (escolha: string) =>
+  PALETA_CRONOMETRO.find(c => c.id === escolha)?.cor
+  || (/^#[0-9a-fA-F]{6}$/.test(escolha) ? escolha : "#7c3aed");
+
 // Alerta sonoro claro (não é bipe discreto): sequência de tons fortes,
 // repetida, para o John ouvir mesmo longe da tela. O AudioContext é
 // único e desbloqueado nos toques (iniciar/testar/editar), porque o
@@ -1178,7 +1194,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       : fmtHoras(metaAtual);
     els.tempo.style.color = corAlerta || "#ffffff";
     els.barra.style.width = `${Math.round(Math.min(1, Math.max(0, fracaoMeta)) * 100)}%`;
-    els.barra.style.background = fase?.tipo === "pausa" ? "#34d399" : "#a78bfa";
+    els.barra.style.background = corCronometro(configRef.current.cor);
     els.botao.textContent = !estado || fim ? "▶ Iniciar"
       : estado.rodando ? "⏸ Pausar" : "▶ Retomar";
     try { janela.document.title = `${els.tempo.textContent} · ${disciplinaTimer} · Editalize`; } catch {}
@@ -1194,19 +1210,15 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // glossy azul. O esquentar continua: conforme o calor sobe, o tom
   // migra violeta -> magenta -> laranja; no último minuto entram as
   // chamas e o fundo de fogo do calorEsfera. Pausa esfria em verde.
+  const corEscolhida = corCronometro(config.cor);
   const fundoBolinha = calor.chamas ? calor.fundo
-    : fase?.tipo === "pausa" ? "linear-gradient(145deg, #0d9488, #115e59)"
-    : calor.nivel > 0.5 ? "linear-gradient(145deg, #d946ef, #86198f)"
-    : calor.nivel > 0.32 ? "linear-gradient(145deg, #a855f7, #6b21a8)"
-    : "linear-gradient(145deg, #7c3aed, #4c1d95)";
+    : `linear-gradient(145deg, ${corEscolhida}, color-mix(in srgb, ${corEscolhida} 55%, #000))`;
   const sombraBolinha = calor.chamas || alerta10 ? calor.brilho
-    : "0 8px 22px rgba(76,29,149,0.38)";
+    : `0 8px 22px color-mix(in srgb, ${corEscolhida} 45%, transparent)`;
   // Bola gigante: mesmo flat roxo escuro (conteúdo claro por cima),
   // esquentando junto no fim do bloco — sem radial glossy.
   const fundoBolaGigante = calor.chamas ? calor.fundoBola
-    : fase?.tipo === "pausa" ? "linear-gradient(160deg, #134e4a, #042f2e)"
-    : calor.nivel > 0.5 ? "linear-gradient(160deg, #701a75, #3b0764)"
-    : "linear-gradient(160deg, #4c1d95, #2e1065)";
+    : `linear-gradient(160deg, color-mix(in srgb, ${corEscolhida} 62%, #000), color-mix(in srgb, ${corEscolhida} 32%, #000))`;
 
   const tam = tamAtual();
   const vw = typeof window !== "undefined" ? window.innerWidth : 400;
@@ -1321,6 +1333,31 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             .map(d => <option key={d} value={d}>{d}</option>)}
         </select>
       </label>
+      <div className="rounded-2xl bg-white/10 p-3 ring-1 ring-white/15">
+        <div className="text-sm font-bold text-white">Cor do cronômetro</div>
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Paleta de cores do cronômetro">
+          {PALETA_CRONOMETRO.map(c => (
+            <button key={c.id} type="button" aria-label={`Cor ${c.nome}`}
+              aria-pressed={config.cor === c.id} title={c.nome}
+              onClick={() => mudarConfig({ cor: c.id })}
+              className={`grid h-11 w-11 place-items-center rounded-full text-white ring-2 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-white ${config.cor === c.id ? "ring-white" : "ring-white/30"}`}
+              style={{ background: `linear-gradient(145deg, ${c.cor}, color-mix(in srgb, ${c.cor} 55%, #000))` }}>
+              {config.cor === c.id ? <CheckCircle2 size={18}/> : null}
+            </button>))}
+          <label className="relative grid h-11 w-11 cursor-pointer place-items-center overflow-hidden rounded-full ring-2 ring-white/30 transition hover:scale-105 focus-within:ring-white"
+            title="Cor personalizada" aria-label="Escolher cor personalizada do cronômetro"
+            style={{ background: "conic-gradient(#ef4444,#f59e0b,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)" }}>
+            <Pencil size={16} className="text-white drop-shadow"/>
+            <input type="color" aria-label="Cor personalizada do cronômetro"
+              value={corEscolhida}
+              onChange={e => mudarConfig({ cor: e.target.value })}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/>
+          </label>
+        </div>
+        <p className="mt-2 text-[13px] leading-5 text-white/75">
+          Vale para a bolinha e o painel. Fica salva na sua conta e neste aparelho.
+        </p>
+      </div>
       <label className={rotuloCampo}>
         Modo do timer
         <select aria-label="Modo do cronômetro" value={config.modo}
@@ -1402,7 +1439,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <Play size={16}/> Iniciar com estes ajustes
       </button>
       <p className="pb-1 text-center text-[12px] leading-5 text-white/70">
-        Ajustes valem para a próxima sessão e ficam salvos neste aparelho.
+        Ajustes ficam salvos na sua conta e neste aparelho.
       </p>
     </div>
   );
@@ -1460,6 +1497,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         background: rgba(255,255,255,.5); border-radius: 999px;
       }
       .cronometro-miolo-rolagem::-webkit-scrollbar-track { background: transparent; }
+      .cronometro-cartao .bg-violet-600, .barra-rodape .bg-violet-600 {
+        background-color: var(--cron-cor, #7c3aed) !important;
+      }
       @media (prefers-reduced-motion: reduce) {
         .cronometro-cartao { animation-duration: .01s !important; }
       }
@@ -1471,7 +1511,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     <div onMouseEnter={()=>setBarraRecolhida(false)} onFocus={()=>setBarraRecolhida(false)}
          onClick={()=>setBarraRecolhida(false)}
          className="barra-rodape fixed bottom-0 right-0 z-30 block border-t border-slate-200 bg-white/95 text-slate-900 backdrop-blur transition-all duration-500 dark:border-white/15 dark:bg-[#1b1433]/95 dark:text-white"
-         style={{ paddingBottom: "env(safe-area-inset-bottom)", ["--sidebar-w" as string]: `${larguraSidebar}px`,
+         style={{ paddingBottom: "env(safe-area-inset-bottom)", ["--sidebar-w" as string]: `${larguraSidebar}px`, ["--cron-cor" as string]: corEscolhida,
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
@@ -1628,9 +1668,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         style={{ padding: `12px 12px ${reservaInferior}px ${deslocSidebar + 12}px` }}>
       <div role="dialog" aria-modal="true" aria-label="Cronômetro de estudos" data-cronometro-painel
         className="cronometro-cartao bola-calor pointer-events-auto flex max-h-full w-full flex-col overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40"
-        style={{ width: larguraCartao, maxWidth: "100%", borderRadius: 28,
+        style={{ width: larguraCartao, maxWidth: "100%", borderRadius: 28, ["--cron-cor" as string]: corEscolhida,
           background: fundoBolaGigante,
-          boxShadow: calor.chamas ? calor.brilho : "0 24px 60px rgba(46,16,101,0.5)",
+          boxShadow: calor.chamas ? calor.brilho : `0 24px 60px color-mix(in srgb, ${corEscolhida} 45%, transparent)`,
           animation: fechandoPainel
             ? "cronometroCartaoRecolhe .2s ease-in both"
             : "cronometroCartaoCresce .38s cubic-bezier(.22,1.15,.36,1) both",
@@ -1685,7 +1725,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             <div className="mx-auto mt-2.5 h-3 w-[92%] overflow-hidden rounded-full bg-white/20" aria-hidden>
               <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
                 style={{ width: `${Math.round(fracaoMeta * 100)}%`,
-                  ...(corAlerta ? { backgroundColor: corAlerta } : {}) }}/>
+                  backgroundColor: corAlerta || corEscolhida }}/>
             </div>
             </>}
             {aviso && <p role="status" className="mt-2 w-full rounded-2xl bg-amber-400/25 px-3 py-2 text-sm font-semibold leading-5 text-white ring-1 ring-amber-300/40">{aviso}</p>}

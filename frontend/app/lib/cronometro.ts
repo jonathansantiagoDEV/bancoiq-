@@ -35,13 +35,14 @@ export interface ConfigTimer {
   tituloGuia: boolean;      // tempo no título da guia do navegador
   mostrarOndeParei: boolean;
   focoAtivo: boolean; focoSites: string[];
+  cor: string;              // cor da bolinha/painel: preset ou #rrggbb
 }
 export const CONFIG_TIMER_PADRAO: ConfigTimer = {
   modo: "cronograma", focoMin: 25, pausaMin: 5, pausaLongaMin: 15, ciclos: 4,
   regressivaMin: 50, revisaoMin: 15, dinamico: false, vozAviso: false,
   somCompletar: true, somAmbiente: "nenhum", volumeAmbiente: 35,
   recolherBarraAuto: false, tituloGuia: false, mostrarOndeParei: true,
-  focoAtivo: false, focoSites: [],
+  focoAtivo: false, focoSites: [], cor: "roxo",
 };
 const clampMin = (n: number, min: number, max: number, padrao: number) =>
   Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : padrao;
@@ -56,6 +57,8 @@ export function configTimerValida(x: any): ConfigTimer {
   c.regressivaMin = clampMin(c.regressivaMin, 1, 600, 50);
   c.revisaoMin = clampMin(c.revisaoMin, 1, 240, 15);
   c.volumeAmbiente = clampMin(c.volumeAmbiente, 0, 100, 35);
+  if (!(["roxo","azul","verde","rosa","laranja","vermelho","ciano","preto"].includes(c.cor)
+    || /^#[0-9a-fA-F]{6}$/.test(String(c.cor)))) c.cor = "roxo";
   c.focoSites = Array.isArray(c.focoSites)
     ? c.focoSites.filter((v: any) => typeof v === "string").slice(0, 30) : [];
   return c;
