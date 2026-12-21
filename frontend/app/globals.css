@@ -2089,12 +2089,12 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
    secao/cartao com 16px simetricos no celular, texto sem corte,
    switch 44x24 com bolinha 18px, icones finos 16px. Nenhuma funcao
    removida; bolinha/Importar/dados intocados. */
-button[role="switch"]:not(.w-full){width:44px!important;height:24px!important;
+button[role="switch"]{width:44px!important;height:24px!important;
   min-height:24px!important;min-width:44px;flex:none;padding:0!important;
   border-radius:999px;box-sizing:border-box;}
-button[role="switch"]:not(.w-full)>span{width:18px!important;height:18px!important;
+button[role="switch"]>span{width:18px!important;height:18px!important;
   left:3px!important;top:50%;transform:translateY(-50%);}
-button[role="switch"]:not(.w-full)[aria-checked="true"]>span{left:23px!important;}
+button[role="switch"][aria-checked="true"]>span{left:23px!important;}
 .entrada-cartao .conta-secao{box-sizing:border-box;overflow-wrap:break-word;}
 .entrada-cartao .conta-secao p,.entrada-cartao .conta-secao li{
   text-align:left!important;text-align-last:left;hyphens:manual;}
@@ -2193,14 +2193,24 @@ article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] 
     padding-inline:var(--ed-respiro-lg)}
 }
 
-/* v17.19q: auditoria componentes - switch global nao espreme mais
-   botao-linha w-full do cronometro (bolinha intocada, so excluida);
-   KPI/abas 320px sem corte nem fonte miuda; nowrap longo quebra. */
-@media(max-width:639px){
-  .grid-cols-3>.kpi-card{padding:12px 8px}
-  .kpi-rotulo{font-size:11px;line-height:1.3}
-  .perfil-kpi-rotulo{white-space:normal;letter-spacing:.02em}
-  .entrada-cartao .perfil-abas .perfil-aba-rotulo{white-space:normal;
-    font-size:10px;line-height:1.15;overflow-wrap:anywhere}
-  button.whitespace-nowrap{white-space:normal}
+/* v17.19r: header da tela no celular (print Hoje do John: titulo
+   cortado a esquerda, saudacao sobreposta, faixa preta).
+   Causas: .titulo-topo{display:inline-flex} sem camada vencia o
+   hidden do Tailwind e mostrava no celular o rotulo que so existe
+   no desktop; barra-topo sticky top-0 dentro da area que rola
+   ficava parada e o conteudo (saudacao) passava por baixo dela.
+   Correcao: rotulo hidden volta a esconder abaixo de lg; no
+   celular/tablet a barra nao e sticky, sem faixa/sombra, margem
+   simetrica de 16px igual dos dois lados em todas as telas,
+   titulo inteiro sem corte. Desktop mantem sticky. Bolinha fora. */
+@media(max-width:1023px){
+  .barra-topo .titulo-topo.hidden{display:none!important}
+  .barra-topo{position:static!important;background:transparent;
+    box-shadow:none;padding-inline:0;margin-inline:0;width:100%}
+  .barra-topo .titulo-topo{max-width:none;overflow:visible;
+    text-overflow:clip;flex:0 1 auto}
+  :where(.conteudo-interno){padding-inline:16px}
+}
+@media(min-width:1024px){
+  .barra-topo .titulo-topo.hidden{display:inline-flex}
 }
