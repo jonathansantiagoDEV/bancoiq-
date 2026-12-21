@@ -2298,3 +2298,20 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
 @media(max-height:720px){
   .sidebar-app>nav{scrollbar-width:auto;}
 }
+
+/* v17.19j: menu em janela baixa - barra roxa engrossou (9px ao vivo)
+   mas a compactacao da v17.19h nao rendeu espiada do proximo item
+   (Estante 0px em 599px, Mural ultimo inteiro). Compacta mais o que
+   nao e alvo: rodape do menu (botoes 44px, respiro menor), topo e
+   rotulos de grupo, para o proximo item espiar e sinalizar rolagem.
+   So CSS, nenhuma funcao removida, bolinha/Importar/dados intocados. */
+@media(max-height:720px){
+  .sidebar-app>div:first-child{padding-top:6px;padding-bottom:4px;}
+  .sidebar-app>div:last-child{padding-top:4px;padding-bottom:4px;}
+  .sidebar-app>div:last-child>button{min-height:44px;
+    padding-top:4px;padding-bottom:4px;}
+  .sidebar-app>div:last-child>button+button{margin-top:4px;}
+  .sidebar-app nav>div{margin-top:2px;}
+  .sidebar-app .menu-grupo{font-size:10px;padding-bottom:0;}
+  .sidebar-app>nav{padding-bottom:4px;}
+}
