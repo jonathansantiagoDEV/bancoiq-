@@ -702,7 +702,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         if (entrouEm.length && !concluido(atual)) {
           setAviso(`Você voltou na fase: ${fasesDe(atual)[atual.faseIdx].rotulo}.`);
         } else if (entrouEm.length || (concluido(atual) && bruto.faseIdx < fasesDe(bruto).length)) {
-          setAviso("Sessão de 3h concluída enquanto você estava fora.");
+          setAviso(`Sessão de ${fmtHoras(metaDe(atual))} concluída enquanto você estava fora.`);
         }
       }
     } catch {}
@@ -756,9 +756,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const tipo: FaseTipo | "fim" = concluido(novo) ? "fim" : fasesDe(novo)[novo.faseIdx].tipo;
         dispararAlerta(tipo, explodir);
         setAviso(concluido(novo)
-          ? "Meta de 3h de estudo concluída."
-          : tipo === "pausa" ? "Bloco concluído. Pausa de 10 minutos: levante-se, hidrate-se e afaste-se da tela."
-          : tipo === "reta-final" ? "Reta final: 30 minutos para concluir as 3h."
+          ? `Sessão de ${fmtHoras(metaDe(novo))} de estudo concluída.`
+          : tipo === "pausa" ? `Bloco concluído. Pausa de ${fasesDe(novo)[novo.faseIdx].minutos} minutos: levante-se, hidrate-se e afaste-se da tela.`
+          : tipo === "reta-final" ? `Reta final: ${fasesDe(novo)[novo.faseIdx].minutos} minutos para concluir a sessão.`
           : "Pausa encerrada. Início do próximo bloco de estudo.");
         window.setTimeout(() => setAviso(""), 15000);
         return;
@@ -1527,8 +1527,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 min-[1280px]:grid">
           {recolhida ? <Maximize2 size={16}/> : <Minimize2 size={16}/>}</button>
         <div className="hidden shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 sm:block min-[1400px]:text-sm">
-          Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
-          <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span>
+          {estado ? <>Sessão: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
+          <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span></>
+          : <>Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b></>}
         </div>
         {config.focoAtivo && estado?.rodando && (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">
@@ -1657,7 +1658,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           {/* cabeçalho fixo */}
           <div className="w-full shrink-0 px-2 pt-1 text-center">
             <div className="mx-auto mt-0.5 max-w-full text-balance break-words font-bold leading-snug text-white" style={{ fontSize: Math.max(15, Math.min(22, larguraCartao * 0.044)) }}>
-              {fim ? "Sessão concluída" : fase ? fase.rotulo : `Meta: ${fmtHoras(metaAtual)} de estudo`}
+              {fim ? "Sessão concluída" : fase ? fase.rotulo : `Sessão de ${fmtHoras(metaAtual)} de estudo`}
             </div>
             <div className="mt-0.5 font-mono font-bold leading-none text-white"
               style={{ fontSize: Math.max(36, Math.min(64, larguraCartao * 0.12)), ...(corAlerta ? { color: corAlerta } : {}) }}>
