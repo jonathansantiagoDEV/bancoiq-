@@ -2332,3 +2332,18 @@ main.app-shell>.conteudo-app::-webkit-scrollbar{
   .barra-topo [data-tour="busca-topo"]{flex:0 1 560px;
     min-width:240px;margin-left:0;margin-right:0}
 }
+
+/* v17.20o: titulo do topo bem maior (print desktop do John:
+   "Hoje" ainda pequeno). Desktop 36-40px em destaque,
+   centralizado entre a sidebar e a busca; nome longo quebra
+   em vez de cortar. Celular proporcional (24px, 22px ate
+   360px), alinhado a esquerda sem corte. So o titulo. */
+.barra-topo .titulo-topo{font-size:24px}
+@media(max-width:360px){
+  .barra-topo .titulo-topo{font-size:22px}
+}
+@media(min-width:1024px){
+  .barra-topo .titulo-topo{font-size:clamp(36px,2.8vw,40px);
+    text-align:center;justify-content:center;
+    white-space:normal;overflow-wrap:break-word}
+}
