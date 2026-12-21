@@ -565,13 +565,13 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       <button onClick={iniciar} disabled={busy}
         className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 text-[15px] font-bold text-white hover:bg-violet-700 sm:w-auto sm:min-w-[240px] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
         <Play size={18} strokeWidth={1.8} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
-      <p className="mt-2.5 text-[13px] font-medium leading-5 text-slate-600">Reserve as 3 horas de uma vez.</p>
+      <p className="mt-2.5 text-[13px] font-semibold leading-5 text-slate-700">Reserve as 3 horas de uma vez.</p>
     </div>
 
     <div className={card}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-extrabold text-slate-900">Histórico de simulados</h3>
-        <button onClick={loadHistorico} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-500 hover:bg-violet-50 hover:text-violet-700">
+        <button onClick={loadHistorico} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-700 hover:bg-violet-50 hover:text-violet-700">
           <RefreshCw size={16} strokeWidth={1.8} className="shrink-0" /> Atualizar</button>
       </div>
       {historico.length === 0
@@ -592,7 +592,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
               <div className="min-w-0">
                 <div className="break-words text-sm font-bold text-slate-800">
                   {s.entregue_em ? new Date(s.entregue_em).toLocaleDateString("pt-BR") : ""} · nota {s.nota}/{s.nota_maxima}</div>
-                <div className="text-xs text-slate-500">Gerais {s.acertos_gerais}/{s.total_gerais} · Específicos {s.acertos_especificos}/{s.total_especificos}
+                <div className="text-xs font-medium text-slate-600">Gerais {s.acertos_gerais}/{s.total_gerais} · Específicos {s.acertos_especificos}/{s.total_especificos}
                   {" "}· {tempoLegivel(s.tempo_usado_segundos)}{s.tempo_esgotado ? " · tempo esgotado" : ""}</div>
               </div>
               <div className="h-2 w-28 shrink-0 overflow-hidden rounded-full bg-slate-100">

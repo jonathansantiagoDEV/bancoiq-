@@ -70,6 +70,7 @@ const sigla = (d: string) => {
   // Variantes do nome no acervo não podem virar sigla improvisada
   // (ex.: "Direito da Criança e Adolescente" -> DCA, baixo contraste
   // e fora do edital; o certo é ECA).
+  if (n.includes("crianca") && n.includes("idoso")) return "VULN";
   if (n.includes("crianca") || n.includes("adolescente")) return "ECA";
   if (n.includes("conhecimentos juridicos")) return "CJI";
   if (n.includes("administracao publica")) return "ADM";
@@ -280,7 +281,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const ind = dados.indicadores || {};
   const cards = [
     { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? 0, destaque: true,
-      dica: ind.revisoes_hoje ? "vencidas esperando" : "nada vencido agora" },
+      dica: ind.revisoes_hoje ? (ind.revisoes_hoje === 1 ? "vencida esperando" : "vencidas esperando") : "nada vencido agora" },
     { rotulo: "Tempo em questões (7 dias)",
       valor: fmtDuracao(ind.minutos_semana || 0),
       dica: ind.minutos_semana ? "na última semana" : "sem tempo registrado ainda" },
@@ -291,7 +292,18 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const disciplinasEdital = materiasEdital.length ? disciplinas.filter((d) => materiasEdital.includes(d.disciplina)) : []; // sem matérias cadastradas, nenhuma matéria emprestada do acervo
+  // Uma entrada por matéria/bloco do edital: o bloco de vulneráveis tem
+  // nome próprio no edital e subtemas separados no acervo — casar só pelo
+  // nome exato apagava o bloco da tela (8 cartões em vez de 9).
+  const disciplinasEdital = materiasEdital.flatMap((materia) => {
+    const partes = disciplinas.filter((d) => d.disciplina === materia
+      || (blocoEdital(materia) === "Grupos vulneráveis" && blocoEdital(d.disciplina) === "Grupos vulneráveis"));
+    if (!partes.length) return [];
+    const notas = partes.map((d) => d.score_medio).filter((v) => v !== null && v !== undefined);
+    return [{ disciplina: materia,
+      score_medio: notas.length ? Math.round(notas.reduce((a, b) => a + b, 0) / notas.length) : null,
+      revisao_vencidas: partes.reduce((n, d) => n + (d.revisao_vencidas || 0), 0) }];
+  });
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);
@@ -328,7 +340,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
               title={rotuloDisciplina(d.disciplina)}
               className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
-              <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
+              <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{blocoEdital(d.disciplina) === "Grupos vulneráveis" ? "Grupos vulneráveis" : rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
               {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
@@ -580,7 +592,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       status: "sem_dados", componentes: [], motivo: "" } as TopicoScore))],
     [lista, custom]);
   const visiveis = useMemo(() => listaEfetiva.filter((t) =>
-    (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina) &&
+    (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina || (blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && blocoEdital(t.disciplina) === "Grupos vulneráveis")) &&
     (filtroStatus === "todos" || t.status === filtroStatus) &&
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
       .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);
@@ -1016,6 +1028,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               onChange={(e) => setFiltroDisciplina(e.target.value)}
               className="filtro-disciplina mt-1 block min-h-[44px] w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-base sm:text-sm">
               <option value="todas">Todas as disciplinas</option>
+              {filtroDisciplina !== "todas" && blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && (
+                <option value={filtroDisciplina}>Grupos vulneráveis (bloco do edital)</option>)}
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
                   {rotuloDisciplina(d.disciplina)} ({d.topicos > 0
