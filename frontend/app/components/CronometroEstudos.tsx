@@ -1666,7 +1666,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             <div className="mx-auto mt-1 max-w-full text-balance break-words font-bold leading-snug text-white/90" style={{ fontSize: Math.max(13, Math.min(19, larguraCartao * 0.038)) }}>{disciplinaTimer}</div>
           </div>
 
-          <div className="relative mt-1.5 flex min-h-0 w-full flex-1 flex-col border-t border-white/15">
+          <div className="relative mt-1.5 flex min-h-0 w-full flex-1 flex-col border-t border-white/15"
+            style={{ paddingBottom: temMaisAbaixo ? 26 : 0, transition: "padding-bottom .2s" }}>
           {/* miolo rolável: fases, progresso e a seção da aba ativa.
               Ajustes/Editar rolam aqui dentro, toggles inteiros. */}
           <div ref={mioloRef} onScroll={atualizarIndicadorRolagem}
@@ -1752,7 +1753,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </div>
 
             {temMaisAbaixo && (
-              <span aria-hidden className="pointer-events-none absolute bottom-1 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
+              <span aria-hidden className="pointer-events-none absolute bottom-0.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
                 Role para ver mais <ChevronDown size={14}/>
               </span>)}
           </div>
