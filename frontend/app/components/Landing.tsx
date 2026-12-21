@@ -129,7 +129,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, em <b className="text-white">13 disciplinas</b> e <b className="text-white">190 tópicos</b> do edital{questoesBase === 2085 ? <>: <b className="text-white">479</b> já classificadas por assunto e <b className="text-white">1.606</b> ainda a classificar (sem assunto definido — entram no acervo, mas não fingem cobertura por tópico)</> : <>; dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar</>}.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, nas <b className="text-white">13 disciplinas</b> do edital; dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar, sem número congelado aqui fora.
         </p>}
       </div>
 
