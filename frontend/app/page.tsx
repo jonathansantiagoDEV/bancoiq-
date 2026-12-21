@@ -941,9 +941,8 @@ export default function Home() {
    if(!authChecked || sessaoRestauradaRef.current) return;
    sessaoRestauradaRef.current = true;
    try{
-     const bruto = JSON.parse(localStorage.getItem("bancoiq_sessao_questoes")||"null");
-     const donoCompativel = bruto?.dono===donoOffline
-       || (String(bruto?.dono||"").startsWith("aluno:") && donoOffline.startsWith("user:"));
+     const bruto = JSON.parse(localStorage.getItem(`bancoiq_sessao_questoes_${donoOffline}`)||"null");
+     const donoCompativel = bruto?.dono===donoOffline; // sessão é só do dono: conta nova não herda a do aparelho
      if(!bruto || !donoCompativel || !Array.isArray(bruto.sessionQuestions)
         || !bruto.sessionQuestions.length || Date.now()-(bruto.savedAt||0) > 12*3600*1000) return;
      setSessionQuestions(bruto.sessionQuestions);
@@ -965,7 +964,7 @@ export default function Home() {
  useEffect(()=>{
    try{
      if(started && !finished && sessionQuestions.length){
-       localStorage.setItem("bancoiq_sessao_questoes", JSON.stringify({
+       localStorage.setItem(`bancoiq_sessao_questoes_${donoOffline}`, JSON.stringify({
          dono:donoOffline, savedAt:Date.now(), sessionQuestions, index,
          answersMap, attempts, subjectFilter, selected, marcada, cortadas, phase, seconds, paused,
          elapsedSegundos: sessionStartedAt ? Math.max(0,Math.round((Date.now()-sessionStartedAt)/1000)) : 0,
@@ -973,7 +972,7 @@ export default function Home() {
      } else if(sessaoRestauradaRef.current && finished){
        // só apaga ao concluir/encerrar de verdade; nunca por ainda
        // não ter restaurado (era isso que comia a sessão no login)
-       localStorage.removeItem("bancoiq_sessao_questoes");
+       localStorage.removeItem(`bancoiq_sessao_questoes_${donoOffline}`);
      }
    }catch{}
  },[started,finished,sessionQuestions,index,answersMap,attempts,subjectFilter,
@@ -1232,7 +1231,7 @@ export default function Home() {
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
-     localStorage.removeItem("bancoiq_ultima_tela"); localStorage.removeItem("bancoiq_sessao_questoes"); }catch{}
+     localStorage.removeItem("bancoiq_ultima_tela"); }catch{} // sessão fica guardada por dono, sem vazar p/ próxima conta
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
@@ -1810,7 +1809,7 @@ export default function Home() {
          <input type={mostrarSenha?"text":"password"} required minLength={authMode==="criar"?8:undefined} autoComplete={authMode==="criar"?"new-password":"current-password"} aria-describedby={authErro?"auth-erro":undefined} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
          <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
         </span></label>
-      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada. Se você já estudou como visitante neste navegador, ao entrar depois oferecemos trazer esse progresso para a conta.</p>}
+      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada no progresso. As matérias e o cronograma são os do edital DPE-PB, iguais para todo candidato — não são dados de outra conta.</p>}
       {authMode==="entrar" && <div className="text-right">
         <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
           className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">

@@ -43,17 +43,23 @@ const limpaCopy = (v: string) => (v || "")
    artigos marcados, ocorrência, rolagem interna da caixa do texto
    e sessão de questões geradas ficam guardados neste aparelho.
    Marcadores/anotações já persistem no Destaque (local + sync). */
-const CHAVE_ESTADO_LEI = "bancoiq_lei_estado_v1";
+/* Estado da lei é por dono: conta nova neste aparelho não herda
+   lei aberta/busca/respostas geradas da conta principal. */
+const chaveEstadoLei = () => { try {
+  const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+  const dono = u?.id ? `user:${u.id}` : `aluno:${localStorage.getItem("bancoiq_aluno") || "visitante"}`;
+  return `bancoiq_lei_estado_v1_${dono}`;
+} catch { return "bancoiq_lei_estado_v1_visitante"; } };
 type EstadoLeiSalvo = { key: string; busca?: string; filtroAtivo?: string;
   arts?: string; ocorrencia?: number; scroll?: number;
   sessao?: SessaoGerada | null; qAtual?: number;
   respostasGeradas?: Record<number, string>; savedAt?: number };
 const lerEstadoLei = (): EstadoLeiSalvo | null => { try {
-  const v = JSON.parse(localStorage.getItem(CHAVE_ESTADO_LEI) || "null");
+  const v = JSON.parse(localStorage.getItem(chaveEstadoLei()) || "null");
   return v && typeof v.key === "string" && v.key ? v : null; } catch { return null; } };
 const gravarEstadoLei = (patch: Partial<EstadoLeiSalvo>) => { try {
   const atual = lerEstadoLei() || ({} as EstadoLeiSalvo);
-  localStorage.setItem(CHAVE_ESTADO_LEI,
+  localStorage.setItem(chaveEstadoLei(),
     JSON.stringify({ ...atual, ...patch, savedAt: Date.now() })); } catch {} };
 
 /* Cache local vencido: cópia guardada antes da correção do tachado
@@ -542,7 +548,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     <div className="relative grid grid-cols-2 items-stretch gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20 sm:flex sm:flex-wrap sm:items-center">
     <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
       scrollSalvoRef.current = 0;
-      try { localStorage.removeItem(CHAVE_ESTADO_LEI); } catch {} }}
+      try { localStorage.removeItem(chaveEstadoLei()); } catch {} }}
       className="flex h-11 w-full shrink-0 items-center justify-center gap-0.5 self-center rounded-full bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:w-auto sm:px-4"><ChevronLeft size={15} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
     {law && <div className="contents text-[13px] sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2">
         <span aria-hidden className="hidden min-w-2 flex-1 sm:block" />
