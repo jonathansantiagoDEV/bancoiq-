@@ -2426,9 +2426,9 @@ export default function Home() {
   </div>);})()}
   {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>setMenuMais(false)}>
    <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div className="relative mb-3 flex items-center justify-center">
+    <div className="relative mb-2 flex h-10 items-center justify-center">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
-     <button autoFocus onClick={()=>setMenuMais(false)} aria-label="Fechar menu Mais" className="absolute right-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={18}/></button>
+     <button autoFocus onClick={()=>setMenuMais(false)} aria-label="Fechar menu Mais" style={{minHeight:36,minWidth:36}} className="absolute right-0 top-0.5 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
     <div className="grid grid-cols-3 gap-2">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
