@@ -2200,3 +2200,33 @@ html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
   .entrada-cartao.max-w-md form button[type="submit"]{position:sticky;bottom:8px;z-index:15;}
 }
 a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-underline-offset:3px;}
+
+/* v17.19e: modal Entrar em janela baixa (599px) - "Continuar como
+   visitante" aparecia so 6px e Termos/Privacidade ficavam fora da area
+   visivel, exigindo rolagem interna. Em altura <=720px compacta o que
+   e repeticao/respiro (paragrafo "Gratis..." repete o subtitulo) sem
+   encolher alvo de toque: campos, abas, Google, Esqueci, Excluir e
+   Continuar seguem 44px, principal 44px. Menu lateral em janela baixa:
+   subtitulo em 1 linha com reticencias (inteiro no title) para nao
+   empurrar o menu, e snap suave para item nao parar cortado no topo.
+   Nenhuma funcao removida; bolinha/Importar/dados intocados. */
+@media(max-height:720px){
+  .entrada-cartao.max-w-md{padding:12px 16px!important;}
+  .entrada-cartao.max-w-md .mb-2.text-center>div:nth-child(2){
+    margin-top:4px!important;font-size:18px;line-height:1.15;}
+  .entrada-cartao.max-w-md .mb-2.text-center>div:nth-child(3){
+    font-size:11px;line-height:1.3;}
+  .entrada-cartao.max-w-md .grid.grid-cols-2{margin-top:8px!important;}
+  .entrada-cartao.max-w-md>button.mt-4{margin-top:8px!important;}
+  .entrada-cartao.max-w-md form{margin-top:8px!important;}
+  .entrada-cartao.max-w-md form>*+*{margin-top:6px!important;}
+  .entrada-cartao.max-w-md form label{font-size:13px;line-height:1.25;}
+  .entrada-cartao.max-w-md form label input{margin-top:2px!important;}
+  .entrada-cartao.max-w-md form button[type="submit"]{padding-block:11px!important;}
+  .entrada-cartao.max-w-md>p.mt-4{display:none;}
+  .entrada-cartao.max-w-md>p.mt-2{margin-top:2px!important;font-size:11px;}
+  .sidebar-app .sidebar-subtitulo{
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sidebar-app>nav{scroll-snap-type:y proximity;}
+  .sidebar-app .menu-item{scroll-snap-align:start;}
+}
