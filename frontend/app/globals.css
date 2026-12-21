@@ -1817,3 +1817,95 @@ html.dark input[type="checkbox"]:focus-visible{
 .menu-item,nav[aria-label="Menu"] button{transition:none!important;}
 .menu-item:not(.ativo):hover{background-color:rgba(124,58,237,.07);}
 html.dark .menu-item:not(.ativo):hover{background-color:rgba(139,92,246,.10);}
+
+/* v17.18t: Perfil/conta no celular com cara de app premium (print do
+   John: icones grandes exagerados, tela desorganizada e desproporcional).
+   So CSS, escopado no dialogo da conta logada e so abaixo de 640px:
+   icones pequenos e consistentes (15-16px), hierarquia limpa, KPI
+   compacto, secoes planas sem cartao dentro de cartao, espacamento e
+   tipografia proporcionais. Nenhuma funcao removida; desktop intacto;
+   bolinha do cronometro intocada. */
+@media(max-width:639px){
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"]){
+    border-radius:20px;max-height:96dvh;}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div{max-height:96dvh;}
+  /* fechar: alvo tocavel, icone discreto */
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div>button[aria-label="Fechar"]{
+    right:10px;top:10px;height:38px;width:38px;}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div>button[aria-label="Fechar"] svg{
+    width:16px;height:16px;}
+  /* cabecalho da conta */
+  .entrada-cartao aside[aria-label="Sua conta"]{padding:14px 54px 10px 16px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child{gap:10px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:first-child>div:first-child{
+    height:42px;width:42px;font-size:16px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:first-child>span{
+    height:20px;width:20px;bottom:-2px;right:-2px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:first-child>span svg{
+    width:11px;height:11px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:last-child>div:first-child{
+    font-size:15px;line-height:1.25;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:last-child>div:nth-child(2){
+    font-size:12px;line-height:1.3;margin-top:1px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child>div:last-child>span{
+    margin-top:5px;padding:2px 8px;font-size:10.5px;line-height:1.35;}
+  /* abas: grade limpa, icone 16px, rotulo legivel sem exagero */
+  .entrada-cartao aside[aria-label="Sua conta"] nav{margin-top:12px;gap:4px;}
+  .entrada-cartao aside[aria-label="Sua conta"] nav .menu-item{
+    min-height:48px;gap:3px;border-radius:12px;padding:6px 2px;}
+  .entrada-cartao aside[aria-label="Sua conta"] nav .menu-item svg{
+    width:16px;height:16px;stroke-width:1.9;}
+  .entrada-cartao aside[aria-label="Sua conta"] nav .menu-item .menu-nome{
+    font-size:10.5px;line-height:1.15;font-weight:600;}
+  .entrada-cartao aside[aria-label="Sua conta"] nav .menu-item.ativo{
+    box-shadow:inset 0 0 0 1px rgba(139,92,246,.45);}
+  /* sair: linha discreta, nao um cartao gigante */
+  .entrada-cartao aside[aria-label="Sua conta"]>div:last-child{margin-top:8px;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:last-child button{
+    min-height:40px;gap:8px;border-radius:12px;padding:8px 12px;
+    font-size:13px;font-weight:600;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:last-child button svg{
+    width:15px;height:15px;}
+  /* conteudo da secao */
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div>div:last-child{
+    padding:14px 16px max(1.75rem,env(safe-area-inset-bottom));}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"]) h3{
+    font-size:17px;line-height:1.25;letter-spacing:-.01em;}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"]) h3+p{
+    margin-top:2px;font-size:12.5px;line-height:1.4;}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"]) .space-y-4>:not([hidden])~:not([hidden]){
+    margin-top:12px;}
+  /* KPI compacto e equilibrado */
+  .entrada-cartao .kpi-card{min-height:60px;padding:10px 8px;gap:2px;
+    border-radius:14px;box-shadow:none;}
+  .entrada-cartao .kpi-card>div:first-child{font-size:18px;line-height:1.15;}
+  .entrada-cartao .kpi-card>div:last-child{font-size:9.5px;line-height:1.3;
+    letter-spacing:.04em;margin-top:0;}
+  /* secoes planas: sem cartao dentro de cartao */
+  .entrada-cartao .conta-secao{background:transparent;border:0;box-shadow:none;
+    border-top:1px solid rgba(139,92,246,.16);border-radius:0;
+    padding:14px 0 2px;}
+  html.dark .entrada-cartao .conta-secao{border-top-color:rgba(255,255,255,.09);}
+  .entrada-cartao .conta-secao label{font-size:13px;}
+  .entrada-cartao .conta-secao input{min-height:44px;border-radius:12px!important;
+    padding:10px 14px!important;font-size:15px;}
+  .entrada-cartao .conta-secao button{min-height:44px;}
+  .entrada-cartao .conta-secao dl{margin-top:14px;}
+  .entrada-cartao .conta-secao dl>div{display:flex;justify-content:space-between;
+    align-items:baseline;gap:16px;padding:7px 0;
+    border-bottom:1px solid rgba(139,92,246,.10);}
+  html.dark .entrada-cartao .conta-secao dl>div{border-bottom-color:rgba(255,255,255,.07);}
+  .entrada-cartao .conta-secao dl>div:last-child{border-bottom:0;}
+  .entrada-cartao .conta-secao dt{font-size:12.5px;flex-shrink:0;}
+  .entrada-cartao .conta-secao dd{font-size:13px;text-align:right;word-break:break-all;}
+  /* icones das outras secoes no mesmo padrao pequeno */
+  .entrada-cartao .conta-secao svg.lucide{width:16px;height:16px;}
+  .entrada-cartao .conta-secao .text-3xl{font-size:24px;line-height:1.15;}
+}
+@media(max-width:639px){
+  .entrada-cartao aside[aria-label="Sua conta"]{border-bottom:1px solid rgba(139,92,246,.14);}
+  html.dark .entrada-cartao aside[aria-label="Sua conta"]{border-bottom-color:rgba(255,255,255,.08);}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div>div:last-child>div.space-y-4{margin-top:14px;}
+  .entrada-cartao .conta-secao button,.entrada-cartao .conta-secao label[role="button"]{
+    border-radius:12px;font-size:13.5px;}
+}
