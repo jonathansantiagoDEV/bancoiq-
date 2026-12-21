@@ -417,7 +417,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       {opcoesSeg.map(o => {
         const ativo = filtros[campo] === o.valor;
         return <button key={o.valor || "todos"} onClick={() => mudar(campo, o.valor)} aria-pressed={ativo}
-          className={`min-h-[44px] min-w-0 break-words rounded-xl border px-3 py-2 text-left text-[13px] font-bold transition sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+          className={`min-h-[44px] min-w-[104px] flex-1 basis-[104px] break-words rounded-xl border px-3 py-2 text-left text-[13px] font-bold transition sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
           {o.rotulo} <span className={`font-normal ${ativo ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "questão", "questões")}</span>
         </button>;
       })}
@@ -450,12 +450,12 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <div className="mb-2 text-sm font-bold text-slate-800">Nível</div>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Nível do catálogo">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Nível do catálogo">
             {[{ v: "", r: "Todos", n: catalogo ? catalogo.niveis.medio + catalogo.niveis.superior : null },
               { v: "medio", r: "Médio", n: catalogo?.niveis.medio ?? null },
               { v: "superior", r: "Superior", n: catalogo?.niveis.superior ?? null }].map(o =>
               <button key={o.v || "todos"} onClick={() => setNivelCat(o.v)} aria-pressed={nivelCat === o.v}
-                className={`min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-bold transition sm:text-sm ${nivelCat === o.v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+                className={`min-h-[44px] min-w-[104px] flex-1 basis-[104px] break-words rounded-xl border px-2 py-2 text-[13px] font-bold transition sm:text-sm ${nivelCat === o.v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
                 {o.r} <span className={`font-normal ${nivelCat === o.v ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "prova", "provas")}</span>
               </button>)}
           </div>

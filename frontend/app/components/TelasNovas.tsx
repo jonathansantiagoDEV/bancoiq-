@@ -785,7 +785,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
         </div>
         <div className="relative mt-3"><Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
           <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar tarefa" value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar tarefa"
-            className="w-full rounded-full border border-slate-200 py-3 pl-11 pr-12 text-sm"/>
+            style={{paddingLeft:48}} className="w-full rounded-full border border-slate-200 py-3 pl-12 pr-12 text-sm"/>
           {busca && <button onClick={()=>setBusca("")} aria-label="Limpar busca"
             className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15}/></button>}</div>
         <p className="mt-3 text-xs font-semibold text-slate-500">{buscando?`Busca em todos os dias · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")}`:`${maiusculaInicial(new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")} · ${visiveis.filter(t=>t.feita).length} ${plural(visiveis.filter(t=>t.feita).length,"concluída","concluídas")}`}</p>
@@ -1427,7 +1427,7 @@ function Vespera(p:Props & {dias:number}){
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
           {[["Erros registrados",String(erros)],["Dias até a prova",temData?String(p.dias):"—"],["Abre faltando",`${abreEm} ${plural(abreEm,"dia","dias")}`]].map(([r,v])=>
-            <div key={r} className="rounded-xl bg-violet-50 p-3"><div className="break-words text-[11px] font-semibold uppercase tracking-wider text-violet-700">{r}</div><div className="mt-1 text-xl font-extrabold text-slate-900">{v}</div></div>)}
+            <div key={r} className="min-w-0 rounded-xl bg-violet-50 p-2.5 sm:p-3"><div className="break-normal text-[10px] font-semibold uppercase leading-4 tracking-normal text-violet-700 sm:text-[11px] sm:tracking-wider">{r}</div><div className="mt-1 text-xl font-extrabold text-slate-900">{v}</div></div>)}
         </div>
         {errosPorDisciplina.length>0 && <div className="mt-4">
           <div className="text-sm font-bold text-slate-900">O que já está acumulado para a véspera</div>

@@ -1557,6 +1557,10 @@ export default function Home() {
      <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
+ const demoBannerCompacto = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-violet-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+   <span className="flex min-w-0 flex-1 basis-56 items-center gap-2"><Database size={16} className="shrink-0"/><span className="min-w-0"><b>Banco zerado.</b> Adicione o acervo base grátis ou importe seu material.</span></span>
+   <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar grátis"}</button>
+ </div>;
  const propsEdital = { api:API, logado:!!usuario, concurso, authHeaders:()=>authHeaders(),
    onSalvar:(c:Concurso)=>salvarConcurso(c,true), onManual:abrirConcurso,
    irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
@@ -2140,10 +2144,10 @@ export default function Home() {
     </div>
    </>}
 
-   {view==="topicos" && <>{demoBanner}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
+   {view==="topicos" && <>{demoBannerCompacto}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
 
    {view==="resolver" && <>
-    {demoBanner}
+    {demoBannerCompacto}
     {!loaded && <div className={card}>Carregando questões…</div>}
     {loaded && !started && <div className={`${card} w-full`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
@@ -2288,7 +2292,7 @@ export default function Home() {
    </>}
 
    {view==="importar" && <>
-    {demoBanner}
+    {demoBannerCompacto}
     <p className="text-sm leading-6 text-slate-600">Importe seu edital e adicione provas e cadernos.</p>
     <ImportarEdital {...propsEdital}/>
     <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}

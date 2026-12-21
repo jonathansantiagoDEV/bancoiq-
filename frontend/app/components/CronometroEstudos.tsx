@@ -5,7 +5,7 @@
 // força, a bolinha segue com inércia quicando nas bordas até parar
 // (posição final salva). Estado por timestamps: recarregar não perde tempo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, ListChecks, RotateCcw, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown, PictureInPicture2 } from "lucide-react";
+import { Play, Pause, X, SkipForward, Square, Coffee, BookOpen, Flag, CheckCircle2, Timer, Volume2, VolumeX, Pencil, Maximize2, Minimize2, Settings2, Crosshair, ChevronDown, PictureInPicture2 } from "lucide-react";
 import {
   FASES, META_MS, avancar, concluido, corAlerta10Min, duracaoFase, fasesDe, metaDe,
   CONFIG_TIMER_PADRAO, configTimerValida, fasesDaConfig, metaDaConfig,
@@ -305,7 +305,7 @@ function somExplosao() {
 const duracaoFaseAtual = (e: EstadoCronometro | null) =>
   e && !concluido(e) ? duracaoFase(e.faseIdx, fasesDe(e)) : 0;
 
-export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", disciplinas = [], onQuestao, onRevisao, larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false, api = "", authToken = "" }: {
+export default function CronometroEstudos({ silencioso = false, disciplinaAtual = "", disciplinas = [], larguraSidebar = LARGURA_SIDEBAR, dono = "visitante", recolherBarraAuto = false, api = "", authToken = "" }: {
   silencioso?: boolean; disciplinaAtual?: string; disciplinas?: string[];
   recolherBarraAuto?: boolean;
   onQuestao?: (disciplina: string) => void; onRevisao?: () => void;
@@ -1475,7 +1475,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-2 px-3 py-0 min-[1400px]:gap-3 min-[1400px]:px-4">
+      <div className="flex items-center gap-3 px-3 py-0 lg:gap-5 lg:px-5 min-[1400px]:gap-6 min-[1400px]:px-6">
         <div className="min-w-0">
           <div className="sr-only">
             Para estudar
@@ -1536,12 +1536,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             <Crosshair size={12}/> Foco{saidasFoco ? ` · ${saidasFoco} saída(s)` : ""}
           </span>)}
         <span className="flex-1"/>
-        {onQuestao && <button aria-label={`Fazer questão de ${disciplinaTimer}`} title="Fazer questão" onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
-          className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
-          <ListChecks size={16} aria-hidden/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
-        {onRevisao && <button aria-label="Revisar flashcards" title="Revisar flashcards" onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
-          className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
-          <RotateCcw size={16} aria-hidden/> <span className="hidden min-[1400px]:inline">Flashcards</span></button>}
       </div>
     </div>
     {/* bolinha livre do cronômetro (decisão do Jon): arrastável para
