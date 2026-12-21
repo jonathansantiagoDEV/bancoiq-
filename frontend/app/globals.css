@@ -2230,3 +2230,16 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
   .sidebar-app>nav{scroll-snap-type:y proximity;}
   .sidebar-app .menu-item{scroll-snap-align:start;}
 }
+
+/* v17.19f: landing - paragrafos curtos de cartao/rodape justificados
+   abriam buracos entre palavras (vaos varias vezes o espaco normal,
+   auditoria ao vivo 21/12). Texto de vitrine e curto: alinhado a
+   esquerda; justificado segue no texto corrido de leitura (lei,
+   questoes, artigos). Centralizado da landing preservado.
+   Nenhuma funcao removida; bolinha/Importar/dados intocados. */
+.landing p,.landing li{
+  text-align:left !important;text-align-last:left;
+  hyphens:manual;-webkit-hyphens:manual;}
+.landing p.text-center,.landing li.text-center,
+.landing .text-center p,.landing .text-center li{
+  text-align:center !important;text-align-last:center;}
