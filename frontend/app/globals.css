@@ -404,9 +404,12 @@ h1 { letter-spacing: -0.02em; }
 .conta-secao { background: #f7f5fd; border: 1px solid #e7e1f8; }
 .dark .conta-secao { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.1); }
 
-/* sidebar: rola sem mostrar a barra (como no vídeo de referência) */
-.sidebar-rolagem { scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior: contain; }
-.sidebar-rolagem::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* sidebar: barra fina visível — Importar fica abaixo da dobra em
+   janela baixa e precisa sinalizar que o menu rola */
+.sidebar-rolagem { scrollbar-width: thin; scrollbar-color: rgba(139,92,246,.55) transparent; overscroll-behavior: contain; }
+.sidebar-rolagem::-webkit-scrollbar { width: 6px; }
+.sidebar-rolagem::-webkit-scrollbar-thumb { background: rgba(139,92,246,.55); border-radius: 999px; }
+.sidebar-rolagem::-webkit-scrollbar-track { background: transparent; }
 .sem-barra-rolagem { scrollbar-width: none; -ms-overflow-style: none; }
 .sem-barra-rolagem::-webkit-scrollbar { width: 0; height: 0; display: none; }
 /* microinterações suaves e profissionais */

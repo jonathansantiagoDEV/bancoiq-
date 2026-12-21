@@ -1768,20 +1768,20 @@ export default function Home() {
       <label className="block text-sm font-medium text-slate-700">{googleVinculo ? "Senha atual da conta" : "Senha"}
         <span className="relative mt-1 block">
          <input type={mostrarSenha?"text":"password"} required autoComplete={authMode==="criar"?"new-password":"current-password"} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
-         <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+         <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
         </span></label>
       {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada. Se você já estudou como visitante neste navegador, ao entrar depois oferecemos trazer esse progresso para a conta.</p>}
       {authMode==="entrar" && <div className="text-right">
         <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
-          className="text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
+          className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
           {recuperando ? "Pedindo…" : "Esqueci minha senha"}</button>
         <p className="mt-1 text-left text-[11px] leading-4 text-slate-400">Você recebe um link para criar uma nova senha.</p>
         {recuperacaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 p-3 text-left text-xs leading-5 text-slate-600">{recuperacaoMsg}</p>}
       </div>}
       {authMode==="criar" && <div className="rounded-xl bg-slate-50 p-3">
-        <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-slate-600">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs leading-5 text-slate-600">
           <input type="checkbox" checked={aceitouTermos} onChange={e=>setAceitouTermos(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"/>
+            className="h-5 w-5 shrink-0 accent-violet-600"/>
           <span>Li e aceito os <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Grátis no acesso atual, sem plano e sem cadeado.</span>
         </label>
         {mostrarLegal==="termos" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
@@ -1800,8 +1800,8 @@ export default function Home() {
      </form>
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
-     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-3 flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
-     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar como visitante</button>
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-1 flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
+     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">Continuar como visitante</button>
     </>}
    </div>
   </div>);
@@ -1817,7 +1817,7 @@ export default function Home() {
     <div className="mt-6 grid gap-2.5">
      <button autoFocus onClick={comecarVisitanteZerado} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Começar zerado (visitante novo)</button>
      <button onClick={continuarComDadosDoAparelho} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar com os dados deste aparelho</button>
-     <button onClick={()=>setVisitanteEscolha(null)} className="px-4 py-1.5 text-xs font-semibold text-slate-500 underline-offset-4 hover:underline">Voltar</button>
+     <button onClick={()=>setVisitanteEscolha(null)} className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-600 underline-offset-4 hover:underline">Voltar</button>
     </div>
    </div>
   </div>);
@@ -1840,7 +1840,7 @@ export default function Home() {
     </button>
     <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
      title={sidebarRecolhida?"Expandir menu":"Encurtar menu (só ícones)"}
-     className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
+     className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
      {sidebarRecolhida?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
     </button>
    </div>
@@ -1916,7 +1916,7 @@ export default function Home() {
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[26px]">{saud}{nome?`, ${nome}`:""}</h1>
-       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.preset==="dpe-pb" && proximoBloco?.cronograma ? ` · Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76` : ""}</span>
+       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.preset==="dpe-pb" && proximoBloco?.cronograma ? ` · Dia ${numeroDiaCronograma(proximoBloco.cronograma.data)} de 76 do cronograma` : ""}</span>
       </div>; })()}
     {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
       const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
@@ -1956,8 +1956,8 @@ export default function Home() {
         </div>
        </div>
        <details className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
-         <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-600">Como ler os números</summary>
-         <p className="pb-1 pt-1 text-xs leading-5 text-slate-500"><b>Hoje</b> é o tempo já estudado; <b>total · últimos 7 dias</b> soma a semana. A fila do dia é o plano dentro da meta de 3h — fila e estudado <b>não somam</b>. Sessão em ciclos de 50 min + 10 de descanso.</p>
+         <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
+         <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Hoje</b> é o tempo já estudado; <b>total · últimos 7 dias</b> soma a semana. A fila do dia é o plano dentro da meta de 3h — fila e estudado <b>não somam</b>. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
@@ -1971,9 +1971,9 @@ export default function Home() {
            <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} de 76 concluído. Cronograma avançado, sem dobrar. Cronômetro e blocos zerados para o dia novo.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-3 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Concluir este dia</button>
            <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(atrasado?pularParaHojeCronograma(donoOffline):marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} de 76 registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Cronômetro e blocos zerados para o dia novo.`);}}
-             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Concluir parcialmente</button>
+             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Concluir parcialmente</button>
            {atrasado && <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga. Cronômetro e blocos zerados.");}}
-             className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:col-span-1">Pular para hoje{disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
+             className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 sm:col-span-1">Pular para hoje{disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
           </div>
          </div>; })()}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">

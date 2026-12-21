@@ -1305,7 +1305,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <span className="min-w-0 flex-1 break-words">{rotulo}</span>
       <input type="number" min={min} max={max} value={valor} aria-label={rotulo}
         onChange={e => mudarConfig({ [campo]: Number(e.target.value) } as Partial<ConfigTimer>)}
-        className="min-h-10 w-20 shrink-0 rounded-full border border-white/40 bg-white px-2 py-1 text-center text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-violet-300"/>
+        className="min-h-11 w-20 shrink-0 rounded-full border border-white/40 bg-white px-2 py-1 text-center text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-violet-300"/>
     </label>
   );
   const secaoAjustes = (
@@ -1733,15 +1733,17 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
                 : <button onClick={() => salvar(retomar(estado, Date.now()))}
                     className="mx-auto mt-3 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
                     <Play size={17}/> Retomar</button>)}
+            <div className="mx-auto mt-2.5 flex w-fit max-w-full flex-wrap items-center justify-center gap-2">
             <button onClick={() => { fecharPainel(); setTelaCheia(true); }}
-              className="mx-auto mt-2.5 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-5 py-2 text-sm font-bold text-white hover:bg-white/25">
+              className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-5 py-2 text-sm font-bold text-white hover:bg-white/25">
               <Maximize2 size={16}/> Tela cheia
             </button>
             <button onClick={() => void abrirJanelaFlutuante()}
               aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
-              className={`mx-auto mt-2 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold text-white ring-1 ring-white/25 ${pipAberto ? "bg-violet-600 hover:bg-violet-500" : "border border-white/35 bg-white/15 hover:bg-white/25"}`}>
+              className={`flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold text-white ring-1 ring-white/25 ${pipAberto ? "bg-violet-600 hover:bg-violet-500" : "border border-white/35 bg-white/15 hover:bg-white/25"}`}>
               <PictureInPicture2 size={16}/> {pipAberto ? "Fechar janela flutuante" : "Janela flutuante"}
             </button>
+            </div>
             <p className="mx-auto mt-1.5 max-w-sm text-center text-[12px] leading-5 text-white/70">
               {pipSuportado
                 ? "No computador, a janela flutuante acompanha você em outras abas e programas, inclusive nas pausas."
@@ -1750,7 +1752,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           </div>
 
             {temMaisAbaixo && (
-              <span aria-hidden className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30">
+              <span aria-hidden className="pointer-events-none absolute bottom-1 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
                 Role para ver mais <ChevronDown size={14}/>
               </span>)}
           </div>
@@ -1781,7 +1783,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <button aria-label="Sair da tela cheia do cronômetro"
           onClick={() => { setTelaCheia(false);
             if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }}
-          className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20">
+          className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/10 hover:bg-white/20">
           <X size={18}/></button>
         <div className="text-xs font-bold uppercase tracking-[0.22em] text-white/70">
           {disciplinaTimer}</div>
