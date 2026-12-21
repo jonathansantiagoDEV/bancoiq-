@@ -1,7 +1,6 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #f5f7fb; color: #172033; font-family: Arial, Helvetica, sans-serif; }
 button, input { font: inherit; }
@@ -33,35 +32,17 @@ button, input { font: inherit; }
    equivalentes escuros com contraste legível, sem fundo branco vazando. */
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
-.dark body { background: #0b1220; color: #e2e8f0; }
 
 /* superfícies */
-.dark .bg-white { background-color: #16213a; }
-.dark .bg-white\/95 { background-color: rgba(18, 27, 48, .95); }
-.dark .bg-white\/80 { background-color: rgba(226, 232, 240, .18); }
-.dark .bg-slate-50 { background-color: #1b2947; }
-.dark .bg-slate-100 { background-color: #223354; }
-.dark .bg-slate-200 { background-color: #2b4066; }
-.dark .bg-blue-50 { background-color: #16283f; }
 .dark .bg-amber-50 { background-color: #33270f; }
 .dark .bg-amber-100 { background-color: #453311; }
 .dark .bg-emerald-50 { background-color: #0e2b1f; }
 .dark .bg-green-50 { background-color: #0e2b1f; }
 .dark .bg-red-50 { background-color: #33151b; }
-.dark .bg-red-100 { background-color: #471c24; }
 
 /* textos */
-.dark .text-slate-900 { color: #f1f5f9; }
-.dark .text-slate-800 { color: #e2e8f0; }
-.dark .text-slate-700 { color: #cbd5e1; }
-.dark .text-slate-600 { color: #a8b8d0; }
-.dark .text-slate-500 { color: #9db0ca; }
-.dark .text-slate-400 { color: #93a5c0; }
-.dark .text-blue-600 { color: #6cb0ff; }
-.dark .text-blue-900 { color: #bcd8ff; }
 /* variante com opacidade usada no parágrafo do banner de login: sem esta
    regra ela escapava do remapeamento e ficava azul escuro sobre azul-marinho */
-.dark .text-blue-900\/80 { color: #c7ddff; }
 .dark .text-amber-600 { color: #fbbf24; }
 .dark .text-amber-700 { color: #fbbf24; }
 .dark .text-amber-800 { color: #fcd34d; }
@@ -81,26 +62,16 @@ button, input { font: inherit; }
 .dark .text-red-950 { color: #fee2e2; }
 
 /* bordas e divisores */
-.dark .border-slate-100 { border-color: #223354; }
-.dark .border-slate-200 { border-color: #2b4066; }
-.dark .border-blue-100 { border-color: #1e3a5f; }
-.dark .border-blue-200 { border-color: #24507e; }
-.dark .border-blue-300 { border-color: #2f669e; }
 .dark .border-amber-200 { border-color: #6b4e12; }
 .dark .border-amber-300 { border-color: #8a6414; }
 .dark .border-emerald-200 { border-color: #166534; }
 .dark .border-emerald-300 { border-color: #15803d; }
 .dark .border-red-200 { border-color: #7f1d2d; }
-.dark .border-red-300 { border-color: #991b2f; }
-.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #223354; }
 
 /* interações */
-.dark .hover\:bg-slate-50:hover { background-color: #1b2947; }
-.dark .hover\:bg-blue-50:hover { background-color: #16283f; }
 .dark .hover\:bg-emerald-50:hover { background-color: #0e2b1f; }
 .dark .hover\:bg-amber-50:hover { background-color: #33270f; }
 .dark .hover\:bg-red-50:hover { background-color: #33151b; }
-.dark .hover\:bg-slate-200:hover { background-color: #2b4066; }
 .dark .hover\:text-blue-600:hover { color: #93c5fd; }
 .dark .hover\:text-red-600:hover { color: #f87171; }
 .dark .hover\:border-blue-400:hover { border-color: #3b82f6; }
@@ -108,18 +79,11 @@ button, input { font: inherit; }
 .dark .hover\:border-emerald-500:hover { border-color: #10b981; }
 
 /* campos de formulário */
-.dark select, .dark input[type="text"], .dark input[type="number"], .dark input[type="email"],
-.dark input[type="password"], .dark textarea {
-  background-color: #101c33; color: #e2e8f0; border-color: #2b4066;
-}
-.dark select option { background-color: #101c33; color: #e2e8f0; }
 .dark input::placeholder, .dark textarea::placeholder { color: #93a5c0; }
 
 /* sombras mais suaves no escuro */
 .dark .shadow-sm, .dark .shadow-xl { box-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
 .dark .bg-emerald-100 { background-color: #123d2a; }
-.dark .bg-blue-600 { background-color: #2563eb; }
-.dark .hover\:bg-blue-700:hover { background-color: #1d4ed8; }
 .dark .hover\:shadow-md:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
 
 /* revisão espaçada (violeta) no escuro */
@@ -317,77 +281,38 @@ pre, table { max-width: 100%; }
    Fundo escuro quase preto, roxo/violeta primário, cards escuros
    arredondados, menu 13-14px com hover realçando nome e fundo.
    Claro coerente: branco com violeta. Marca e textos são do BancoIQ. */
-body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; font-size: 15px; }
-h1 { letter-spacing: -0.02em; }
 /* primário azul -> violeta em todo o app */
 .bg-blue-600 { background-color: var(--primario,#7c3aed) !important; }
 .hover\:bg-blue-700:hover { background-color: var(--primario-forte,#6d28d9) !important; }
 .bg-blue-500 { background-color: #8b5cf6 !important; }
 .text-blue-600 { color: var(--primario,#7c3aed) !important; }
 .text-blue-700 { color: var(--primario-forte,#6d28d9) !important; }
-.bg-blue-50 { background-color: var(--primario-suave,#f3efff) !important; }
 .border-blue-600 { border-color: var(--primario,#7c3aed) !important; }
 .border-blue-200 { border-color: #ddd0fb !important; }
 .border-blue-300 { border-color: #c4b0f7 !important; }
-.hover\:bg-blue-50:hover { background-color: #f3efff !important; }
 .hover\:border-blue-300:hover { border-color: #a78bfa !important; }
 .accent-violet-600 { accent-color: #7c3aed; }
 /* escuro profundo */
-.dark body { background: #0a0a12; color: #eceaf4; }
-.dark .bg-white { background-color: #15151f; }
-.dark .bg-white\/95 { background-color: rgba(13,13,20,.95); }
-.dark .bg-slate-50 { background-color: #1c1c28; }
-.dark .bg-slate-100 { background-color: #23232f; }
-.dark .bg-slate-200 { background-color: #2c2c3a; }
-.dark .bg-blue-50 { background-color: #221a3d !important; }
 .dark .bg-blue-600 { background-color: var(--primario,#7c3aed) !important; }
 .dark .hover\:bg-blue-700:hover { background-color: #8b5cf6 !important; }
 .dark .text-blue-600 { color: var(--primario-texto,#a78bfa) !important; }
 .dark .text-blue-700 { color: #c4b5fd !important; }
 .dark .text-blue-900, .dark .text-blue-900\/80 { color: #ddd6fe !important; }
 .dark .text-blue-100 { color: #ede9fe !important; }
-.dark .border-slate-100 { border-color: #23232f; }
-.dark .border-slate-200 { border-color: #2c2c3a; }
 .dark .border-blue-100 { border-color: #352a5c; }
 .dark .border-blue-200 { border-color: #453578 !important; }
 .dark .border-blue-300 { border-color: #5b439e !important; }
-.dark .hover\:bg-slate-50:hover { background-color: #1c1c28; }
-.dark .hover\:bg-blue-50:hover { background-color: #221a3d !important; }
-.dark .text-slate-900 { color: #f5f3ff; }
-.dark .text-slate-800 { color: #eceaf4; }
-.dark .text-slate-700 { color: #d6d3e4; }
-.dark .text-slate-600 { color: #b3b0c4; }
-.dark .text-slate-500 { color: #9b98ad; }
-.dark .text-slate-400 { color: #838096; }
-.dark select, .dark input[type="text"], .dark input[type="number"], .dark input[type="email"],
-.dark input[type="password"], .dark input[type="search"], .dark textarea {
-  background-color: #10101a; color: #eceaf4; border-color: #2c2c3a; }
-.dark select option { background-color: #10101a; }
 .dark .shadow-sm { box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #23232f; }
 /* menu: hover realça nome + fundo, suave */
-.menu-item { font-size: 13.5px; transition: background-color .18s ease, color .18s ease, transform .18s ease; }
 .menu-item:hover { background-color: #f3efff; color: #4c1d95; }
-.menu-item:hover .menu-nome { font-weight: 700; }
 .dark .menu-item { color: #b3b0c4; }
 .dark .menu-item:hover { background-color: #221a3d; color: #ffffff; }
 .dark .menu-item:hover svg { color: #a78bfa; }
-.menu-item.ativo { background-color: var(--primario,#7c3aed); color: #fff; font-weight: 600;
-  box-shadow: 0 6px 18px rgba(124,58,237,.35); }
-.menu-item.ativo:hover { background-color: #8b5cf6; color: #fff; }
-.dark .menu-item.ativo { background-color: var(--primario,#7c3aed); color: #fff; }
 /* entrada/login e Minha conta: cartão elegante NOS DOIS TEMAS.
    Claro: cartão branco legível. Escuro: cartão escuro roxo.
    (Antes o cartão era sempre escuro e no modo claro os cards internos
    brancos escondiam os números brancos.) */
-.entrada-fundo { background:
-  radial-gradient(900px 520px at 85% -10%, rgba(124,58,237,.28), transparent 60%),
-  radial-gradient(700px 480px at -10% 110%, rgba(109,40,217,.2), transparent 60%),
-  #f3f0fb; }
-.dark .entrada-fundo { background:
-  radial-gradient(900px 520px at 85% -10%, rgba(124,58,237,.45), transparent 60%),
-  radial-gradient(700px 480px at -10% 110%, rgba(109,40,217,.35), transparent 60%),
-  #0a0a12; }
 .entrada-cartao { background: #ffffff; border: 1px solid #e4def7;
   box-shadow: 0 24px 70px rgba(76,29,149,.18); color: #172033; }
 .dark .entrada-cartao { background: rgba(21,21,31,.94); border-color: rgba(167,139,250,.25);
@@ -395,14 +320,11 @@ h1 { letter-spacing: -0.02em; }
 .dark .entrada-cartao .text-slate-900 { color: #f5f3ff !important; }
 .dark .entrada-cartao .text-slate-700, .dark .entrada-cartao .text-slate-600 { color: #c9c6da !important; }
 .dark .entrada-cartao .text-slate-500 { color: #9b98ad !important; }
-.entrada-cartao input { border-radius: 999px !important; padding: 12px 18px !important; }
 .dark .entrada-cartao input { background: #10101a !important; color: #eceaf4 !important;
   border-color: #2c2c3a !important; }
 .entrada-cartao input:focus { outline: 2px solid #7c3aed; outline-offset: 1px; }
 .entrada-aba { border-radius: 999px !important; }
 /* seções internas da conta legíveis nos dois temas */
-.conta-secao { background: #f7f5fd; border: 1px solid #e7e1f8; }
-.dark .conta-secao { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.1); }
 
 /* sidebar: barra fina visível — Importar fica abaixo da dobra em
    janela baixa e precisa sinalizar que o menu rola */
@@ -413,7 +335,6 @@ h1 { letter-spacing: -0.02em; }
 .sem-barra-rolagem { scrollbar-width: none; -ms-overflow-style: none; }
 .sem-barra-rolagem::-webkit-scrollbar { width: 0; height: 0; display: none; }
 /* microinterações suaves e profissionais */
-.menu-item:hover { transform: translateX(2px); }
 .menu-item:active { transform: translateX(2px) scale(.99); }
 .menu-item:focus-visible, button:focus-visible, a:focus-visible {
   outline: 2px solid #8b5cf6; outline-offset: 2px; }
@@ -456,9 +377,7 @@ h1 { letter-spacing: -0.02em; }
   transition: opacity .18s ease; white-space: nowrap; }
 .sidebar-recolhida .menu-nome, .sidebar-recolhida .menu-grupo,
 .sidebar-recolhida .sidebar-texto, .sidebar-recolhida .sidebar-extra { display:none; }
-.sidebar-recolhida .menu-item { justify-content:center; padding-left:0; padding-right:0; }
 .sidebar-recolhida .menu-item:hover { transform:none; }
-.sidebar-recolhida .menu-badge { position:absolute; top:2px; right:2px; }
 .menu-item { position:relative; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-app, .conteudo-app { transition:none; }
@@ -497,37 +416,23 @@ h1 { letter-spacing: -0.02em; }
    Auditoria: ícones em 13 tamanhos e fontes de 9–32px sem escala davam
    o ar amador. Escala única nos tokens do Tailwind + regras abaixo. */
 html { -webkit-text-size-adjust: 100%; }
-body { font-size: 14.5px; line-height: 1.55; letter-spacing: -0.006em;
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-h1, h2, h3 { letter-spacing: -0.018em; text-wrap: balance; }
-p { text-wrap: pretty; }
 /* ícones: mesmo peso óptico em qualquer tamanho, nunca espremidos */
 svg.lucide { stroke-width: 1.8; flex-shrink: 0; }
-.menu-item svg.lucide { stroke-width: 1.9; }
 /* menu: 13.5/20, ícone 18 num trilho fixo de 20px — alinhamento óptico */
 .menu-item { font-size: 13.5px; line-height: 20px; font-weight: 500; }
 .menu-item .menu-nome { letter-spacing: -0.01em; }
 .menu-badge { font-size: 11px; line-height: 16px; min-width: 20px; text-align: center; }
 /* botões e campos: altura e transição consistentes, toque confortável */
-button { transition: background-color .16s ease, color .16s ease,
-  border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
 button:active:not(:disabled) { transform: scale(.985); }
-button:disabled { cursor: not-allowed; }
 input, select, textarea { letter-spacing: -0.006em; }
-select { min-height: 42px; }
 label { letter-spacing: -0.006em; }
 /* legenda mínima legível (badges, selos, microtexto) */
-.text-\[11px\] { font-size: 11.5px; line-height: 16px; }
-.selo-origem { font-size: 11.5px; padding: 3px 10px; }
 /* cards: borda sutil no claro para não flutuar sem definição */
 .bg-white.rounded-2xl, .bg-white.rounded-xl { border: 1px solid rgba(76,29,149,.07); }
 .dark .bg-white.rounded-2xl, .dark .bg-white.rounded-xl { border-color: rgba(167,139,250,.10); }
 /* contraste: secundário nunca abaixo do legível nos dois temas */
 .text-slate-400 { color: #7c8499; }
-.dark .text-slate-400 { color: #a19db4; }
-.dark .text-slate-500 { color: #aaa7bc; }
 /* barra inferior mobile: rótulo 11.5, ícone 20, alvo de toque cheio */
-nav[aria-label="Menu"] button { min-height: 56px; }
 nav[aria-label="Menu"] button span { font-size: 11.5px; line-height: 15px; font-weight: 600; }
 /* números tabulares em métricas, timers e placares */
 .font-mono, .tabular-nums { font-variant-numeric: tabular-nums; }
@@ -544,22 +449,12 @@ html[data-luz-azul="1"] body::after { content:""; position:fixed; inset:0;
    Camadas (escuro): fundo #0d0a18 < sidebar/header #141021 < card
    #1d1830 < superfície interna #282040 < borda violeta translúcida.
    Claro: fundo lavanda #f4f1fa, card branco, texto ameixa-escuro. */
-:root{
-  --fundo:#f4f1fa; --superficie:#ffffff; --superficie-2:#f1ecfb;
-  --borda:rgba(76,29,149,.12); --texto:#211a33; --texto-2:#5d5570;
-  --sombra:0 1px 2px rgba(46,16,101,.06),0 8px 24px -18px rgba(46,16,101,.35);
-  --sombra-hover:0 2px 4px rgba(46,16,101,.08),0 16px 34px -16px rgba(109,40,217,.45);
-}
 .dark{
   --fundo:#0d0a18; --superficie:#1d1830; --superficie-2:#282040;
   --borda:rgba(167,139,250,.16); --texto:#f1edfb; --texto-2:#b6aed0;
   --sombra:0 1px 2px rgba(0,0,0,.5),0 10px 28px -20px rgba(0,0,0,.9);
   --sombra-hover:0 2px 6px rgba(0,0,0,.55),0 18px 38px -16px rgba(124,58,237,.55);
 }
-body{background:
-  radial-gradient(1100px 520px at 88% -12%,rgba(124,58,237,.14),transparent 60%),
-  radial-gradient(820px 520px at -14% 108%,rgba(109,40,217,.10),transparent 60%),
-  var(--fundo);color:var(--texto);}
 .dark body{background:
   radial-gradient(1100px 540px at 88% -12%,rgba(124,58,237,.30),transparent 60%),
   radial-gradient(840px 540px at -14% 108%,rgba(88,28,135,.26),transparent 60%),
@@ -593,11 +488,6 @@ body{background:
 .dark .painel-roxo{background:linear-gradient(140deg,#2e1065 0%,#4c1d95 58%,#5b21b6 100%);
   border:1px solid rgba(167,139,250,.28);}
 /* escala tipográfica: um H1 por tela, labels legíveis */
-.titulo-tela{font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.02em;color:var(--texto);}
-@media(min-width:640px){.titulo-tela{font-size:30px;}}
-.text-xs{font-size:12.5px;line-height:17px;}
-.enunciado-questao{font-size:16.5px;line-height:1.65;font-weight:600;}
-@media(min-width:640px){.enunciado-questao{font-size:17.5px;}}
 /* áudio da questão proporcional ao restante da linha */
 .leitura-compacta button{max-height:40px;}
 .leitura-compacta svg{max-width:20px;max-height:20px;}
@@ -606,9 +496,6 @@ body{background:
 .dark .entrada-cartao{background:rgba(29,24,48,.96);border-color:rgba(167,139,250,.28);}
 .dark .entrada-cartao .bg-slate-50{background-color:#241d3a!important;}
 .dark .entrada-cartao .bg-slate-100{background-color:var(--superficie-2)!important;}
-.entrada-fundo{background:
-  radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.26),transparent 60%),
-  radial-gradient(700px 480px at -10% 110%,rgba(109,40,217,.18),transparent 60%),var(--fundo);}
 .dark .entrada-fundo{background:
   radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.42),transparent 60%),
   radial-gradient(700px 480px at -10% 110%,rgba(109,40,217,.32),transparent 60%),var(--fundo);}
@@ -622,9 +509,7 @@ body{background:
 .sidebar-recolhida .menu-item{justify-content:center;padding-left:0;padding-right:0;}
 .sidebar-recolhida .menu-item.ativo{box-shadow:inset 0 0 0 1px rgba(124,58,237,.45);}
 /* barra inferior: alvo cheio, ativo em pílula suave, sem cortar */
-nav[aria-label="Menu"]{box-shadow:0 -8px 28px -18px rgba(46,16,101,.45);}
 .dark nav[aria-label="Menu"]{background-color:rgba(20,16,33,.96);}
-nav[aria-label="Menu"] button{min-height:60px;}
 /* checkboxes/selects consistentes */
 input[type="checkbox"]{accent-color:var(--primario,#7c3aed);}
 select{text-overflow:ellipsis;}
@@ -697,8 +582,6 @@ section button.rounded-\[20px\],section button.rounded-3xl{
 /* ===== Cards de disciplinas (Hoje): equilibrados, siglas alinhadas =====
    Estrutura do Cockpit: grade md:2/2xl:3 de botões com
    [sigla + título/meta | score] / barra / rodapé. */
-html{scroll-padding-bottom:190px;}
-@media(min-width:1024px){html{scroll-padding-bottom:150px;}}
 section .grid.md\:grid-cols-2{align-items:stretch;}
 section .grid.md\:grid-cols-2 > button{
   display:flex;flex-direction:column;height:100%;text-align:left;
@@ -740,9 +623,6 @@ section .grid.md\:grid-cols-2 > button > div:last-child{
   section .grid.md\:grid-cols-2 > button > div:first-child{min-height:52px;}
 }
 @media(hover:hover) and (pointer:fine){
-  section .grid.md\:grid-cols-2 > button:hover{
-    transform:translateY(-3px);box-shadow:var(--sombra-hover);
-    border-color:rgba(139,92,246,.55);}
   .dark section .grid.md\:grid-cols-2 > button:hover{
     border-color:rgba(167,139,250,.55);
     background-image:linear-gradient(160deg,rgba(139,92,246,.13),transparent 55%);}
@@ -758,7 +638,6 @@ section .grid.md\:grid-cols-2 > button:active{transform:translateY(-1px) scale(.
   section .grid.md\:grid-cols-2 > button:active{transform:none;}
 }
 /* correção: respiro mínimo acima da barra sem esconder o preenchimento */
-section .grid.md\:grid-cols-2 > button{gap:12px;}
 section .grid.md\:grid-cols-2 > button > div:nth-child(2)::before{content:none;}
 section .grid.md\:grid-cols-2 > button > div:last-child{margin-top:0;}
 
@@ -767,11 +646,8 @@ section .grid.md\:grid-cols-2 > button > div:last-child{margin-top:0;}
    conteúdo preenchendo o card. Conteúdo com largura máxima de
    1180px (page.tsx) em vez de esticar a 1440px; aqui a camada global
    compacta padding/gaps/raios e sobe a tipografia em todo o app. */
-body{font-size:15px;line-height:1.55;}
 .text-xs{font-size:13px;line-height:18px;}
 .text-\[11px\]{font-size:12px;line-height:16px;}
-.selo-origem{font-size:12px;}
-.titulo-tela{font-size:24px;}
 @media(min-width:640px){.titulo-tela{font-size:28px;}}
 .enunciado-questao{font-size:17px;}
 @media(min-width:640px){.enunciado-questao{font-size:18px;}}
@@ -810,8 +686,6 @@ section .grid.md\:grid-cols-2 > button > div:first-child > div:first-child > spa
 section .grid.md\:grid-cols-2 > button > div:first-child > span:last-child > span:first-child{font-size:24px;}
 section .grid.md\:grid-cols-2 > button > div:last-child{font-size:13px;}
 /* botões/campos: fonte proporcional, altura enxuta mas tocável */
-button{font-size:inherit;}
-select{min-height:44px;font-size:14.5px;}
 @media(max-width:640px){
   .kpi-card{min-height:72px;}
   .kpi-valor{font-size:25px;}
@@ -847,7 +721,6 @@ button.bg-violet-700:hover,button.bg-violet-600:hover,button.bg-blue-600:hover{
   .bg-white.rounded-2xl:hover,.bg-white.rounded-xl:hover{
     box-shadow:var(--sombra-hover);}
 }
-aside.sidebar-app{box-shadow:8px 0 32px -24px rgba(46,16,101,.45);}
 .dark aside.sidebar-app{box-shadow:10px 0 36px -22px rgba(0,0,0,.9);}
 nav[aria-label="Menu"]{box-shadow:0 -10px 30px -18px rgba(46,16,101,.5);}
 .entrada-cartao{box-shadow:0 2px 6px rgba(46,16,101,.10),0 28px 70px -24px rgba(76,29,149,.45);}
@@ -882,7 +755,6 @@ body{background:var(--fundo);color:var(--texto);}
 /* sidebar: itens nunca cortados — nav rola, topo e rodapé encolhem zero */
 .sidebar-app > nav{flex:1 1 auto;min-height:0;overflow-y:auto;}
 .sidebar-app > div:last-child{flex-shrink:0;}
-.sidebar-app .menu-item{padding-top:7px;padding-bottom:7px;}
 @media(max-height:760px){
   .sidebar-app .menu-item{padding-top:5px;padding-bottom:5px;font-size:13.5px;}
   .sidebar-app .sidebar-extra{display:none;}
@@ -909,8 +781,6 @@ body{background:var(--fundo);color:var(--texto);}
   .kpi-card:hover{transform:translateY(-4px);border-color:rgba(124,58,237,.7);}
 }
 /* barra inferior não corta conteúdo: respiro + safe-area + scroll pad */
-html{scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom));}
-@media(min-width:1024px){html{scroll-padding-bottom:150px;}}
 nav[aria-label="Menu"]{padding-bottom:env(safe-area-inset-bottom);}
 
 /* ===== Correção 16/12: tema escuro de raiz + posicionamento =====
@@ -932,13 +802,6 @@ html.dark{
   --sombra:0 1px 2px rgba(0,0,0,.55),0 10px 24px -14px rgba(0,0,0,.85),inset 0 1px 0 rgba(196,181,253,.09);
   --sombra-hover:0 2px 6px rgba(0,0,0,.6),0 18px 38px -16px rgba(124,58,237,.55),inset 0 1px 0 rgba(196,181,253,.14);
 }
-html.dark body{
-  background:
-    radial-gradient(1100px 540px at 88% -12%,rgba(124,58,237,.30),transparent 60%),
-    radial-gradient(840px 540px at -14% 108%,rgba(88,28,135,.26),transparent 60%),
-    var(--fundo);
-  color:var(--texto);
-}
 html:not(.dark) body{background:var(--fundo);color:var(--texto);}
 /* superfícies e textos no escuro: nenhuma classe clara vaza */
 html.dark .bg-white{background-color:var(--superficie);}
@@ -952,8 +815,6 @@ html.dark .text-slate-900{color:var(--texto);}
 html.dark .text-slate-800{color:#e7e1f7;}
 html.dark .text-slate-700{color:#d5cdea;}
 html.dark .text-slate-600{color:#bcb3d4;}
-html.dark .text-slate-500{color:var(--texto-2);}
-html.dark .text-slate-400{color:#a79dc2;}
 html.dark .border-slate-100,html.dark .border-slate-200,
 html.dark .border-slate-300{border-color:var(--borda);}
 html.dark .divide-slate-100>:not([hidden])~:not([hidden]){border-color:var(--borda);}
@@ -965,20 +826,16 @@ html.dark input[type="email"],html.dark input[type="password"],
 html.dark input[type="search"],html.dark textarea{
   background-color:#17122a;color:var(--texto);border-color:var(--borda);}
 html.dark select option{background-color:#17122a;color:var(--texto);}
-html.dark input::placeholder,html.dark textarea::placeholder{color:#9d94ba;}
 html.dark aside.sidebar-app,html.dark header{background-color:rgba(20,16,33,.97);}
 html.dark nav[aria-label="Menu"]{background-color:rgba(20,16,33,.96);}
 html.dark .menu-item{color:#c9c2e0;}
 html.dark .menu-item:hover{background-color:#2a2145;color:#fff;}
 html.dark .menu-item.ativo{background-color:rgba(139,92,246,.24);color:#fff;}
-html.dark .conta-secao{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);}
 html.dark .entrada-cartao{background:rgba(29,24,48,.96);border-color:rgba(167,139,250,.28);color:var(--texto);}
 html.dark .cronometro-painel{background:var(--superficie);color:var(--texto);}
 /* posicionamento: sidebar, KPIs, disciplinas, próximo bloco, barras */
 .sidebar-app{min-width:0;}
 .sidebar-app .menu-item{position:relative;min-width:0;}
-.sidebar-app .menu-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.sidebar-recolhida .menu-badge{position:absolute;top:2px;right:2px;}
 .conteudo-app{min-width:0;}
 section .grid.grid-cols-2.xl\:grid-cols-4{align-items:stretch;}
 section .grid.grid-cols-2.xl\:grid-cols-4>div{min-width:0;height:100%;}
@@ -1031,7 +888,6 @@ html:not(.dark) .landing-ponto{background:#7c3aed;
   box-shadow:0 0 12px 2px rgba(124,58,237,.45);}
 /* conteúdo nunca preso invisível se o IntersectionObserver falhar */
 @keyframes landingRevelaReserva{to{opacity:1;}} /* só opacidade: não trava o hover/transform */
-.landing-revela{animation:landingRevelaReserva .01s linear 1.6s forwards;}
 @media(prefers-reduced-motion:reduce){.landing-revela{animation:none;}}
 
 /* Hover branco sobre branco (alternativas/botões): no escuro, fundos de
@@ -1068,27 +924,15 @@ html:not(.dark) .bg-violet-100.hover\:text-white:hover{color:#4c1d95;}
 html:not(.dark) .landing h1{color:#17122a;}
 html:not(.dark) .landing .text-violet-100\/80{color:#3d3358;}
 /* sidebar: todos os itens cabem, pílula nunca cortada */
-.sidebar-app{overflow:hidden;}
 .sidebar-app>nav{overflow-x:hidden;overflow-y:auto;padding-bottom:6px;
 }
-.sidebar-app .menu-item{padding-top:5.5px;padding-bottom:5.5px;font-size:13.5px;
-  border-radius:999px;margin-right:2px;}
-.sidebar-app .menu-grupo{padding-top:2px;padding-bottom:3px;}
-.sidebar-app nav>div{margin-top:10px;}
-.sidebar-app nav>div:first-child{margin-top:2px;}
-.sidebar-app>div:first-child{padding-top:14px;padding-bottom:10px;}
-.sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
 .sidebar-app>div:last-child>button{padding-top:8px;padding-bottom:8px;}
 @media(max-height:900px){.sidebar-app .sidebar-extra{display:none;}}
 @media(max-height:760px){.sidebar-app .menu-item{padding-top:4px;padding-bottom:4px;}}
 /* barra inferior e bolinha nunca cobrem o fim do conteúdo */
-.conteudo-app{padding-bottom:0;}
-html{scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom));}
-@media(min-width:1024px){html{scroll-padding-bottom:170px;}}
 .cronometro-circulo{margin-bottom:0;}
 /* inputs sem tom oliva/cinza estranho, nos dois temas */
 input,select,textarea{background-color:#fff;color:#1c2433;border-color:rgba(15,23,42,.16);}
-input::placeholder,textarea::placeholder{color:#8a93a6;}
 html.dark input,html.dark select,html.dark textarea{
   background-color:#17122a;color:var(--texto);border-color:var(--borda);}
 /* modal de conta cabe na tela do celular */
@@ -1138,15 +982,11 @@ html.dark input,html.dark select,html.dark textarea{
    PC e fonte do menu/conteúdo sobe proporcional. Só desktop
    (>=1024px, onde a sidebar existe); tablet/celular intactos. */
 @media(min-width:1024px){
-  .sidebar-app:not(.sidebar-recolhida){width:212px;}
-  .sidebar-app .menu-item{font-size:16px;line-height:23px;}
-  .sidebar-app .menu-grupo{font-size:12.5px!important;}
   body{font-size:16.5px;}
   .text-sm{font-size:15px;line-height:22px;}
   .text-xs{font-size:13.5px;line-height:19px;}
 }
 @media(min-width:1600px){
-  .sidebar-app .menu-item{font-size:16.5px;}
   body{font-size:17px;}
 }
 
@@ -1157,7 +997,6 @@ html.dark input,html.dark select,html.dark textarea{
 aside.sidebar-app{border-right:none!important;box-shadow:none!important;background:transparent;}
 html.dark aside.sidebar-app{background:transparent;}
 @media(min-width:1024px){
-  .sidebar-app .menu-item{font-size:17px;line-height:24px;}
   .enunciado-questao{font-size:20px;line-height:1.65;}
 }
 @media(min-width:1600px){
@@ -1186,13 +1025,7 @@ main.app-shell>.conteudo-app{
   /* reserva o espaço do menu inferior do celular/tablet */
   margin-bottom:calc(57px + env(safe-area-inset-bottom));
 }
-main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 @media(min-width:1024px){
-  main.app-shell>.conteudo-app{
-    /* reserva exatamente a altura da barra-rodape fixa */
-    margin-bottom:var(--rodape-h);
-  }
-  main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 }
 
 /* Barra de busca + tutorial no topo do conteúdo (John): fixa no topo
@@ -1215,7 +1048,6 @@ html.dark .barra-topo [data-tour="tutorial"]{color:#c4b5fd;}
 html.dark .barra-rodape{border-color:rgba(167,139,250,.20);
   box-shadow:0 20px 48px -16px rgba(0,0,0,.75),0 0 0 1px rgba(167,139,250,.06);}
 @media(min-width:1024px){
-  main.app-shell>.conteudo-app{margin-bottom:calc(var(--rodape-h) + 28px);}
   main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 }
 .menu-inferior{
@@ -1244,8 +1076,6 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
    truncado (quebra em 2 linhas se precisar). Um destaque só: o item
    ativo (fundo suave); hover não desloca nem engorda o nome. */
 @media(min-width:1024px){
-  .sidebar-app:not(.sidebar-recolhida){width:224px;}
-  .sidebar-app .menu-item{font-size:15px;line-height:21px;padding-top:5px;padding-bottom:5px;}
 }
 .sidebar-app{overflow:visible;}
 .sidebar-app>nav{overflow-x:hidden;overflow-y:auto;}
@@ -1257,7 +1087,6 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 .menu-item.ativo svg{color:inherit;}
 .sidebar-app nav>div{margin-top:12px;}
 .sidebar-app nav>div:first-child{margin-top:2px;}
-.sidebar-app .menu-grupo{padding-top:0;padding-bottom:4px;}
 .sidebar-app>div:first-child{padding-top:16px;padding-bottom:10px;}
 .sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
 /* badge de revisões: canto do item recolhido, nunca sobre o ícone */
@@ -1266,15 +1095,9 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 .sidebar-app .menu-badge{margin-left:auto;}
 /* telas baixas: compacta até caber o menu inteiro (17 itens) */
 @media(max-height:860px){
-  .sidebar-app .menu-item{font-size:14px;line-height:20px;padding-top:3.5px;padding-bottom:3.5px;}
-  .sidebar-app nav>div{margin-top:8px;}
-  .sidebar-app>div:first-child{padding-top:10px;padding-bottom:6px;}
-  .sidebar-app>div:last-child{padding-top:8px;padding-bottom:8px;}
 }
 @media(max-height:720px){
-  .sidebar-app .menu-item{font-size:13.5px;line-height:19px;padding-top:3px;padding-bottom:3px;}
   .sidebar-app .menu-grupo{display:none;}
-  .sidebar-app nav>div{margin-top:6px;}
 }
 /* Rodapé flutuante: começa DEPOIS da sidebar (não cobre o Entrar),
    largura útil centrada sem vazio enorme, chevron nunca cortado. */
@@ -1283,12 +1106,9 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 .barra-rodape button{flex-shrink:0;}
 .barra-rodape button svg{flex-shrink:0;}
 @media(min-width:1024px){
-  .barra-rodape{left:240px;right:16px;max-width:1180px;margin-left:auto;margin-right:auto;}
   main.app-shell:has(aside.sidebar-recolhida) .barra-rodape{left:88px;}
 }
 /* centro útil: conteúdo não estica sem fim em monitor largo */
-.conteudo-interno{max-width:1500px;margin-left:auto;margin-right:auto;}
-@media(min-width:1024px){.conteudo-interno{padding-bottom:28px;}}
 /* gráfico de disciplinas: hover legível nos dois temas */
 .grafico-disciplina:hover{background-color:#f1eafd;}
 .grafico-disciplina:hover .text-slate-700{color:#3b0764;}
@@ -1301,8 +1121,6 @@ html.dark .grafico-disciplina:hover b{color:#ffffff;}
 /* menu inferior: pílula e rótulo cabem em 360px sem truncar */
 @media(max-width:1023px){
   nav[aria-label="Menu"] button>span:first-child{width:48px;}
-  nav[aria-label="Menu"] button>span:last-child{white-space:normal;overflow:visible;
-    text-overflow:clip;font-size:11px;letter-spacing:-.01em;}
 }
 
 /* ===== Lote 17/12: rodapé, disabled, sigla, título, menu =====
@@ -1310,17 +1128,10 @@ html.dark .grafico-disciplina:hover b{color:#ffffff;}
    generoso dentro da área que rola (todas as telas do shell),
    além da margem que já reserva a altura da barra/menu inferior.
    Vale também para âncoras/scrollIntoView (scroll-padding). */
-.conteudo-interno{padding-bottom:calc(112px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){
-  .conteudo-interno{padding-bottom:calc(var(--rodape-h) + 72px);}
 }
-main.app-shell>.conteudo-app{
-  scroll-padding-bottom:calc(128px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){
-  main.app-shell>.conteudo-app{scroll-padding-bottom:calc(var(--rodape-h) + 88px);}
 }
-html{scroll-padding-bottom:calc(128px + env(safe-area-inset-bottom));}
-@media(min-width:1024px){html{scroll-padding-bottom:calc(var(--rodape-h) + 88px);}}
 
 /* Desabilitado com cara de desabilitado em qualquer tela: apagado,
    dessaturado, sem sombra/hover — nunca parecendo ativo. */
@@ -1342,9 +1153,6 @@ html.dark .sigla-disciplina{
 
 /* Título de assunto cortado sempre com reticências (nunca corte seco),
    com o título inteiro no title= do elemento. */
-.titulo-assunto{
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
-  overflow:hidden;text-overflow:ellipsis;overflow-wrap:break-word;}
 .titulo-assunto-2{-webkit-line-clamp:2;}
 
 /* Filtro de disciplinas: select nunca transborda a coluna. */
@@ -1371,16 +1179,10 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
    Sidebar 248px, item 16.5px: rótulo inteiro sem truncar e menu
    cabendo; telas baixas compactam sem voltar a letra miúda. */
 @media(min-width:1024px){
-  .sidebar-app:not(.sidebar-recolhida){width:248px;}
-  .sidebar-app .menu-item{font-size:16.5px;line-height:23px;padding-top:6.5px;padding-bottom:6.5px;}
-  .sidebar-app .menu-grupo{font-size:12px;}
-  .barra-rodape{left:264px;}
 }
 @media(max-height:860px){
-  .sidebar-app .menu-item{font-size:15.5px;line-height:22px;padding-top:4.5px;padding-bottom:4.5px;}
 }
 @media(max-height:720px){
-  .sidebar-app .menu-item{font-size:14.5px;line-height:20px;padding-top:3.5px;padding-bottom:3.5px;}
 }
 
 
@@ -1400,7 +1202,6 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
   .sidebar-app nav>div:first-child{margin-top:2px;}
   .sidebar-app>div:first-child{padding-top:14px;padding-bottom:10px;}
   .sidebar-app>div:last-child{padding:10px 12px;gap:6px;}
-  .barra-rodape{left:288px;}
   /* marca, subtitulo, tema e conta proporcionais a letra nova */
   .sidebar-app .sidebar-texto>span:first-child{font-size:20px!important;}
   .sidebar-app .sidebar-subtitulo{font-size:13px!important;}
@@ -1418,7 +1219,6 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
   .sidebar-app .menu-item{font-size:16.5px;line-height:22px;
     padding-top:3px;padding-bottom:3px;}
   .sidebar-app .menu-grupo{font-size:12px!important;}
-  .sidebar-app nav>div{margin-top:6px;}
 }
 
 /* ===== Rodape alinhado ao conteudo + fade suave (17/12, print John) =====
@@ -1477,7 +1277,6 @@ main.app-shell.em-prova::after{display:none;}
   letter-spacing:-.03em;color:var(--texto);
 }
 @media(min-width:1024px){
-  .titulo-topo{font-size:clamp(34px,2.6vw,42px);max-width:38vw;}
 }
 .titulo-conteudo{display:none!important;}
 /* Contraste AA (4.5:1) medido:
@@ -1509,11 +1308,6 @@ html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(
 .sidebar-app .menu-item:not(.ativo):focus-visible{outline:2px solid rgba(124,58,237,.55);outline-offset:1px;}
 
 /* v17.16k: barra fixa inferior nunca cobre o fim do conteudo */
-.conteudo-app{padding-bottom:calc(104px + env(safe-area-inset-bottom));}
-@media(min-width:1024px){.conteudo-app{padding-bottom:32px;}}
-html.dark .assuntos-classificar{background-color:#221a3f;border-color:rgba(167,139,250,.45);}
-html.dark .assuntos-classificar h3{color:#f5f3ff;}
-html.dark .assuntos-classificar p{color:#d8ccff;}
 html.dark .assuntos-classificar button{background-color:#2e2452;color:#ede9fe;border-color:rgba(167,139,250,.55);}
 
 /* v17.16n: nome Editalize no topo/sidebar/landing; foco de teclado
@@ -1525,7 +1319,6 @@ textarea:focus-visible,[tabindex]:focus-visible,[role="button"]:focus-visible{
 html.dark button:focus-visible,html.dark a:focus-visible,html.dark input:focus-visible,
 html.dark select:focus-visible,html.dark textarea:focus-visible,
 html.dark [tabindex]:focus-visible{outline-color:#c4b5fd;}
-button[aria-pressed]{min-height:44px;}
 @media(pointer:coarse){button.rounded-full{min-height:44px;}}
 @media(max-width:430px){
   .menu-inferior{left:8px;right:8px;}
@@ -1560,7 +1353,6 @@ section .grid.md\:grid-cols-2 > button.cartao-topico > div:first-child{
   nav[aria-label="Menu"] button:focus-visible{outline-offset:-3px;
     border-radius:16px;}
   .conteudo-app{padding-bottom:calc(124px + env(safe-area-inset-bottom));}
-  .conteudo-interno{padding-bottom:calc(132px + env(safe-area-inset-bottom));}
   main.app-shell>.conteudo-app{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
   html{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
 }
@@ -1579,7 +1371,6 @@ html.dark [role="menuitem"]:focus-visible{outline-color:#c4b5fd;}
 html:not(.dark) .text-slate-500{color:#526176;}
 html.dark .text-slate-400,html.dark .text-slate-500{color:#c9c2e0;}
 html.dark nav[aria-label="Menu"] button{color:#c9c2e0;}
-html.dark nav[aria-label="Menu"] button[aria-current="page"]{color:#ddd6fe;}
 input::placeholder,textarea::placeholder{color:#5b6577;opacity:1;
   text-overflow:ellipsis;overflow:hidden;white-space:nowrap;}
 html.dark input::placeholder,html.dark textarea::placeholder{color:#b6aed0;}
@@ -1593,13 +1384,8 @@ input[type="search"],input[type="text"]{text-overflow:ellipsis;}
    Objetivos, Disciplinas, Estatisticas): o ultimo card rola para
    acima da barra fixa, do menu inferior e da bolinha do
    cronometro (84px). Scroll-padding acompanha. So CSS. */
-.conteudo-interno{padding-bottom:calc(196px + env(safe-area-inset-bottom));}
-.conteudo-app{padding-bottom:calc(180px + env(safe-area-inset-bottom));}
-main.app-shell>.conteudo-app{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
-html{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){
   .conteudo-interno{padding-bottom:calc(var(--rodape-h) + 132px);}
-  .conteudo-app{padding-bottom:96px;}
   main.app-shell>.conteudo-app{scroll-padding-bottom:calc(var(--rodape-h) + 148px);}
   html{scroll-padding-bottom:calc(var(--rodape-h) + 148px);}
   /* seletor de disciplina da barra: nome inteiro, sem truncar */
@@ -1629,7 +1415,6 @@ html.dark .assuntos-classificar .cartao-topico{background-color:#241a45;color:#f
    somavam ~440px no celular): um respiro so de 144px deixa o
    ultimo cartao rolar acima do menu inferior + barra unica do
    cronometro (item 14, sem bolinha), sem tela vazia. */
-.conteudo-app{padding-bottom:0;}
 .conteudo-interno{padding-bottom:calc(144px + env(safe-area-inset-bottom));}
 main.app-shell>.conteudo-app{scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom));}
 html{scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom));}
@@ -1673,14 +1458,12 @@ html.dark body{background:
   linear-gradient(180deg,#120c26 0%,#0d0a1a 42%,#0a0817 100%);
   background-attachment:fixed;color:#f1edff;}
 h1,h2,h3,.titulo-tela{letter-spacing:-.025em;line-height:1.12;}
-.titulo-tela{font-weight:800;}
 p{line-height:1.55;}
 /* cartões: vidro roxo, borda luminosa fina, sombra profunda suave */
 html.dark .conta-secao,html.dark .kpi-card{
   background:linear-gradient(160deg,rgba(52,38,102,.78),rgba(26,19,54,.82));
   border:1px solid var(--ed-borda);border-radius:20px;
   box-shadow:0 18px 40px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06);}
-.conta-secao,.kpi-card{border-radius:20px;}
 .kpi-card{text-align:center;}
 /* botões: alvo mínimo, raio generoso, transição curta */
 button,a[role="button"]{min-height:44px;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;}
@@ -1700,9 +1483,6 @@ html.dark nav[aria-label="Menu"] button[aria-current="page"]{
 /* conteúdo: largura de leitura e respiro por aparelho */
 .conteudo-interno{max-width:1180px;margin-inline:auto;width:100%;}
 @media(max-width:639px){
-  .conteudo-interno{padding-inline:14px;}
-  h1{font-size:clamp(1.55rem,7vw,2rem);}
-  .conta-secao,.kpi-card{border-radius:18px;}
 }
 @media(min-width:640px) and (max-width:1023px){
   .conteudo-interno{padding-inline:22px;}
@@ -1722,11 +1502,7 @@ html.dark nav[aria-label="Menu"] button[aria-current="page"]{
 /* v17.17t: texto alinhado e formatado, sem corte */
 body{text-align:left;}
 p,li,span,div{overflow-wrap:break-word;}
-p,li{text-wrap:pretty;}
 h1,h2,h3{text-wrap:balance;}
-article p,.lei-texto p,[data-leitura] p{text-align:justify;hyphens:auto;}
-button{text-align:center;}
-input,textarea,select{text-align:left;}
 /* v17.17u: texto corrido justificado (ordem do John), ultima linha a esquerda */
 p,li,blockquote,figcaption,dd,.descricao,[data-descricao]{
   text-align:justify !important;text-align-last:left;
@@ -1899,7 +1675,6 @@ html.dark .menu-item:not(.ativo):hover{background-color:rgba(139,92,246,.10);}
   .entrada-cartao .conta-secao dt{font-size:12.5px;flex-shrink:0;}
   .entrada-cartao .conta-secao dd{font-size:13px;text-align:right;word-break:break-all;}
   /* icones das outras secoes no mesmo padrao pequeno */
-  .entrada-cartao .conta-secao svg.lucide{width:16px;height:16px;}
   .entrada-cartao .conta-secao .text-3xl{font-size:24px;line-height:1.15;}
 }
 @media(max-width:639px){
@@ -1924,7 +1699,7 @@ html.dark .perfil-abas{background:rgba(255,255,255,.06);}
 .perfil-abas .menu-item.ativo{background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.10);}
 html.dark .perfil-abas .menu-item.ativo{background:rgba(139,92,246,.28);box-shadow:none;}
 .perfil-sair{border:0;background:transparent;}
-.perfil-kpis{display:grid;grid-template-columns:repeat(4,1fr);
+.perfil-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
   border:1px solid rgba(100,116,139,.18);border-radius:16px;overflow:hidden;
   background:linear-gradient(180deg,rgba(139,92,246,.05),transparent);}
 html.dark .perfil-kpis{border-color:rgba(255,255,255,.09);
@@ -2188,14 +1963,10 @@ html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
    rodape ganha sublinhado permanente: e link, nao texto comum.
    Nenhuma funcao removida; bolinha/Importar/dados intocados. */
 @media(max-height:720px){
-  .entrada-cartao.max-w-md{padding:14px 16px!important;}
   .entrada-cartao.max-w-md .mb-2.text-center{margin-bottom:0!important;}
   .entrada-cartao.max-w-md .mb-2.text-center>p{display:none;}
   .entrada-cartao.max-w-md .mb-2.text-center>div:first-child{width:32px;height:32px;}
-  .entrada-cartao.max-w-md .grid.grid-cols-2{margin-top:10px!important;}
   .entrada-cartao.max-w-md>button.mt-4{margin-top:10px!important;padding-block:10px!important;}
-  .entrada-cartao.max-w-md form{margin-top:10px!important;}
-  .entrada-cartao.max-w-md form>*+*{margin-top:8px!important;}
   .entrada-cartao.max-w-md form .text-right>p{display:none;}
   .entrada-cartao.max-w-md form button[type="submit"]{position:sticky;bottom:8px;z-index:15;}
 }
@@ -2211,15 +1982,11 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
    empurrar o menu, e snap suave para item nao parar cortado no topo.
    Nenhuma funcao removida; bolinha/Importar/dados intocados. */
 @media(max-height:720px){
-  .entrada-cartao.max-w-md{padding:12px 16px!important;}
   .entrada-cartao.max-w-md .mb-2.text-center>div:nth-child(2){
     margin-top:4px!important;font-size:18px;line-height:1.15;}
   .entrada-cartao.max-w-md .mb-2.text-center>div:nth-child(3){
     font-size:11px;line-height:1.3;}
-  .entrada-cartao.max-w-md .grid.grid-cols-2{margin-top:8px!important;}
-  .entrada-cartao.max-w-md>button.mt-4{margin-top:8px!important;}
   .entrada-cartao.max-w-md form{margin-top:8px!important;}
-  .entrada-cartao.max-w-md form>*+*{margin-top:6px!important;}
   .entrada-cartao.max-w-md form label{font-size:13px;line-height:1.25;}
   .entrada-cartao.max-w-md form label input{margin-top:2px!important;}
   .entrada-cartao.max-w-md form button[type="submit"]{padding-block:11px!important;}
@@ -2261,7 +2028,6 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
     scrollbar-color:rgba(139,92,246,.85) transparent;
     -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);
     mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);}
-  .sidebar-app>nav::-webkit-scrollbar{width:8px;}
   .sidebar-app>nav::-webkit-scrollbar-thumb{
     background:rgba(139,92,246,.85);border-radius:999px;}
 }
@@ -2281,12 +2047,9 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
   .sidebar-app>nav::-webkit-scrollbar{width:10px;}
   .sidebar-app .menu-item{padding-top:6px;padding-bottom:6px;
     min-height:44px;}
-  .sidebar-app nav>div{margin-top:4px;}
   .sidebar-app nav>div:first-child{margin-top:0;}
   .sidebar-app .menu-grupo{padding-top:0;padding-bottom:2px;
     line-height:1.25;}
-  .sidebar-app>div:first-child{padding-top:8px;padding-bottom:6px;}
-  .sidebar-app>div:last-child{padding-top:6px;padding-bottom:6px;}
 }
 
 /* v17.19i: barra do menu em janela baixa seguia ~5px ao vivo mesmo
@@ -2407,4 +2170,25 @@ article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] 
     textarea,select){font-size:16px}
   :where(h1,.titulo-tela){font-size:20px}
   :where(h2){font-size:17px}
+}
+
+/* v17.19o: limpeza incremental + sistema unico (John: corrija tudo).
+   Duplicadas antigas superadas removidas acima; aqui fecha o que
+   ainda espremia/cortava: grade nunca estoura a largura, tabela
+   rola dentro do cartao, botao/link longo quebra sem cortar,
+   icone fino proporcional, toggle segue 44x24, respiro simetrico
+   16 mobile/20 desktop mesmo em cartao generico. Bolinha fora. */
+:where(.conteudo-interno .grid)>*{min-width:0}
+:where(button:not(.cronometro-circulo),a[role="button"]){overflow-wrap:break-word}
+:where(.conteudo-interno section,.conteudo-interno article){min-width:0;overflow-wrap:break-word}
+@media(max-width:639px){
+  :where(.conteudo-interno section.rounded-2xl,.conteudo-interno section.rounded-3xl,
+    .conteudo-interno article.rounded-2xl,.conteudo-interno article.rounded-3xl){
+    padding-inline:var(--ed-respiro)}
+  :where(svg.lucide){max-width:20px;max-height:20px}
+}
+@media(min-width:640px){
+  :where(.conteudo-interno section.rounded-2xl,.conteudo-interno section.rounded-3xl,
+    .conteudo-interno article.rounded-2xl,.conteudo-interno article.rounded-3xl){
+    padding-inline:var(--ed-respiro-lg)}
 }
