@@ -1564,8 +1564,13 @@ section .grid.md\:grid-cols-2 > button.cartao-topico > div:first-child{
   main.app-shell>.conteudo-app{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
   html{scroll-padding-bottom:calc(148px + env(safe-area-inset-bottom));}
 }
-button[aria-pressed],button.rounded-full,a.rounded-full{
-  min-height:44px;display:inline-flex;align-items:center;justify-content:center;}
+/* v17.18s: aria-pressed fora do inline-flex — a regra vencia o display
+   proprio de botoes-cartao (flashcard grid frente/verso e cartoes de
+   formato do Planejamento espremiam os filhos lado a lado). Pilulas
+   rounded-full seguem centradas; alvo de 44px mantido p/ todos. */
+button[aria-pressed],button.rounded-full,a.rounded-full{min-height:44px;}
+button.rounded-full,a.rounded-full{
+  display:inline-flex;align-items:center;justify-content:center;}
 button[aria-pressed]{min-width:44px;}
 summary:focus-visible,[role="tab"]:focus-visible,[role="menuitem"]:focus-visible{
   outline:3px solid #7c3aed;outline-offset:2px;}
