@@ -1334,7 +1334,7 @@ function Flashcards(p:Props){
         </div>
       : <div className="space-y-3">
           <div className="grid gap-2.5 sm:grid-cols-3">
-            {[[`${baralho.length}`,"cards no baralho"],[`${vencidos}`,plural(vencidos,"vencido para hoje","vencidos para hoje")],
+            {[[`${baralho.length}`,"cartões no baralho"],[`${vencidos}`,plural(vencidos,"vencido para hoje","vencidos para hoje")],
               [`${erros.length}`,"nascidos dos seus erros"]].map(([v,r])=>
               <div key={r} className="kpi-card rounded-2xl bg-white shadow-sm">
                 <div className="kpi-valor">{v}</div><div className="kpi-rotulo">{r}</div></div>)}
@@ -1396,7 +1396,7 @@ function Flashcards(p:Props){
               </span></li>)}
           </ul>
           {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).length>60 &&
-            <p className="text-xs text-slate-500">Mostrando os primeiros 60 de {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).length} cards deste baralho — filtre por disciplina para ver o resto.</p>}
+            <p className="text-xs text-slate-500">Mostrando os primeiros 60 de {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).length} cartões deste baralho — filtre por disciplina para ver o resto.</p>}
           </>}
         </div>}
   </div>;

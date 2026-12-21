@@ -1573,7 +1573,7 @@ export default function Home() {
    irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao meu banco</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, vai para a Curadoria.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, a questão fica fora do treino, na Curadoria, até o gabarito ser completado.</p>
   <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo e as questões extraídas ficam só no seu banco pessoal{usuario?".":" de visitante, vinculado a este navegador."} Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   {rascunhoImportar && <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><span><b>Rascunho restaurado:</b> a etiqueta abaixo veio de uma importação anterior neste aparelho. Confira antes de enviar.</span><button type="button" onClick={limparEtiquetaImportar} className="min-h-[44px] shrink-0 rounded-full border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-900">Limpar rascunho</button></div>}
@@ -2364,7 +2364,7 @@ export default function Home() {
        </div>; })}
       <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-400" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
      </div>}</div>
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/60 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
      <p className="min-w-0 text-xs leading-5 text-slate-500"><b className="text-slate-700">Gerenciar progresso.</b> Limpar apaga respostas e desempenho {usuario?"da conta, em todos os aparelhos":"neste aparelho"} — pede confirmação antes e não apaga as questões do acervo.</p>
      <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={13}/> Limpar meu progresso</button>
     </div>
