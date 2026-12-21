@@ -607,8 +607,10 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         itens.append({
             "tipo": "revisao", "titulo": f"Revisar {topico}",
             "disciplina": disciplina, "topico": topico,
-            "motivo": f"{len(ids)} questões erradas com revisão vencida "
-                      "(1/3/7/15 dias).",
+            "motivo": (f"{len(ids)} questão errada com revisão vencida "
+                       "(1/3/7/15 dias)." if len(ids) == 1 else
+                       f"{len(ids)} questões erradas com revisão vencida "
+                       "(1/3/7/15 dias)."),
             "minutos": min(40, max(10, len(ids) * 3)),
             "acao": {"tipo": "questoes", "ids": ids[:20],
                      "rotulo": f"Revisão · {topico}"},

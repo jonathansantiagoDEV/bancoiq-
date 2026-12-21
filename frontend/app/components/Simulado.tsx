@@ -113,6 +113,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   const [pendentes, setPendentes] = useState<Record<number, string | null>>({});
   const [cortadasSim, setCortadasSim] = useState<Record<number, string[]>>({});
   const entregandoRef = useRef(false);
+  const onEntregueRef = useRef(onEntregue);
+  onEntregueRef.current = onEntregue;
 
   const headers = useCallback((): Record<string, string> =>
     authToken ? { Authorization: `Bearer ${authToken}` } : {}, [authToken]);
@@ -135,13 +137,13 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const atual: Simulado | null = data.simulado;
       setSimulado(atual && atual.status === "em_andamento" ? atual : null);
       if (atual?.status === "entregue") { // tempo zerou enquanto estava fora
-        setSimulado(atual); setVerErros(false); onEntregue?.();
+        setSimulado(atual); setVerErros(false); onEntregueRef.current?.();
       }
       setErro("");
     } catch { setErro("Não foi possível carregar o simulado agora. Confira a conexão e toque em Tentar de novo em instantes."); }
     finally { setCarregando(false); }
     loadHistorico();
-  }, [url, headers, loadHistorico, onEntregue]);
+  }, [url, headers, loadHistorico]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!confirmEntregar && !confirmAbandonar) return;
@@ -174,12 +176,12 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
       setSimulado(data); setVerErros(false); setIdx(0);
-      loadHistorico(); onEntregue?.();
+      loadHistorico(); onEntregueRef.current?.();
       rolarParaTopo({ top: 0 });
     } catch (e) {
       if (!automatico) setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
     } finally { setBusy(false); entregandoRef.current = false; }
-  }, [simulado, url, headers, loadHistorico, onEntregue]);
+  }, [simulado, url, headers, loadHistorico]);
 
   // Entrega automática ao zerar o tempo.
   useEffect(() => {
