@@ -118,7 +118,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
     </p>
     {erro && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900">{erro}</p>}
     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-      <button type="button" disabled={mapeando} onClick={mapear}
+      <button type="button" disabled={mapeando || !logado} onClick={mapear}
         className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-50">
         <Sparkles size={17} strokeWidth={1.8} /> {mapeando ? "Mapeando seu edital…" : "Mapear com IA"}
       </button>

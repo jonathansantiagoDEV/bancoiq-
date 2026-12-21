@@ -83,15 +83,11 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                     <title>{`${visible[0].label}: ${fmt(visible[0].value)} (100%)`}</title></circle>
                 : data.map((d, i) => d.value <= 0 ? null : (() => {
                     const a0 = acc / total * Math.PI * 2; acc += d.value; const a1 = acc / total * Math.PI * 2;
-                    const meio = (a0 + a1) / 2, rn = R * 0.8;
                     return <g key={`${d.label}-${i}`}>
                       <path d={arc(C, C, hover === i ? R + 3 : R, a0, a1)} fill={d.color}
                         stroke="var(--superficie,#fff)" strokeWidth={d.value / total < 0.02 ? 1 : 2.5}
                         onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                        <title>{`${i + 1}. ${d.label}: ${fmt(d.value)} (${fmtPct(d.value)})`}</title></path>
-                      {d.value / total >= 0.07 && <text x={C + rn * Math.sin(meio)} y={C - rn * Math.cos(meio)}
-                        textAnchor="middle" dominantBaseline="central" pointerEvents="none"
-                        fontSize="11" fontWeight="800" fill={textoNaFatia(d.color)}>{i + 1}</text>}
+                        <title>{`${d.label}: ${fmt(d.value)} (${fmtPct(d.value)})`}</title></path>
                     </g>;
                   })())}
               {/* centro na cor do card (claro/escuro): texto nunca branco sobre branco */}
@@ -115,8 +111,8 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                   onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                   onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
                   className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-70" : ""}`}>
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[11px] font-extrabold"
-                    style={{ background: d.color, color: textoNaFatia(d.color), boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }}>{i + 1}</span>
+                  <span aria-hidden className="h-3 w-3 shrink-0 rounded-full"
+                    style={{ background: d.color, boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }} />
                   <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
                   <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>
                   <span className="w-11 shrink-0 text-right tabular-nums text-slate-600">{fmtPct(d.value)}</span>

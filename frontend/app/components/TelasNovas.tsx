@@ -849,14 +849,14 @@ function Estante(p:Props){
     {porDisciplina.length>0 && <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-bold">Questões por disciplina · {fmtNum(p.questions.length)} {plural(p.questions.length,"questão","questões")} no acervo</div>
-        <span className="relative">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+        <label className="flex h-11 w-60 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white pl-3.5 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">
+          <Search size={15} className="shrink-0 text-slate-400"/>
           <input type="search" enterKeyHint="search" autoComplete="off" value={buscaDisc} onChange={e=>setBuscaDisc(e.target.value)} placeholder="Buscar disciplina"
             aria-label="Buscar disciplina no acervo"
-            className="w-52 max-w-full rounded-full border border-slate-200 py-2 pl-9 pr-12 text-sm"/>
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none"/>
           {buscaDisc && <button onClick={()=>setBuscaDisc("")} aria-label="Limpar busca de disciplina"
-            className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={14}/></button>}
-        </span>
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={14}/></button>}
+        </label>
       </div>
       {disciplinasVisiveis.length===0
         ? <p className="mt-3 text-sm text-slate-600">Nenhuma disciplina com esse texto. <button onClick={()=>setBuscaDisc("")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Limpar a busca</button> para ver todas.</p>
