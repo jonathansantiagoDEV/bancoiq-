@@ -381,10 +381,14 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
 function Planejamento(p:Props & {dias:number}){
   const [formato,setFormato] = useLocal<"ciclo"|"semana"|"dia">(`bancoiq_plano_formato_${p.dono}`,"ciclo");
   const [feitos,setFeitos] = useLocal<number[]>(`bancoiq_plano_feitos_${p.dono}`,[]);
-  const [metas,setMetas] = useLocal(`bancoiq_plano_metas_${p.dono}`,{horas:18,dias:6,questoes:200,reservarRevisoes:true,portuguesDiario:true});
-  // Meta semanal coerente com o dia: 3h x dias escolhidos (15h = 3h x 5).
-  const diasEstudo = Math.min(7,Math.max(1,Math.round((metas as any).dias ?? (((metas as any).horas||15)/3))));
-  const metaHoras = diasEstudo*3;
+  const [metas,setMetas] = useLocal(`bancoiq_plano_metas_${p.dono}`,{horas:0,dias:0,horasDia:0,questoes:0,reservarRevisoes:false,portuguesDiario:false});
+  // Meta so existe se a pessoa definiu: nada de 18h/6 dias/200 questoes
+  // presumidos p/ conta nova. Metas ja salvas (ex.: 18h em 6 dias) seguem
+  // valendo, com horas/dia derivadas do que foi salvo.
+  const diasEstudo = Math.min(7,Math.max(0,Math.round((metas as any).dias ?? 0)));
+  const horasDia = Number((metas as any).horasDia) > 0 ? Number((metas as any).horasDia)
+    : diasEstudo>0 && Number((metas as any).horas)>0 ? Number((metas as any).horas)/diasEstudo : 0;
+  const metaHoras = diasEstudo*horasDia;
   const blocos = p.disciplinas.filter(d=>!/não classificado|a classificar/i.test(d));
   const estudar = (d:string)=>{ if(p.estudarDisciplina) p.estudarDisciplina(d); else p.ir("resolver"); };
   // semana atual (segunda a domingo) e progresso real
@@ -507,19 +511,20 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Segunda a domingo, com dado real: horas do cronômetro e questões respondidas na semana.</p>
         <div className="mt-5 space-y-5">
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Horas de estudo</span>
-            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")} de {metaHoras}h · {barraTxt(minutosSemana,metaHoras*60)}</b></div>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(minutosSemana,metaHoras*60)}%`,minWidth:minutosSemana>0?6:0}}/></div>
+            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")}{metaHoras>0?` de ${metaHoras}h · ${barraTxt(minutosSemana,metaHoras*60)}`:" registradas · sem meta definida"}</b></div>
+            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(minutosSemana,metaHoras*60)}%`,minWidth:metaHoras>0&&minutosSemana>0?6:0}}/></div>
             {minutosSemana===0&&<p className="mt-1.5 text-xs text-slate-500">Sem tempo registrado nesta semana — inicie o cronômetro na bolinha para contar.</p>}</div>
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Questões respondidas</span>
-            <b className="tabular-nums">{questoesSemana} de {metas.questoes} · {barraTxt(questoesSemana,metas.questoes)}</b></div>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`,minWidth:questoesSemana>0?6:0}}/></div>
+            <b className="tabular-nums">{questoesSemana}{metas.questoes>0?` de ${metas.questoes} · ${barraTxt(questoesSemana,metas.questoes)}`:" respondidas · sem meta definida"}</b></div>
+            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`,minWidth:metas.questoes>0&&questoesSemana>0?6:0}}/></div>
             <p className="mt-1.5 text-xs text-slate-500">Contagem real de segunda a domingo, a mesma das Estatísticas.</p></div>
           <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
             {(()=>{ const diasRestantes = 7-hojeIdx;
-              const faltaMin = Math.max(0,metaHoras*60-minutosSemana);
-              const faltaQ = Math.max(0,metas.questoes-questoesSemana);
+              const faltaMin = metaHoras>0 ? Math.max(0,metaHoras*60-minutosSemana) : 0;
+              const faltaQ = metas.questoes>0 ? Math.max(0,metas.questoes-questoesSemana) : 0;
+              if(metaHoras===0&&metas.questoes===0) return "Sem meta definida ainda — escolha dias, horas por dia e questões ao lado, do seu tamanho.";
               return faltaMin===0&&faltaQ===0 ? "Metas da semana fechadas. O resto é revisão e erro."
-                : <>Faltam <b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b> e <b>{faltaQ} {plural(faltaQ,"questão","questões")}</b> em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {Math.ceil(faltaMin/diasRestantes)} min e {Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")} por dia.</>; })()}
+                : <>Faltam {metaHoras>0&&<><b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b>{metas.questoes>0?" e ":""}</>}{metas.questoes>0&&<b>{faltaQ} {plural(faltaQ,"questão","questões")}</b>} em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {metaHoras>0&&<>{Math.ceil(faltaMin/diasRestantes)} min{metas.questoes>0?" e ":""}</>}{metas.questoes>0&&<>{Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")}</>} por dia.</>; })()}
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -531,13 +536,21 @@ function Planejamento(p:Props & {dias:number}){
         <div className={card}><div className="font-bold">Metas da semana</div>
           <label className="mt-4 block text-sm text-slate-600">Dias de estudo na semana
             <select value={diasEstudo} onChange={e=>{const d=Number(e.target.value);
-                setMetas(m=>({...m,dias:d,horas:d*3}));}}
+                setMetas(m=>({...m,dias:d,horas:d*horasDia}));}}
               className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-              {[1,2,3,4,5,6,7].map(d=><option key={d} value={d}>{d} {plural(d,"dia","dias")} × 3h = {d*3}h</option>)}
+              <option value={0}>Sem meta definida</option>
+              {[1,2,3,4,5,6,7].map(d=><option key={d} value={d}>{d} {plural(d,"dia","dias")}</option>)}
             </select></label>
-          <p className="mt-1.5 text-xs leading-5 text-slate-500">Meta semanal = 3h por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{metaHoras}h</b>. Nada de meta solta que não fecha com o dia.</p>
+          <label className="mt-3 block text-sm text-slate-600">Horas por dia
+            <select value={horasDia} onChange={e=>{const h=Number(e.target.value)||0;
+                setMetas(m=>({...m,horasDia:h,horas:diasEstudo*h}));}}
+              className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+              <option value={0}>Sem meta definida</option>
+              {[0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8].map(h=><option key={h} value={h}>{String(h).replace(".",",")}h por dia</option>)}
+            </select></label>
+          <p className="mt-1.5 text-xs leading-5 text-slate-500">{metaHoras>0?<>Meta semanal = {horasDia}h por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{metaHoras}h</b>.</>:"Defina dias e horas por dia para ter meta semanal — nada vem presumido."}</p>
           <label className="mt-3 block text-sm text-slate-600">Questões
-            <input type="number" inputMode="numeric" enterKeyHint="done" min={0} max={2000} step={10} value={metas.questoes} onChange={e=>setMetas(m=>({...m,questoes:Number(e.target.value)||0}))}
+            <input type="number" inputMode="numeric" enterKeyHint="done" min={0} max={2000} step={10} value={metas.questoes||""} placeholder="Sem meta" onChange={e=>setMetas(m=>({...m,questoes:Number(e.target.value)||0}))}
               className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5"/></label>
         </div>
         <div className={card}><div className="font-bold">Ajustes</div>
@@ -568,7 +581,7 @@ function Planejamento(p:Props & {dias:number}){
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
             {[...new Set([...blocos,...gradePadrao, disc])].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
-          <p className="mt-2 text-xs text-slate-500">{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.</p>
+          <p className="mt-2 text-xs text-slate-500">{ehDpe?<>{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.</>:ehHoje?"Matéria principal de hoje na sua grade.":"Matéria principal deste dia na sua grade."}</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
       </div>
