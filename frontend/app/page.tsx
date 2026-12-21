@@ -304,7 +304,7 @@ export default function Home() {
      localStorage.setItem("bancoiq_importar_etiqueta_rascunho", JSON.stringify({tipo:impTipo,nivel:impNivel,banca:impBanca,ano:impAno,orgao:impOrgao,cargo:impCargo}));
    else localStorage.removeItem("bancoiq_importar_etiqueta_rascunho");
  }catch{} },[impTipo,impNivel,impBanca,impAno,impOrgao,impCargo]);
- const limparEtiquetaImportar = () => { limparEtiquetaImportar(); setRascunhoImportar(false); };
+ const limparEtiquetaImportar = () => { setImpTipo(""); setImpNivel(""); setImpBanca(""); setImpAno(""); setImpOrgao(""); setImpCargo(""); try{ localStorage.removeItem("bancoiq_importar_etiqueta_rascunho"); }catch{} setRascunhoImportar(false); };
  const [busyId,setBusyId] = useState<number|null>(null);
  const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
  const [poolIds,setPoolIds] = useState<number[]|null>(null);
@@ -1572,9 +1572,9 @@ export default function Home() {
    onSalvar:(c:Concurso)=>salvarConcurso(c,true), onManual:abrirConcurso,
    irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
  const uploadCard = <div className={card}>
-  <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
+  <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao meu banco</div>
   <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, vai para a Curadoria.</p>
-  <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo fica no seu banco pessoal{usuario?".":" de visitante, vinculado a este navegador."} Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
+  <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo e as questões extraídas ficam só no seu banco pessoal{usuario?".":" de visitante, vinculado a este navegador."} Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   {rascunhoImportar && <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><span><b>Rascunho restaurado:</b> a etiqueta abaixo veio de uma importação anterior neste aparelho. Confira antes de enviar.</span><button type="button" onClick={limparEtiquetaImportar} className="min-h-[44px] shrink-0 rounded-full border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-900">Limpar rascunho</button></div>}
   <label role="button" tabIndex={uploading?-1:0} aria-label="Selecionar arquivos para importar" aria-disabled={uploading||undefined} onKeyDown={e=>{if(!uploading&&(e.key==="Enter"||e.key===" ")){e.preventDefault();document.getElementById("import-file-input")?.click();}}} className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word ou foto · até 40 MB. Gabarito separado: envie junto.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); e.target.value=""; setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
@@ -1598,11 +1598,11 @@ export default function Home() {
    <p className="mt-2 text-xs leading-5 text-slate-500">Etiqueta é opcional. Duplicado não entra de novo.</p>
   </div>
   <div className="pb-[calc(96px+env(safe-area-inset-bottom))] sm:pb-0">
-  <button disabled={!file||uploading} onClick={upload} className="mt-3 min-h-[48px] w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>
+  <button disabled={!file||uploading} onClick={upload} className="mt-3 min-h-[48px] w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para meu banco"}</button>
   </div>
   {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
     <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
-    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no meu banco</div></div>
     <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
     <div className="kpi-card rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold tabular-nums text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
   </div>}
@@ -1612,16 +1612,16 @@ export default function Home() {
       {allDup ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-700 text-white"><CheckCircle2 size={18}/></span>
               : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><CheckCircle2 size={18}/></span>}
       <div className="min-w-0 flex-1">
-       <div className={`font-bold ${allDup?"text-amber-900":"text-emerald-900"}`}>{allDup ? "Este PDF já consta na base de questões." : uploadResults.length>1 ? "Arquivos enviados e incorporados ao acervo" : "PDF enviado e incorporado ao acervo"}</div>
+       <div className={`font-bold ${allDup?"text-amber-900":"text-emerald-900"}`}>{allDup ? "Este arquivo já consta no seu banco." : uploadResults.length>1 ? "Arquivos enviados e incorporados ao seu banco" : "Arquivo enviado e incorporado ao seu banco"}</div>
        <div className="mt-1 space-y-2">
         {uploadResults.map((r,i)=><div key={i} className="text-sm leading-6 text-slate-700">
          <span className="break-words font-semibold" title={r.sent_name||r.original_name}>{nomeAmigavel(r.sent_name||r.original_name)}</span>
          {r.duplicado
            ? <span className="block text-amber-900">{r.message}</span>
-           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no acervo","novas no acervo")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
+           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no seu banco","novas no seu banco")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
         </div>)}
        </div>
-       {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava na base foi recusado, sem duplicar questões.</p>}
+       {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava no seu banco foi recusado, sem duplicar questões.</p>}
       </div>
      </div>
      <button onClick={()=>{setUploadResults([]); setLastImport(null); setUploadMessage(""); document.getElementById("import-file-input")?.click();}} className="mt-4 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Enviar outro arquivo</button>
@@ -2262,7 +2262,7 @@ export default function Home() {
       </div>)}</div>}
      {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
     <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
-    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no acervo</div></div>
+    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no meu banco</div></div>
     <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
     <div className="kpi-card rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold tabular-nums text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
   </div>}
@@ -2311,10 +2311,10 @@ export default function Home() {
           <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600"/>
           <div className="min-w-0 flex-1">
            <div className="break-words text-sm font-semibold text-slate-800" title={src.original_name}>{nomeAmigavel(src.original_name)}</div>
-           <div className="text-xs leading-5 text-slate-500">{plural(src.questions,"questão","questões")} no acervo{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.without_answer??0,"aguardando gabarito","aguardando gabarito")}</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.with_problems??0,"com problema","com problema")}</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
+           <div className="text-xs leading-5 text-slate-500">{plural(src.questions,"questão","questões")} no seu banco{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.without_answer??0,"aguardando gabarito","aguardando gabarito")}</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.with_problems??0,"com problema","com problema")}</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
           </div>
          </div>)}</div>}
-     <p className="mt-3 text-xs leading-5 text-slate-500">Reenviar arquivo igual é recusado: ele já consta na base de questões.</p>
+     <p className="mt-3 text-xs leading-5 text-slate-500">Reenviar arquivo igual é recusado: ele já consta no seu banco.</p>
     </div>
     </div></>}
 
