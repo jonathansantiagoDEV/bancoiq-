@@ -2315,3 +2315,38 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
   .sidebar-app .menu-grupo{font-size:10px;padding-bottom:0;}
   .sidebar-app>nav{padding-bottom:4px;}
 }
+
+/* v17.19l: respiro interno simetrico e toggles proporcionais
+   (prints do John Perfil Acesso/Armazenamento/Aparencia: conteudo
+   espremido nas bordas, texto encostado/cortado a direita e toggles
+   gigantes; outras paginas tambem). Causas: .conta-secao plana do
+   celular tinha padding lateral 0 mas fundo de cartao voltou por
+   especificidade do tema escuro; button{min-height:44px} global
+   esticava switch h-7/h-8 para 44px de altura. Correcao global:
+   secao/cartao com 16px simetricos no celular, texto sem corte,
+   switch 44x24 com bolinha 18px, icones finos 16px. Nenhuma funcao
+   removida; bolinha/Importar/dados intocados. */
+button[role="switch"]{width:44px!important;height:24px!important;
+  min-height:24px!important;min-width:44px;flex:none;padding:0!important;
+  border-radius:999px;box-sizing:border-box;}
+button[role="switch"]>span{width:18px!important;height:18px!important;
+  left:3px!important;top:50%;transform:translateY(-50%);}
+button[role="switch"][aria-checked="true"]>span{left:23px!important;}
+.entrada-cartao .conta-secao{box-sizing:border-box;overflow-wrap:break-word;}
+.entrada-cartao .conta-secao p,.entrada-cartao .conta-secao li{
+  text-align:left!important;text-align-last:left;hyphens:manual;}
+@media(max-width:639px){
+  .entrada-cartao .conta-secao{padding:16px!important;border-radius:16px;}
+  .entrada-cartao:has(>div>aside[aria-label="Sua conta"])>div>div:last-child{
+    padding-inline:16px;}
+  .conteudo-interno section.rounded-2xl,.conteudo-interno section.rounded-3xl,
+  .conteudo-interno article.rounded-2xl,.conteudo-interno article.rounded-3xl,
+  [role="dialog"] section.rounded-2xl,[role="dialog"] section.rounded-3xl{
+    box-sizing:border-box;padding-inline:16px;overflow-wrap:break-word;}
+  .conteudo-interno .conta-secao,.conteudo-interno .kpi-card{
+    padding-inline:16px;box-sizing:border-box;}
+  .entrada-cartao .conta-secao svg.lucide{width:16px;height:16px;stroke-width:1.8;}
+  .entrada-cartao .conta-secao dl>div{gap:12px;}
+  .entrada-cartao .conta-secao dt{min-width:0;overflow-wrap:break-word;}
+  .entrada-cartao .conta-secao dd{flex:none;text-align:right;}
+}
