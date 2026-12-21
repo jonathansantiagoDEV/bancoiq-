@@ -1091,7 +1091,7 @@ function Flashcards(p:Props){
       {cardExcluido && <button onClick={desfazerExcluir} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Desfazer exclusão</button>}</p>}
     {(form==="manual"||form==="ia") && <div className="fixed inset-0 z-[70] grid items-start justify-items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:place-items-center"
       onClick={()=>{setForm("");setEditando(null);}}>
-      <div role="dialog" aria-modal="true" aria-label="Novo flashcard"
+      <div role="dialog" aria-modal="true" aria-label={editando?"Editar flashcard":"Novo flashcard"}
         className="entrada-cartao max-h-[calc(100dvh-24px)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl p-5 shadow-2xl sm:p-6"
         onClick={e=>e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
@@ -1101,8 +1101,8 @@ function Flashcards(p:Props){
           <button onClick={()=>{setForm("");setEditando(null);}} aria-label="Fechar editor"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={17}/></button>
         </div>
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-[1fr_180px]">
-          <label className="block text-sm font-semibold text-slate-700">Tópico
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <label className="block min-w-0 text-sm font-semibold text-slate-700">Tópico
             <input autoFocus value={disciplina} onChange={e=>setDisciplina(e.target.value)} maxLength={80}
               list="flash-topicos" placeholder="Escolher ou escrever tópico"
               className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/>
@@ -1110,7 +1110,7 @@ function Flashcards(p:Props){
               {[...new Set([...p.disciplinas,...manuais.map(m=>m.disciplina)])]
                 .map(d=><option key={d} value={d}/>)}
             </datalist></label>
-          <label className="block text-sm font-semibold text-slate-700">Tipo
+          <label className="block min-w-0 text-sm font-semibold text-slate-700">Tipo
             <select value={tipo} onChange={e=>setTipo(e.target.value)}
               className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
               <option value="prazo">Prazo / número seco</option>
