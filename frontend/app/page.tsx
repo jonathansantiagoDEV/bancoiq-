@@ -322,7 +322,21 @@ export default function Home() {
  const [authChecked,setAuthChecked] = useState(()=>{ try{
    return !localStorage.getItem("bancoiq_token")
      || !!JSON.parse(localStorage.getItem("bancoiq_usuario")||"null")?.id; }catch{ return true; } });
- const [concurso,setConcurso] = useState<Concurso|null>(null);
+ // Concurso salvo nasce no primeiro render (conta guardada/local):
+ // sem isso o onboarding abria no refresh antes da restauração e
+ // nunca fechava, mesmo com concurso já cadastrado.
+ const [concurso,setConcurso] = useState<Concurso|null>(()=>{ try{
+   const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+   if(u && u.id && localStorage.getItem("bancoiq_token")){
+     if(concursoValido(u.concurso)) return u.concurso;
+     const c=JSON.parse(localStorage.getItem(`bancoiq_concurso_user:${u.id}`)||"null");
+     return concursoValido(c) ? c : null;
+   }
+   const v=JSON.parse(localStorage.getItem("bancoiq_concurso_visitante")||"null");
+   return concursoValido(v) ? v : null;
+ }catch{ return null; } });
+ const [concursoResolvidoPara,setConcursoResolvidoPara] = useState<number|null>(null);
+ const onboardingAbertoRef = useRef(false);
  const [concursoAberto,setConcursoAberto] = useState(false);
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""});
  const EDITAL = useMemo(()=>[...(concurso?.preset==="dpe-pb"?materiasEditalDpe(materiasDoConcurso(concurso)):materiasDoConcurso(concurso)),"A classificar"],[concurso]);
@@ -833,17 +847,19 @@ export default function Home() {
  // 21/12/2026 nasceram no preset DPE-PB: preserva esse estado e salva,
  // para a conta principal do John não perder edital/cronograma.
  useEffect(()=>{
-   if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); return; }
+   if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); setConcursoResolvidoPara(usuario!.id); return; }
    if(usuario){
      const criado = usuario.criado_em ? new Date(usuario.criado_em).getTime() : NaN;
      if(Number.isFinite(criado) && criado < new Date("2026-12-21T00:00:00-03:00").getTime()){
-       setConcurso(CONCURSO_DPE);
-       try{ localStorage.setItem(`bancoiq_concurso_user:${usuario.id}`, JSON.stringify(CONCURSO_DPE)); }catch{}
+       setConcurso(CONCURSO_DPE); setConcursoResolvidoPara(usuario.id);
+       try{ localStorage.setItem(`bancoiq_concurso_user:${usuario.id}`, JSON.stringify(CONCURSO_DPE));
+         localStorage.setItem("bancoiq_usuario", JSON.stringify({...usuario,concurso:CONCURSO_DPE})); }catch{}
        if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:CONCURSO_DPE})}).catch(()=>{});
        return;
      }
-     setConcurso(null); return;
+     setConcurso(null); setConcursoResolvidoPara(usuario.id); return;
    }
+   setConcursoResolvidoPara(null);
    try{
      const salvo = JSON.parse(localStorage.getItem("bancoiq_concurso_visitante")||"null");
      if(concursoValido(salvo)){ setConcurso(salvo); return; }
@@ -860,23 +876,36 @@ export default function Home() {
      const r=await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:limpo})});
      if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.detail||"Não consegui salvar seu concurso agora."); }
    }
+   onboardingAbertoRef.current = false;
    setConcurso(limpo); setConcursoAberto(false);
    if(irParaEdital) setView("edital");
-   if(usuario) setUsuario(u=>u?{...u,concurso:limpo}:u);
+   if(usuario){ setUsuario(u=>u?{...u,concurso:limpo}:u); setConcursoResolvidoPara(usuario.id);
+     try{ localStorage.setItem("bancoiq_usuario", JSON.stringify({...usuario,concurso:limpo})); }catch{} }
    try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(limpo)); }catch{}
  };
- const abrirConcurso = () => { const base = concurso || usuario?.concurso || null;
+ const abrirConcurso = () => { onboardingAbertoRef.current = false; const base = concurso || usuario?.concurso || null;
    setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""}); setConcursoAberto(true); };
  // Onboarding obrigatório da conta: logado sem concurso/matérias
  // cadastrados abre o cadastro (do zero, sem preset) e não gera
  // cronograma emprestado enquanto não preencher.
- const precisaOnboarding = !!usuario && !concursoValido(concurso);
+ // Só depois de resolver o concurso DESTA conta: no refresh a conta
+ // guardada nasce antes do concurso restaurado, e abrir aqui fazia o
+ // modal reaparecer preenchido a cada atualização da página.
+ const precisaOnboarding = !!usuario && concursoResolvidoPara===usuario.id && !concursoValido(concurso);
  useEffect(()=>{
    if(!precisaOnboarding || authModal || view==="importar" || view==="edital") return;
    const base = usuario?.concurso || null;
    setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""});
+   onboardingAbertoRef.current = true;
    setConcursoAberto(true);
  },[precisaOnboarding,authModal,usuario?.id,view]); // eslint-disable-line
+ // Concurso válido chegou (servidor/sync) com o onboarding aberto:
+ // fecha sozinho. Abertura manual (Trocar) não é afetada.
+ useEffect(()=>{
+   if(concursoValido(concurso) && onboardingAbertoRef.current){
+     onboardingAbertoRef.current = false; setConcursoAberto(false);
+   }
+ },[concurso]);
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -1164,7 +1193,7 @@ export default function Home() {
  const depoisDeEntrar = (token:string, u:Usuario, contaNova=false) => {
    try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro(""); setMostrarLanding(false);
-   if(contaNova){ setConcurso(null); setConcursoForm({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""}); }
+   if(contaNova){ setConcurso(null); setConcursoResolvidoPara(null); setConcursoForm({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""}); }
    const voltaTela = telaGuardada(); if(voltaTela) setView(voltaTela);
    try{ localStorage.removeItem("bancoiq_visitante"); }catch{}
    if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
@@ -1280,7 +1309,7 @@ export default function Home() {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
      localStorage.removeItem("bancoiq_ultima_tela"); }catch{} // sessão fica guardada por dono, sem vazar p/ próxima conta
-   setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setConcurso(null); setConcursoAberto(false);
+   setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setConcurso(null); setConcursoResolvidoPara(null); onboardingAbertoRef.current=false; setConcursoAberto(false);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
  };
