@@ -97,18 +97,18 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <main>
     {/* hero */}
-    <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl outline-none items-center gap-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-12 lg:pt-8">
+    <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl outline-none items-center gap-12 px-4 pb-16 pt-10 sm:px-6 sm:pt-12 lg:grid-cols-[1.05fr_.95fr] lg:gap-16 lg:pb-20 lg:pt-14">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
           <Sparkles size={14} strokeWidth={1.75} /> Grátis, sem plano
         </p>
-        <h1 className="mt-4 max-w-[22ch] text-balance text-2xl font-extrabold leading-tight tracking-normal sm:text-[28px]">
+        <h1 className="mt-6 max-w-[22ch] text-balance text-2xl font-extrabold leading-tight tracking-normal sm:text-[28px]">
           Seu estudo para qualquer concurso,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.
         </h1>
-        <p className="mt-3 max-w-xl text-[15px] leading-6 text-violet-100/80 sm:text-base">
+        <p className="mt-5 max-w-xl text-[15px] leading-6 text-violet-100/80 sm:text-base">
           Questões, lei seca, revisões e simulados pelo seu edital.
         </p>
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+        <div className="mt-8 flex flex-col items-stretch gap-3 sm:items-start"><div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
             ? <button onClick={onVoltarApp} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 text-sm font-bold transition hover:bg-violet-500">
                 Voltar ao estudo{nomeUsuario ? `, ${nomeUsuario.trim().split(" ")[0].charAt(0).toUpperCase() + nomeUsuario.trim().split(" ")[0].slice(1)}` : ""} <ArrowRight size={16} />
@@ -117,14 +117,15 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
                 Criar conta grátis <ArrowRight size={16} />
               </button>}
           <button onClick={irComoFunciona} className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
-          {!logado && <button onClick={onVisitante} className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-violet-100 transition hover:bg-white/10">Continuar como visitante</button>}
+          </div>
+          {!logado && <button onClick={onVisitante} className="inline-flex h-11 items-center justify-center self-center rounded-xl px-4 text-sm font-semibold text-violet-200 underline-offset-4 transition hover:bg-white/10 hover:underline sm:self-start">Continuar como visitante</button>}
         </div>
-        {!logado && <p className="mt-4 max-w-xl text-sm leading-6 text-violet-100/70">Visitante: progresso neste navegador. Conta grátis: em qualquer aparelho.</p>}
-        <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm text-violet-100/75">
+        {!logado && <p className="mt-8 max-w-xl text-sm leading-6 text-violet-100/70">Visitante: progresso neste navegador. Conta grátis: em qualquer aparelho.</p>}
+        <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-3 text-sm text-violet-100/75">
           {["Conta nova começa zerada", "Seu progresso e banco pessoal são só seus", "Sem internet com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0 text-emerald-400" />{t}</li>)}
         </ul>
-        {questoesBase !== null && <p className="mt-4 max-w-xl text-sm leading-6 text-violet-100/80">
+        {questoesBase !== null && <p className="mt-6 max-w-xl text-sm leading-6 text-violet-100/80">
           <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo atual · <b className="text-white">suas matérias, cadastradas por você</b>.
         </p>}
       </div>
@@ -156,14 +157,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             return <span key={nome} className="landing-ponto" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.35}s` }} />;
           })}
         </div>
-        <div className="landing-flutua mx-auto mt-5 w-full max-w-md rounded-2xl border border-white/10 bg-[#15151f]/95 p-4">
+        <div className="landing-flutua mx-auto mt-10 w-full max-w-md rounded-2xl border border-white/10 bg-[#15151f]/95 p-6">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
             <span className="text-xs text-violet-100/80">exemplo de um dia</span>
           </div>
-          <ul className="mt-2 divide-y divide-white/[.07] text-sm">
+          <ul className="mt-4 divide-y divide-white/[.07] text-sm">
             {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Matéria de manutenção", "bloco curto"], ["4 · Fechamento: lista de erros", "lei e artigo nas classificadas"]].map(([a, b]) =>
-              <li key={a} className="flex items-baseline justify-between gap-3 py-2.5">
+              <li key={a} className="flex items-baseline justify-between gap-3 py-3.5">
                 <span className="min-w-0 break-words leading-snug">{a}</span><b className="max-w-[42%] shrink-0 break-words text-right leading-snug text-violet-300">{b}</b>
               </li>)}
           </ul>
@@ -172,14 +173,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </section>
 
     {/* disciplinas */}
-    <section className="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6">
+    <section className="mx-auto mt-6 w-full max-w-6xl px-4 pb-14 sm:mt-10 sm:px-6">
       <h2 className="landing-revela text-xl font-extrabold tracking-normal sm:text-2xl">Sem matéria padrão: você cadastra as suas</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">O cronograma nasce das matérias que você cadastrar.</p>
-      <div className="landing-revela mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <p className="landing-revela mt-3 max-w-2xl text-sm leading-6 text-violet-100/70">O cronograma nasce das matérias que você cadastrar.</p>
+      <div className="landing-revela mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
-          <div key={nome} className="min-w-0 rounded-2xl border border-white/10 bg-white/[.04] p-4 transition hover:border-violet-400/60 hover:bg-violet-500/10">
+          <div key={nome} className="min-w-0 rounded-2xl border border-white/10 bg-white/[.04] p-5 transition hover:border-violet-400/60 sm:p-6 hover:bg-violet-500/10">
             <h3 className="break-words text-sm font-semibold leading-snug">{nome}</h3>
-            <div className="mt-2 text-xs leading-5 text-violet-100/80">{foco}</div>
+            <div className="mt-3 text-xs leading-5 text-violet-100/80">{foco}</div>
           </div>)}
       </div>
     </section>
