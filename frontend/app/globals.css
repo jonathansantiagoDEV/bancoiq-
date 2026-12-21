@@ -2311,3 +2311,24 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,
 .sidebar-rolagem::-webkit-scrollbar,
 main.app-shell>.conteudo-app::-webkit-scrollbar{
   width:0!important;height:0!important;display:none!important}
+
+/* v17.20m: titulos das paginas (Hoje, Estatisticas e demais)
+   maiores e em destaque no cabecalho (John: pequenos demais,
+   tem bastante espaco ate a barra de pesquisa). Desktop: titulo
+   centralizado no espaco entre a sidebar e a busca, busca mantem
+   largura e ajuda no canto. Celular: alinhado a esquerda, maior,
+   sem corte (nome longo quebra em vez de truncar). So o titulo
+   do topo; resto, bolinha e funcoes intocados. */
+.barra-topo .titulo-topo{font-size:22px;font-weight:800;
+  letter-spacing:-.02em;line-height:1.15;flex:1 1 auto;min-width:0;
+  max-width:none;overflow:visible;text-overflow:clip;
+  white-space:normal;overflow-wrap:break-word;text-align:left}
+@media(max-width:360px){
+  .barra-topo .titulo-topo{font-size:20px}
+}
+@media(min-width:1024px){
+  .barra-topo .titulo-topo{font-size:clamp(24px,2.1vw,30px);
+    text-align:center;justify-content:center;white-space:nowrap}
+  .barra-topo [data-tour="busca-topo"]{flex:0 1 560px;
+    min-width:240px;margin-left:0;margin-right:0}
+}
