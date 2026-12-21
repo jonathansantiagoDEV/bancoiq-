@@ -290,7 +290,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     const fontes = Object.entries(comp.fontes || {})
       .map(([f, n]) => `${n} ${fonteLabel(f)}`).join(" · ");
     return <div className="space-y-4">
-      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
       <div className={`${card} sm:p-8`}>
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-600">
           <Trophy size={16} className="shrink-0" /> Simulado entregue{r.tempo_esgotado ? " (tempo esgotado)" : ""}
@@ -402,7 +402,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
             <ClipboardCheck size={15} className="shrink-0" /> Entregar</button>
         </span>
       </div>
-      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
       {formatoLegado && <p role="note" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
         Este simulado começou no formato anterior ({questoes.length} questões
         {simulado.duracao_segundos ? <> em {tempoLegivel(simulado.duracao_segundos)}</> : ""}) e termina
@@ -436,7 +436,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           {questoes.map((x, i) => <button key={x.ordem} onClick={() => setIdx(i)}
             aria-label={`Questão ${x.ordem}${x.resposta ? ", respondida" : ", em branco"}${x.marcada_revisar ? ", marcada para revisar" : ""}`}
             aria-current={i === idx ? "true" : undefined}
-            className={`relative grid h-9 place-items-center rounded-lg text-xs font-bold transition ${
+            className={`relative grid h-11 place-items-center rounded-lg text-xs font-bold transition ${
               x.marcada_revisar ? "bg-amber-700 text-white"
               : x.resposta ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"} ${
               i === idx ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>{x.ordem}</button>)}
@@ -540,7 +540,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   // ---------------------------------------------------------- início + histórico
   const melhor = historico.reduce((m, s) => Math.max(m, s.nota ?? 0), 0);
   return <div className="space-y-4">
-    {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+    {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
     <div className={`${card} sm:p-6`}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-700">
         <AlarmClock size={16} className="shrink-0" /> Simulado estilo prova{concurso ? ` · ${[concurso.nome, concurso.cargo].filter(Boolean).join(" ")}${concurso.banca ? ` (${concurso.banca})` : ""}` : ""}</div>

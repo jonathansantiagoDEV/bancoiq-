@@ -233,13 +233,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
-        <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB<br/><a href="mailto:jonathansantiagodev@gmail.com" className="font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
+        <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB<br/><a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
         <span className="flex gap-2">
           {logado
             ? null
             : <>
-              <button onClick={onEntrar} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
-              <button onClick={onVisitante} className="rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
+              <button onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
+              <button onClick={onVisitante} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
             </>}
         </span>
       </div>
