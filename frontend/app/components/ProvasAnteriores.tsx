@@ -493,7 +493,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       </div>
       {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
         <div className="font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
-        <p className="mt-1 text-sm leading-6 text-amber-900">Estas provas de nível médio/técnico existem e foram mapeadas, mas a FCC hoje só expõe caderno e gabarito na janela de recursos e/ou no portal do candidato, com login. Sem caderno + gabarito públicos oficiais eu não importo nem invento gabarito — por isso o catálogo importável para em 2023. Se alguma voltar a ficar pública na fonte oficial, ela entra aqui para importar.</p>
+        <p className="mt-1 text-sm leading-6 text-amber-900">Só entram provas com caderno e gabarito públicos oficiais.</p>
         <ul className="mt-3 space-y-2">
           {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
             <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
@@ -564,7 +564,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <div className="text-sm text-slate-500">Questões neste filtro{temFiltro ? "" : " (sem filtro: acervo inteiro já importado)"}</div>
       <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : fmtMilhar(facetas.total)}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
       {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é dos seus erros","são dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
-      <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela você escolhe o tamanho da sessão (10/20/50/todas), embaralhar questões/alternativas e o modo (todas, só meus erros ou só não respondidas) — a sessão só traz questões deste filtro.</p>
+      <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela: tamanho, embaralhar e modo da sessão.</p>
       <button disabled={!facetas || facetas.total === 0 || carregando} onClick={() => onMontar(ids, titulo)}
         className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-semibold ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>
         <Play size={18} /> Montar sessão com este filtro

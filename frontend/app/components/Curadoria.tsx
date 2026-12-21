@@ -121,7 +121,7 @@ export default function Curadoria({ api, authToken = "", onChange }: { api: stri
 
     {aguardando.length > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-amber-800"><AlertTriangle size={16} /> Aguardando gabarito ({fmtMilhar(aguardando.length)})</div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">Estas questões estão sem gabarito no arquivo ou têm cópias com gabaritos diferentes — e o sistema não inventa nem escolhe resposta. Selecione a alternativa correta em cada cópia; no conflito, depois de decidir, rode “Filtrar questões repetidas” de novo para mesclar. Se preferir, envie depois o arquivo de gabarito com o mesmo nome + “_gabarito”.</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">Sem gabarito ou com conflito: escolha a alternativa correta. Nada é inventado.</p>
       {aviso && <p className="mt-2 break-words rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">{limpaCopy(aviso)}</p>}
       <div className="mt-3 max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">{aguardando.map(p =>
         <div key={p.id} className="py-3 text-xs">

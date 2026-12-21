@@ -174,7 +174,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length}{" "}matérias do edital DPE-PB</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">São 3 matérias de Conhecimentos Gerais (Português, Legislação da Defensoria e Conhecimentos Jurídicos e Institucionais) e 6 blocos de Conhecimentos Específicos. Os direitos da criança/adolescente, do idoso, da pessoa com deficiência, da mulher e da pessoa em situação de rua formam um bloco único do edital, com subtemas internos no app. Material de outras bancas ou disciplinas fora do edital fica fora das telas e contagens do aluno DPE-PB — nunca disfarçado de matéria da prova.</p>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">3 Gerais + 6 blocos de Específicos. Fora do edital não entra.</p>
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
@@ -221,7 +221,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       </div>
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
         <h2 className="text-2xl font-extrabold tracking-normal">Pontuação que você entende</h2>
-        <p className="mt-3 leading-7 text-violet-100/80">Cada tópico ganha uma nota de 0 a 100 feita de desempenho, prática, revisão e recência. Sem caixa-preta: você vê exatamente o que puxa a nota para baixo — e o que fazer hoje para subir.</p>
+        <p className="mt-3 leading-7 text-violet-100/80">Nota de 0 a 100 por tópico, com o motivo à vista.</p>
         <ul className="mt-5 flex flex-1 flex-col justify-between gap-2.5 text-sm">
           {[["Desempenho", "60 pts"], ["Prática", "15 pts"], ["Revisão em dia", "10 pts"], ["Recência", "15 pts"]].map(([a, b]) =>
             <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}

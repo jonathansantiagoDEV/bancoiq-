@@ -785,8 +785,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   </div>;
 
   return <div className={card}>
-    <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca por assunto do edital</div>
-    <p className="mt-2 text-sm leading-6 text-slate-500">Textos oficiais baixados do site do Planalto (versão compilada vigente) e conferidos na fonte oficial ao abrir, se a cópia guardada tiver mais de 7 dias. Língua Portuguesa não tem lei seca própria; Conhecimentos Jurídicos e Institucionais usa a Constituição e a LC 80/1994 abaixo. Normas da Paraíba exigem que você informe o link oficial uma vez.</p>
+    <div className="flex items-center gap-2 font-bold"><Scale size={18} className="text-blue-600" /> Lei seca oficial</div>
+    <p className="mt-2 text-sm leading-6 text-slate-500">Fonte oficial.</p>
     <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
     {catalogErro && catalog === null
       ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{catalogErro}</span><button onClick={loadCatalog} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>

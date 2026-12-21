@@ -1714,3 +1714,11 @@ html.dark nav[aria-label="Menu"] button[aria-current="page"]{
 @media(prefers-reduced-motion:reduce){
   button{transition:none;}button:active{transform:none;}
 }
+/* v17.17t: texto alinhado e formatado, sem corte */
+body{text-align:left;}
+p,li,span,div{overflow-wrap:break-word;}
+p,li{text-wrap:pretty;}
+h1,h2,h3{text-wrap:balance;}
+article p,.lei-texto p,[data-leitura] p{text-align:justify;hyphens:auto;}
+button{text-align:center;}
+input,textarea,select{text-align:left;}

@@ -1443,7 +1443,7 @@ export default function Home() {
 
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">Envie PDF, Word, ODT, RTF, TXT, CSV, HTML ou foto com questões (até 40 MB por arquivo). O Editalize separa enunciado e alternativas e incorpora ao acervo sem duplicar. Gabarito no arquivo é vinculado sozinho; sem gabarito, a questão aguarda na Curadoria — nunca inventamos a resposta.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, vai para a Curadoria.</p>
   <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo fica no seu banco pessoal{usuario?"":" de visitante, vinculado a este navegador"}. Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   {rascunhoImportar && <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><span><b>Rascunho restaurado:</b> a etiqueta abaixo veio de uma importação anterior neste aparelho. Confira antes de enviar.</span><button type="button" onClick={limparEtiquetaImportar} className="min-h-[44px] shrink-0 rounded-full border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-900">Limpar rascunho</button></div>}
@@ -1465,7 +1465,7 @@ export default function Home() {
     <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Ex.: TRT-13, DPE-PB" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
     <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Ex.: Técnico, Analista" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
    </div>
-   <p className="mt-2 text-xs leading-5 text-slate-500">Sem etiqueta, a importação funciona igual. Se o arquivo já estiver no acervo, ele é recusado sem duplicar questões e só completa etiqueta que estiver vazia — não sobrescreve a que já existe.</p>
+   <p className="mt-2 text-xs leading-5 text-slate-500">Etiqueta é opcional. Duplicado não entra de novo.</p>
   </div>
   <div className="pb-[calc(96px+env(safe-area-inset-bottom))] sm:pb-0">
   <button disabled={!file||uploading} onClick={upload} className="mt-3 min-h-[48px] w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para o acervo"}</button>

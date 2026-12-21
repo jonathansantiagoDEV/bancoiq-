@@ -1483,7 +1483,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h2 className="flex items-center gap-2 font-bold text-slate-900">
         <Sparkles size={18} className="shrink-0 text-violet-600"/> Questões geradas por IA</h2>
-      <p className="mt-0.5 text-xs font-medium leading-5 text-slate-600">Só o treino gerado na lei seca (IA e banco de inéditas), separado das respostas oficiais acima. Por isso pode haver respostas aqui e zero no progresso oficial. Toda questão gerada vira cartão de revisão automaticamente.</p></div>
+      <p className="mt-0.5 text-xs font-medium leading-5 text-slate-600">Treino da lei seca, separado do progresso oficial.</p></div>
       <button onClick={irFlashcards}
         className="shrink-0 rounded-full bg-violet-700 px-4 py-2 text-xs font-bold text-white hover:bg-violet-800">
         Revisar cartões de revisão{dados.vencidos ? ` (${dados.vencidos} vencidos)` : ""}</button>

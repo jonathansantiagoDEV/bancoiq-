@@ -479,7 +479,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           rotulo={jaConfirmada ? (q.resposta ? `Resposta ${q.resposta} confirmada` : "Confirmar resposta")
             : pendente ? `Confirmar resposta ${pendente}` : "Confirmar em branco"}
           onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }} />
-        <p className="mt-3 text-xs text-slate-400">Marcar não salva: a resposta só vale no Confirmar (dá para trocar e confirmar de novo até entregar). Tesourinha corta a alternativa descartada. Sem correção durante a prova, como no dia real.</p>
+        <p className="mt-3 text-xs text-slate-400">Vale só no Confirmar. Sem correção durante a prova.</p>
           </>; })()}
         <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
           <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
@@ -555,7 +555,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         <li>Sem correção durante a prova e sem pausa no relógio — igual ao dia real. Ao zerar o tempo, entrega sozinho.</li>
         <li>Questão em branco conta como erro. Você pode marcar para revisar e trocar resposta até entregar.</li>
         <li>A montagem prioriza <b>questões oficiais da banca</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
-        <li>Ao entregar, as respostas ficam registradas no seu estudo e os erros vão para a revisão espaçada. Como visitante, o registro fica neste navegador — com conta, acompanha você em qualquer aparelho.</li>
+        <li>Erros vão para a revisão. Com conta, seu progresso acompanha você.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}
         className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
