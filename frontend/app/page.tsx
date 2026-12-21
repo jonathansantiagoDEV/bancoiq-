@@ -854,11 +854,16 @@ export default function Home() {
    // Sem matérias não salva: cronograma só nasce do edital da pessoa.
    const limpo:Concurso = {...c, materias:materiasDoConcurso(c)};
    if(!concursoValido(limpo)) return;
+   // Logado: servidor confirma primeiro; se recusar, nada muda na
+   // tela/conta (principal preservada, sem fingir que salvou).
+   if(authToken){
+     const r=await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:limpo})});
+     if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.detail||"Não consegui salvar seu concurso agora."); }
+   }
    setConcurso(limpo); setConcursoAberto(false);
    if(irParaEdital) setView("edital");
    if(usuario) setUsuario(u=>u?{...u,concurso:limpo}:u);
    try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(limpo)); }catch{}
-   if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:limpo})}).catch(()=>{});
  };
  const abrirConcurso = () => { const base = concurso || usuario?.concurso || null;
    setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""}); setConcursoAberto(true); };
@@ -1602,7 +1607,7 @@ export default function Home() {
         ...(horas>0?{horasDia:Math.min(24,horas)}:{}),
         // Preset só continua em conta antiga que já o tinha salvo;
         // conta nova nunca ganha preset/matéria padrão.
-        ...(concurso?.preset?{preset:concurso.preset}:{})});}}>
+        ...(concurso?.preset?{preset:concurso.preset}:{})}).catch(e=>window.alert(e instanceof Error?e.message:"Não consegui salvar seu concurso agora."));}}>
      <label className="block text-sm font-semibold text-slate-700">Nome/órgão do seu concurso
       <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="grid grid-cols-2 gap-3">

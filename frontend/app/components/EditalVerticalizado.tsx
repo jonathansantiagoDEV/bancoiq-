@@ -8,7 +8,7 @@ type Props = {
   logado: boolean;
   concurso: Concurso | null;
   authHeaders: () => Record<string, string>;
-  onSalvar: (c: Concurso) => void;
+  onSalvar: (c: Concurso) => Promise<void>;
   onManual: () => void;
   irImportar: () => void;
 };
@@ -64,7 +64,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
     } finally { setMapeando(false); }
   };
 
-  const confirmar = () => {
+  const confirmar = async () => {
     if (!previa) return;
     const blocos: BlocoEdital[] = previa.blocos.map((b) => ({
       nome: b.nome.trim() || "Edital",
@@ -78,11 +78,16 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
       setErro("Informe o nome do concurso e deixe pelo menos uma matéria revisada."); return;
     }
     const horas = Number(String(previa.horasDia).replace(",", "."));
-    onSalvar({
-      nome: previa.nome.trim(), cargo: previa.cargo.trim(), banca: previa.banca.trim(),
-      dataProva: previa.dataProva, materias, blocos,
-      ...(horas > 0 ? { horasDia: Math.min(24, horas) } : {}),
-    });
+    try {
+      await onSalvar({
+        nome: previa.nome.trim(), cargo: previa.cargo.trim(), banca: previa.banca.trim(),
+        dataProva: previa.dataProva, materias, blocos,
+        ...(horas > 0 ? { horasDia: Math.min(24, horas) } : {}),
+      });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não consegui salvar agora. Sua prévia continua aqui.");
+      return;
+    }
     setPrevia(null); setTexto(""); setArquivo(null); setAvisos([]);
   };
 
