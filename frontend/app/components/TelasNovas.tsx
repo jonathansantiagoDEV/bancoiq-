@@ -90,6 +90,7 @@ function useLocal<T>(chave:string, inicial:T){
   return [valor,salvar] as const;
 }
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
+const fmtNum = (n: number) => n.toLocaleString("pt-BR");
 /** Percentual único em todas as telas: abaixo de 1% é sempre "<1%"
  *  (nunca "0,5%" num lugar e "1%" em outro para o mesmo valor);
  *  de 1% para cima, inteiro arredondado. */
@@ -265,7 +266,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
         : p.topicos?"com questões respondidas":"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
-      p.ultimoSimulado?"compare com o simulado anterior":"faça o primeiro para ter termômetro"],
+      p.ultimoSimulado?"nota ponderada da prova":"faça o primeiro para ter termômetro"],
   ];
   const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
     setExtras(x=>[...x,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
@@ -407,7 +408,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></li>)}</ul>
           : <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.concurso?.materias?.length && !p.concurso?.preset) ? "Nenhuma matéria do seu edital tem questões no acervo ainda. Importe um PDF ou abra Resolver." : "Acervo vazio. Importe um PDF ou abra Resolver."}</p>}
-        <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${porDisciplina.reduce((n,d)=>n+d.total,0)} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} ${(p.concurso?.materias?.length && !p.concurso?.preset) ? "nas matérias do seu edital" : "no acervo"} · mesma fonte de Disciplinas.`}</p></div>
+        <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${fmtNum(porDisciplina.reduce((n,d)=>n+d.total,0))} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} ${(p.concurso?.materias?.length && !p.concurso?.preset) ? "nas matérias do seu edital" : "no acervo"} · mesma fonte de Disciplinas.`}</p></div>
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
@@ -847,7 +848,7 @@ function Estante(p:Props){
     </div>
     {porDisciplina.length>0 && <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-bold">Questões por disciplina · {p.questions.length} {plural(p.questions.length,"questão","questões")} no acervo</div>
+        <div className="font-bold">Questões por disciplina · {fmtNum(p.questions.length)} {plural(p.questions.length,"questão","questões")} no acervo</div>
         <span className="relative">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
           <input type="search" enterKeyHint="search" autoComplete="off" value={buscaDisc} onChange={e=>setBuscaDisc(e.target.value)} placeholder="Buscar disciplina"
@@ -1083,7 +1084,7 @@ function Flashcards(p:Props){
           <Sparkles size={16}/> Criar do artigo</button>
         <button disabled={!baralho.length} onClick={()=>{setEstudando(true);setIdx(0);setVirado(false);}}
           className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Play size={16}/> Estudar{vencidos?` (${vencidos} vencidos)`:""}</button>
+          <Play size={16}/> Estudar{vencidos?` (${vencidos} ${plural(vencidos,"vencido","vencidos")})`:""}</button>
       </div>
     </div>
     {msg && <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
@@ -1333,7 +1334,7 @@ function Flashcards(p:Props){
         </div>
       : <div className="space-y-3">
           <div className="grid gap-2.5 sm:grid-cols-3">
-            {[[`${baralho.length}`,"cards no baralho"],[`${vencidos}`,"vencidos para hoje"],
+            {[[`${baralho.length}`,"cards no baralho"],[`${vencidos}`,plural(vencidos,"vencido para hoje","vencidos para hoje")],
               [`${erros.length}`,"nascidos dos seus erros"]].map(([v,r])=>
               <div key={r} className="kpi-card rounded-2xl bg-white shadow-sm">
                 <div className="kpi-valor">{v}</div><div className="kpi-rotulo">{r}</div></div>)}
@@ -1499,7 +1500,7 @@ function Revisoes(p:Props & {revisao:any}){
       <div className={card}>
         <div className="flex items-center gap-2 font-bold"><Flame size={18} className="shrink-0 text-violet-600"/> Fila de hoje</div>
         {(r?.vencidas??0)>0
-          ? <><p className="mt-3 text-sm leading-6 text-slate-600">Suas vencidas estão prontas: comece por elas, antes de matéria nova.</p>
+          ? <><p className="mt-3 text-sm leading-6 text-slate-600">{(r?.vencidas??0)===1?"Sua revisão vencida está pronta: comece por ela, antes de matéria nova.":"Suas vencidas estão prontas: comece por elas, antes de matéria nova."}</p>
             <button onClick={revisarAgora} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700"><RotateCcw size={16}/> Revisar agora</button></>
           : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<>, próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Responda questões da matéria do dia: o que você errar entra aqui sozinho.</>:"Carregando sua fila de revisão…"}</p>}
         {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
@@ -1571,7 +1572,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
       <p className="mt-0.5 text-xs font-medium leading-5 text-slate-600">Treino da lei seca, separado do progresso oficial.</p></div>
       <button onClick={irFlashcards}
         className="shrink-0 rounded-full bg-violet-700 px-4 py-2 text-xs font-bold text-white hover:bg-violet-800">
-        Revisar cartões de revisão{dados.vencidos ? ` (${dados.vencidos} vencidos)` : ""}</button>
+        Revisar cartões de revisão{dados.vencidos ? ` (${dados.vencidos} ${plural(dados.vencidos,"vencido","vencidos")})` : ""}</button>
     </div>
     {dados.geradas === 0
       ? <p className="mt-3 text-sm leading-6 text-slate-600">Nenhuma questão gerada ainda. Abra uma lei no Acervo, selecione o artigo e toque em <b>Gerar IA</b> — as métricas e os cartões de revisão nascem daí, com dados reais.</p>
