@@ -961,6 +961,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
               As disciplinas do edital já vêm prontas, com pontuação dos seus
               tópicos. Fracos primeiro; sem prática, sem pontuação inventada.
+              São 9 matérias do edital (3 de Conhecimentos Gerais + 6 blocos
+              de Específicos); os grupos vulneráveis são um bloco só, com
+              subtemas internos — por isso a lista detalha mais nomes.
             </p>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
               Como ler as contagens: <strong>tópico</strong> é um assunto do
@@ -977,11 +980,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <div className="flex shrink-0 flex-wrap gap-2">
             <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}
               aria-expanded={formAberto === "lote"}
-              className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
+              className="rounded-full border border-slate-300 bg-white px-4 min-h-[44px] py-2.5 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
               Criar em lote</button>
             <button onClick={() => setFormAberto(formAberto === "nova" ? "" : "nova")}
               aria-expanded={formAberto === "nova"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
+              className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 min-h-[44px] py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
               <Plus size={17} /> Nova disciplina</button>
           </div>
         </div>
@@ -995,7 +998,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               maxLength={100} placeholder="Primeiro tópico" aria-label="Primeiro tópico"
               className="min-h-[44px] min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
             <button type="submit" disabled={!novaDisciplina.trim() || !novoTopico.trim()}
-              className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+              className="rounded-full bg-violet-700 px-5 min-h-[44px] py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
               Criar</button>
           </form>)}
         {formAberto === "lote" && (
@@ -1015,7 +1018,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
                 Criar tópicos</button>
               <button type="button" onClick={() => setFormAberto("")}
-                className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                className="rounded-full border border-slate-200 bg-white px-4 min-h-[44px] py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Cancelar</button>
             </div>
           </form>)}
@@ -1053,20 +1056,21 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por situação da pontuação">
           {([["todos","Todos"],["poucos_dados","Poucos dados"],["critico","Crítico"],["atencao","Atenção"],["bom","Bom"],["forte","Forte"],["sem_dados","Sem dados"]] as const).map(([v,rotulo]) => (
             <button key={v} onClick={() => { setFiltroStatus(v); setLimite(60); }} aria-pressed={filtroStatus === v}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+              className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
             {carregando ? "Carregando…" : `${classificadosBackend.length} ${plural(classificadosBackend.length,"tópico com assunto","tópicos com assunto")} · ${classificadosBackend.reduce((n,t)=>n+t.questoes,0)} ${plural(classificadosBackend.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${personalizadosVisiveis?` · ${personalizadosVisiveis} ${plural(personalizadosVisiveis,"personalizado","personalizados")} fora da contagem do edital`:""}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
-              className="text-xs font-bold text-violet-700 underline">Limpar filtros</button>}
+              className="inline-flex min-h-[44px] items-center px-2 text-xs font-bold text-violet-700 underline">Limpar filtros</button>}
         </div>
         {erro && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erro}</p>}
       </div>
       {carregando
-        ? <div className="space-y-3" aria-label="carregando">
-            {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-2xl bg-white" />)}
+        ? <div className="space-y-3" role="status" aria-label="Carregando disciplinas e tópicos">
+            <p className="text-sm font-medium text-slate-600">Carregando disciplinas e tópicos…</p>
+            {[0, 1, 2].map((i) => <div key={i} aria-hidden className="h-14 animate-pulse rounded-2xl bg-white" />)}
           </div>
         : visiveis.length === 0
           ? <div className="rounded-2xl bg-white px-5 py-10 text-center shadow-sm">
@@ -1121,7 +1125,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 </div>
                 {classificados.length > limite &&
                   <button onClick={() => setLimite((n) => n + 60)}
-                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                    className="w-full rounded-xl border border-slate-300 bg-white min-h-[44px] py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
                     Mostrar mais {Math.min(60, classificados.length - limite)} tópicos ({Math.min(limite, classificados.length)} de {classificados.length} exibidos nesta carga)
                   </button>}
               </>}
