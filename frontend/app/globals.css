@@ -2276,3 +2276,26 @@ article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] 
   text-overflow:clip;overflow-wrap:break-word;line-height:1.3}
 .sidebar-app>div:first-child>button:last-child{
   width:36px;height:36px;min-width:36px;min-height:36px;flex:none}
+
+/* v17.20b: cabecalho Hoje compacto (print John: vazio enorme,
+   busca/ajuda flutuando, saudacao longe do topo). Causa: a regra
+   .barra-topo{position:static!important} da v17.19s anulava o
+   position:absolute da .barra-hoje da v17.19u - a barra voltava
+   ao fluxo como faixa so de icones e empurrava a saudacao.
+   Correcao so no Hoje abaixo de lg: icones absolutos alinhados
+   a saudacao na mesma linha, sem faixa vazia; busca vira icone
+   44px (texto volta no desktop). Resto intocado, bolinha fora. */
+@media(max-width:1023px){
+  .conteudo-interno{position:relative}
+  .barra-topo.barra-hoje{position:absolute!important;top:16px;
+    right:16px;z-index:30;margin:0;padding:0;width:auto}
+  .barra-hoje [data-tour="busca-topo"]{width:44px;flex:none;
+    margin:0;padding:0;justify-content:center}
+  .barra-hoje [data-tour="busca-topo"] span{display:none}
+  .barra-hoje ~ section .saudacao-hoje{padding-right:104px;
+    min-height:44px;flex-direction:column;align-items:flex-start;
+    justify-content:center;row-gap:2px}
+}
+@media(min-width:640px) and (max-width:1023px){
+  .barra-topo.barra-hoje{top:20px}
+}
