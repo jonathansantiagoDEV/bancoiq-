@@ -2149,3 +2149,13 @@ html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
   .perfil-acao-caixa,.perfil-acao-caixa::after,.perfil-acao-caixa svg,.perfil-foto-botao{transition:none;}
   .perfil-acao-caixa:hover,.perfil-foto-botao:hover{transform:none;}
 }
+
+/* v17.19b: menu lateral alinhado (icone + rotulo a esquerda; a regra
+   global button/.menu-item center vencia o text-left do item) e respiro
+   no fim do conteudo para a barra do cronometro nao esconder acoes
+   (Editar/Excluir dos Cartoes). Bolinha livre intocada. */
+.sidebar-app .menu-item{text-align:left;}
+.sidebar-app .menu-item .menu-nome{flex:1;min-width:0;text-align:left;}
+.sidebar-recolhida .menu-item{text-align:center;}
+.conteudo-app{padding-bottom:calc(196px + env(safe-area-inset-bottom));}
+@media(min-width:1024px){.conteudo-app{padding-bottom:176px;}}

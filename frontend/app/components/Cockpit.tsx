@@ -1076,9 +1076,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               {classificados.length > 0 && <>
                 {classificados.length > limite && (
                   <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-xs font-medium leading-5 text-violet-900" role="status">
-                    Carga parcial neste filtro: exibindo {Math.min(limite, classificados.length)} de {classificados.length} tópicos com assunto
-                    {" "}em {contarBlocos(gruposTopicos.map((g) => g.disciplina))} de {contarBlocos(classificados.map((t) => t.disciplina))} {plural(contarBlocos(classificados.map((t) => t.disciplina)),"matéria","matérias")} do edital.
-                    As contagens de cada seção separam o que está exibido do total da disciplina; toque em “Mostrar mais” para carregar o restante.
+                    Mostrando {Math.min(limite, classificados.length)} de {classificados.length} tópicos. Toque em “Mostrar mais” para o restante.
                   </p>)}
                 <div className="space-y-5">
                   {gruposTopicos.map((g) => (
