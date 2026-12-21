@@ -341,6 +341,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       return true; });
   }, []);
   const [aviso, setAviso] = useState("");
+  // Aviso é transitório: some sozinho em 10s (antes "Onde você parou"
+  // ficava para sempre cobrindo a leitura) e tem X para fechar na hora.
+  useEffect(() => {
+    if (!aviso) return;
+    const t = window.setTimeout(() => setAviso(""), 10000);
+    return () => window.clearTimeout(t);
+  }, [aviso]);
   const [arrastando, setArrastando] = useState(false);
   // Recolhida: vira um botãozinho na borda (não tampa conteúdo);
   // o timer continua contando e o toque expande de volta.
@@ -1237,12 +1244,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const origemX = Math.min(larguraCartao, Math.max(0,
     posClamp.x + tam / 2 - (deslocSidebar + (vw - deslocSidebar - larguraCartao) / 2)));
   const origemY = posClamp.y + tam / 2 > vh / 2 ? "bottom" : "top";
-  const painelPos = {
-    left: Math.min(Math.max(deslocSidebar + 8, posClamp.x + tam / 2 - 128), Math.max(deslocSidebar + 8, vw - 264)),
-    top: posClamp.y > vh / 2 ? undefined : posClamp.y + tam + 10,
-    bottom: posClamp.y > vh / 2 ? vh - posClamp.y + 10 : undefined,
-  } as React.CSSProperties;
-
   // Fundo da bola é escuro nos dois temas e o CSS global força texto
   // branco dentro dela: todo controle usa fundo sólido/translúcido
   // escuro (botões) ou claro com texto escuro (inputs/selects, via
@@ -1646,11 +1647,17 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     </div>
     )}
 
-    {/* aviso de transição */}
+    {/* aviso de transição: canto inferior direito, acima da barra de
+        sessão/menu — nunca no meio da leitura (antes nascia colado na
+        bolinha, cobrindo o texto da lei). Fecha no X ou sozinho em 10s. */}
     {aviso && !painel && !modalExterno && (
-      <div role="status" className="fixed z-[80] max-h-[40dvh] w-[min(16rem,calc(100vw-16px))] overflow-y-auto rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium leading-5 text-white shadow-xl ring-1 ring-white/20"
-        style={{ left: painelPos.left, top: painelPos.top, bottom: painelPos.bottom }}>
-        {aviso}
+      <div role="status" className="fixed z-[80] flex max-h-[40dvh] w-[min(20rem,calc(100vw-24px))] items-start gap-2 overflow-y-auto rounded-2xl bg-slate-900 py-3 pl-4 pr-2 text-sm font-medium leading-5 text-white shadow-xl ring-1 ring-white/20"
+        style={{ right: 12, bottom: reservaInferior + 12 }}>
+        <span className="min-w-0 flex-1">{aviso}</span>
+        <button type="button" aria-label="Fechar aviso" onClick={() => setAviso("")}
+          className="grid h-9 w-9 min-h-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <X size={16}/>
+        </button>
       </div>
     )}
 
