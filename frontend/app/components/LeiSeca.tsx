@@ -59,8 +59,10 @@ const lerEstadoLei = (): EstadoLeiSalvo | null => { try {
   return v && typeof v.key === "string" && v.key ? v : null; } catch { return null; } };
 const gravarEstadoLei = (patch: Partial<EstadoLeiSalvo>) => { try {
   const atual = lerEstadoLei() || ({} as EstadoLeiSalvo);
+  // Trocou de lei: nunca herda scroll/busca/sessao da lei anterior.
+  const base = !patch.key || atual.key === patch.key ? atual : ({} as EstadoLeiSalvo);
   localStorage.setItem(chaveEstadoLei(),
-    JSON.stringify({ ...atual, ...patch, savedAt: Date.now() })); } catch {} };
+    JSON.stringify({ ...base, ...patch, savedAt: Date.now() })); } catch {} };
 
 /* Cache local vencido: cópia guardada antes da correção do tachado
    repetia redações históricas (LGPD art. 5º, VIII 4x) até clicar em
@@ -197,6 +199,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const scrollSalvoRef = useRef(0);
   const usuarioMexeuScrollRef = useRef(false);
   const restaurouLeiRef = useRef(false);
+  const pedidoLeiRef = useRef(0);
   const rolarAteLinha = useCallback((linha: number, destaqueId?: string) => {
     // A lei tem milhares de parágrafos: o elemento pode demorar a entrar
     // no DOM. Retenta por até ~6s em vez de desistir no topo (busca
@@ -262,6 +265,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
   const call = async (key: string, path = "", init?: RequestInit, manter = false, silencioso = false) => {
+    const pedido = ++pedidoLeiRef.current;
+    const vigente = () => pedidoLeiRef.current === pedido;
     if (!silencioso) setLoading(key); setErr(null); setCarregandoSeg(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
@@ -293,21 +298,26 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         } catch {}
         if (textoComHistorico(j.text)) j = { ...j, text: limparHistoricoLocal(j.text) };
       }
+      if (!vigente()) return; // resposta antiga nao troca a lei escolhida depois
       setLaw(j);
       if (!manter) { setBusca(""); setArts(""); setFiltroAtivo(""); setSessao(null); }
       setPdfMsg(""); setGerarMsg(""); loadCatalog();
       try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
     } catch (e) {
+      if (!vigente()) return;
       // sem rede/servidor: mostra a cópia guardada neste aparelho, se houver
       const { law: cache } = lerCacheLei(key);
       if (cache && !path) { setLaw({ ...cache, warning: "Mostrando a cópia guardada neste aparelho (servidor sem responder agora)." }); }
       else { setLaw(null); setErr({ key, msg: e instanceof TypeError ? "Não foi possível falar com o servidor agora. Ele pode estar acordando: tente de novo em instantes." : limpaCopy((e as Error).message) }); }
     }
-    finally { window.clearTimeout(teto); window.clearInterval(relogio); if (!silencioso) setLoading(null); }
+    finally { window.clearTimeout(teto); window.clearInterval(relogio); if (!silencioso && vigente()) setLoading(null); }
   };
   const openLaw = (key: string, manter = false) => {
     // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
-    if (!manter) { scrollSalvoRef.current = 0; usuarioMexeuScrollRef.current = false; }
+    if (!manter) { scrollSalvoRef.current = 0; usuarioMexeuScrollRef.current = false;
+      // grava a escolha ja no clique: sair antes de carregar nao volta a lei anterior
+      gravarEstadoLei({ key, busca: "", filtroAtivo: "", arts: "", ocorrencia: 0,
+        scroll: 0, sessao: null, qAtual: 0, respostasGeradas: {} }); }
     const { law: cache, vencido } = lerCacheLei(key);
     if (cache) { setLaw(cache); setErr(null);
       if (!manter) { setBusca(""); setFiltroAtivo(""); } }
@@ -319,6 +329,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   };
   // Busca global / cockpit: abrir direto na lei pedida.
   useEffect(() => { if (abrirLei) {
+      // Pedido antigo (busca global) nao reabre lei anterior ao voltar ao
+      // Acervo se depois dele o John ja escolheu/rolou outra lei.
+      const salvo = lerEstadoLei();
+      if (salvo && (salvo.savedAt || 0) > abrirLei.nonce) return;
       if (abrirLei.linha !== null && abrirLei.linha !== undefined)
         pendenteRef.current = abrirLei.linha;
       openLaw(abrirLei.key);
@@ -328,8 +342,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   useEffect(() => {
     if (restaurouLeiRef.current) return;
     restaurouLeiRef.current = true;
-    if (abrirLei) return;
     const salvo = lerEstadoLei();
+    if (abrirLei && (!salvo || (salvo.savedAt || 0) <= abrirLei.nonce)) return;
     if (!salvo) return;
     setBusca(salvo.busca || ""); setFiltroAtivo(salvo.filtroAtivo || "");
     setArts(salvo.arts || ""); setOcorrencia(salvo.ocorrencia || 0);
@@ -373,7 +387,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const caixa = textRef.current;
     if (!caixa || !law?.key) return;
     let pendente = 0;
-    const salvarScroll = () => gravarEstadoLei({ key: law.key, scroll: caixa.scrollTop });
+    const salvarScroll = () => { if (lerEstadoLei()?.key === law.key) gravarEstadoLei({ key: law.key, scroll: caixa.scrollTop }); };
     const aoRolar = () => { if (pendente) return;
       pendente = window.setTimeout(() => { pendente = 0; salvarScroll(); }, 150); };
     const aoMexer = () => { usuarioMexeuScrollRef.current = true; };
@@ -381,7 +395,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     caixa.addEventListener("wheel", aoMexer, { passive: true });
     caixa.addEventListener("touchmove", aoMexer, { passive: true });
     window.addEventListener("pagehide", salvarScroll);
-    return () => { caixa.removeEventListener("scroll", aoRolar);
+    document.addEventListener("visibilitychange", salvarScroll);
+    return () => { salvarScroll(); caixa.removeEventListener("scroll", aoRolar);
+      document.removeEventListener("visibilitychange", salvarScroll);
       caixa.removeEventListener("wheel", aoMexer);
       caixa.removeEventListener("touchmove", aoMexer);
       window.removeEventListener("pagehide", salvarScroll);
