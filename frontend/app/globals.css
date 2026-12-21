@@ -1639,3 +1639,13 @@ main.app-shell.em-prova .conteudo-interno{padding-bottom:24px;}
 
 /* Tesoura continua visível após o gabarito (só não corta mais). */
 button.tesoura-alternativa:disabled{opacity:1!important;filter:none!important;cursor:not-allowed;}
+
+/* Hoje celular (print do John): a barra fixa do cronômetro duplicava a
+   bolinha e empilhava sobre o menu inferior. No celular ela sai; a
+   bolinha livre/arrastável e o painel dela mantêm todas as funções.
+   Desktop/tablet largo mantém a barra. */
+@media(max-width:1023px){
+  .barra-rodape{display:none !important;}
+  main.app-shell>.conteudo-app{margin-bottom:calc(84px + env(safe-area-inset-bottom));}
+  .conteudo-interno{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
+}

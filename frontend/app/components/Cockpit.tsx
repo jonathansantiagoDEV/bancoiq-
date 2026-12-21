@@ -298,10 +298,10 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {/* Saudação/H1 e data ficam no topo da tela Hoje (page.tsx), antes do Próximo bloco — aqui não repete. */}
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
+        <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-3 shadow-sm sm:p-4 ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
           <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
           <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
-            <span className={`min-w-0 break-words font-mono text-[26px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
+            <span className={`min-w-0 break-words font-mono text-[22px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
             <span className={`min-w-0 break-words text-xs leading-snug ${c.destaque ? "text-violet-100" : "text-slate-500"}`}>{c.dica}</span>
           </div>
         </div>
@@ -311,7 +311,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-400">{disciplinas.length}</span></h2>
-          <span className="text-xs text-slate-500">pontuação por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
+          <span className="hidden text-xs text-slate-500 sm:inline">pontuação por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {disciplinas.map((d) => (
@@ -319,7 +319,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
               title={rotuloDisciplina(d.disciplina)}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
-              <span className="max-w-[180px] truncate text-[13px] font-semibold text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
+              <span className="max-w-[110px] truncate sm:max-w-[180px] text-[13px] font-semibold text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
               {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
@@ -338,7 +338,7 @@ Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          Fila planejada: {totalEst} de {metaMin} min da meta
+          Fila: {totalEst} de {metaMin} min
         </div>
       </div>
       <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
@@ -349,14 +349,11 @@ Fila do dia
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
-          ? <>Fila planejada de {totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")} da fila
+          ? <>Fila de {totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")}
               {faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a meta de {metaMin} min (3h) — e não soma com o tempo já estudado do cartão Próximo bloco. A fila cobre
-                    revisões e tópicos fracos; o restante é o cronograma do dia — Português (30),
-                    principal (75), manutenção (60) e fechamento (15) — sem dobrar se o dia render menos.</>
-                : <> · a fila já fecha a meta de {metaMin} min de hoje.</>}</>
-          : <>0 de {metaMin} min na fila por enquanto · a meta de 3h é o cronograma do dia:
-              Português (30) + principal (75) + manutenção (60) + fechamento (15).</>}
+                ? <> · <b>faltam {faltamFila} min</b> para a meta — fila e tempo já estudado não somam; o restante é o cronograma do dia, sem dobrar se render menos.</>
+                : <> · a fila já fecha a meta de hoje.</>}</>
+          : <>0 de {metaMin} min na fila por enquanto; o cronograma do dia completa a meta.</>}
       </p>
       {itens.length === 0
         ? <div className="mt-4">
