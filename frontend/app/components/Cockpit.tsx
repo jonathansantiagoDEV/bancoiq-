@@ -91,6 +91,14 @@ const ehNaoClassificado = (v: string) =>
   /não classificado|a classificar|sem classifica/i.test(v || "");
 const rotuloDisciplina = (v: string) =>
   ehNaoClassificado(v) ? "Assuntos a classificar" : v;
+// Edital DPE-PB são 9 matérias/blocos: criança/adolescente, idoso, PcD,
+// mulher e pessoa em situação de rua são subtemas de UM bloco só. A
+// classificação interna segue separada; só a contagem exibida agrupa.
+const blocoEdital = (v: string) =>
+  /crianca|adolescente|idoso|deficiencia|mulher|situacao de rua/
+    .test(semAcentoSigla(v || "")) ? "Grupos vulneráveis" : v;
+const contarBlocos = (nomes: string[]) =>
+  new Set(nomes.map(blocoEdital)).size;
 const rotuloTopico = (t: { disciplina: string; topico: string }) =>
   ehNaoClassificado(t.topico) || ehNaoClassificado(t.disciplina)
     ? "Assuntos a classificar" : t.topico;
@@ -310,7 +318,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {disciplinas.length > 0 && (
       <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-600">{disciplinas.length}</span></h2>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{contarBlocos(disciplinas.map((d) => d.disciplina))}</span></h2>
           <span className="hidden text-xs text-slate-500 sm:inline">toque para abrir</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -364,7 +372,8 @@ Fila do dia
               nasce das suas respostas e revisões, não de chute.
               {materiaDoDia && <> Comece pela matéria do dia: <b>{rotuloDisciplina(materiaDoDia)}</b>.</>}
               {disciplinas.length > 0 && (() => { const tot = disciplinas.reduce((n,d)=>n+(d.questoes||0),0);
-                return <> Seu acervo tem {tot} {plural(tot,"questão","questões")} em {disciplinas.length} {plural(disciplinas.length,"disciplina","disciplinas")}.</>; })()}
+                const blocos = contarBlocos(disciplinas.map((d) => d.disciplina));
+                return <> Seu acervo tem {tot} {plural(tot,"questão","questões")} em {blocos} {plural(blocos,"matéria","matérias")} do edital.</>; })()}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {materiaDoDia && acoes.onDisciplina &&
@@ -1079,7 +1088,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 {classificados.length > limite && (
                   <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-xs font-medium leading-5 text-violet-900" role="status">
                     Carga parcial neste filtro: exibindo {Math.min(limite, classificados.length)} de {classificados.length} tópicos com assunto
-                    {" "}em {gruposTopicos.length} de {new Set(classificados.map((t) => t.disciplina)).size} {plural(new Set(classificados.map((t) => t.disciplina)).size,"disciplina","disciplinas")}.
+                    {" "}em {contarBlocos(gruposTopicos.map((g) => g.disciplina))} de {contarBlocos(classificados.map((t) => t.disciplina))} {plural(contarBlocos(classificados.map((t) => t.disciplina)),"matéria","matérias")} do edital.
                     As contagens de cada seção separam o que está exibido do total da disciplina; toque em “Mostrar mais” para carregar o restante.
                   </p>)}
                 <div className="space-y-6">
