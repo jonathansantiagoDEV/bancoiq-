@@ -72,8 +72,11 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   }, []);
   const dataProva = concurso?.dataProva || "2027-02-28";
   const temData = true;
-  const dias = Math.max(0, Math.ceil(
-    (new Date(`${dataProva}T08:00:00-03:00`).getTime() - Date.now()) / 86400000));
+  // Datas do calendário, não horas: 21/12 -> 28/02 = 69 dias.
+  const dias = (() => { const [a, m, d] = dataProva.split("-").map(Number);
+    const hoje = new Date();
+    return Math.max(0, Math.round((Date.UTC(a, m - 1, d)
+      - Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000)); })();
   const dataProvaTexto = new Date(`${dataProva}T12:00:00-03:00`)
     .toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });

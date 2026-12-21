@@ -406,7 +406,7 @@ function Planejamento(p:Props & {dias:number}){
   const formatos = [
     ["ciclo","Ciclo de estudos","Fila de blocos que gira: terminou um, entra o próximo, sem depender do relógio.","Se um dia rende menos, a fila espera — nada atrasa no papel."],
     ["semana","Metas da semana","Você define horas e questões da semana e distribui como der.","Liberdade total, mas exige conferir o placar toda semana."],
-    ["dia","Grade por dia",ehDpe?"Cronograma oficial dia a dia (76 dias): principal, manutenção e Português de cada data.":"Uma matéria principal para cada dia da semana, girando as disciplinas do seu edital.",ehDpe?"Dia perdido empurra para hoje, sem dobrar a carga.":"Você troca a matéria de qualquer dia e fica salvo."],
+    ["dia","Grade por dia",ehDpe?"Cronograma de 76 dias iniciado em 14/12: principal, manutenção e Português de cada data.":"Uma matéria principal para cada dia da semana, girando as disciplinas do seu edital.",ehDpe?"Dia perdido empurra para hoje, sem dobrar a carga.":"Você troca a matéria de qualquer dia e fica salvo."],
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
@@ -441,7 +441,7 @@ function Planejamento(p:Props & {dias:number}){
     pesoCache.set(d,peso); return peso;
   };
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · dia do cronograma: <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76{_vigente.data!==isoLocal()?", empurrado":""})</>:""}. Escolha o formato — cada um mostra sua tela própria.{p.concurso?.dataProva?<> {p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova.</>:" Configure a data da prova para ver a contagem."}</p></div>
+    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}. Escolha o formato — cada um mostra sua tela própria.</p></div>
     <div className="grid gap-3 md:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} type="button" aria-pressed={formato===id} onClick={()=>setFormato(id)}
         className={`rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -456,7 +456,7 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir avança a fila.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do dia do cronograma <b>{dataCompleta(_vigente.data)}</b> (dia {numeroDiaCronograma(_vigente.data)} de 76, empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} de 76 do cronograma</>:""} · próximo bloco principal de <b>75 min</b>,
+        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""} · próximo bloco principal de <b>75 min</b>,
         dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
@@ -547,7 +547,7 @@ function Planejamento(p:Props & {dias:number}){
         const isoDiaGrade = isoLocal(dataDia);
         const numCron = ehDpe ? numeroDiaCronograma(isoDiaGrade) : 0;
         return <div key={dia} className={`rounded-2xl border-2 p-4 transition hover:border-violet-300 ${ehHoje?"border-violet-600 bg-violet-50":"border-slate-200 bg-white"}`}>
-          <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia} · {dataCompleta(isoDiaGrade)}{numCron?` · dia ${numCron} de 76`:""}</span>
+          <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia} · {dataCompleta(isoDiaGrade)}{numCron?` · dia ${numCron} do cronograma`:""}</span>
             {ehHoje&&<span className="rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white">HOJE</span>}</div>
           <select value={disc} aria-label={`Matéria de ${dia}`}
             onChange={e=>setGrade(g=>{const n=[...gradePadrao.map((x,j)=>g[j]??x)]; n[i]=e.target.value; return n;})}

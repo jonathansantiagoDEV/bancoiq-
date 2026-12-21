@@ -56,8 +56,14 @@ export const dataProvaBR = (c: Concurso | null) => {
 
 export const diasAteProva = (c: Concurso | null) => {
   if (!c?.dataProva) return 0;
-  const alvo = new Date(`${c.dataProva}T08:00:00-03:00`).getTime();
-  return Math.max(0, Math.ceil((alvo - Date.now()) / 86400000));
+  // Diferença de datas do calendário (não de horas): 21/12 até a prova
+  // em 28/02 = 69, igual aos dias de estudo restantes contando hoje
+  // até a véspera. Não é o tamanho do cronograma (76 dias desde 14/12).
+  const [a, m, d] = c.dataProva.split("-").map(Number);
+  const hoje = new Date();
+  const prova = Date.UTC(a, m - 1, d);
+  const hojeData = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return Math.max(0, Math.round((prova - hojeData) / 86400000));
 };
 
 /** Matéria do dia genérica (concurso sem cronograma próprio): gira as
