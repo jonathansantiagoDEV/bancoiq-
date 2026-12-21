@@ -136,7 +136,7 @@ const STATUS: Record<string, { rotulo: string; classe: string; barra: string }> 
   forte: { rotulo: "Forte", classe: "bg-emerald-50 text-emerald-700", barra: "bg-emerald-500" },
 };
 
-export function ScoreAnel({ score, status, tamanho = 72 }: {
+export function ScoreAnel({ score, status, tamanho = 64 }: {
   score: number | null; status: string; tamanho?: number;
 }) {
   const traco = Math.max(5, Math.round(tamanho * 0.09));
@@ -147,7 +147,7 @@ export function ScoreAnel({ score, status, tamanho = 72 }: {
     : status === "bom" ? "#7c3aed" : status === "forte" ? "#10b981" : "#cbd5e1";
   // Em anel pequeno, "SEM DADOS" não cabe dentro do círculo: mostra só o traço
   // (o chip de status ao lado já diz "Sem dados"). Nada fica cortado.
-  const rotulo = score === null ? (tamanho >= 72 ? "sem dados" : "") : "pontos";
+  const rotulo = score === null ? (tamanho >= 64 ? "sem dados" : "") : "pontos";
   return (
     <div className="relative shrink-0" style={{ width: tamanho, height: tamanho }}
          role="img" aria-label={score === null ? "Pontuação sem dados" : `Pontuação ${score} de 100`}>
@@ -259,11 +259,11 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     } catch { /* mantém na tela para tentar de novo */ }
   };
 
-  if (erro && !dados) return <div role="alert" className="rounded-2xl bg-white p-5 shadow-sm">
+  if (erro && !dados) return <div role="alert" className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
     <div className="font-bold">Hoje</div>
     <p className="mt-2 text-sm leading-6 text-slate-600">Não consegui carregar a fila de hoje. {erro} Sua fila não foi apagada — é a conexão com o servidor.</p>
-    <button onClick={carregar} className="mt-3 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Tentar de novo</button></div>;
-  if (!dados) return <div className="rounded-2xl bg-white p-5 shadow-sm">
+    <button onClick={carregar} className="mt-3 inline-flex h-11 items-center rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800">Tentar de novo</button></div>;
+  if (!dados) return <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
     <div className="font-bold">Hoje</div>
     <p role="status" className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-600">
       <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600"/>
@@ -276,7 +276,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const itens: ItemHoje[] = dados.itens || [];
   const avisoErroCache = erro ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
     <span className="min-w-0 flex-1 basis-56"><b>Sem conexão agora:</b> mostrando a última fila guardada neste aparelho. {erro}</span>
-    <button onClick={carregar} className="shrink-0 rounded-full bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Tentar de novo</button></div> : null;
+    <button onClick={carregar} className="inline-flex h-11 shrink-0 items-center rounded-xl bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700">Tentar de novo</button></div> : null;
   const ind = dados.indicadores || {};
   const cards = [
     { rotulo: "Revisões hoje", valor: ind.revisoes_hoje ?? 0, destaque: true,
@@ -307,17 +307,17 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {/* Saudação/H1 e data ficam no topo da tela Hoje (page.tsx), antes do Próximo bloco — aqui não repete. */}
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
-        <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-3 shadow-sm sm:p-4 ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
-          <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-600"}`}>{c.rotulo}</div>
-          <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
-            <span className={`min-w-0 break-words font-mono text-[22px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
-            <span className={`min-w-0 break-words text-xs leading-snug ${c.destaque ? "text-violet-100" : "text-slate-500"}`}>{c.dica}</span>
+        <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl border p-3.5 shadow-sm sm:p-4 ${c.destaque ? "kpi-destaque border-violet-600 bg-violet-600 text-white" : "border-slate-200/70 bg-white"}`}>
+          <div className={`break-words text-[11px] font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-600"}`}>{c.rotulo}</div>
+          <div className="mt-2 flex min-w-0 items-baseline gap-2">
+            <span className={`min-w-0 break-words font-mono text-xl font-extrabold leading-none sm:text-2xl ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
+            <span className={`min-w-0 break-words text-[11px] leading-snug ${c.destaque ? "text-violet-100" : "text-slate-500"}`}>{c.dica}</span>
           </div>
         </div>
       ))}
     </div>
     {disciplinasEdital.length > 0 && (
-      <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{contarBlocos(disciplinasEdital.map((d) => d.disciplina))}</span></h2>
           <span className="hidden text-xs text-slate-500 sm:inline">toque para abrir</span>
@@ -326,7 +326,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
           {disciplinasEdital.map((d) => (
             <button key={d.disciplina} onClick={() => acoes.onDisciplina?.(d.disciplina)}
               title={rotuloDisciplina(d.disciplina)}
-              className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
+              className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
               <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
@@ -336,17 +336,10 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
         </div>
       </div>
     )}
-    <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+    <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-violet-600">
-            Rumo de hoje
-          </div>
-          <div className="mt-1 text-lg font-bold text-slate-900">
-Fila do dia
-          </div>
-        </div>
-        <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
+        <h2 className="text-xl font-extrabold tracking-tight text-slate-900">Fila do dia</h2>
+        <div className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800">
           {metaMin ? `Fila: ${totalEst} de ${metaMin} min` : `Fila: ${totalEst} min`}
         </div>
       </div>
@@ -358,19 +351,18 @@ Fila do dia
       </div> : null}
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
-          ? <>Fila de {totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")}
+          ? <>{itens.length} {plural(itens.length,"bloco","blocos")}
               {!metaMin
-                ? <> · sem meta definida ainda.</>
+                ? <> · sem meta definida.</>
                 : faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a meta de hoje.</>
-                : <> · a fila já fecha a meta de hoje.</>}</>
-          : <>{metaMin ? `0 de ${metaMin} min na fila por enquanto; o cronograma do dia completa a meta.` : "Fila vazia por enquanto; defina sua meta para montar o dia."}</>}
+                ? <> · <b>faltam {faltamFila} min</b> para a meta.</>
+                : <> · fecha a meta de hoje.</>}</>
+          : <>{metaMin ? "Fila vazia; o cronograma do dia completa a meta." : "Fila vazia; defina sua meta para montar o dia."}</>}
       </p>
       {itens.length === 0
         ? <div className="mt-4">
             <p className="text-sm leading-6 text-slate-600">
-              Nada vencido e nenhum tópico fraco medido ainda. A fila de hoje
-              nasce das suas respostas e revisões, não de chute.
+              Nada vencido e nenhum tópico fraco medido ainda.
               {materiaDoDia && <> Comece pela matéria do dia: <b>{rotuloDisciplina(materiaDoDia)}</b>.</>}
               {disciplinas.length > 0 && (() => { const tot = disciplinas.reduce((n,d)=>n+(d.questoes||0),0);
                 const blocos = contarBlocos(disciplinas.map((d) => d.disciplina));
@@ -379,17 +371,17 @@ Fila do dia
             <div className="mt-3 flex flex-wrap gap-2">
               {materiaDoDia && acoes.onDisciplina &&
                 <button onClick={() => acoes.onDisciplina!(materiaDoDia)}
-                  className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700">
                   <Play size={16} /> Estudar {rotuloDisciplina(materiaDoDia)}</button>}
               {disciplinas[0] && acoes.onDisciplina &&
                 <button onClick={() => acoes.onDisciplina!(disciplinas[0].disciplina)}
-                  className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-violet-50">
+                  className="inline-flex h-11 items-center rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-violet-50">
                   Abrir {rotuloDisciplina(disciplinas[0].disciplina)}</button>}
             </div></div>
-        : <ol className="mt-4 space-y-3">
+        : <ol className="mt-2 divide-y divide-slate-100">
             {itens.map((item, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-50 font-bold text-violet-700">
+              <li key={i} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-50 text-sm font-bold text-violet-700">
                   {i + 1}
                 </span>
                 <div className="min-w-0 flex-1 basis-56">
@@ -414,7 +406,7 @@ Fila do dia
                           </span>
                           {!feitos.has(g.id) &&
                             <button onClick={() => concluirGrifo(g)}
-                              className="shrink-0 rounded-lg border border-emerald-200 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                              className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl border border-emerald-200 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
                               Revisei
                             </button>}
                         </li>
@@ -425,32 +417,29 @@ Fila do dia
                 {item.acao.tipo === "questoes" && (
                   <button onClick={() => acoes.onQuestoes(item.acao.ids || [],
                                     item.acao.rotulo || item.titulo)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                    className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700">
                     <Play size={16} /> Começar
                   </button>
                 )}
                 {item.acao.tipo === "topico" && (
                   <button onClick={() => acoes.onTopico(item.disciplina, item.topico)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                    className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700">
                     <Play size={16} /> Começar
                   </button>
                 )}
                 {!["questoes","topico","itens"].includes(item.acao.tipo) &&
                   (item.disciplina && item.topico
                     ? <button onClick={() => acoes.onTopico(item.disciplina, item.topico)}
-                        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700">
                         <Play size={16} /> Começar</button>
                     : item.disciplina && acoes.onDisciplina
                     ? <button onClick={() => acoes.onDisciplina!(item.disciplina)}
-                        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700">
                         <Play size={16} /> Começar</button>
                     : null)}
               </li>
             ))}
           </ol>}
-      <p className="mt-3 text-xs leading-5 text-slate-600">
-        Revisões, pontos fracos e cronograma do dia.
-      </p>
     </div>
     </div>
   );
@@ -614,8 +603,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       <button key={`${t.disciplina}|${t.topico}`}
         onClick={() => abrirTopico(t.disciplina, t.topico)}
         title={`${rotuloDisciplina(t.disciplina)} · ${rotuloTopico(t)}`}
-        className="cartao-topico group flex min-h-[84px] w-full min-w-0 items-center gap-3 self-start rounded-2xl border border-slate-200/70 bg-white p-3.5 text-left shadow-sm transition duration-200 ease-out hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-[0_14px_30px_-14px_rgba(109,40,217,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 active:translate-y-0">
-        <ScoreAnel score={t.score} status={t.status} tamanho={48} />
+        className="cartao-topico group flex w-full min-w-0 items-center gap-3 self-start rounded-2xl border border-slate-200/70 bg-white p-3.5 text-left shadow-sm transition hover:border-violet-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+        <ScoreAnel score={t.score} status={t.status} tamanho={44} />
         <span className="flex min-w-0 flex-1 flex-col justify-center self-stretch py-0.5">
           <span className="titulo-assunto text-[15px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-violet-900" title={titulo}>
             {titulo}
@@ -631,11 +620,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <span className={`block h-full rounded-full ${st.barra}`}
               style={{ width: `${t.taxa_acerto !== null ? Math.min(100, Math.max(0, t.taxa_acerto)) : t.questoes ? Math.round(t.respondidas / t.questoes * 100) : 0}%` }} />
           </span>
-          <span className="mt-1 block text-[11px] font-medium text-slate-600">
-            {t.taxa_acerto !== null ? `${t.taxa_acerto}% de acerto nas tentativas`
-              : t.questoes ? `${t.respondidas} de ${t.questoes} ${plural(t.questoes,"questão respondida","questões respondidas")}`
+          {t.taxa_acerto === null && <span className="mt-1 block text-[11px] font-medium text-slate-600">
+            {t.questoes ? `${t.respondidas} de ${t.questoes} ${plural(t.questoes,"questão respondida","questões respondidas")}`
               : "sem questões neste tópico ainda"}
-          </span>
+          </span>}
           {(t.revisao_vencidas > 0 || t.ultima_pratica) &&
             <span className="mt-1 text-xs">
               {t.revisao_vencidas > 0
@@ -643,7 +631,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 : <span className="font-medium text-slate-600">última prática em {fmtData(t.ultima_pratica)}</span>}
             </span>}
         </span>
-        <ChevronRight size={18} className="shrink-0 text-slate-300 transition duration-200 group-hover:translate-x-0.5 group-hover:text-violet-600" />
+        <ChevronRight size={16} strokeWidth={1.75} className="shrink-0 text-slate-300 transition group-hover:text-violet-600" />
       </button>
     );
   };
@@ -673,7 +661,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   })();
 
   if (abrindoTopico && !detalhe) return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm" role="status">
+    <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5" role="status">
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
         <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600" />
         Abrindo {abrindoTopico}…</p>
@@ -685,17 +673,17 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   if (detalhe) {
     const st = STATUS[detalhe.status] || STATUS.sem_dados;
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <button onClick={() => { setDetalhe(null);
             try { window.history.replaceState(null, "",
               `${window.location.pathname}${window.location.search}`); } catch {}
             rolarParaTopo({ top: 0 }); }}
           className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
-          <ArrowLeft size={18} /> Todos os tópicos
+          <ArrowLeft size={17} strokeWidth={1.75} /> Todos os tópicos
         </button>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="min-w-0 space-y-5">
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+          <div className="min-w-0 space-y-4">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="break-words text-xs font-semibold uppercase tracking-wider text-violet-700">
                 {rotuloDisciplina(detalhe.disciplina)}
               </div>
@@ -711,44 +699,44 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 <button disabled={!detalhe.sessao_ids.length}
                   onClick={() => acoes.onQuestoes(detalhe.sessao_ids,
                     `${detalhe.disciplina} · ${detalhe.topico}`)}
-                  className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:hover:bg-slate-200">
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
                   <Play size={16} /> Resolver questões do tópico
                 </button>
                 {detalhe.erros_ids.length > 0 &&
                   <button onClick={() => acoes.onQuestoes(detalhe.erros_ids,
                       `Erros · ${detalhe.topico}`)}
-                    className="flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700">
                     <RotateCcw size={16} /> Refazer meus erros ({detalhe.erros_ids.length})
                   </button>}
               </div>
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-4">
                 {[
                   ["Questões", detalhe.questoes],
                   ["Tentativas", detalhe.tentativas],
                   ["Acerto", detalhe.taxa_acerto === null ? "—" : `${detalhe.taxa_acerto}%`],
                   ["Última prática", fmtData(detalhe.ultima_pratica)],
                 ].map(([rotulo, valor]) => (
-                  <div key={rotulo as string} className="rounded-xl bg-slate-50 p-3">
+                  <div key={rotulo as string} className="border-l-2 border-violet-100 pl-3">
                     <div className="text-xs text-slate-500">{rotulo}</div>
-                    <div className="mt-1 font-bold text-slate-900">{valor}</div>
+                    <div className="mt-0.5 text-[15px] font-bold text-slate-900">{valor}</div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <Scale size={18} className="text-violet-600" /> Lei seca relacionada
+                <Scale size={17} strokeWidth={1.75} className="text-violet-600" /> Lei seca relacionada
               </div>
               {detalhe.leis.length === 0
                 ? <p className="mt-2 text-sm leading-6 text-slate-500">
                     Sem lei mapeada para esta disciplina no catálogo. Enquanto isso,
                     o tópico tem {detalhe.questoes} {plural(detalhe.questoes,"questão","questões")}
                     {detalhe.erros_ids.length ? ` e ${detalhe.erros_ids.length} ${plural(detalhe.erros_ids.length,"erro seu","erros seus")} para refazer acima` : ""}.</p>
-                : <div className="mt-3 space-y-2">
+                : <div className="mt-2 divide-y divide-slate-100">
                     {detalhe.leis.map((lei) => (
                       <button key={lei.key} onClick={() => acoes.onLei(lei.key)}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm font-medium text-slate-800 hover:bg-violet-50">
+                        className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:text-violet-800">
                         <span className="min-w-0 flex-1">{lei.titulo}</span>
                         <ChevronRight size={16} className="shrink-0 text-slate-400" />
                       </button>
@@ -756,9 +744,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   </div>}
             </div>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <NotebookPen size={18} className="text-violet-600" /> Minha nota do tópico
+                <NotebookPen size={17} strokeWidth={1.75} className="text-violet-600" /> Minha nota do tópico
               </div>
               <p id="nota-topico-dica" className="mt-1 text-xs leading-5 text-slate-500">
                 Amarelo: importante. Roxo: prazo. Vermelho: pegadinha.
@@ -769,7 +757,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 className="mt-3 max-h-56 w-full resize-y rounded-xl border border-slate-300 p-3 text-base leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 sm:text-sm" />
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button onClick={salvarNota} disabled={salvandoNota || nota === notaSalva}
-                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none">
+                  className="inline-flex h-11 items-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">
                   {salvandoNota ? "Salvando…" : nota === notaSalva ? "Nota salva" : "Salvar nota"}
                 </button>
                 <span className="text-xs text-slate-600">
@@ -782,17 +770,17 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <Highlighter size={18} className="text-violet-600" /> Anotações e grifos
+                <Highlighter size={17} strokeWidth={1.75} className="text-violet-600" /> Anotações e grifos
               </div>
               {grifoMsg && <p role="status" className="mt-2 text-sm text-emerald-700">{grifoMsg}</p>}
               {detalhe.anotacoes.length === 0
                 ? <p className="mt-2 text-sm text-slate-500">
                     Nenhum grifo ainda.</p>
-                : <ul className="mt-3 space-y-2">
+                : <ul className="mt-2 divide-y divide-slate-100">
                     {detalhe.anotacoes.map((a) => (
-                      <li key={a.grupo} className="rounded-xl border border-slate-200 p-3">
+                      <li key={a.grupo} className="py-3">
                         <div className="flex w-full min-w-0 items-start justify-between gap-3">
                           <p className="min-w-0 text-sm leading-6 text-slate-800">
                             <span className="mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
@@ -800,7 +788,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                             </span>{a.texto}
                           </p>
                           <button onClick={() => grifoParaRevisar(a)}
-                            className="shrink-0 rounded-lg border border-violet-200 px-2 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+                            className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl border border-violet-200 px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50">
                             Revisar depois
                           </button>
                         </div>
@@ -810,30 +798,30 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   </ul>}
             </div>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-2 font-bold text-slate-900">
-                <MapIcon size={18} className="text-violet-600" /> Mapas mentais da disciplina
+                <MapIcon size={17} strokeWidth={1.75} className="text-violet-600" /> Mapas mentais da disciplina
               </div>
               {detalhe.mapas.length === 0
                 ? <p className="mt-2 text-sm leading-6 text-slate-500">
                     Nenhum mapa aqui ainda.</p>
-                : <ul className="mt-3 space-y-2">
+                : <ul className="mt-2 divide-y divide-slate-100">
                     {detalhe.mapas.map((m) => (
-                      <li key={m.id} className="rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-800">
+                      <li key={m.id} className="py-2.5 text-sm font-medium text-slate-800">
                         {m.titulo}
                       </li>
                     ))}
                   </ul>}
               <button onClick={acoes.onMapas}
-                className="mt-3 text-sm font-semibold text-violet-600 underline">
+                className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-violet-600 underline">
                 Abrir biblioteca de mapas
               </button>
             </div>
 
             {detalhe.erros_recentes.length > 0 && (
-              <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <Target size={18} className="text-red-600" /> Erros recentes
+                  <Target size={17} strokeWidth={1.75} className="text-red-600" /> Erros recentes
                 </div>
                 <ul className="mt-3 divide-y divide-slate-100">
                   {detalhe.erros_recentes.map((e, i) => (
@@ -854,8 +842,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             )}
           </div>
 
-          <aside aria-label="Pontuação e próxima revisão do tópico" className="min-w-0 space-y-4">
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
+          <aside aria-label="Pontuação e próxima revisão do tópico" className="min-w-0 space-y-3">
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center gap-4">
                 <ScoreAnel score={detalhe.score} status={detalhe.status} />
                 <div>
@@ -872,7 +860,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 </div>
               </div>
               {detalhe.componentes.length > 0 && (
-                <div className="mt-5 space-y-4">
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                   <div className="text-sm font-bold text-slate-900">
                     De onde vem a pontuação
                   </div>
@@ -882,8 +870,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="font-medium text-slate-700">{c.nome}</span>
                         <b>{c.pontos}/{c.maximo}</b>
                       </div>
-                      <div className="mt-1 h-2 rounded-full bg-slate-100">
-                        <div className={`h-2 rounded-full ${st.barra}`}
+                      <div className="mt-1 h-1.5 rounded-full bg-slate-100">
+                        <div className={`h-1.5 rounded-full ${st.barra}`}
                              style={{ width: `${c.maximo ? c.pontos / c.maximo * 100 : 0}%` }} />
                       </div>
                       <p className="mt-1 text-xs leading-5 text-slate-500">{c.explicacao}</p>
@@ -893,13 +881,13 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               )}
             </div>
             {detalhe.itens_revisao.length > 0 && (
-              <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <RotateCcw size={18} className="text-violet-600" /> Cartões de revisão
+                  <RotateCcw size={17} strokeWidth={1.75} className="text-violet-600" /> Cartões de revisão
                 </div>
-                <ul className="mt-3 space-y-2 text-sm">
+                <ul className="mt-2 divide-y divide-slate-100 text-sm">
                   {detalhe.itens_revisao.slice(0, 10).map((i) => (
-                    <li key={i.id} className="rounded-xl bg-slate-50 p-3">
+                    <li key={i.id} className="py-2.5">
                       <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">
                         {i.tipo === "erro" ? "erro" : "grifo"}
                       </span>
@@ -959,11 +947,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   };
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Layers size={20} className="text-violet-600" />
+              <Layers size={18} strokeWidth={1.75} className="text-violet-600" />
               <h2 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h2>
             </div>
             <p className="mt-1 text-sm text-slate-600">Matérias do seu edital. Fracos primeiro.</p>
@@ -971,16 +959,16 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <div className="flex shrink-0 flex-wrap gap-2">
             <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}
               aria-expanded={formAberto === "lote"}
-              className="rounded-full border border-slate-300 bg-white px-4 min-h-[44px] py-2.5 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
+              className="inline-flex h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 transition hover:border-violet-300 hover:bg-violet-50">
               Criar em lote</button>
             <button onClick={() => setFormAberto(formAberto === "nova" ? "" : "nova")}
               aria-expanded={formAberto === "nova"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 min-h-[44px] py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
-              <Plus size={17} /> Nova disciplina</button>
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white transition hover:bg-violet-800">
+              <Plus size={16} strokeWidth={1.75} /> Nova disciplina</button>
           </div>
         </div>
         {formAberto === "nova" && (
-          <form className="mt-4 grid gap-2.5 rounded-2xl bg-slate-50 p-3.5 sm:grid-cols-[1fr_1fr_auto]"
+          <form className="mt-4 grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto]"
             onSubmit={e => { e.preventDefault(); criarNova(); }}>
             <input autoFocus value={novaDisciplina} onChange={e => setNovaDisciplina(e.target.value)}
               maxLength={80} placeholder="Nome da disciplina" aria-label="Nome da nova disciplina"
@@ -989,11 +977,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               maxLength={100} placeholder="Primeiro tópico" aria-label="Primeiro tópico"
               className="min-h-[44px] min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
             <button type="submit" disabled={!novaDisciplina.trim() || !novoTopico.trim()}
-              className="rounded-full bg-violet-700 px-5 min-h-[44px] py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-violet-700 px-5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
               Criar</button>
           </form>)}
         {formAberto === "lote" && (
-          <form className="mt-4 rounded-2xl bg-slate-50 p-3.5"
+          <form className="mt-4 border-t border-slate-100 pt-4"
             onSubmit={e => { e.preventDefault(); criarLote(); }}>
             <label className="block text-sm font-semibold text-slate-800">
               Um tópico por linha
@@ -1005,20 +993,20 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             </label>
             <div className="mt-2.5 flex flex-wrap gap-2">
               <button type="submit" disabled={!loteTexto.trim()}
-                className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
+                className="inline-flex h-11 items-center rounded-xl bg-violet-700 px-5 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-40">
                 Criar tópicos</button>
               <button type="button" onClick={() => setFormAberto("")}
-                className="rounded-full border border-slate-200 bg-white px-4 min-h-[44px] py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                className="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Cancelar</button>
             </div>
           </form>)}
         {customMsg && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{customMsg}</p>}
         <div className="mt-4 grid min-w-0 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
-          <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
-            <Search size={18} className="shrink-0 text-slate-400" />
+          <div className="flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl border border-slate-300 bg-white px-3.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
+            <Search size={17} strokeWidth={1.75} className="shrink-0 text-slate-400" />
             <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)}
               aria-label="Filtrar disciplinas e tópicos" placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
-              className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
+              className="min-w-0 flex-1 bg-transparent py-2.5 text-[15px] outline-none" />
             {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
               <X size={16} /></button>}
@@ -1046,7 +1034,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por situação da pontuação">
           {([["todos","Todos"],["poucos_dados","Poucos dados"],["critico","Crítico"],["atencao","Atenção"],["bom","Bom"],["forte","Forte"],["sem_dados","Sem dados"]] as const).map(([v,rotulo]) => (
             <button key={v} onClick={() => { setFiltroStatus(v); setLimite(60); }} aria-pressed={filtroStatus === v}
-              className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+              className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
             {carregando ? "Carregando…" : `${classificadosBackend.length} ${plural(classificadosBackend.length,"tópico com assunto","tópicos com assunto")} · ${classificadosBackend.reduce((n,t)=>n+t.questoes,0)} ${plural(classificadosBackend.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${personalizadosVisiveis?` · ${personalizadosVisiveis} ${plural(personalizadosVisiveis,"personalizado","personalizados")} fora da contagem do edital`:""}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
@@ -1063,10 +1051,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             {[0, 1, 2].map((i) => <div key={i} aria-hidden className="h-14 animate-pulse rounded-2xl bg-white" />)}
           </div>
         : visiveis.length === 0
-          ? <div className="rounded-2xl bg-white px-5 py-10 text-center shadow-sm">
-              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-100 text-violet-700">
-                <SearchX size={26} /></span>
-              <div className="mt-3.5 text-lg font-extrabold text-slate-900">
+          ? <div className="rounded-2xl border border-slate-200/70 bg-white px-4 py-8 text-center shadow-sm">
+              <span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-violet-100 text-violet-700">
+                <SearchX size={18} strokeWidth={1.75} /></span>
+              <div className="mt-3 text-base font-extrabold text-slate-900">
                 {listaEfetiva.length === 0 && !erro
                   ? "Seu banco de questões ainda está zerado"
                   : <>Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</>}</div>
@@ -1077,10 +1065,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {listaEfetiva.length === 0 && !erro && onAtivarBase &&
                   <button onClick={onAtivarBase} disabled={ativandoBase}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-50">
                     {ativandoBase ? "Adicionando…" : "Adicionar acervo base grátis"}</button>}
                 <button onClick={() => { setNovoTopico(busca.trim()); setFormAberto("nova"); rolarParaTopo({ top: 0, behavior: "smooth" }); }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800">
                   <Plus size={16} /> Criar como personalizado</button>
               </div>
             </div>
@@ -1092,7 +1080,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                     {" "}em {contarBlocos(gruposTopicos.map((g) => g.disciplina))} de {contarBlocos(classificados.map((t) => t.disciplina))} {plural(contarBlocos(classificados.map((t) => t.disciplina)),"matéria","matérias")} do edital.
                     As contagens de cada seção separam o que está exibido do total da disciplina; toque em “Mostrar mais” para carregar o restante.
                   </p>)}
-                <div className="space-y-6">
+                <div className="space-y-5">
                   {gruposTopicos.map((g) => (
                     <section key={g.disciplina} aria-label={g.disciplina}>
                       <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -1115,22 +1103,22 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 </div>
                 {classificados.length > limite &&
                   <button onClick={() => setLimite((n) => n + 60)}
-                    className="w-full rounded-xl border border-slate-300 bg-white min-h-[44px] py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
                     Mostrar mais {Math.min(60, classificados.length - limite)} tópicos ({Math.min(limite, classificados.length)} de {classificados.length} exibidos nesta carga)
                   </button>}
               </>}
               {semClasse.length > 0 && (
-                <section className="rounded-2xl border-2 border-dashed border-violet-500 bg-violet-100 p-4 assuntos-classificar">
+                <section className="assuntos-classificar rounded-2xl border border-dashed border-violet-300 bg-violet-50/60 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="font-extrabold text-violet-950">Assuntos a classificar</h3>
                       <p className="mt-0.5 text-sm font-medium leading-6 text-slate-800">
-                        {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado — por isso não entram na contagem de tópicos nem nas questões com assunto acima. Ficam recolhidos para não esconder os tópicos do edital.
+                        {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} sem assunto etiquetado, fora da contagem acima.
                       </p>
                     </div>
                     {!(buscando || filtroDisciplina !== "todas") &&
                     <button onClick={() => setMostrarSemClasse((v) => !v)} aria-expanded={mostrarSemClasse}
-                      className="min-h-[44px] shrink-0 rounded-full border-2 border-violet-600 bg-white px-4 py-2 text-xs font-extrabold text-violet-900 hover:bg-violet-200">
+                      className="inline-flex h-11 shrink-0 items-center rounded-xl border border-violet-300 bg-white px-4 text-xs font-extrabold text-violet-900 hover:bg-violet-100">
                       {mostrarSemClasse ? "Recolher" : "Ver grupos"}
                     </button>}
                   </div>
@@ -1315,7 +1303,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
     <li key={chave}>
       <button onClick={() => fn && ir(fn)} disabled={!fn}
         title={fn ? undefined : "Este item não tem tela de destino"}
-        className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale disabled:hover:bg-transparent">
+        className="block min-h-[44px] w-full rounded-xl px-2.5 py-2.5 text-left hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale disabled:hover:bg-transparent">
         <span className="block break-words text-sm font-semibold leading-snug text-slate-900">{limparTexto(titulo)}</span>
         {limparTexto(detalhe) && <span className="mt-1 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{limparTexto(detalhe)}</span>}
         {!fn && <span className="mt-0.5 block text-xs text-slate-600">sem tela de destino para este item</span>}
@@ -1326,25 +1314,25 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   return (
     <div className="fixed inset-0 z-[70] bg-slate-900/50 p-3 sm:p-6" onClick={fechar}>
       <div role="dialog" aria-modal="true" aria-label="Busca global"
-        className="mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-xl sm:p-5"
+        className="mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/70 bg-white p-4 shadow-xl"
         onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
-          <Search size={18} className="shrink-0 text-slate-400" aria-hidden />
+          <Search size={17} strokeWidth={1.75} className="shrink-0 text-slate-400" aria-hidden />
           <input ref={inputRef} value={termo} type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
             onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />
           <button onClick={fechar} aria-label="Fechar busca"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
-            <X size={18} />
+            <X size={17} strokeWidth={1.75} />
           </button>
         </div>
         {buscando && !resultados && <p role="status" className="mt-3 text-sm text-slate-500">Buscando…</p>}
         {erroBusca && !buscando && <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-6 text-red-900">
           <span className="min-w-0 flex-1 basis-52">{erroBusca}</span>
           <button onClick={() => { setErroBusca(""); setTentativaBusca(t => t + 1); }}
-            className="shrink-0 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Tentar de novo</button></div>}
+            className="inline-flex h-11 shrink-0 items-center rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700">Tentar de novo</button></div>}
         {!buscando && termo.trim().length >= 2 && resultados &&
           !resultados.questoes.length && !resultados.anotacoes.length &&
           !resultados.mapas.length && !resultados.leis.length &&
