@@ -2265,3 +2265,26 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
   .sidebar-app>nav::-webkit-scrollbar-thumb{
     background:rgba(139,92,246,.85);border-radius:999px;}
 }
+
+/* v17.19h: menu lateral em janela baixa (599px, auditoria ao vivo
+   21/12) - so 9 de 18 itens visiveis, Importar em 17o abaixo da
+   dobra, esmaecimento da v17.19g caia na area vazia e nao sinalizava,
+   barra de ~6px facil de nao notar e rodape fixo dava falsa sensacao
+   de fim do menu. Em altura <=720px: compacta grupos/margens/topo/
+   rodape do menu (item segue 44px) para caber mais itens e espiar o
+   proximo, tira a mascara que nao sinalizava e engrossa a barra de
+   rolagem roxa. Nenhuma funcao removida; bolinha/Importar/dados
+   intocados. */
+@media(max-height:720px){
+  .sidebar-app>nav{
+    -webkit-mask-image:none;mask-image:none;padding-bottom:10px;}
+  .sidebar-app>nav::-webkit-scrollbar{width:10px;}
+  .sidebar-app .menu-item{padding-top:6px;padding-bottom:6px;
+    min-height:44px;}
+  .sidebar-app nav>div{margin-top:4px;}
+  .sidebar-app nav>div:first-child{margin-top:0;}
+  .sidebar-app .menu-grupo{padding-top:0;padding-bottom:2px;
+    line-height:1.25;}
+  .sidebar-app>div:first-child{padding-top:8px;padding-bottom:6px;}
+  .sidebar-app>div:last-child{padding-top:6px;padding-bottom:6px;}
+}
