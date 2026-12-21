@@ -1095,8 +1095,8 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   {gruposTopicos.map((g) => (
                     <section key={g.disciplina} aria-label={g.disciplina}>
                       <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina} aria-label={`Sigla ${sigla(g.disciplina)}: ${g.disciplina}`}>{sigla(g.disciplina)}</span>
-                        <h2 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h2>
+                        <span className="sigla-disciplina rounded-lg px-2 py-1 text-[11px] font-extrabold tracking-wide" title={g.disciplina} role="img" aria-label={`Sigla ${sigla(g.disciplina)}: ${g.disciplina}`}>{sigla(g.disciplina)}</span>
+                        <h3 className="min-w-0 break-words text-base font-extrabold text-slate-900 sm:text-lg">{g.disciplina}</h3>
                         <span className="text-xs font-semibold text-slate-700">
                           {g.total === 0
                             ? <>personalizado · fora da contagem do edital</>
@@ -1122,7 +1122,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 <section className="rounded-2xl border-2 border-dashed border-violet-500 bg-violet-100 p-4 assuntos-classificar">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="font-extrabold text-violet-950">Assuntos a classificar</h2>
+                      <h3 className="font-extrabold text-violet-950">Assuntos a classificar</h3>
                       <p className="mt-0.5 text-sm font-medium leading-6 text-slate-800">
                         {semClasse.length} {plural(semClasse.length,"grupo","grupos")} · {questoesSemClasse} {plural(questoesSemClasse,"questão","questões")} ainda sem assunto etiquetado — por isso não entram na contagem de tópicos nem nas questões com assunto acima. Ficam recolhidos para não esconder os tópicos do edital.
                       </p>

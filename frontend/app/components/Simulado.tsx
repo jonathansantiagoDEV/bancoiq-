@@ -275,7 +275,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     </div>
     {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
       <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
-        <h3 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
+        <h2 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h2>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">As respostas marcadas serão descartadas e nada fica registrado no seu estudo.</p>
         {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
         <div className="mt-6 grid grid-cols-2 gap-3">
@@ -515,7 +515,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       {confirmEntregar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
         <div role="dialog" aria-modal="true" aria-label="Entregar a prova?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
-          <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h3>
+          <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h2>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
             {respondidas} {plural(respondidas,"respondida","respondidas")} de {questoes.length}
             {emBranco > 0 && <> · <b className="text-red-700">{emBranco} em branco</b> (branco conta como erro)</>}
@@ -530,7 +530,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
         <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
-          <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
+          <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h2>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
             As {respondidas} {plural(respondidas,"resposta marcada será descartada","respostas marcadas serão descartadas")} e nada fica registrado no seu estudo.
             Se só precisa parar um pouco, feche a página: a prova fica salva para retomar neste aparelho (o relógio continua).</p>

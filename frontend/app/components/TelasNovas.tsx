@@ -645,7 +645,8 @@ function Sessoes(p:Props & {acerto:number|null}){
       {(() => { const dias7 = Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-(6-i)); return d; });
         const vals = dias7.map(d=>log[isoDia(d)]??0); const max = Math.max(...vals,180);
         return <>{vals.every(v=>!v) && <p className="mt-2 text-sm text-slate-600">Sem tempo nesta semana.</p>}
-          <div className="mt-4 flex h-28 items-end gap-2">{dias7.map((d,i)=>
+          <p className="sr-only">{dias7.map((d,i)=>`${d.toLocaleDateString("pt-BR")}: ${vals[i]} minutos`).join("; ")}</p>
+          <div aria-hidden="true" className="mt-4 flex h-28 items-end gap-2">{dias7.map((d,i)=>
               <div key={isoDia(d)} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                 <span className="text-[11px] font-bold tabular-nums text-slate-600">{vals[i]?fmt(vals[i]):"—"}</span>
                 <div className={`w-full max-w-10 rounded-t-lg ${!vals[i]?"bg-slate-200":i===6?"bg-violet-700":"bg-violet-300"}`} style={{height:`${vals[i]?Math.max(6,Math.round(vals[i]/max*72)):3}px`}} title={`${d.toLocaleDateString("pt-BR")}: ${vals[i]} min`}/>
@@ -1416,7 +1417,7 @@ function Revisoes(p:Props & {revisao:any}){
             <button onClick={revisarAgora} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700"><RotateCcw size={16}/> Revisar agora</button></>
           : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<>, próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Responda questões da matéria do dia: o que você errar entra aqui sozinho.</>:"Carregando sua fila de revisão…"}</p>}
         {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
-        <div className="mt-5 grid grid-cols-4 gap-1.5 text-center" aria-label="Intervalos da repetição espaçada">
+        <div className="mt-5 grid grid-cols-4 gap-1.5 text-center" role="group" aria-label="Intervalos da repetição espaçada">
           {[["1 dia","errou, volta"],["3 dias","acertou"],["7 dias","fixando"],["15 dias","quase lá"]].map(([d,t])=>
             <div key={d} className="rounded-xl bg-violet-50 px-1 py-2.5">
               <div className="text-sm font-extrabold text-violet-900">{d}</div>

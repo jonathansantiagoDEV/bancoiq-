@@ -1752,7 +1752,7 @@ export default function Home() {
      </div>
     </div> : <>
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
-     <h3 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h3>
+     <h2 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h2>
      
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
@@ -1809,15 +1809,15 @@ export default function Home() {
  const visitanteDialog = visitanteEscolha && (
   <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/50 p-4" onClick={()=>setVisitanteEscolha(null)}>
    <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <h3 className="text-center text-lg font-bold text-slate-900">Este aparelho já tem dados de visitante</h3>
+    <h2 className="text-center text-lg font-bold text-slate-900">Este aparelho já tem dados de visitante</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">
       {visitanteEscolha.respostas>0
         ? <>Encontramos <b>{plural(visitanteEscolha.respostas,"resposta registrada","respostas registradas")}</b> como visitante neste aparelho. </>
         : <>Encontramos progresso guardado como visitante neste aparelho. </>}
       Você pode continuar com esses dados — eles ficam rotulados como <b>dados deste aparelho</b> — ou começar como visitante novo, zerado. Nada é apagado: o dado antigo fica guardado e só deixa de ser carregado.</p>
     <div className="mt-6 grid gap-2.5">
-     <button autoFocus onClick={comecarVisitanteZerado} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Começar zerado (visitante novo)</button>
-     <button onClick={continuarComDadosDoAparelho} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar com os dados deste aparelho</button>
+     <button onClick={comecarVisitanteZerado} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">Começar zerado (visitante novo)</button>
+     <button autoFocus onClick={continuarComDadosDoAparelho} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar com os dados deste aparelho</button>
      <button onClick={()=>setVisitanteEscolha(null)} className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-600 underline-offset-4 hover:underline">Voltar</button>
     </div>
    </div>
@@ -1864,7 +1864,7 @@ export default function Home() {
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
-    <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
+    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block truncate text-[14px] font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
@@ -1883,7 +1883,7 @@ export default function Home() {
     </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
-     <button onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-2.5 text-[13px] font-semibold text-white sm:px-3.5"><CircleUserRound size={16}/><span className="max-w-[38vw] truncate">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
+     <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-2.5 text-[13px] font-semibold text-white sm:px-3.5"><CircleUserRound size={16}/><span className="max-w-[38vw] truncate">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
     </div>
    </div>
   </header>
@@ -1893,13 +1893,13 @@ export default function Home() {
     {view==="painel"
       ? <span aria-hidden className="titulo-topo hidden shrink-0 lg:inline-flex">{shortLabel[view] || "Hoje"}</span>
       : <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>}
-    <button data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
+    <button aria-haspopup="dialog" data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:mx-auto sm:flex sm:min-h-[44px] sm:w-full sm:max-w-[560px] sm:min-w-0 sm:flex-1 sm:items-center sm:gap-2 sm:px-3.5 sm:text-left sm:text-[13.5px]">
      <Search size={17} className="shrink-0 text-slate-400"/>
      <span className="hidden min-w-0 flex-1 truncate sm:block">Buscar lei, questão, tópico, mapa…</span>
      <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 lg:block">Ctrl+K</span>
     </button>
-    <button data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
+    <button aria-haspopup="dialog" data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
      className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50">
      <CircleHelp size={20}/>
     </button>
@@ -1940,7 +1940,7 @@ export default function Home() {
              : `${proximoBloco.cronograma.fase} · empurrado para hoje`
            : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Configure seu concurso para a matéria do dia sair do seu edital."}</p>
         </div>
-        <div className="flex gap-4 text-center sm:gap-5" role="status" aria-label="Tempo de estudo registrado">
+        <div className="flex gap-4 text-center sm:gap-5" role="group" aria-label="Tempo de estudo registrado">
          <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(hojeMin)}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje</div></div>
          <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(semanaMin)}</div>
@@ -2049,7 +2049,7 @@ export default function Home() {
     </div>}
     {loaded && started && finished && <div className={`${card} w-full sm:p-6`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{session.total===0?"Sessão encerrada":partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
-     <h1 className="titulo-tela mt-1.5">{session.total===0?"Nenhuma questão respondida":<>Você acertou {fmtNum(session.correct)} de {plural(session.total,"questão","questões")} ({pct(session.correct,session.total)}%)</>}</h1>{session.total===0&&<p className="mt-2 text-sm leading-6 text-slate-600">A sessão foi encerrada antes da primeira resposta, então não há resultado para mostrar. Nada foi registrado no seu histórico.</p>}
+     <h2 className="titulo-tela mt-1.5">{session.total===0?"Nenhuma questão respondida":<>Você acertou {fmtNum(session.correct)} de {plural(session.total,"questão","questões")} ({pct(session.correct,session.total)}%)</>}</h2>{session.total===0&&<p className="mt-2 text-sm leading-6 text-slate-600">A sessão foi encerrada antes da primeira resposta, então não há resultado para mostrar. Nada foi registrado no seu histórico.</p>}
      {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {plural(pendentesOffline,"resposta guardada","respostas guardadas")} neste aparelho, sincronizam quando a internet voltar.</p>}
      <p className="mt-2 text-sm text-slate-600">Tempo da sessão: {Math.floor(sessionElapsed/60)}min {String(sessionElapsed%60).padStart(2,"0")}s{partial&&sessionQuestions.length>session.total?` · ${plural(sessionQuestions.length-session.total,"questão não respondida","questões não respondidas")}`:""}</p>
      {attempts.length>0 && <div className="mt-5"><div className="font-bold">Por disciplina</div><div className="mt-3 space-y-3">{Object.entries(attempts.reduce((m:Record<string,{t:number;c:number}>,a)=>{ m[a.subject]=m[a.subject]||{t:0,c:0}; m[a.subject].t++; if(a.correct)m[a.subject].c++; return m; },{})).map(([subj,v])=><div key={subj}><div className="flex justify-between text-sm"><span className="text-slate-700">{subj}</span><b>{v.c}/{v.t} ({pct(v.c,v.t)}%)</b></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-500" style={{width:`${pct(v.c,v.t)}%`}}/></div></div>)}</div></div>}
@@ -2059,7 +2059,7 @@ export default function Home() {
     {loaded && started && !finished && q && <>
     <div className="sticky top-0 z-30 flex items-center gap-3 bg-[#f4f1fa] px-1 py-2 dark:bg-[#0d0a18] lg:top-[62px]">
      <button onClick={requestVoltarMaterias} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={16}/> <span className="hidden sm:inline">Voltar às matérias</span><span className="sm:hidden">Voltar</span></button>
-     <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h1 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h1><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label={`Progresso na sessão: questão ${index+1} de ${activePool.length}`} aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
+     <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h2 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h2><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label={`Progresso na sessão: questão ${index+1} de ${activePool.length}`} aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
      {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${plural(pendentesOffline,"pendente","pendentes")})`:""}</span>}
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,880px)_272px] xl:justify-center">
@@ -2235,18 +2235,18 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
    <div role="dialog" aria-modal="true" aria-label="Trazer o que está neste aparelho?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl">
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
-    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
+    <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{plural(claimCount,"resposta","respostas")}</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
-     <button onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
-     <button autoFocus onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
+     <button autoFocus onClick={()=>setClaimCount(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Agora não</button>
+     <button onClick={trazerProgresso} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700">Trazer para a conta</button>
     </div>
    </div>
   </div>)}
  {confirmEnd&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
    <div role="dialog" aria-modal="true" aria-label="Encerrar a sessão agora?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <h3 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h3>
+    <h2 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h2>
     <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} {session.correct===1?'acerto':'acertos'}</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmEnd(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
@@ -2258,7 +2258,7 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={cancelarVoltarMaterias}>
    <div role="dialog" aria-modal="true" aria-label="Sair da sessão?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
-    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h3>
+    <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{plural(naoRespondidas,"questão","questões")}</b> ainda sem responder nesta sessão</>}.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={cancelarVoltarMaterias} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar</button>
@@ -2270,7 +2270,7 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmClear(false)}>
    <div role="dialog" aria-modal="true" aria-label="Limpar seu progresso?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
-    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Limpar seu progresso?</h3>
+    <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Limpar seu progresso?</h2>
     <p className="mt-2 text-center text-sm text-slate-600">Apaga suas respostas, o quadro de erros e o desempenho {usuario ? <b>da sua conta, em todos os dispositivos</b> : <b>neste aparelho</b>}. As questões do banco não são apagadas. Isso não pode ser desfeito.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmClear(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
@@ -2282,7 +2282,7 @@ export default function Home() {
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmDel(null)}>
    <div role="dialog" aria-modal="true" aria-label={file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"} className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
-    <h3 className="mt-4 text-center text-lg font-bold text-slate-900">{file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"}</h3>
+    <h2 className="mt-4 text-center text-lg font-bold text-slate-900">{file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"}</h2>
     <p className="mt-2 break-words text-center text-sm text-slate-600"><span className="font-semibold" title={src?.original_name}>{nomeAmigavel(src?.original_name)}</span><br/>{file?`${plural(src?.questions??0,"questão será apagada","questões serão apagadas")}, junto com suas respostas nelas.`:`${plural(src?.without_answer??0,"questão sem gabarito será apagada","questões sem gabarito serão apagadas")}.`}</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
      <button autoFocus onClick={()=>setConfirmDel(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Não</button>

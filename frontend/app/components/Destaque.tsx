@@ -942,10 +942,10 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           <X size={14} /></button>
       </div>
       <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
-        {grupos.map((g, gi) => <div key={g.titulo}
+        {grupos.map((g, gi) => <div key={g.titulo} role="group" aria-label={g.titulo}
           className={`flex shrink-0 flex-nowrap items-stretch gap-1 ${gi ? "border-l border-white/10 pl-1" : ""}`}>
           {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
-            aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
+            aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition ${
               ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
@@ -953,7 +953,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           </button>)}
         </div>)}
         <div className="flex shrink-0 items-stretch gap-1 border-l border-white/10 pl-1">
-          <button type="button" disabled={!historico.length} title="Desfazer última anotação"
+          <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
             onClick={desfazer}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
             <Undo2 size={18} className="text-red-400" /></button>

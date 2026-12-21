@@ -90,12 +90,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         {logado
           ? null
           : <>
-            <button onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
-            <button onClick={onCriar} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
+            <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
+            <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
           </>}
       </nav>
     </header>
 
+    <main>
     {/* hero */}
     <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl outline-none items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-20 lg:pt-10">
       <div className="min-w-0">
@@ -113,7 +114,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             ? <button onClick={onVoltarApp} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
                 Voltar ao estudo{nomeUsuario ? `, ${nomeUsuario.trim().split(" ")[0].charAt(0).toUpperCase() + nomeUsuario.trim().split(" ")[0].slice(1)}` : ""} <ArrowRight size={16} />
               </button>
-            : <button onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
+            : <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3.5 text-sm font-bold shadow-xl shadow-violet-900/50 transition hover:-translate-y-0.5 hover:bg-violet-500">
                 Criar conta grátis <ArrowRight size={16} />
               </button>}
           <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
@@ -129,6 +130,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </p>}
       </div>
 
+      <p className="sr-only">{dias} {dias === 1 ? "dia" : "dias"} até a prova prevista em {dataProvaTexto} (previsão, sem confirmação oficial da banca).</p>
       {/* bússola de score + card flutuante */}
       <div className="relative mx-auto w-full max-w-lg min-w-0 lg:max-w-none" aria-hidden>
         <div className="landing-bussola relative mx-auto aspect-square w-[min(72vw,300px)] sm:w-[324px]">
@@ -178,7 +180,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
-            <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
+            <h3 className="break-words text-sm font-semibold leading-snug">{nome}</h3>
             <div className="mt-2 text-xs leading-5 text-violet-100/80">{foco}</div>
           </div>)}
       </div>
@@ -196,7 +198,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
               <span className="z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-400/50 bg-[#15151f] text-violet-300 shadow-lg shadow-violet-950/60"><Icon size={18} /></span>
               <div className="min-w-0 flex-1 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5">
                 <div className="text-[11px] font-bold uppercase tracking-widest text-violet-300/80">Parada {i + 1} de {ROTA.length}</div>
-                <div className="mt-1 font-bold">{titulo}</div>
+                <h3 className="mt-1 font-bold leading-[inherit]">{titulo}</h3>
                 <p className="mt-1 text-sm leading-6 text-violet-100/70">{texto}</p>
               </div>
             </li>)}
@@ -212,7 +214,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-violet-600/20 text-violet-300"><Icon size={18} /></span>
-              <div className="min-w-0"><div className="font-semibold">{titulo}</div>
+              <div className="min-w-0"><h3 className="font-semibold leading-[inherit]">{titulo}</h3>
                 <p className="text-sm leading-6 text-violet-100/70">{texto}</p></div>
             </div>)}
         </div>
@@ -230,6 +232,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           O painel mostra o que merece atenção hoje.</p>
       </div>
     </section>
+    </main>
 
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/80 sm:px-6">
@@ -238,7 +241,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           {logado
             ? null
             : <>
-              <button onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
+              <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Entrar</button>
               <button onClick={onVisitante} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
             </>}
         </span>

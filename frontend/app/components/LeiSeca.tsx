@@ -618,11 +618,11 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           {menuLei && <>
             <button type="button" aria-hidden tabIndex={-1} onClick={() => setMenuLei(false)} className="fixed inset-0 z-30 cursor-default" />
             <div role="menu" aria-label="Opções da lei" className="absolute right-0 top-full z-40 mt-1.5 w-60 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-              <div className="flex items-center gap-1 px-1 py-0.5" aria-label="Tamanho da letra">
+              <div role="group" className="flex items-center gap-1 px-1 py-0.5" aria-label="Tamanho da letra">
                 <span className="min-w-0 flex-1 text-[13px] font-semibold text-slate-600">Fonte</span>
                 <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
                   className="grid h-8 w-8 place-items-center rounded-lg text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
-                <span className="w-10 text-center text-xs font-bold text-slate-500">{zoom}%</span>
+                <span aria-live="polite" className="w-10 text-center text-xs font-bold text-slate-500"><span className="sr-only">Fonte em </span>{zoom}%</span>
                 <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
                   className="grid h-8 w-8 place-items-center rounded-lg text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
               </div>

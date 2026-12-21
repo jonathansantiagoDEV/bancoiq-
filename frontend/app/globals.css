@@ -1512,7 +1512,7 @@ html.dark .sidebar-app .menu-item:not(.ativo):hover,.sidebar-app .menu-item:not(
 .conteudo-app{padding-bottom:calc(104px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){.conteudo-app{padding-bottom:32px;}}
 html.dark .assuntos-classificar{background-color:#221a3f;border-color:rgba(167,139,250,.45);}
-html.dark .assuntos-classificar h2{color:#f5f3ff;}
+html.dark .assuntos-classificar h3{color:#f5f3ff;}
 html.dark .assuntos-classificar p{color:#d8ccff;}
 html.dark .assuntos-classificar button{background-color:#2e2452;color:#ede9fe;border-color:rgba(167,139,250,.55);}
 
@@ -1610,10 +1610,10 @@ html{scroll-padding-bottom:calc(210px + env(safe-area-inset-bottom));}
   .conteudo-app{padding-bottom:calc(208px + env(safe-area-inset-bottom));}
 }
 .assuntos-classificar{color:#2e1065;}
-.assuntos-classificar h2{color:#2e1065;}
+.assuntos-classificar h3{color:#2e1065;}
 .assuntos-classificar p{color:#334155;}
 html.dark .assuntos-classificar{background-color:#2a1e52;border-color:rgba(196,181,253,.75);color:#f5f3ff;}
-html.dark .assuntos-classificar h2{color:#ffffff;}
+html.dark .assuntos-classificar h3{color:#ffffff;}
 html.dark .assuntos-classificar p{color:#e9e2ff;}
 html.dark .assuntos-classificar button:not(.cartao-topico){background-color:#3b2a6e;color:#ffffff;border-color:rgba(221,214,254,.85);}
 html.dark .cartao-topico:hover .titulo-assunto{color:#ddd6fe;}
