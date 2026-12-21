@@ -376,7 +376,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     </div>}
 
     {confirmarExcluir && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmarExcluir(null)}>
-      <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
         <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
         <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Excluir este mapa?</h3>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{tituloMapa(confirmarExcluir)}” sai dos seus mapas para sempre. As questões e o progresso não são afetados.</p>

@@ -22,7 +22,7 @@ import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
-import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, disciplinaEditalDpe, materiasEditalDpe, type Concurso } from "./lib/concurso";
+import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
@@ -309,13 +309,8 @@ export default function Home() {
  const [concurso,setConcurso] = useState<Concurso|null>(null);
  const [concursoAberto,setConcursoAberto] = useState(false);
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
+ const EDITAL = useMemo(()=>[...((concurso?.materias?.length?concurso.materias:MATERIAS_GENERICAS)),"A classificar"],[concurso]);
  const presetAtual = concurso?.preset || "";
- // Escopo do edital DPE-PB: 9 matérias/blocos (vulneráveis = bloco único,
- // subtemas internos de classificação não viram disciplina na tela).
- const EDITAL = useMemo(()=>[...(concurso?.materias?.length
-   ? (presetAtual==="dpe-pb" ? materiasEditalDpe(concurso.materias) : concurso.materias)
-   : MATERIAS_GENERICAS),"A classificar"],[concurso,presetAtual]);
- const disciplinaTela = (nome:string)=>presetAtual==="dpe-pb" ? disciplinaEditalDpe(nome) : nome;
  const ehForaEditalDpe = (s:string)=>presetAtual==="dpe-pb"
    && (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="direito previdenciario";
  const [authModal,setAuthModal] = useState(false);
@@ -515,14 +510,14 @@ export default function Home() {
    [baseBruta,presetAtual]); // eslint-disable-line
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>disciplinaTela(x.subject)))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL,presetAtual]); // eslint-disable-line
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
  const semAssunto = (x:Question) => {
    const norm = (v:string) => (v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
    const sem = ["","a classificar","nao classificado","nao classificada","sem classificacao","sem assunto","sem topico","geral","outros","outras","diversos"];
    return sem.includes(norm(x.subject)) || sem.includes(norm(x.topic)) || norm(x.topic)===norm(x.subject);
  };
- const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>disciplinaTela(x.subject)===s).length;
- const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>disciplinaTela(x.subject)===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
+ const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
@@ -1538,14 +1533,15 @@ export default function Home() {
   </div>);
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao sem-barra-rolagem relative max-h-[94dvh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"max-w-4xl":"max-w-md overflow-y-auto p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
-    {!usuario && <div className="relative mb-2 text-center">
-     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute -right-1 -top-1 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"><X size={18}/></button>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
+    {!usuario && <>
+     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
+     <div className="relative mb-2 text-center">
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Seu concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
-    </div>}
+     </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={20}/></button>
      {/* menu interno da conta */}
@@ -1811,7 +1807,7 @@ export default function Home() {
   </div>);
  const visitanteDialog = visitanteEscolha && (
   <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/50 p-4" onClick={()=>setVisitanteEscolha(null)}>
-   <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h3 className="text-center text-lg font-bold text-slate-900">Este aparelho já tem dados de visitante</h3>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">
       {visitanteEscolha.respostas>0
@@ -2236,7 +2232,7 @@ export default function Home() {
  {visitanteDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
-   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+   <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl">
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h3>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{plural(claimCount,"resposta","respostas")}</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
@@ -2248,7 +2244,7 @@ export default function Home() {
   </div>)}
  {confirmEnd&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
-   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h3 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h3>
     <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} {session.correct===1?'acerto':'acertos'}</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2259,7 +2255,7 @@ export default function Home() {
   </div>)}
  {confirmVoltar&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={cancelarVoltarMaterias}>
-   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h3>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{plural(naoRespondidas,"questão","questões")}</b> ainda sem responder nesta sessão</>}.</p>
@@ -2271,7 +2267,7 @@ export default function Home() {
   </div>)}
  {confirmClear&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmClear(false)}>
-   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Limpar seu progresso?</h3>
     <p className="mt-2 text-center text-sm text-slate-600">Apaga suas respostas, o quadro de erros e o desempenho {usuario ? <b>da sua conta, em todos os dispositivos</b> : <b>neste aparelho</b>}. As questões do banco não são apagadas. Isso não pode ser desfeito.</p>
@@ -2283,7 +2279,7 @@ export default function Home() {
   </div>)}
  {confirmDel&&(()=>{const src=sources.find(x=>x.id===confirmDel.id); const file=confirmDel.kind==="file"; return (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmDel(null)}>
-   <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
     <h3 className="mt-4 text-center text-lg font-bold text-slate-900">{file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"}</h3>
     <p className="mt-2 break-words text-center text-sm text-slate-600"><span className="font-semibold" title={src?.original_name}>{nomeAmigavel(src?.original_name)}</span><br/>{file?`${plural(src?.questions??0,"questão será apagada","questões serão apagadas")}, junto com suas respostas nelas.`:`${plural(src?.without_answer??0,"questão sem gabarito será apagada","questões sem gabarito serão apagadas")}.`}</p>

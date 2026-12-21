@@ -6,7 +6,6 @@ import {
   Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
 import { rolarParaTopo } from "../lib/rolagem";
-import { BLOCO_VULNERAVEIS_DPE, disciplinaEditalDpe } from "../lib/concurso";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
 // Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
@@ -63,7 +62,6 @@ const SIGLAS: Record<string, string> = {
   "Direito da Criança e do Adolescente": "ECA", "Direito do Idoso": "IDOSO",
   "Direito da Pessoa com Deficiência": "PCD", "Direito da Mulher": "MULHER",
   "Direito da Pessoa em Situação de Rua": "RUA",
-  [BLOCO_VULNERAVEIS_DPE]: "VULN",
 };
 const semAcentoSigla = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const sigla = (d: string) => {
@@ -459,10 +457,6 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   disciplinaInicial?: { nome: string; nonce: number } | null;
 }) {
   const chamar = useApi(api, authToken);
-  // Escopo do edital: vulneráveis contam como bloco único (9 matérias);
-  // o tópico guarda o subtema interno de classificação.
-  const disciplinaTela = (nome: string) =>
-    preset === "dpe-pb" ? disciplinaEditalDpe(nome) : nome;
   const [lista, setLista] = useState<TopicoScore[]>([]);
   const [disciplinas, setDisciplinas] = useState<any[]>([]);
   const [filtroDisciplina, setFiltroDisciplina] = useState("todas");
@@ -538,7 +532,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   }, [chamar, custom, lista]);
 
   useEffect(() => {
-    if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaTela(disciplinaInicial.nome)); }
+    if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaInicial.nome); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disciplinaInicial?.nonce]);
   useEffect(() => { // deep link direto para o cockpit de um topico
@@ -590,7 +584,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       status: "sem_dados", componentes: [], motivo: "" } as TopicoScore))],
     [lista, custom]);
   const visiveis = useMemo(() => listaEfetiva.filter((t) =>
-    (filtroDisciplina === "todas" || disciplinaTela(t.disciplina) === filtroDisciplina) &&
+    (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina) &&
     (filtroStatus === "todos" || t.status === filtroStatus) &&
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
       .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);
@@ -651,12 +645,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   const gruposTopicos = (() => {
     const mapa = new Map<string, TopicoScore[]>();
     classificados.slice(0, limite).forEach((t) => {
-      const chave = disciplinaTela(t.disciplina);
-      const arr = mapa.get(chave) || [];
-      arr.push(t); mapa.set(chave, arr);
+      const arr = mapa.get(t.disciplina) || [];
+      arr.push(t); mapa.set(t.disciplina, arr);
     });
     return [...mapa.entries()].map(([disciplina, topicos]) => {
-      const todos = classificadosBackend.filter((t) => disciplinaTela(t.disciplina) === disciplina);
+      const todos = classificadosBackend.filter((t) => t.disciplina === disciplina);
       return {
         disciplina, topicos,
         // "questoes" é só dos tópicos exibidos nesta carga; o total da
@@ -666,7 +659,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         total: todos.length,
         totalQuestoes: todos.reduce((n, t) => n + t.questoes, 0),
         questoesSemAssunto: semClasse
-          .filter((t) => disciplinaTela(t.disciplina) === disciplina)
+          .filter((t) => t.disciplina === disciplina)
           .reduce((n, t) => n + t.questoes, 0),
       };
     });
@@ -927,11 +920,11 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
     .map((d: any) => {
       // Seletor conta só o backend (denominador do edital); tópico
       // personalizado local vai rotulado à parte, fora da contagem.
-      const daDisc = lista.filter(t => disciplinaTela(t.disciplina) === d.disciplina);
+      const daDisc = lista.filter(t => t.disciplina === d.disciplina);
       const semAssunto = daDisc.filter(ehSemClasse);
       const totalQuestoes = daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0);
       const semAssuntoQ = semAssunto.reduce((n, t) => n + t.questoes, 0);
-      const personalizados = custom.filter(c => disciplinaTela(c.disciplina) === d.disciplina
+      const personalizados = custom.filter(c => c.disciplina === d.disciplina
         && !lista.some(t => t.disciplina === c.disciplina && t.topico === c.topico)).length;
       return { ...d,
         topicos: d.topicos ?? daDisc.filter(t => !ehSemClasse(t)).length,
@@ -971,10 +964,6 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
               As disciplinas do edital já vêm prontas, com pontuação dos seus
               tópicos. Fracos primeiro; sem prática, sem pontuação inventada.
-              {preset === "dpe-pb" && <> No edital DPE-PB são 9 matérias/blocos
-              (3 gerais + 6 específicos); criança/adolescente, idoso, PcD,
-              mulher e pessoa em situação de rua são um bloco único, com
-              subtemas internos.</>}
             </p>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
               Como ler as contagens: <strong>tópico</strong> é um assunto do
@@ -1109,7 +1098,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                 {classificados.length > limite && (
                   <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-xs font-medium leading-5 text-violet-900" role="status">
                     Carga parcial neste filtro: exibindo {Math.min(limite, classificados.length)} de {classificados.length} tópicos com assunto
-                    {" "}em {gruposTopicos.length} de {new Set(classificados.map((t) => disciplinaTela(t.disciplina))).size} {plural(new Set(classificados.map((t) => disciplinaTela(t.disciplina))).size,"disciplina","disciplinas")}.
+                    {" "}em {gruposTopicos.length} de {new Set(classificados.map((t) => t.disciplina)).size} {plural(new Set(classificados.map((t) => t.disciplina)).size,"disciplina","disciplinas")}.
                     As contagens de cada seção separam o que está exibido do total da disciplina; toque em “Mostrar mais” para carregar o restante.
                   </p>)}
                 <div className="space-y-6">
@@ -1346,13 +1335,13 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   return (
     <div className="fixed inset-0 z-[70] bg-slate-900/50 p-3 sm:p-6" onClick={fechar}>
       <div role="dialog" aria-modal="true" aria-label="Busca global"
-        className="mx-auto max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-5"
+        className="mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-xl sm:p-5"
+        onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5">
           <Search size={18} className="shrink-0 text-slate-400" aria-hidden />
           <input ref={inputRef} value={termo} type="search" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
             onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
-            onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />
           <button onClick={fechar} aria-label="Fechar busca"

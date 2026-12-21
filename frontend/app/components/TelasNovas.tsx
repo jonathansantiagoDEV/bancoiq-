@@ -1012,7 +1012,7 @@ function Flashcards(p:Props){
             {editando?"Editar flashcard":"Novo flashcard"}</div>
           <p className="mt-0.5 text-sm text-slate-500">Memória: lei, prazo seco, conceito ou pegadinha.</p></div>
           <button onClick={()=>{setForm("");setEditando(null);}} aria-label="Fechar editor"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={17}/></button>
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={17}/></button>
         </div>
         <div className="mt-4 grid gap-2.5 sm:grid-cols-[1fr_180px]">
           <label className="block text-sm font-semibold text-slate-700">Tópico
