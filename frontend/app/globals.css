@@ -2288,3 +2288,13 @@ a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-un
   .sidebar-app>div:first-child{padding-top:8px;padding-bottom:6px;}
   .sidebar-app>div:last-child{padding-top:6px;padding-bottom:6px;}
 }
+
+/* v17.19i: barra do menu em janela baixa seguia ~5px ao vivo mesmo
+   com ::-webkit-scrollbar width:10px da v17.19h - o scrollbar-width:
+   thin da v17.19g vence a largura webkit no Chrome atual. Troca para
+   auto (largura padrao, visivel) mantendo a cor roxa; compactacao de
+   grupos/margens da v17.19h mantida. So CSS, nenhuma funcao removida,
+   bolinha/Importar/dados intocados. */
+@media(max-height:720px){
+  .sidebar-app>nav{scrollbar-width:auto;}
+}
