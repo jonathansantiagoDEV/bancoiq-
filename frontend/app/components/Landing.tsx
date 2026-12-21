@@ -78,7 +78,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     .toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
-  return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white">
+  return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white"><a href="#conteudo-landing" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-landing")?.focus();}}>Pular para o conteúdo</a>
     {/* topo */}
     <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-5 sm:px-6">
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -86,7 +86,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
         <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1 sm:rounded-full">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial da banca)` : " · prova prevista (previsão, sem confirmação oficial da banca)"}</span>
       </div>
-      <nav className="flex items-center gap-2">
+      <nav aria-label="Acesso à conta" className="flex items-center gap-2">
         {logado
           ? null
           : <>
@@ -97,7 +97,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </header>
 
     {/* hero */}
-    <section className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-20 lg:pt-10">
+    <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl outline-none items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:pb-20 lg:pt-10">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
           <Sparkles size={14} /> Grátis no acesso atual, sem plano
@@ -106,7 +106,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           Seu estudo para a DPE-PB,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões oficiais da FCC e inéditas do acervo DPE-PB com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — no seu ritmo, em blocos de 50 + 10 minutos.
+          Questões FCC, lei seca, revisões e simulados para a DPE-PB.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -119,13 +119,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <button onClick={irComoFunciona} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold transition hover:bg-white/10">Ver como funciona</button>
           {!logado && <button onClick={onVisitante} className="rounded-full border border-white/25 px-6 py-3.5 text-sm font-semibold text-violet-100 transition hover:bg-white/10">Continuar como visitante</button>}
         </div>
-        {!logado && <p className="mt-5 max-w-xl text-sm leading-6 text-violet-100/70">Como <b className="text-violet-100">visitante</b>, seu progresso fica vinculado a este navegador e não aparece em outro aparelho. Com <b className="text-violet-100">conta grátis</b>, ele acompanha você em qualquer aparelho.</p>}
+        {!logado && <p className="mt-5 max-w-xl text-sm leading-6 text-violet-100/70">Visitante: progresso neste navegador. Conta grátis: em qualquer aparelho.</p>}
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-violet-100/75">
           {["Conta nova começa zerada", "Seu progresso e banco pessoal são só seus", "Sem internet com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, nas <b className="text-white">9 matérias do edital</b> (3 de Conhecimentos Gerais + 6 blocos de Conhecimentos Específicos); dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar, sem número congelado aqui fora.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB · <b className="text-white">9 matérias do edital</b>.
         </p>}
       </div>
 
@@ -144,7 +144,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             {temData ? <div>
               <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
-              <div className="mx-auto mt-1.5 max-w-[200px] text-[11px] leading-snug text-violet-100/60">prova prevista: {dataProvaTexto} (previsão, sem confirmação oficial da banca)</div>
+              <div className="mx-auto mt-1.5 max-w-[200px] text-[11px] leading-snug text-violet-100/80">prova prevista: {dataProvaTexto} (previsão, sem confirmação oficial da banca)</div>
             </div> : <div className="px-6">
               <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</div>
               <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">configure a data da prova e a contagem aparece aqui</div>
@@ -159,7 +159,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <div className="landing-flutua mx-auto mt-6 w-full max-w-md rounded-3xl border border-white/10 bg-[#15151f]/95 p-4 shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-bold">Rumo de hoje</span>
-            <span className="text-xs text-violet-100/60">exemplo de um dia</span>
+            <span className="text-xs text-violet-100/80">exemplo de um dia</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
             {[["1 · Revisões vencidas", "comece por elas"], ["2 · Matéria principal", "bloco do dia"], ["3 · Língua Portuguesa", "sugestão diária"], ["4 · Fechamento: lista de erros", "lei e artigo nas classificadas"]].map(([a, b]) =>
@@ -179,7 +179,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
             <div className="break-words text-sm font-semibold leading-snug">{nome}</div>
-            <div className="mt-2 text-xs leading-5 text-violet-100/60">{foco}</div>
+            <div className="mt-2 text-xs leading-5 text-violet-100/80">{foco}</div>
           </div>)}
       </div>
     </section>
@@ -187,7 +187,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* rota */}
     <section id="como-funciona" className="mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-3xl font-extrabold tracking-normal sm:text-4xl">A rota, parada por parada</h2>
-      <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Nada de estudar no escuro: o Editalize mostra onde você está, o que vence hoje e o que falta para a prova.</p>
+      <p className="landing-revela mt-3 max-w-2xl leading-7 text-violet-100/75">Veja o que estudar hoje e o que falta.</p>
       <div className="relative mt-10">
         <div className="landing-rota-linha sm:hidden" aria-hidden />
         <ol className="relative grid gap-4 sm:grid-cols-2 sm:gap-5">
@@ -217,7 +217,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             </div>)}
         </div>
         <p className="mt-5 rounded-2xl bg-white/5 px-4 py-3 text-sm leading-6 text-violet-100/75">
-          Questão, lei seca, cartões de revisão, simulado e pacote sem internet são grátis no acesso atual. Gerar questões por IA e ouvir a questão pedem conta grátis; conta nova começa zerada e você adiciona o acervo base grátis num toque.</p>
+          Tudo grátis no acesso atual. IA e áudio pedem conta grátis.</p>
       </div>
       <div className="landing-revela flex h-full flex-col rounded-[2rem] border border-violet-400/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6">
         <h2 className="text-2xl font-extrabold tracking-normal">Pontuação que você entende</h2>
@@ -227,12 +227,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={a} className="flex items-center justify-between rounded-2xl bg-black/25 px-4 py-3"><span>{a}</span><b className="text-violet-200">{b}</b></li>)}
         </ul>
         <p className="mt-4 text-sm leading-6 text-violet-100/75">
-          Exemplo: acertar muito mas não revisar há semanas derruba a recência — o painel mostra qual dos quatro fatores merece atenção hoje.</p>
+          O painel mostra o que merece atenção hoje.</p>
       </div>
     </section>
 
     <footer className="border-t border-white/10">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/60 sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/80 sm:px-6">
         <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB<br/><a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
         <span className="flex gap-2">
           {logado

@@ -63,8 +63,8 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false, ocult
   }, [api, authToken]);
   useEffect(() => { load(); }, [load]);
 
-  if (erro) return <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>;
-  if (!fila) return <div className="rounded-2xl bg-white p-4 shadow-sm" aria-label="carregando revisão">
+  if (erro) return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button type="button" onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>;
+  if (!fila) return <div className="rounded-2xl bg-white p-4 shadow-sm" role="status" aria-label="carregando revisão">
     <p className="text-sm font-medium text-slate-600">Carregando a revisão de hoje…</p>
     <div className="mt-2.5 h-3 w-44 max-w-full animate-pulse rounded bg-slate-200" /></div>;
 
@@ -75,7 +75,7 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false, ocult
         <CalendarClock size={18} className="shrink-0 text-violet-700" /> Revisão de hoje
         {fila.vencidas > 0 && <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-xs font-bold text-white">{fmtMilhar(fila.vencidas)} {plural(fila.vencidas,"vencida","vencidas")}</span>}
       </div>
-      {!ocultarAtualizar && <button onClick={load} aria-label="Atualizar revisão" className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>}
+      {!ocultarAtualizar && <button type="button" onClick={load} aria-label="Atualizar revisão" className="flex items-center gap-1 text-xs text-violet-700 hover:underline"><RefreshCw size={14} /> Atualizar</button>}
     </div>
     {fila.vencidas === 0
       ? <p className="mt-2 text-sm leading-6 text-violet-900">
@@ -101,7 +101,7 @@ export function RevisaoHoje({ api, authToken, onRevisar, compacto = false, ocult
           </div>)}
           {vencidas.length > 5 && <p className="text-xs text-violet-800">…e mais {fmtMilhar(vencidas.length - 5)} na sessão.</p>}
         </div>}
-        <button onClick={() => onRevisar(vencidas.map(x => x.id), "Revisão de hoje")}
+        <button type="button" onClick={() => onRevisar(vencidas.map(x => x.id), "Revisão de hoje")}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-violet-800 sm:w-auto">
           <Play size={16} /> Revisar agora ({fmtMilhar(fila.vencidas)})
         </button>
@@ -139,20 +139,20 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
     <p className="mt-1 text-sm leading-6 text-slate-500">Toque num assunto para montar uma sessão só dele. Assuntos com menos de {fmtMilhar(dados?.min_tentativas ?? 5)} tentativas ficam marcados como “poucos dados” e vão para o fim da lista.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Fonte das questões">
       {([["", "Todas as fontes"], ["oficial_fcc", "Só oficiais FCC"], ["inedita", "Só inéditas"], ["material_john", "Meu material"]] as const)
-        .map(([v, label]) => <button key={v || "todas"} onClick={() => setFonte(v)} aria-pressed={fonte === v} className={filtroBtn(fonte === v)}>{label}</button>)}
+        .map(([v, label]) => <button type="button" key={v || "todas"} onClick={() => setFonte(v)} aria-pressed={fonte === v} className={filtroBtn(fonte === v)}>{label}</button>)}
     </div>
     <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Nível das questões">
       {([["", "Todos os níveis"], ["medio", "Nível médio"], ["superior", "Nível superior"]] as const)
-        .map(([v, label]) => <button key={v || "todos"} onClick={() => setNivel(v)} aria-pressed={nivel === v} className={filtroBtn(nivel === v)}>{label}</button>)}
-      <button onClick={load} aria-label="Atualizar assuntos" className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar assuntos</button>
+        .map(([v, label]) => <button type="button" key={v || "todos"} onClick={() => setNivel(v)} aria-pressed={nivel === v} className={filtroBtn(nivel === v)}>{label}</button>)}
+      <button type="button" onClick={load} aria-label="Atualizar assuntos" className="ml-auto flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar assuntos</button>
     </div>
-    {erro && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800"><span>{erro}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-    {!dados && !erro && <div className="mt-3 space-y-2" aria-label="carregando estatísticas"><p className="text-sm font-medium text-slate-600">Carregando as estatísticas por assunto…</p>{[0, 1].map(i => <div key={i} className="h-3 animate-pulse rounded bg-slate-200" />)}</div>}
+    {erro && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800"><span>{erro}</span><button type="button" onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+    {!dados && !erro && <div className="mt-3 space-y-2" role="status" aria-label="carregando estatísticas"><p className="text-sm font-medium text-slate-600">Carregando as estatísticas por assunto…</p>{[0, 1].map(i => <div key={i} className="h-3 animate-pulse rounded bg-slate-200" />)}</div>}
     {dados && assuntos.length === 0 && <p className="mt-4 text-sm text-slate-500">Nenhuma resposta neste filtro ainda. Responda questões para ver seus assuntos fortes e fracos.</p>}
     {dados && assuntos.length > 0 && <>
       <p className="mt-3 text-xs text-slate-500">{fmtMilhar(dados.attempts)} {plural(dados.attempts,"resposta","respostas")} neste recorte · {fmtPct(dados.accuracy)} de acerto</p>
       <div className="mt-3 space-y-2">
-        {visiveis.map(a => <button key={a.subject + "||" + a.topic}
+        {visiveis.map(a => <button type="button" key={a.subject + "||" + a.topic}
           onClick={() => onAssunto(a.question_ids, `${rotuloAssunto(a.subject)} · ${rotuloAssunto(a.topic)}`)}
           className="block w-full rounded-xl border border-slate-200 p-3 text-left transition hover:border-violet-400 hover:bg-violet-50">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -161,19 +161,19 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
               <div className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={rotuloAssunto(a.topic)}>{rotuloAssunto(a.topic)}</div>
             </div>
             <div className="shrink-0 text-right">
-              <div className={`text-base font-extrabold ${a.poucos_dados ? "text-slate-400" : a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>{fmtPct(a.accuracy)}</div>
+              <div className={`text-base font-extrabold ${a.poucos_dados ? "text-slate-500" : a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>{fmtPct(a.accuracy)}</div>
               <div className="text-[11px] tabular-nums text-slate-500">{fmtMilhar(a.correct)}/{fmtMilhar(a.attempts)} {plural(a.attempts,"acerto","acertos")}</div>
             </div>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy), minWidth: a.accuracy > 0 ? 6 : 0 }} /></div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`Acerto em ${rotuloAssunto(a.topic)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, a.accuracy)))}><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy), minWidth: a.accuracy > 0 ? 6 : 0 }} /></div>
           <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
-            {a.poucos_dados && <span className="font-semibold text-slate-400">poucos dados</span>}
+            {a.poucos_dados && <span className="font-semibold text-slate-600">poucos dados</span>}
             {a.last_at && <span>última vez em {dataBR(a.last_at)}</span>}
             <span>{fmtMilhar(a.question_ids.length)} {plural(a.question_ids.length,"questão","questões")} para treinar · toque para montar sessão</span>
           </div>
         </button>)}
       </div>
-      {assuntos.length > 12 && <button onClick={() => setMostrarTodos(v => !v)}
+      {assuntos.length > 12 && <button type="button" aria-expanded={mostrarTodos} onClick={() => setMostrarTodos(v => !v)}
         className="mt-3 w-full rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
         {mostrarTodos ? "Mostrar só os 12 mais fracos" : `Ver todos os ${fmtMilhar(assuntos.length)} assuntos`}</button>}
     </>}

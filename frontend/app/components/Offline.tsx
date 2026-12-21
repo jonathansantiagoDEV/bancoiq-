@@ -98,8 +98,7 @@ export default function OfflineCard(p: Props) {
 
       {p.usandoOffline && (
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">
-          Offline — você está resolvendo o pacote baixado. As respostas
-          serão sincronizadas quando a internet voltar.
+          Offline. Sincroniza quando voltar.
         </p>
       )}
 
@@ -117,9 +116,7 @@ export default function OfflineCard(p: Props) {
         </div>
       ) : (
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Baixe um pacote de questões com internet e resolva sem sinal
-          (ônibus, fila, lugar sem cobertura). As respostas sincronizam
-          sozinhas quando a internet voltar.
+          Baixe questões e resolva sem sinal.
         </p>
       )}
 
@@ -157,7 +154,7 @@ export default function OfflineCard(p: Props) {
         {!acervoCarregado
           ? "Estimativa indisponível até o acervo carregar nesta tela — o download busca as questões direto no servidor."
           : estimativa.total > 0
-            ? <>Questões com gabarito neste filtro ({disciplina ? nomeExibicao(disciplina) : "todas as disciplinas"} · {nivel === "medio" ? "nível médio" : nivel === "superior" ? "nível superior" : "todos os níveis"}): <b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")}</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no aparelho. Este é só o recorte que vai para o pacote sem internet — não é o total do acervo.</>
+            ? <>Questões com gabarito neste filtro ({disciplina ? nomeExibicao(disciplina) : "todas as disciplinas"} · {nivel === "medio" ? "nível médio" : nivel === "superior" ? "nível superior" : "todos os níveis"}): <b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")}</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no pacote offline.</>
             : "Nenhuma questão com gabarito neste filtro no acervo carregado."}
         {acimaDoLimite && <span className="block font-semibold text-amber-800">Acima do limite seguro do aparelho: escolha uma disciplina para baixar por partes.</span>}
       </p>
@@ -212,8 +209,7 @@ export default function OfflineCard(p: Props) {
       </div>
       {!online && !p.pacote && (
         <p className="mt-3 text-xs font-semibold text-amber-800">
-          Sem internet e sem pacote baixado: conecte uma vez, baixe o
-          pacote e depois o estudo offline funciona.
+          Conecte uma vez e baixe o pacote.
         </p>
       )}
       {p.mensagem && (

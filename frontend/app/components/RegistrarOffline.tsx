@@ -31,6 +31,7 @@ export default function RegistrarOffline() {
     else window.addEventListener("load", registrar, { once: true });
     return () => {
       navigator.serviceWorker.removeEventListener("controllerchange", aoTrocar);
+      window.removeEventListener("load", registrar);
       if (intervalo) window.clearInterval(intervalo);
     };
   }, []);

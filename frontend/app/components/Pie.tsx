@@ -114,7 +114,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                   onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                   onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-55" : ""}`}>
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-55" : ""}`}>
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded text-[11px] font-extrabold"
                     style={{ background: d.color, color: textoNaFatia(d.color), boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }}>{i + 1}</span>
                   <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>

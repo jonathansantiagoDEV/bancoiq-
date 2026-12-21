@@ -111,10 +111,10 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
     : "Ouvir questão";
 
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label="Leitura em áudio da questão">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Leitura em áudio da questão">
       <button type="button" onClick={ouvir} disabled={estado === "carregando"}
         aria-label={rotulo}
-        className="flex min-h-[40px] items-center gap-2 rounded-full border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-900 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100 dark:hover:bg-violet-900">
+        className="flex min-h-[44px] items-center gap-2 rounded-full border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-900 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100 dark:hover:bg-violet-900">
         {estado === "carregando" ? <Loader2 size={16} className="animate-spin"/>
           : estado === "tocando" ? <Pause size={16}/>
           : estado === "pausado" ? <Play size={16}/>
@@ -123,17 +123,17 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
       </button>
       {(estado === "tocando" || estado === "pausado") && (
         <button type="button" onClick={parar} aria-label="Parar leitura"
-          className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+          className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
           <Square size={14}/> Parar
         </button>
       )}
-      <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700">
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700">
         <input type="checkbox" checked={comAlternativas}
           onChange={e => { setComAlternativas(e.target.checked); parar(); }}
-          className="h-4 w-4 accent-violet-600"/>
+          className="h-[22px] w-[22px] flex-none accent-violet-600"/>
         Incluir alternativas
       </label>
-      <label className="flex min-h-[40px] items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700">
+      <label className="flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700">
         Velocidade
         <select aria-label="Velocidade da leitura" value={velocidade}
           onChange={e => mudarVelocidade(Number(e.target.value))}

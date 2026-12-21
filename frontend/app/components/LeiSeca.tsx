@@ -176,6 +176,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const f = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) setTelaInteira(false); };
     document.addEventListener("keydown", f);
     return () => document.removeEventListener("keydown", f); }, [telaInteira]);
+  useEffect(() => { if (!menuLei && !menuQtd) return;
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenuLei(false); setMenuQtd(""); } };
+    document.addEventListener("keydown", f);
+    return () => document.removeEventListener("keydown", f); }, [menuLei, menuQtd]);
   const alternarTelaInteira = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -564,7 +568,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               className={`relative flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full ${cor} px-4 text-[13px] font-bold text-white shadow-sm transition hover:brightness-125 sm:w-auto`}>{!selecaoGeracao && <span aria-hidden title="Selecione um artigo" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />}
               {tipo === "banco" ? <Library size={15} /> : <Sparkles size={15} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={14} /></button>
             {menuQtd === tipo && <span role="menu" aria-label="Quantidade de questões" className="absolute right-0 top-full z-40 mt-1.5 flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full bg-[#261847] p-1 shadow-lg ring-1 ring-violet-400/30 sm:left-0 sm:right-auto">
-              {[5, 10, 20].map(n => <button key={n} type="button" role="menuitem" aria-pressed={qtdGeradas === n} title={`${n} questões`}
+              {[5, 10, 20].map(n => <button key={n} type="button" role="menuitemradio" aria-checked={qtdGeradas === n} aria-label={`${n} questões`} title={`${n} questões`}
                 onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
                 className={`h-11 min-w-[44px] rounded-full px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-violet-100 hover:bg-white/10"}`}>{n}</button>)}
             </span>}
@@ -596,9 +600,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       </div>
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-2.5 flex flex-nowrap items-center gap-2">
-        <label className="acervo-controle flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-white px-2.5">
+        <label className="acervo-controle flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-white px-2.5 transition focus-within:ring-2 focus-within:ring-violet-500">
           <Search size={18} className="shrink-0 text-slate-400" />
-          <input ref={buscaLeiRef} value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
+          <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
             placeholder="Buscar artigo ou trecho…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
@@ -625,12 +629,12 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               <div aria-hidden className="my-1.5 h-px bg-slate-100" />
               {(buscaArtigos || term || arts.trim()) && <button type="button" role="menuitem" disabled={pdfBusy || pdfBuscaVazia}
                 onClick={() => { setMenuLei(false); setDicaLei(""); buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({ articles: arts }); }}
-                className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                 <FileDown size={15} className="shrink-0" /> PDF da seleção{buscaArtigos ? ` (${busca.trim()})` : term ? ` (trechos com “${term}”)` : ` (${fmtMilhar(selected.size)} marcados)`}
               </button>}
               <button type="button" role="menuitem" disabled={pdfBusy}
                 onClick={() => { setMenuLei(false); gerarPdf({}); }}
-                className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                 <FileDown size={15} className="shrink-0" /> PDF da lei toda
               </button>
             </div>
@@ -641,7 +645,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       {gerarMsg && !sessao && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
         <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
         {bancoSemQuestao && <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
           <Sparkles size={14} /> Gerar por IA</button>}
       </p>}
       {filtro && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-slate-500">
@@ -658,7 +662,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         })}
         {filtro.missing.length > 0 && <span className="text-amber-700">não encontrei: {filtro.missing.join(", ")}</span>}
       </div>}
-      {pdfMsg && <p className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
+      {pdfMsg && <p role="status" className="mt-2 break-words text-xs font-semibold text-amber-700">{limpaCopy(pdfMsg)}</p>}
       {sessao ? (() => {
         const total = sessao.questions.length;
         const respondidas = Object.keys(respostasGeradas).length;
@@ -669,7 +673,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         return <div className="mt-3">
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSessao(null)}
-              className="flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 text-sm font-bold text-slate-700">
+              className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 text-sm font-bold text-slate-700">
               <ArrowLeft size={16} /> Voltar à lei</button>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${sessao.fonte === "banco" ? "bg-emerald-100 text-emerald-800" : "bg-violet-100 text-violet-800"}`}>
               {sessao.fonte === "banco" ? "BANCO DE INÉDITAS · INÉDITAS — não são oficiais FCC"
@@ -678,11 +682,11 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
             <span className="min-w-0 break-words text-xs font-semibold text-slate-500">{sessao.labels.map(nomeExibicao).join(" · ")}</span>
           </div>
           <p className="mt-2 text-xs text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.{cardsIa > 0 && <> <b className="text-violet-700">{fmtMilhar(cardsIa)} {cardsIa === 1 ? "flashcard criado" : "flashcards criados"} automaticamente</b> desta geração — frente pergunta, verso gabarito comentado, em Flashcards na revisão espaçada.</>}</p>
-          {gerarMsg && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
+          {gerarMsg && <p role="status" className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
             <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
             {faltamGeradas > 0 && <button type="button" disabled={gerando}
               onClick={() => gerarQuestoes(true)}
-              className="min-h-[36px] rounded-full bg-amber-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+              className="min-h-[44px] rounded-full bg-amber-600 px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
               {gerando ? `Completando… ${gerandoSeg}s` : sessao.fonte === "banco" ? `Completar por IA (${fmtMilhar(faltamGeradas)})` : `Completar (${fmtMilhar(faltamGeradas)})`}</button>}
           </p>}
           {!fim && q && <>
@@ -752,7 +756,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
 <button type="button" onClick={alternarTelaInteira}
           title={telaInteira ? "Sair da tela inteira (Esc)" : "Ver a lei em tela inteira"}
           aria-label={telaInteira ? "Sair da tela inteira" : "Ver a lei em tela inteira"}
-          className="lei-expandir absolute right-4 top-3 z-20 grid h-9 w-9 place-items-center rounded-lg shadow-sm transition">
+          className="lei-expandir absolute right-4 top-3 z-20 grid h-11 w-11 place-items-center rounded-lg shadow-sm transition">
           {telaInteira ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
@@ -776,10 +780,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     {err && !loading && !law && current && <div className="mt-4 rounded-xl border border-slate-200 p-4">
       <div className="text-sm font-semibold text-slate-800">Informar a fonte desta norma</div>
       {current.note && <p className="mt-1 text-xs text-slate-500">{current.note}</p>}
-      <input value={link} onChange={e => setLink(e.target.value)} placeholder="https://… (site oficial)" className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none" />
+      <input value={link} onChange={e => setLink(e.target.value)} type="url" inputMode="url" autoComplete="off" spellCheck={false} aria-label="Link oficial da norma" placeholder="https://… (site oficial)" className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-200" />
       <button disabled={!link || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: link }) })} className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Baixar do link</button>
       <div className="mt-4 text-xs text-slate-500">ou cole o texto da norma:</div>
-      <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none" />
+      <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} aria-label="Texto da norma" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-200" />
       <button disabled={paste.trim().length < 20 || !!loading} onClick={() => call(current.key, "", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: paste }) })} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Salvar texto colado</button>
     </div>}
   </div>;

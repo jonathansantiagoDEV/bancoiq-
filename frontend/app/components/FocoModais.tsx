@@ -16,12 +16,13 @@ import { useEffect } from "react";
 // propósito: são ferramentas sobre o texto, não modais.
 
 const SELETOR_FOCAVEL =
-  'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"])';
 
 function visivel(el: HTMLElement): boolean {
   const r = el.getClientRects();
   if (!r.length) return false;
   const s = getComputedStyle(el);
+  if (el.closest('[aria-hidden="true"],[inert]')) return false;
   return s.visibility !== "hidden" && s.display !== "none";
 }
 

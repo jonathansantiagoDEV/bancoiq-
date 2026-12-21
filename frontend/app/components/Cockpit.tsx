@@ -157,7 +157,7 @@ export function ScoreAnel({ score, status, tamanho = 72 }: {
                style={{ fontSize: Math.max(15, Math.round(tamanho * 0.3)) }}>
             {score === null ? "—" : score}
           </div>
-          {rotulo && <div className="mt-0.5 font-semibold uppercase leading-none tracking-wide text-slate-400"
+          {rotulo && <div className="mt-0.5 font-semibold uppercase leading-none tracking-wide text-slate-600"
                style={{ fontSize: Math.max(8, Math.round(tamanho * 0.115)) }}>
             {rotulo}
           </div>}
@@ -261,7 +261,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-600"/>
       Montando sua fila… {esperaSeg}s{esperaSeg >= 4 ? " (servidor acordando: a primeira abertura do dia é a lenta; depois fica guardada neste aparelho)" : ""}
     </p>
-    <div className="mt-3 space-y-2" aria-label="carregando">
+    <div className="mt-3 space-y-2" aria-hidden="true">
       {[0, 1].map((i) => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}
     </div></div>;
 
@@ -286,12 +286,12 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);
-  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : 180;
+  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : null;
   const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
   // A soma exibida é a dos blocos listados (não um total solto do
   // backend que não fecha com a lista).
   const totalEst = itens.length ? somaItens : (dados.total_estimado || 0);
-  const faltamFila = Math.max(0, metaMin - totalEst);
+  const faltamFila = metaMin ? Math.max(0, metaMin - totalEst) : 0;
   return (
     <div className="space-y-3.5 sm:space-y-4">
     {avisoErroCache}
@@ -299,7 +299,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
         <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl p-3 shadow-sm sm:p-4 ${c.destaque ? "kpi-destaque bg-violet-600 text-white" : "bg-white"}`}>
-          <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-400"}`}>{c.rotulo}</div>
+          <div className={`break-words text-xs font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-600"}`}>{c.rotulo}</div>
           <div className="mt-1.5 flex min-w-0 items-baseline gap-2 sm:mt-2">
             <span className={`min-w-0 break-words font-mono text-[22px] font-extrabold leading-none sm:text-[30px] ${c.destaque ? "text-white" : "text-slate-900"}`}>{c.valor}</span>
             <span className={`min-w-0 break-words text-xs leading-snug ${c.destaque ? "text-violet-100" : "text-slate-500"}`}>{c.dica}</span>
@@ -310,8 +310,8 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {disciplinas.length > 0 && (
       <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-400">{disciplinas.length}</span></h2>
-          <span className="hidden text-xs text-slate-500 sm:inline">pontuação por disciplina — toque para abrir; detalhes e contagens ficam na tela Disciplinas</span>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Disciplinas <span className="text-sm font-semibold text-slate-600">{disciplinas.length}</span></h2>
+          <span className="hidden text-xs text-slate-500 sm:inline">toque para abrir</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {disciplinas.map((d) => (
@@ -338,22 +338,24 @@ Fila do dia
           </div>
         </div>
         <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-          Fila: {totalEst} de {metaMin} min
+          {metaMin ? `Fila: ${totalEst} de ${metaMin} min` : `Fila: ${totalEst} min`}
         </div>
       </div>
-      <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
+      {metaMin ? <div className="mt-3 h-2 rounded-full bg-slate-100" role="progressbar"
         aria-valuenow={Math.min(metaMin, totalEst)} aria-valuemin={0} aria-valuemax={metaMin}
         aria-label={`Fila do dia: ${totalEst} de ${metaMin} minutos`}>
         <div className="h-2 rounded-full bg-violet-500"
              style={{ width: `${Math.min(100, totalEst / metaMin * 100)}%` }} />
-      </div>
+      </div> : null}
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
           ? <>Fila de {totalEst} min em {itens.length} {plural(itens.length,"bloco","blocos")}
-              {faltamFila > 0
-                ? <> · <b>faltam {faltamFila} min</b> para a meta — fila e tempo já estudado não somam; o restante é o cronograma do dia, sem dobrar se render menos.</>
+              {!metaMin
+                ? <> · sem meta definida ainda.</>
+                : faltamFila > 0
+                ? <> · <b>faltam {faltamFila} min</b> para a meta de hoje.</>
                 : <> · a fila já fecha a meta de hoje.</>}</>
-          : <>0 de {metaMin} min na fila por enquanto; o cronograma do dia completa a meta.</>}
+          : <>{metaMin ? `0 de ${metaMin} min na fila por enquanto; o cronograma do dia completa a meta.` : "Fila vazia por enquanto; defina sua meta para montar o dia."}</>}
       </p>
       {itens.length === 0
         ? <div className="mt-4">
@@ -436,10 +438,8 @@ Fila do dia
               </li>
             ))}
           </ol>}
-      <p className="mt-3 text-xs leading-5 text-slate-400">
-        Fila montada das suas revisões vencidas, pontuações por tópico e do
-        cronograma semanal, dentro da meta de 3h. O cronômetro flutuante
-        acompanha em todas as telas.
+      <p className="mt-3 text-xs leading-5 text-slate-600">
+        Revisões, pontos fracos e cronograma do dia.
       </p>
     </div>
     </div>
@@ -689,9 +689,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <div className="break-words text-xs font-semibold uppercase tracking-wider text-violet-700">
                 {rotuloDisciplina(detalhe.disciplina)}
               </div>
-              <h1 className="mt-1 break-words text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
+              <h2 className="mt-1 break-words text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
                 {rotuloTopico(detalhe)}
-              </h1>
+              </h2>
               {(ehNaoClassificado(detalhe.topico) || ehNaoClassificado(detalhe.disciplina)) &&
                 <p className="mt-1 text-xs leading-5 text-slate-500">
                   Questões ainda sem assunto etiquetado em {detalhe.disciplina}. Dá para resolver normalmente; a pontuação entra quando forem classificadas.
@@ -750,19 +750,19 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <div className="flex items-center gap-2 font-bold text-slate-900">
                 <NotebookPen size={18} className="text-violet-600" /> Minha nota do tópico
               </div>
-              <p className="mt-1 text-xs leading-5 text-slate-500">
-                Resumo curto, do seu jeito. Destaques com significado:
-                amarelo = importante, roxo = prazo/número, vermelho = pegadinha.
+              <p id="nota-topico-dica" className="mt-1 text-xs leading-5 text-slate-500">
+                Amarelo: importante. Roxo: prazo. Vermelho: pegadinha.
               </p>
               <textarea value={nota} onChange={(e) => setNota(e.target.value)}
                 rows={4} placeholder="Regra, exceção, prazo seco, pegadinha…"
+                aria-label="Minha nota do tópico" aria-describedby="nota-topico-dica"
                 className="mt-3 max-h-56 w-full resize-y rounded-xl border border-slate-300 p-3 text-base leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 sm:text-sm" />
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button onClick={salvarNota} disabled={salvandoNota || nota === notaSalva}
                   className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none">
                   {salvandoNota ? "Salvando…" : nota === notaSalva ? "Nota salva" : "Salvar nota"}
                 </button>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-600">
                   {nota.length} caracteres{nota !== notaSalva ? " · alterações não salvas" : ""}
                   {detalhe.nota_atualizada_em ? ` · atualizada em ${fmtData(detalhe.nota_atualizada_em)}` : ""}
                   {!authToken ? " · visitante: fica neste aparelho" : ""}
@@ -776,11 +776,10 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <div className="flex items-center gap-2 font-bold text-slate-900">
                 <Highlighter size={18} className="text-violet-600" /> Anotações e grifos
               </div>
-              {grifoMsg && <p className="mt-2 text-sm text-emerald-700">{grifoMsg}</p>}
+              {grifoMsg && <p role="status" className="mt-2 text-sm text-emerald-700">{grifoMsg}</p>}
               {detalhe.anotacoes.length === 0
                 ? <p className="mt-2 text-sm text-slate-500">
-                    Nenhum grifo ou anotação ainda. Marque na lei seca ou nas
-                    questões com o botão Comentários e eles aparecem aqui.</p>
+                    Nenhum grifo ainda.</p>
                 : <ul className="mt-3 space-y-2">
                     {detalhe.anotacoes.map((a) => (
                       <li key={a.grupo} className="rounded-xl border border-slate-200 p-3">
@@ -807,8 +806,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               </div>
               {detalhe.mapas.length === 0
                 ? <p className="mt-2 text-sm leading-6 text-slate-500">
-                    Nenhum mapa desta disciplina ainda. Abra a biblioteca abaixo para
-                    criar ou ver os mapas das outras disciplinas.</p>
+                    Nenhum mapa aqui ainda.</p>
                 : <ul className="mt-3 space-y-2">
                     {detalhe.mapas.map((m) => (
                       <li key={m.id} className="rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-800">
@@ -846,7 +844,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             )}
           </div>
 
-          <aside className="min-w-0 space-y-4">
+          <aside aria-label="Pontuação e próxima revisão do tópico" className="min-w-0 space-y-4">
             <div className="rounded-2xl bg-white p-5 shadow-sm">
               <div className="flex items-center gap-4">
                 <ScoreAnel score={detalhe.score} status={detalhe.status} />
@@ -956,26 +954,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Layers size={20} className="text-violet-600" />
-              <h1 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h1>
+              <h2 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h2>
             </div>
-            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
-              As disciplinas do edital já vêm prontas, com pontuação dos seus
-              tópicos. Fracos primeiro; sem prática, sem pontuação inventada.
-              São 9 matérias do edital (3 de Conhecimentos Gerais + 6 blocos
-              de Específicos); os grupos vulneráveis são um bloco só, com
-              subtemas internos — por isso a lista detalha mais nomes.
-            </p>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
-              Como ler as contagens: <strong>tópico</strong> é um assunto do
-              edital; <strong>questão com assunto</strong> já entra num
-              tópico; <strong>questão a classificar</strong> ainda não tem
-              assunto etiquetado. Escopo: questões visíveis da sua conta
-              (as suas + acervo base ativado), sem arquivadas nem em
-              revisão de gabarito — por isso este número pode diferir de
-              relatórios internos da base. Os totais desta tela são do filtro atual —
-              na primeira carga só parte dos tópicos aparece (o restante
-              entra no “Mostrar mais”).
-            </p>
+            <p className="mt-1 text-sm text-slate-600">9 matérias do edital. Fracos primeiro.</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}
@@ -1007,8 +988,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <label className="block text-sm font-semibold text-slate-800">
               Um tópico por linha
               <span className="mt-0.5 block text-xs font-normal leading-5 text-slate-500">
-                Só o tópico entra na disciplina filtrada (ou em “Meus tópicos”).
-                Para outra disciplina, escreva: Disciplina | Tópico</span>
+                Um por linha. Outra disciplina: Disciplina | Tópico</span>
               <textarea autoFocus value={loteTexto} onChange={e => setLoteTexto(e.target.value)}
                 rows={5} placeholder={"Licitação\nDireito Constitucional | Direitos fundamentais"}
                 className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm" />
@@ -1026,7 +1006,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         <div className="mt-4 grid min-w-0 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
           <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
             <Search size={18} className="shrink-0 text-slate-400" />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)}
+            <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)}
               aria-label="Filtrar disciplinas e tópicos" placeholder="Filtrar disciplinas e tópicos: licitação, crase, art. 5º…"
               className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none" />
             {busca && <button onClick={() => setBusca("")} aria-label="Limpar busca"
@@ -1065,7 +1045,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
               className="inline-flex min-h-[44px] items-center px-2 text-xs font-bold text-violet-700 underline">Limpar filtros</button>}
         </div>
-        {erro && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erro}</p>}
+        {erro && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{erro}</p>}
       </div>
       {carregando
         ? <div className="space-y-3" role="status" aria-label="Carregando disciplinas e tópicos">
@@ -1317,7 +1297,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   const secao = (titulo: string, itens: any[], render: (x: any) => any) =>
     itens?.length ? (
       <div key={titulo} className="mt-4">
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{titulo}</div>
+        <div className="text-xs font-bold uppercase tracking-wider text-slate-600">{titulo}</div>
         <ul className="mt-2 divide-y divide-slate-100">{itens.map(render)}</ul>
       </div>
     ) : null;
@@ -1328,7 +1308,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
         className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale disabled:hover:bg-transparent">
         <span className="block break-words text-sm font-semibold leading-snug text-slate-900">{limparTexto(titulo)}</span>
         {limparTexto(detalhe) && <span className="mt-1 line-clamp-3 block break-words text-sm leading-5 text-slate-600">{limparTexto(detalhe)}</span>}
-        {!fn && <span className="mt-0.5 block text-xs text-slate-400">sem tela de destino para este item</span>}
+        {!fn && <span className="mt-0.5 block text-xs text-slate-600">sem tela de destino para este item</span>}
       </button>
     </li>
   );
@@ -1339,9 +1319,9 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
         className="mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-xl sm:p-5"
         onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
         onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5">
+        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
           <Search size={18} className="shrink-0 text-slate-400" aria-hidden />
-          <input ref={inputRef} value={termo} type="search" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
+          <input ref={inputRef} value={termo} type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
             onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />

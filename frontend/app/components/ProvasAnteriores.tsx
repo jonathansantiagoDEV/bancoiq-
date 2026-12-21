@@ -428,8 +428,8 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Monte um treino apenas com questões de provas anteriores ou separe questões oficiais de inéditas. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
+          <h2 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Treine com provas anteriores. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
         <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar filtros</button>
       </div>
@@ -438,14 +438,14 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
     <div className={card}>
       <div className="flex items-center gap-2 font-bold"><Search size={18} className="shrink-0 text-violet-600" /> Buscar prova oficial FCC</div>
-      <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site busca o PDF oficial na FCC, lê as questões do seu edital com o gabarito oficial e incorpora ao acervo sozinho. Nada de baixar arquivo nem subir na mão.</p>
+      <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site importa a prova oficial da FCC.</p>
       {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
         <span className="relative mt-1 block">
-          <input type="text" inputMode="search" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
-            className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-10 text-sm text-slate-800" />
+          <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
+            className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-12 text-sm text-slate-800" />
           {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
-            className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}
+            className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}
         </span></label>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
@@ -468,8 +468,8 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       </div>
 
       <div className="mt-4 space-y-2.5" aria-live="polite">
-        {carregandoCat && !catalogo && <div aria-label="carregando catálogo" className="space-y-2">
-          <p className="text-sm font-medium text-slate-600">Carregando o catálogo de provas oficiais… se passar de 30 segundos, encerro a espera e mostro o erro com botão para tentar de novo.</p>
+        {carregandoCat && !catalogo && <div role="status" aria-label="carregando catálogo" className="space-y-2">
+          <p className="text-sm font-medium text-slate-600">Carregando provas oficiais…</p>
           {[0,1].map(i => <div key={i} className="h-10 animate-pulse rounded-xl bg-slate-100" />)}</div>}
         {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")} no catálogo importável{carregandoCat ? " · atualizando…" : ""} — catálogo é a lista de provas para importar, não o acervo já importado.</p>}
         {catalogo && provasFiltradas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
@@ -497,11 +497,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         <ul className="mt-3 space-y-2">
           {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
             <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
-            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="font-semibold text-violet-700 underline">Página oficial FCC</a></span>
+            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="inline-flex min-h-[44px] items-center px-1 font-semibold text-violet-700 underline">Página oficial FCC</a></span>
           </li>)}
         </ul>
       </div>}
-      <p className="mt-4 text-xs leading-5 text-slate-500">O catálogo é curado com provas oficiais públicas da FCC relevantes ao seu edital — não é uma busca infinita na internet. Prova nova entra quando o catálogo for atualizado.</p>
+      <p className="mt-4 text-xs leading-5 text-slate-500">Provas oficiais FCC do seu edital.</p>
     </div>
 
     <div className={card}>
@@ -569,7 +569,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-semibold ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>
         <Play size={18} /> Montar sessão com este filtro
       </button>
-      {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-sm text-amber-700">Nenhuma questão neste filtro. Afrouxe um dos filtros (por exemplo, volte o nível para “Todos”).</p>}
+      {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-sm text-amber-700">Nenhuma questão neste filtro.</p>}
     </div>
   </div>;
 }

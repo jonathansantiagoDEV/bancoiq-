@@ -141,12 +141,12 @@ button, input { font: inherit; }
    não classificada): cores distintas e legíveis nos dois temas */
 .selo-origem { display: inline-block; border-radius: 999px; border: 1px solid transparent;
   padding: 2px 10px; font-size: 11px; font-weight: 700; letter-spacing: .02em;
-  line-height: 1.5; white-space: nowrap; }
+  line-height: 1.5; max-width: 100%; overflow-wrap: anywhere; }
 .selo-origem-oficial { background: #1d4ed8; border-color: #1e40af; color: #fff; }
 .selo-origem-inedita { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
 .selo-origem-material { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
 .selo-origem-nao-classificada { background: #f1f5f9; border-color: #cbd5e1;
-  border-style: dashed; color: #64748b; }
+  border-style: dashed; color: #475569; }
 .dark .selo-origem-oficial { background: #2563eb; border-color: #3b82f6; color: #eff6ff; }
 .dark .selo-origem-inedita { background: #31245c; border-color: #6d28d9; color: #ddd6fe; }
 .dark .selo-origem-material { background: #453311; border-color: #b45309; color: #fde68a; }
@@ -1741,3 +1741,40 @@ textarea,select{min-height:44px;}
 input[type="checkbox"],input[type="radio"]{width:22px;height:22px;flex:none;cursor:pointer;}
 input[type="range"]{min-height:44px;cursor:pointer;}
 button[aria-label]:not(.absolute){min-width:44px;}
+
+/* v17.17w: campo com fonte menor que 16px faz o iPhone dar zoom
+   automatico ao tocar e deslocar a tela; no celular, 16px nos campos.
+   Desktop inalterado; bolinha e barra de grifo intocadas. */
+@media(max-width:639px){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]),
+  textarea,select{font-size:16px !important;}
+}
+
+/* v17.17w: campos de busca usam type=search (teclado/tecla certos no
+   celular), mas o X nativo duplicaria o botao limpar proprio da tela. */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;}
+
+/* v17.17w: link "pular para o conteudo" so aparece com foco de teclado;
+   sem ele, quem navega por Tab atravessa o menu inteiro a cada tela. */
+.pular-conteudo{position:absolute;left:-9999px;top:0;z-index:120;
+  display:inline-flex;align-items:center;min-height:44px;
+  padding:10px 18px;border-radius:999px;background:#7c3aed;color:#fff;
+  font-size:14px;font-weight:700;text-decoration:none;}
+.pular-conteudo:focus{left:12px;top:12px;}
+
+/* v17.17w: toque sem atraso de duplo-toque em links/resumos/rotulos
+   (botao fora de proposito: a bolinha arrastavel e botao e nao se mexe). */
+a,summary,label,select{touch-action:manipulation;}
+/* v17.17w: modo de cores forcadas (alto contraste do sistema): foco e
+   bordas de controle continuam visiveis quando o tema e substituido. */
+@media(forced-colors:active){
+  :focus-visible{outline:3px solid Highlight;outline-offset:2px;}
+  button,a,input,textarea,select,summary{border:1px solid ButtonText;}
+  .pular-conteudo{background:Canvas;color:LinkText;border:2px solid LinkText;}
+}
+
+/* v17.17w: a barra da tela fica fixa (sticky) no topo da area que rola;
+   sem scroll-padding-top, o foco de teclado e as ancoras nascem
+   escondidos atras dela. 72px = barra (56px) + respiro. */
+main.app-shell>.conteudo-app{scroll-padding-top:72px;}

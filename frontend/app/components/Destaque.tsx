@@ -551,6 +551,28 @@ export function FerramentaDestaque() {
     const { px, py, cor } = corDaPosicao(x, y, luz);
     setRodaPos({ x: px, y: py }); setCorCustom(cor);
   };
+  // Roda de cor pelo teclado: setas movem o ponto (Shift = passo maior),
+  // Home volta ao centro. Sem isso o role=slider era focável mas inútil.
+  const moverRodaTeclado = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const passo = e.shiftKey ? 12 : 4;
+    const delta: Record<string, [number, number]> = {
+      ArrowLeft: [-passo, 0], ArrowRight: [passo, 0],
+      ArrowUp: [0, -passo], ArrowDown: [0, passo],
+    };
+    if (e.key === "Home") {
+      e.preventDefault();
+      const { px, py, cor } = corDaPosicao(50, 50, luz);
+      setRodaPos({ x: px, y: py }); setCorCustom(cor);
+      return;
+    }
+    const d = delta[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const { px, py, cor } = corDaPosicao(
+      Math.min(100, Math.max(0, rodaPos.x + d[0])),
+      Math.min(100, Math.max(0, rodaPos.y + d[1])), luz);
+    setRodaPos({ x: px, y: py }); setCorCustom(cor);
+  };
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   useEffect(() => {
     if (!barra) { setNotaAberta(false); return; }
@@ -641,10 +663,14 @@ export function FerramentaDestaque() {
       className={`${popoverBase} w-[190px] max-w-[calc(100vw-16px)] cursor-default p-[10px]`}
       style={popoverEstilo}>
       <div role="slider" aria-label="Seletor de cor personalizada" tabIndex={0}
-        title="Clique ou arraste para gerar a cor"
+        aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={Math.round(Math.min(100, Math.hypot(rodaPos.x - 50, rodaPos.y - 50) * 2))}
+        aria-valuetext={`Cor ${corCustom}. Setas movem o ponto, Home volta ao centro.`}
+        title="Clique, arraste ou use as setas para gerar a cor"
+        onKeyDown={moverRodaTeclado}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
         onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
-        className="relative mx-auto h-[100px] w-[100px] cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18)]"
+        className="relative mx-auto h-[100px] w-[100px] cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18)] outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 focus:ring-offset-[#1E1B2E]"
         style={{ background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
         <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
           style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
@@ -655,8 +681,8 @@ export function FerramentaDestaque() {
         className="mt-1 min-h-[44px] w-full cursor-pointer accent-violet-500" />
       <div className="mt-2 flex items-center gap-1.5">
         <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: corCustom }} />
-        <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código hex da cor" spellCheck={false}
-          className="h-11 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-[11px] font-bold uppercase outline-none focus:border-violet-400"
+        <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código hex da cor" spellCheck={false} autoComplete="off" autoCapitalize="characters"
+          className="h-11 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-[11px] font-bold uppercase outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
           style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
         <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)}
           onClick={() => aplicarDestaque(corCustom.toLowerCase())}
@@ -669,7 +695,7 @@ export function FerramentaDestaque() {
       style={popoverEstilo}>
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Seu comentário sobre este trecho…" aria-label="Comentário do trecho"
-        className="w-full min-w-0 resize-none rounded-md border bg-transparent p-2 text-xs outline-none focus:border-violet-400"
+        className="w-full min-w-0 resize-none rounded-md border bg-transparent p-2 text-xs outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
         style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
       <button type="button"
         className="mt-1.5 flex h-11 w-full items-center justify-center rounded-md bg-violet-600 text-xs font-bold text-white transition hover:bg-violet-500"
@@ -751,8 +777,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
   };
   const corpo = aberto && <div className={modoIcone ? "p-3" : "border-t border-slate-100 p-3"}>
       <div className="flex flex-wrap items-center gap-2">
-        <input value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
-          className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400" />
+        <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
+          className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
         {historico.length > 0 && <button type="button" onClick={desfazer}
           className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700">↩ Desfazer</button>}
       </div>
@@ -789,7 +815,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
                 {x.nota && editandoNota !== x.grupo && <div className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">✎ {x.nota}</div>}
                 {editandoNota === x.grupo && <div className="mt-1">
                   <textarea value={notaTxt} onChange={e => setNotaTxt(e.target.value)} rows={2} autoFocus
-                    aria-label="Editar nota" className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none" />
+                    aria-label="Editar nota" className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
                   <div className="mt-1 flex gap-1.5">
                     <button type="button" className="min-h-[44px] rounded-full bg-blue-600 px-3 text-sm font-bold text-white"
                       onClick={() => { salvarNotaGrupo(x.grupo, notaTxt.trim()); setEditandoNota(null); }}>Salvar nota</button>
@@ -958,7 +984,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
           setMsg(n ? `${n} ${n===1?'ocorrência destacada':'ocorrências destacadas'}. Desfazer volta atrás.`
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
-        <input value={termo} onChange={e => setTermo(e.target.value)} autoFocus
+        <input type="search" enterKeyHint="search" autoComplete="off" value={termo} onChange={e => setTermo(e.target.value)} autoFocus
           placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"
           className="h-11 min-w-0 flex-1 rounded-lg bg-white/10 px-2.5 text-sm text-violet-50 outline-none ring-1 ring-white/15 placeholder:text-violet-200/50 focus:ring-violet-300" />
         <button type="submit" className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-3 bg-violet-600 px-2.5 text-[13px] font-bold text-white">
@@ -1180,16 +1206,16 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         onChange={e => setEditor({ ...editor, texto: e.target.value })}
         placeholder={editor.tipo === "nota" ? "Escreva a nota…" : "Escreva sua anotação…"}
         aria-label={`Texto da ${ROTULO_TIPO[editor.tipo].toLowerCase()}`}
-        className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400" />
+        className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
       <div className="mt-1.5 flex gap-1.5">
         <button type="button" onClick={salvarEditor}
-          className="min-h-[42px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white">
+          className="min-h-[44px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white">
           {editor.texto.trim() ? "Salvar" : editor.id ? "Apagar" : "Cancelar"}</button>
         {editor.id && <button type="button"
           onClick={() => { aplicarMudanca([], [editor.id!]); setEditor(null); }}
-          className="min-h-[42px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
+          className="min-h-[44px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
         <button type="button" onClick={() => setEditor(null)} aria-label="Fechar editor"
-          className="min-h-[42px] rounded-full px-3 text-sm font-bold text-slate-500 hover:bg-slate-100">✕</button>
+          className="min-h-[44px] rounded-full px-3 text-sm font-bold text-slate-500 hover:bg-slate-100">✕</button>
       </div>
     </div>; })()}
   </div>;

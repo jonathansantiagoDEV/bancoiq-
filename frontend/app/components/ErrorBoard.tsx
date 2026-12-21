@@ -85,7 +85,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   return <>
     <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="titulo-conteudo flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="shrink-0 text-red-600" /> Quadro de erros</h1>
+        <h2 className="titulo-conteudo flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="shrink-0 text-red-600" /> Quadro de erros</h2>
         <button onClick={() => { load(); setRefreshKey(k => k + 1); }} aria-label="Atualizar quadro e revisão" className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
       </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{fmtMilhar(totalErrQ)} {plural(totalErrQ,"questão","questões")} com erro, {fmtMilhar(totalOpen)} ainda {plural(totalOpen,"errada","erradas")} na última tentativa.</b>}</p>
@@ -94,8 +94,8 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
       </div>
     </div>
 
-    {error && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{error}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-    {!data && !error && <div className={card} aria-label="carregando quadro de erros"><p className="text-sm font-medium text-slate-600">Carregando seus erros… se passar de 25 segundos, mostro o erro com botão para tentar de novo.</p><div className="mt-3 space-y-2">{[0,1].map(i => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}</div></div>}
+    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{error}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+    {!data && !error && <div className={card} role="status" aria-label="carregando quadro de erros"><p className="text-sm font-medium text-slate-600">Carregando seus erros…</p><div className="mt-3 space-y-2">{[0,1].map(i => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}</div></div>}
 
     <RevisaoHoje key={refreshKey} api={api} authToken={authToken} onRevisar={onRedo} ocultarAtualizar />
 
@@ -105,9 +105,9 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
     </div>}
 
     {data && (tab === "assuntos" || (data.topics.length === 0 && data.notebooks.length === 0)) && <div className={card}>
-      {data.topics.length === 0 ? <p className="text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — bom sinal ou pouca prática. Responda questões e os assuntos em que você errar aparecem aqui, do mais crítico ao mais leve.</p> : <>
+      {data.topics.length === 0 ? <p className="text-sm leading-6 text-slate-600">Nenhum erro ainda.</p> : <>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <input type="search" value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }}
+          <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }}
             placeholder="Buscar assunto ou disciplina" aria-label="Buscar assunto ou disciplina"
             className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
           {busca && <button onClick={() => { setBusca(""); setLimite(30); }}
@@ -135,7 +135,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
     </div>}
 
     {data && tab === "cadernos" && !notebook && !(data.topics.length === 0 && data.notebooks.length === 0) && <div className={card}>
-      {data.notebooks.length === 0 ? <p className="text-sm text-slate-500">Nenhum erro registrado ainda. Quando você errar uma questão, ela entra automaticamente no caderno da disciplina.</p> :
+      {data.notebooks.length === 0 ? <p className="text-sm text-slate-500">Nenhum erro ainda.</p> :
         <div className="grid gap-3 sm:grid-cols-2">{data.notebooks.map(n => <button key={n.subject} onClick={() => { setOpenSubject(n.subject); setTopicFilter(null); }} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-violet-400 hover:bg-violet-50">
           <div className="flex items-center gap-2 break-words text-sm font-bold text-slate-800"><NotebookPen size={16} className="shrink-0 text-violet-700" /> {rotuloAssunto(n.subject)}</div>
           <div className="mt-2 text-xs text-slate-600">{fmtMilhar(n.total_questions)} {plural(n.total_questions,"questão errada","questões erradas")}</div>
@@ -149,7 +149,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         <div className="min-w-0"><div className="flex items-center gap-2 break-words text-lg font-bold"><NotebookPen size={18} className="shrink-0 text-violet-600" /> Caderno de erros · {rotuloAssunto(notebook.subject)}</div>
           {topicFilter && <div className="mt-1 text-xs text-slate-600">Assunto: <b>{rotuloAssunto(topicFilter)}</b> <button className="ml-2 underline" onClick={() => setTopicFilter(null)}>ver todos</button></div>}</div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Só as que ainda erro</label>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Só as que ainda erro</label>
           <button disabled={!items.length} onClick={() => onRedo(items.map(i => i.id), `Caderno de erros · ${rotuloAssunto(notebook.subject)}`)} className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${items.length ? "bg-violet-600 text-white hover:bg-violet-700" : "cursor-not-allowed bg-slate-200 text-slate-500"}`}><RotateCcw size={16} /> Refazer ({fmtMilhar(items.length)})</button>
         </div>
       </div>
@@ -157,7 +157,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         {items.length === 0 && <p className="py-3 text-sm text-slate-500">Nenhuma questão com este filtro.</p>}
         {items.map(q => { const lv = levelOf[notebook.subject + "||" + q.topic] || "red"; const L = LEVELS[lv]; return (
           <div key={q.id} className="flex flex-wrap items-start gap-3 py-3">
-            <span className="w-10 shrink-0 text-xs font-bold text-slate-400">#{q.source_question_number || q.id}</span>
+            <span className="w-10 shrink-0 text-xs font-bold text-slate-600">#{q.source_question_number || q.id}</span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${L.badge}`}>{L.label}</span><SeloOrigem questao={q} /><span className="min-w-0 break-words text-xs font-semibold text-slate-600">{rotuloAssunto(q.topic)}</span></div>
               <div className="mt-1 line-clamp-3 break-words text-sm leading-6 text-slate-800" title={q.statement}>{q.statement}</div>

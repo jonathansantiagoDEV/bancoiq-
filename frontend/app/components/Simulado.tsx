@@ -143,6 +143,12 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     loadHistorico();
   }, [url, headers, loadHistorico, onEntregue]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!confirmEntregar && !confirmAbandonar) return;
+    const k = (e: KeyboardEvent) => { if (e.key !== "Escape" || busy) return; setConfirmEntregar(false); setConfirmAbandonar(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [confirmEntregar, confirmAbandonar, busy]);
 
   const emProva = simulado?.status === "em_andamento";
   // Cronômetro regressivo pelo prazo gravado no servidor.
@@ -243,7 +249,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   };
 
   const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
-  if (carregando) return <div className={card} aria-label="carregando simulado">
+  if (carregando) return <div className={card} role="status" aria-label="carregando simulado">
     <div className="h-3.5 w-44 max-w-full animate-pulse rounded bg-slate-200" />
     <div className="mt-2.5 h-3.5 w-64 max-w-full animate-pulse rounded bg-slate-200" />
     <p className="mt-3 text-sm text-slate-500">Carregando seu simulado…</p>
@@ -268,7 +274,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       </div>
     </div>
     {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
-      <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
         <h3 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">As respostas marcadas serão descartadas e nada fica registrado no seu estudo.</p>
         {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
@@ -314,14 +320,14 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           {fontes ? <> ({fontes})</> : ""}{typeof comp.nao_respondidas === "number" ? <>, {comp.nao_respondidas} que você ainda não tinha respondido</> : ""}.
           {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
           {(comp.total ?? (r.total_gerais + r.total_especificos)) !== TOTAL_QUESTOES
-            && <> Esta prova foi montada no formato anterior; as próximas são de 60 questões em 3 horas, como no edital.</>}
+            && <> Formato anterior. As próximas: 60 questões, 3 horas.</>}
           {" "}As respostas ficam registradas no seu estudo: estatísticas por assunto e erros na revisão espaçada. Como visitante, esse registro fica neste navegador.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           {r.erros.length > 0 && <button onClick={() => onRevisarErros(r.erros.map(e => e.id), "Erros do simulado")}
             className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">
             Revisar erros ({r.erros.length})</button>}
-          <button onClick={() => setVerErros(v => !v)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <button onClick={() => setVerErros(v => !v)} aria-expanded={verErros} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {verErros ? "Ocultar gabarito comentado" : "Ver gabarito comentado dos erros"}</button>
           <button onClick={iniciar} disabled={busy} className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             {busy ? "Montando…" : "Novo simulado"}</button>
@@ -414,7 +420,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           <div className="mt-1 break-words font-mono text-lg font-extrabold min-[400px]:text-2xl sm:text-3xl">{hms(restante)}</div>
         </div>
         <div className={card}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
-          <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-400">/{questoes.length}</span></div>
+          <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-600">/{questoes.length}</span></div>
           <div className="text-xs text-slate-500">{emBranco} em branco · {marcadas} {plural(marcadas,"marcada","marcadas")}</div></div>
         <button onClick={() => setConfirmEntregar(true)} disabled={busy}
           className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-emerald-600 p-4 font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
@@ -454,13 +460,13 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{q.contexto}</p>
           </div>}
         {enunciado
-          ? <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{enunciado}</h1>
+          ? <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{enunciado}</h2>
           : <>
             <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
               O texto-base desta questão não veio no cadastro dela. Responda pelo que as alternativas
               permitem concluir — ou marque para revisar e siga para a próxima, sem travar a prova.</div>
-            <h1 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">
-              Assinale a alternativa correta.</h1>
+            <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">
+              Assinale a alternativa correta.</h2>
           </>}
         {(() => { const pendente = q.ordem in pendentes ? pendentes[q.ordem] : q.resposta;
           const jaConfirmada = pendente === q.resposta;
@@ -479,7 +485,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           rotulo={jaConfirmada ? (q.resposta ? `Resposta ${q.resposta} confirmada` : "Confirmar resposta")
             : pendente ? `Confirmar resposta ${pendente}` : "Confirmar em branco"}
           onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }} />
-        <p className="mt-3 text-xs text-slate-400">Vale só no Confirmar. Sem correção durante a prova.</p>
+        <p className="mt-3 text-xs text-slate-600">Vale só no Confirmar. Sem correção durante a prova.</p>
           </>; })()}
         <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
           <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
@@ -499,7 +505,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
                 <Flag size={16} /> Entregar prova</button>}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-          <span className="text-xs text-slate-400">Suas respostas são salvas automaticamente. Se sair, a prova continua aqui para retomar — mas o relógio não para. Como visitante, a retomada é neste navegador.</span>
+          <span className="text-xs text-slate-600">Respostas salvas. O relógio não para.</span>
           <button onClick={() => setConfirmAbandonar(true)}
             className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:underline">
             <Trash2 size={14} /> Abandonar simulado</button>
@@ -507,7 +513,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       </div>
 
       {confirmEntregar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
-        <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label="Entregar a prova?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h3>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
@@ -522,7 +528,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           </div>
         </div></div>}
       {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
-        <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
           <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h3>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
@@ -544,7 +550,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     <div className={`${card} sm:p-6`}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-700">
         <AlarmClock size={16} className="shrink-0" /> Simulado estilo prova{concurso ? ` · ${[concurso.nome, concurso.cargo].filter(Boolean).join(" ")}${concurso.banca ? ` (${concurso.banca})` : ""}` : ""}</div>
-      <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h1>
+      <h2 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Gerais · 20 questões · peso 1</div>
           <p className="mt-1 text-sm leading-6 text-slate-600">{concurso?.materias?.length ? concurso.materias.slice(0, 3).join(", ") : "Conhecimentos gerais do seu edital"}. Vale até 20 pontos.</p></div>
@@ -552,8 +558,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           <p className="mt-1 text-sm leading-6 text-slate-600">{(concurso?.materias?.length ?? 0) > 3 ? concurso!.materias.slice(3).join(", ") : "Conhecimentos específicos do seu edital"}. Vale até 80 pontos.</p></div>
       </div>
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-600">
-        <li>Sem correção durante a prova e sem pausa no relógio — igual ao dia real. Ao zerar o tempo, entrega sozinho.</li>
-        <li>Questão em branco conta como erro. Você pode marcar para revisar e trocar resposta até entregar.</li>
+        <li>Sem correção e sem pausa.</li>
+        <li>Em branco conta como erro.</li>
         <li>A montagem prioriza <b>questões oficiais da banca</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
         <li>Erros vão para a revisão. Com conta, seu progresso acompanha você.</li>
       </ul>

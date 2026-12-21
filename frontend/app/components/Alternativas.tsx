@@ -84,18 +84,18 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
         <div role="button" data-anotacao-ancora={ancora?.(letra)}
           aria-pressed={isMarcada}
           aria-disabled={bloqueado || undefined}
-          aria-label={cortada ? `Alternativa ${letra} eliminada. Toque para restaurar` : `Marcar alternativa ${letra}. Duplo clique numa palavra para destacar o texto sem responder`}
           title="Clique para marcar · duplo clique numa palavra para destacar sem responder"
           tabIndex={bloqueado ? -1 : 0}
           onClick={clicar(letra, cortada)}
           onDoubleClick={duploClique(letra)}
           onKeyDown={tecla(letra, cortada)}
           className={`flex w-full min-w-0 items-start gap-3 rounded-xl border py-3 pl-[52px] pr-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
+          <span className="sr-only">{resultado ? `Alternativa ${letra}${isRight ? ", gabarito" : ""}${isMine ? ", sua resposta" : ""}:` : cortada ? `Alternativa ${letra} eliminada, toque para restaurar:` : `Marcar alternativa ${letra}:`}</span>
+          <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
           <span className={`min-w-0 flex-1 cursor-text select-text break-words pt-1 text-sm leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
           {cortada && !resultado && <span className="ml-auto mt-1 shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">eliminada</span>}
-          {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} /> Gabarito</span>}
-          {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} /> Sua resposta</span>}
+          {resultado && isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} aria-hidden /> Gabarito</span>}
+          {resultado && isMine && !isRight && <span className="ml-auto mt-1 flex shrink-0 items-center gap-1 text-[11px] font-bold text-red-700"><XCircle size={16} aria-hidden /> Sua resposta</span>}
         </div>
         {<button type="button" disabled={!!bloqueado}
           aria-pressed={cortada}

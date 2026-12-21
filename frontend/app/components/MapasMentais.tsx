@@ -102,6 +102,12 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
   }, [api, headers]);
 
   useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => {
+    if (!confirmarExcluir && !aberto) return;
+    const k = (e: KeyboardEvent) => { if (e.key !== "Escape") return; if (confirmarExcluir) { if (!excluindo) setConfirmarExcluir(null); } else setAberto(null); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [confirmarExcluir, aberto, excluindo]);
   useEffect(() => () => { Object.values(urlsRef.current).forEach(u => URL.revokeObjectURL(u)); }, []);
 
   const urlDoMapa = useCallback(async (m: Mapa): Promise<string> => {
@@ -265,10 +271,10 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           <label role="button" tabIndex={enviando?-1:0} aria-label="Escolher imagem ou PDF do mapa mental" aria-disabled={enviando||undefined} onKeyDown={e=>{if(!enviando&&(e.key==="Enter"||e.key===" ")){e.preventDefault();inputRef.current?.click();}}} className={`mt-3 block rounded-xl border border-slate-200 bg-white p-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${enviando ? "pointer-events-none opacity-50" : "cursor-pointer hover:border-blue-400"}`}>
             <FileImage className="mx-auto text-slate-400" />
             <span className="mt-2 block break-words text-sm font-semibold text-slate-700">{arquivo ? nomeLimpo(arquivo.name) : "Toque para escolher a imagem ou o PDF do mapa"}</span>
-            {arquivo && <span className="mt-0.5 block text-xs text-slate-400">{tamanhoTexto(arquivo.size)}</span>}
+            {arquivo && <span className="mt-0.5 block text-xs text-slate-600">{tamanhoTexto(arquivo.size)}</span>}
             <input ref={inputRef} type="file" className="hidden" disabled={enviando}
               accept="image/*,.pdf,.heic,.heif,.avif,.svg,.bmp,.tif,.tiff,.ico"
-              onChange={e => escolher(e.target.files?.[0] || null)} />
+              onChange={e => { escolher(e.target.files?.[0] || null); e.target.value = ""; }} />
           </label>
           {arquivo && <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <input type="text" value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={160}
@@ -292,7 +298,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         </div>}
 
         {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{erro}</span><button onClick={carregar} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-        {mapas === null && !erro && <div aria-label="carregando mapas" className="py-2">
+        {mapas === null && !erro && <div role="status" aria-label="carregando mapas" className="py-2">
           <p className="text-sm font-medium text-slate-600">Carregando seus mapas…</p>
           <div className="mt-2.5 h-3 w-40 max-w-full animate-pulse rounded bg-slate-200" /></div>}
 
@@ -311,10 +317,10 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
           {variante === "biblioteca" && <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="text" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar mapa pelo título" placeholder="Buscar mapa pelo título…"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-slate-800" />
+              <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar mapa pelo título" placeholder="Buscar mapa pelo título…"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-12 text-sm text-slate-800" />
               {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca"
-                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700"><X size={15} /></button>}
+                className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700"><X size={15} /></button>}
             </label>
             <select value={filtroDisc} onChange={e => setFiltroDisc(e.target.value)} aria-label="Filtrar por disciplina"
               className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
@@ -329,7 +335,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
             {grade(sugeridos, true)}
           </div>}
           {demais.length > 0 && <div className="space-y-2">
-            {variante === "revisao" && sugeridos.length > 0 && <div className="text-xs font-bold uppercase tracking-wide text-slate-400">Outros mapas</div>}
+            {variante === "revisao" && sugeridos.length > 0 && <div className="text-xs font-bold uppercase tracking-wide text-slate-600">Outros mapas</div>}
             {grade(demais)}
           </div>}
           {visiveis.length === 0 && <p className="py-4 text-center text-sm text-slate-500">Nenhum mapa com esse filtro. <button onClick={() => { setBusca(""); setFiltroDisc("todas"); }} className="font-bold text-blue-700 underline">Limpar busca e filtro</button> para ver todos.</p>}
@@ -345,7 +351,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
         </div>
         {!ehPdf(aberto) && <>
           <button onClick={() => setZoom(z => Math.max(0.5, +(z - 0.25).toFixed(2)))} aria-label="Diminuir zoom" className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Minus size={18} /></button>
-          <span className="w-12 text-center text-xs font-semibold">{Math.round(zoom * 100)}%</span>
+          <span className="w-12 text-center text-xs font-semibold" role="status" aria-label={`Zoom em ${Math.round(zoom * 100)} por cento`}>{Math.round(zoom * 100)}%</span>
           <button onClick={() => setZoom(z => Math.min(4, +(z + 0.25).toFixed(2)))} aria-label="Aumentar zoom" className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Plus size={18} /></button>
         </>}
         <button onClick={() => baixar(aberto)} title="Baixar original" aria-label="Baixar original" className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Download size={18} /></button>
@@ -353,7 +359,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-3 pb-4 sm:px-5">
         {!urls[aberto.id]
-          ? <p className="grid h-full place-items-center text-sm text-slate-300">Abrindo mapa…</p>
+          ? <p role="status" className="grid h-full place-items-center text-sm text-slate-300">Abrindo mapa…</p>
           : ehPdf(aberto)
             ? <div className="mx-auto flex h-full max-w-4xl flex-col gap-3">
                 <iframe title={aberto.titulo} src={urls[aberto.id]} className="min-h-[70vh] w-full flex-1 rounded-xl bg-white" />
@@ -372,11 +378,11 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
                     className="rounded-xl bg-white shadow-xl" style={{ width: `${zoom * 100}%`, maxWidth: zoom === 1 ? "min(1100px, 100%)" : "none" }} />
                 </div>}
       </div>
-      {!ehPdf(aberto) && !ehHeic(aberto) && <p className="pb-3 text-center text-[11px] text-slate-400">Use + e − ou toque duas vezes na imagem para dar zoom; arraste para navegar.</p>}
+      {!ehPdf(aberto) && !ehHeic(aberto) && <p className="pb-3 text-center text-[11px] text-slate-300">Use + e − ou toque duas vezes na imagem para dar zoom; arraste para navegar.</p>}
     </div>}
 
     {confirmarExcluir && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmarExcluir(null)}>
-      <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Excluir este mapa?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
         <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
         <h3 className="mt-4 text-center text-lg font-bold text-slate-900">Excluir este mapa?</h3>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">“{tituloMapa(confirmarExcluir)}” sai dos seus mapas para sempre. As questões e o progresso não são afetados.</p>
