@@ -760,7 +760,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           {telaInteira ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
       <div ref={textRef} style={{ fontSize: `${(16 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
-        <div className="relative min-h-full w-full px-4 py-3 pr-5 sm:px-6 sm:pr-8">
+        <div className="relative min-h-full w-full px-4 py-3 pr-7 sm:px-6 sm:pr-10">
         {shown.length === 0 && <div role="status" className="py-8 text-center">
           <p className="font-semibold text-slate-700">Nenhum trecho encontrado{term ? <> para “{term}”</> : ""} nesta lei.</p>
           <p className="mt-1 text-sm text-slate-500">Confira a grafia ou limpe a busca para ver o texto todo.</p>
@@ -770,7 +770,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
           {header && <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-blue-600">{header}</div>}
           <p id={`ln-${i}`} style={{ marginBottom: 14, ...(coresLinha.has(i) ? { borderLeft: `3px solid ${coresLinha.get(i)}`, paddingLeft: 12, marginLeft: -15 } : {}) }} className={`${isHead(l) ? "mt-4 font-semibold text-slate-900" : "text-slate-700"} ${a && selected.has(a.id) ? "rounded-md bg-blue-50 px-1" : ""} ${linhaDestacada === i ? "rounded-md bg-amber-200 px-1 ring-2 ring-amber-400" : ""}`}>
-          {a && <input type="checkbox" title={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} aria-label={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-4 w-4 cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-30 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p></div>; })}
+          {a && <input type="checkbox" title={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} aria-label={`Incluir no PDF — ${a.label.startsWith("ADCT") ? a.label : `Art. ${a.label}`}`} checked={selected.has(a.id)} onChange={() => toggleArt(a.label, a.id)} className={`mr-2 h-[22px] w-[22px] cursor-pointer align-middle accent-blue-600 transition-opacity ${selected.has(a.id) ? "opacity-100" : "opacity-60 hover:opacity-100"}`} />}<TextoDestaque scope={`lei:${law.key}:${i}`} text={l} rotulo={law.title} /></p></div>; })}
         <CamadaAnotacoes superficie={`lei:${law.key}:superficie`} rotulo={law.title}/>
         </div>
       </div>
