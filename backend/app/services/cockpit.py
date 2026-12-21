@@ -58,6 +58,25 @@ def _fora_dpe(preset: str, disciplina: str | None) -> bool:
     return preset == "dpe-pb" and curadoria.fora_do_edital_dpe(disciplina)
 
 
+# Edital DPE-PB Técnico sem especialidade: 3 matérias de Conhecimentos
+# Gerais + 6 blocos de Conhecimentos Específicos = 9 matérias/blocos.
+# Os grupos vulneráveis são UM bloco; os cinco nomes seguem como
+# subtemas internos de classificação (tópicos/questões não mudam),
+# só a apresentação/contagem por disciplina usa o bloco único.
+BLOCO_VULNERAVEIS_DPE = "Direito da Criança, do Adolescente, do Idoso, da Pessoa com Deficiência, da Mulher e da Pessoa em Situação de Rua"
+SUBTEMAS_VULNERAVEIS_DPE = {
+    "Direito da Criança e do Adolescente", "Direito do Idoso",
+    "Direito da Pessoa com Deficiência", "Direito da Mulher",
+    "Direito da Pessoa em Situação de Rua",
+}
+
+
+def _disciplina_edital(preset: str, disciplina: str) -> str:
+    if preset == "dpe-pb" and disciplina in SUBTEMAS_VULNERAVEIS_DPE:
+        return BLOCO_VULNERAVEIS_DPE
+    return disciplina
+
+
 def _owners(db, dono):
     from . import banco as _banco
     return _banco.owners_visiveis(db, dono)
@@ -271,6 +290,7 @@ def _topico_out(t: dict, agora: datetime) -> dict:
 
 def listar_topicos(db: Session, dono: str, agora=None, preset: str | None = None) -> dict:
     agora = _agora(agora)
+    preset = preset_efetivo(db, dono, preset)
     topicos = _dados_topicos(db, dono, agora, preset)
     lista = [_topico_out(t, agora) for t in topicos.values()]
     # fracos primeiro; sem dados por último; desempate por mais questões
@@ -278,8 +298,8 @@ def listar_topicos(db: Session, dono: str, agora=None, preset: str | None = None
                               x["score"] if x["score"] is not None else 0,
                               -x["questoes"], x["disciplina"], x["topico"]))
     disciplinas = []
-    for disciplina in sorted({x["disciplina"] for x in lista}):
-        itens = [x for x in lista if x["disciplina"] == disciplina]
+    for disciplina in sorted({_disciplina_edital(preset, x["disciplina"]) for x in lista}):
+        itens = [x for x in lista if _disciplina_edital(preset, x["disciplina"]) == disciplina]
         com_score = [x["score"] for x in itens if x["score"] is not None]
         classificados = [x for x in itens if not x["a_classificar"]]
         disciplinas.append({
@@ -654,8 +674,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                                ItemRevisao.concluido.isnot(True),
                                ItemRevisao.vencimento <= agora).count())
     disciplinas = []
-    for disciplina in sorted({o["disciplina"] for o in outs.values()}):
-        itens_d = [o for o in outs.values() if o["disciplina"] == disciplina]
+    for disciplina in sorted({_disciplina_edital(preset, o["disciplina"]) for o in outs.values()}):
+        itens_d = [o for o in outs.values() if _disciplina_edital(preset, o["disciplina"]) == disciplina]
         com_score = [o["score"] for o in itens_d if o["score"] is not None]
         disciplinas.append({
             "disciplina": disciplina,
@@ -691,7 +711,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         },
         "data": agora_local.date().isoformat(),
         "disciplina_do_dia": disciplina_dia,
-        "meta_minutos": None,  # sem meta definida no servidor; o cliente usa a meta do aluno ou nenhuma "total_estimado": total,
+        "meta_minutos": None,  # sem meta definida no servidor; o cliente usa a meta do aluno ou nenhuma
+        "total_estimado": total,
         "revisoes_vencidas": fila_revisao["vencidas"],
         "proxima_revisao": fila_revisao["proxima"],
         "itens": fila_final,

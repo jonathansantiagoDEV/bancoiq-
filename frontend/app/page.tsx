@@ -22,7 +22,7 @@ import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
-import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
+import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, rotuloConcurso, materiaDoDiaGenerica, disciplinaEditalDpe, materiasEditalDpe, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
@@ -309,8 +309,13 @@ export default function Home() {
  const [concurso,setConcurso] = useState<Concurso|null>(null);
  const [concursoAberto,setConcursoAberto] = useState(false);
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
- const EDITAL = useMemo(()=>[...((concurso?.materias?.length?concurso.materias:MATERIAS_GENERICAS)),"A classificar"],[concurso]);
  const presetAtual = concurso?.preset || "";
+ // Escopo do edital DPE-PB: 9 matérias/blocos (vulneráveis = bloco único,
+ // subtemas internos de classificação não viram disciplina na tela).
+ const EDITAL = useMemo(()=>[...(concurso?.materias?.length
+   ? (presetAtual==="dpe-pb" ? materiasEditalDpe(concurso.materias) : concurso.materias)
+   : MATERIAS_GENERICAS),"A classificar"],[concurso,presetAtual]);
+ const disciplinaTela = (nome:string)=>presetAtual==="dpe-pb" ? disciplinaEditalDpe(nome) : nome;
  const ehForaEditalDpe = (s:string)=>presetAtual==="dpe-pb"
    && (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="direito previdenciario";
  const [authModal,setAuthModal] = useState(false);
@@ -510,14 +515,14 @@ export default function Home() {
    [baseBruta,presetAtual]); // eslint-disable-line
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
- const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>x.subject))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL]);
+ const subjects = useMemo(()=>{ const extra=Array.from(new Set(byFile.map(x=>disciplinaTela(x.subject)))).filter(s=>!EDITAL.includes(s)).sort(); return [...EDITAL, ...extra]; },[byFile,EDITAL,presetAtual]); // eslint-disable-line
  const semAssunto = (x:Question) => {
    const norm = (v:string) => (v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
    const sem = ["","a classificar","nao classificado","nao classificada","sem classificacao","sem assunto","sem topico","geral","outros","outras","diversos"];
    return sem.includes(norm(x.subject)) || sem.includes(norm(x.topic)) || norm(x.topic)===norm(x.subject);
  };
- const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
- const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
+ const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>disciplinaTela(x.subject)===s).length;
+ const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>disciplinaTela(x.subject)===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
  const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);

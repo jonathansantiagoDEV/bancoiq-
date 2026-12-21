@@ -6,7 +6,7 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 // e ao sair da conta. Textos próprios, foco por enquanto na DPE-PB
 // (Técnico da Defensoria, banca FCC) e tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
-// Cada card diz o que a FCC cobra na disciplina — nada de legenda repetida.
+// 9 matérias/blocos do edital (3 gerais + 6 específicos). Cada card diz o que a FCC cobra na matéria — nada de legenda repetida.
 const DISCIPLINAS = [
   ["Língua Portuguesa", "Interpretação, crase, concordância e regência. Sugestão: 30 min por dia, no seu ritmo."],
   ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
@@ -16,11 +16,7 @@ const DISCIPLINAS = [
   ["Direito Constitucional", "Art. 5º, organização do Estado e competências."],
   ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
   ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
-  ["Direito da Criança e do Adolescente", "ECA: proteção, medidas e prazos que a FCC cobra."],
-  ["Direito do Idoso", "Prioridades, direitos e prazos do Estatuto do Idoso."],
-  ["Direito da Pessoa com Deficiência", "LBI: acessibilidade, inclusão e direitos."],
-  ["Direito da Mulher", "Lei Maria da Penha e proteção integral."],
-  ["Direito da Pessoa em Situação de Rua", "Política nacional e atendimento humanizado."],
+  ["Direito da Criança, do Adolescente, do Idoso, da Pessoa com Deficiência, da Mulher e da Pessoa em Situação de Rua", "Bloco único do edital: ECA, Estatuto do Idoso, LBI, Lei Maria da Penha e política para a população em situação de rua, organizados por subtema dentro do app."],
 ] as const;
 
 const ROTA = [
@@ -129,7 +125,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, nas <b className="text-white">13 disciplinas</b> do edital; dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar, sem número congelado aqui fora.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, nas <b className="text-white">9 matérias do edital</b> (3 de Conhecimentos Gerais + 6 blocos de Conhecimentos Específicos); dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar, sem número congelado aqui fora.
         </p>}
       </div>
 
@@ -177,8 +173,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length}{" "}disciplinas do edital DPE-PB</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Nomes idênticos aos do edital e aos do app. Material de outras bancas ou disciplinas fora do edital fica fora das telas e contagens do aluno DPE-PB — nunca disfarçado de matéria da prova.</p>
+      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length}{" "}matérias do edital DPE-PB</h2>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">São 3 matérias de Conhecimentos Gerais (Português, Legislação da Defensoria e Conhecimentos Jurídicos e Institucionais) e 6 blocos de Conhecimentos Específicos. Os direitos da criança/adolescente, do idoso, da pessoa com deficiência, da mulher e da pessoa em situação de rua formam um bloco único do edital, com subtemas internos no app. Material de outras bancas ou disciplinas fora do edital fica fora das telas e contagens do aluno DPE-PB — nunca disfarçado de matéria da prova.</p>
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">

@@ -6,15 +6,31 @@ export type Concurso = {
   materias: string[]; preset?: string;
 };
 
+// Edital DPE-PB Técnico sem especialidade: 3 matérias de Conhecimentos
+// Gerais + 6 blocos de Conhecimentos Específicos = 9 matérias/blocos.
+// Os grupos vulneráveis são UM bloco do edital; os cinco nomes abaixo
+// seguem existindo só como subtemas internos de classificação do acervo.
+export const BLOCO_VULNERAVEIS_DPE = "Direito da Criança, do Adolescente, do Idoso, da Pessoa com Deficiência, da Mulher e da Pessoa em Situação de Rua";
+export const SUBTEMAS_VULNERAVEIS_DPE = [
+  "Direito da Criança e do Adolescente", "Direito do Idoso",
+  "Direito da Pessoa com Deficiência", "Direito da Mulher",
+  "Direito da Pessoa em Situação de Rua",
+];
 export const MATERIAS_DPE = [
   "Língua Portuguesa", "Legislação da Defensoria",
   "Conhecimentos Jurídicos e Institucionais",
   "Administração Pública Aplicada às Defensorias", "Direito do Consumidor",
   "Direito Constitucional", "Direito Administrativo", "Direitos Humanos",
-  "Direito da Criança e do Adolescente", "Direito do Idoso",
-  "Direito da Pessoa com Deficiência", "Direito da Mulher",
-  "Direito da Pessoa em Situação de Rua",
+  BLOCO_VULNERAVEIS_DPE,
 ];
+/** Nome de apresentação no escopo do edital: subtema vulnerável conta
+ *  dentro do bloco único; qualquer outro nome passa intacto. */
+export const disciplinaEditalDpe = (nome: string) =>
+  SUBTEMAS_VULNERAVEIS_DPE.includes(nome) ? BLOCO_VULNERAVEIS_DPE : nome;
+/** Lista de matérias no escopo do edital (conta antiga salva com os 13
+ *  nomes fatiados volta a 9, sem apagar a configuração salva). */
+export const materiasEditalDpe = (lista: string[]) =>
+  [...new Set((lista || []).filter(Boolean).map(disciplinaEditalDpe))];
 
 export const CONCURSO_DPE: Concurso = {
   nome: "DPE-PB", cargo: "Técnico da Defensoria", banca: "FCC",
