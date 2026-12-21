@@ -2,7 +2,7 @@
 
 O texto NÃO é digitado aqui: é baixado da fonte oficial (Planalto) pelo servidor, guardado no banco
 e atualizado sob demanda. Assim a lei seca é sempre a versão compilada vigente no site oficial.
-Normas estaduais (PB) não têm URL fixa aqui: use PUT /lei-seca/{key} para informar o link ou colar o texto.
+Normas estaduais (PB) têm URL oficial fixa abaixo (ALPB/SAPL/TCE-PB); PUT /lei-seca/{key} continua disponível ao dono.
 """
 import gzip
 import os
@@ -24,9 +24,9 @@ CATALOG = [
         L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"),
         L("ec45-2004", "Emenda Constitucional nº 45/2004", f"{P}/constituicao/emendas/emc/emc45.htm"),
         L("ec80-2014", "Emenda Constitucional nº 80/2014", f"{P}/constituicao/emendas/emc/emc80.htm"),
-        L("cepb", "Constituição do Estado da Paraíba (dispositivos sobre a DPE-PB)", None, "Cole o link oficial (Assembleia Legislativa da PB) ou o texto."),
-        L("lc205-2024-pb", "Lei Complementar nº 205/2024 (Paraíba)", None, "Cole o link oficial ou o texto."),
-        L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", None, "Cole o link oficial ou o texto."),
+        {**L("cepb", "Constituição do Estado da Paraíba (dispositivos sobre a DPE-PB)", "https://www.al.pb.leg.br/wp-content/uploads/2023/10/constituicao_estadual.pdf", "Fonte oficial ALPB, texto atualizado até a EC nº 53/2023; Defensoria nos arts. 140 a 146."), "marker": "Art. 286. A Universidade Estadual da Paraíba"},
+        {**L("lc205-2024-pb", "Lei Complementar nº 205/2024 (Paraíba)", "https://sapl.al.pb.leg.br/media/sapl/public/materialegislativa/2024/125551/125551_texto_integral.pdf", "Fonte oficial ALPB/SAPL: autógrafo do PLC nº 33/2024, texto integral até o art. 143."), "marker": "Art. 143. Esta Lei Complementar entra em vigor"},
+        {**L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", "https://portal-antigo.tce.pb.gov.br/gestao/plano-de-cargos-1/ESTATUTODOSERVIDORatualizadoatLC190_2024.pdf", "Fonte oficial TCE-PB, atualizada até a LC nº 190/2024; texto integral até o art. 196."), "marker": "Art. 196 - Ficam revogadas"},
     ]},
     {"group": "Conhecimentos Gerais", "subject": "Conhecimentos Jurídicos e Institucionais", "topics": [
         {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Base institucional do edital; o mesmo texto integral da Legislação da Defensoria."), "marker": "Art. 250"},
@@ -51,7 +51,7 @@ CATALOG = [
         L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Criança e do Adolescente", "topics": [
-        {**L("eca", "Lei nº 8.069/1990 – ECA (texto integral até o art. 267)", f"{P}/leis/l8069.htm"), "marker": "Art. 267. Esta Lei entra em vigor"},
+        {**L("eca", "Lei nº 8.069/1990 – ECA (texto integral até o art. 267)", f"{P}/leis/l8069.htm"), "marker": "Art. 267. Revogam-se"},
         L("sinase", "Lei nº 12.594/2012 – SINASE", f"{P}/_ato2011-2014/2012/lei/l12594.htm"),
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito do Idoso", "topics": [
@@ -78,7 +78,7 @@ def find_entry(key: str):
                 return t
     return None
 
-ALLOWED_HOSTS = ("planalto.gov.br", "al.pb.gov.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "senado.leg.br", "camara.leg.br", "normas.leg.br", "congressonacional.leg.br")
+ALLOWED_HOSTS = ("planalto.gov.br", "presidencia.gov.br", "al.pb.gov.br", "al.pb.leg.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "enfam.jus.br", "senado.leg.br", "camara.leg.br", "normas.leg.br", "congressonacional.leg.br")
 
 # Fontes reserva oficiais quando a principal volta incompleta (o Planalto
 # já cortou a CF no art. 24 vindo do servidor). STF publica a CF integral
@@ -86,7 +86,25 @@ ALLOWED_HOSTS = ("planalto.gov.br", "al.pb.gov.br", "pb.gov.br", "defensoria.pb.
 FONTES_RESERVA = {
     "cf88": ["https://www.stf.jus.br/arquivo/cms/legislacaoConstituicao/anexo/CF.pdf"],
     "cf88-b": ["https://www.stf.jus.br/arquivo/cms/legislacaoConstituicao/anexo/CF.pdf"],
+    # ECA: a cópia guardada parava no art. 8º-A e o marcador antigo
+    # ("Art. 267. Esta Lei entra em vigor") nunca existiu — vigência é o
+    # art. 266 e o art. 267 revoga. Reserva oficial: texto compilado do
+    # Planalto e, depois, o corpus da ENFAM (Judiciário).
+    "eca": ["https://www.planalto.gov.br/ccivil_03/leis/l8069compilado.htm",
+            "https://corpus927.enfam.jus.br/legislacao/eca-90"],
 }
+
+
+def _normalizar_marcador(texto: str) -> str:
+    return re.sub(r"\s+([.,;:])", r"\1", re.sub(r"\s+", " ", texto or "")).strip().lower()
+
+
+def marker_present(marker: str, texto: str) -> bool:
+    """Marcador presente ignorando caixa e espaço antes da pontuação
+    (a ENFAM grafa 'Art. 267 . Revogam-se')."""
+    if not marker:
+        return True
+    return _normalizar_marcador(marker) in _normalizar_marcador(texto)
 
 def host_ok(url: str) -> bool:
     """Allowlist estrita: https, host oficial (ou subdomínio dele), sem
@@ -396,7 +414,7 @@ def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
                 text = html_to_text(html)
             if len(text) < 500:
                 raise ValueError("texto vazio ou curto demais")
-            if marker and marker not in text:
+            if marker and not marker_present(marker, text):
                 raise ValueError(f"incompleto (não achei '{marker}')")
             return text
         except Exception as exc:
@@ -410,7 +428,7 @@ def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     if key and os.path.exists(reserva):
         with open(reserva, encoding="utf-8") as fh:
             text = fh.read()
-        if len(text) > 500 and (not marker or marker in text):
+        if len(text) > 500 and marker_present(marker, text):
             return text
     raise ValueError("Não consegui o texto completo em nenhuma fonte oficial. "
                      + " | ".join(erros))

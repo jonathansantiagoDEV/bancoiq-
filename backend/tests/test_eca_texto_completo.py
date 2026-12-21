@@ -12,10 +12,21 @@ from app.services import lei_seca  # noqa: E402
 
 def test_eca_tem_marcador_do_artigo_final():
     entry = lei_seca.find_entry("eca")
-    assert entry["marker"].startswith("Art. 267. Esta Lei entra em vigor")
-    # cópia cortada (como a de produção) não passa no marcador
+    # vigência é o art. 266; o art. 267 revoga (marcador antigo nunca existia)
+    assert entry["marker"] == "Art. 267. Revogam-se"
     cortada = "Art. 1º texto\nArt. 8º-A. Semana Nacional...\nArt. 267."
-    assert entry["marker"] not in cortada
+    assert not lei_seca.marker_present(entry["marker"], cortada)
+    # grafia da ENFAM (espaço antes do ponto) também passa
+    assert lei_seca.marker_present(entry["marker"], "Art. 267 . Revogam-se as Leis")
+    assert lei_seca.FONTES_RESERVA["eca"][0].endswith("l8069compilado.htm")
+    assert all(lei_seca.host_ok(u) for u in lei_seca.FONTES_RESERVA["eca"])
+
+
+def test_normas_pb_tem_fonte_oficial_fixa_e_marcador():
+    for key in ("cepb", "lc205-2024-pb", "lc58-2003-pb"):
+        entry = lei_seca.find_entry(key)
+        assert entry["url"] and lei_seca.host_ok(entry["url"]), key
+        assert entry["marker"], key
 
 
 def test_fetch_recusa_texto_sem_marcador(monkeypatch):
@@ -81,7 +92,8 @@ def test_espaco_depois_da_virgula_nao_quebra_busca():
         "Art. 101. Verificada qualquer das hipóteses do art. 98.",
         "Art. 103. As medidas são aplicáveis isolada ou cumulativamente.",
         "Art. 112. Verificada a prática de ato infracional.",
-        "Art. 267. Esta Lei entra em vigor noventa dias após a publicação.",
+        "Art. 266. Esta Lei entra em vigor noventa dias após sua publicação.",
+        "Art. 267. Revogam-se as Leis anteriores.",
     ])
     for busca in ("98,101,103,112", "98, 101, 103, 112",
                   "98 , 101 , 103 , 112", "2º–6º, 98, 101, 103, 112"):
