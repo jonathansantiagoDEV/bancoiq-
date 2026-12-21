@@ -291,7 +291,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
-  const disciplinasEdital = materiasEdital.length ? disciplinas.filter((d) => materiasEdital.includes(d.disciplina)) : disciplinas;
+  const disciplinasEdital = materiasEdital.length ? disciplinas.filter((d) => materiasEdital.includes(d.disciplina)) : []; // sem matérias cadastradas, nenhuma matéria emprestada do acervo
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);

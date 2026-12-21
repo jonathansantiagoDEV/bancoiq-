@@ -36,11 +36,13 @@ const hash = (s: string) => {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return `${s.length}:${h.toString(36)}`;
 };
-const lerMeta = (): Meta => {
-  try { const m = JSON.parse(localStorage.getItem(META) || "null"); return m && typeof m === "object" ? m : {}; }
+/* Meta de sincronização POR CONTA: meta global fazia a conta nova
+   herdar carimbos da conta anterior neste aparelho. */
+const lerMeta = (dono: string): Meta => {
+  try { const m = JSON.parse(localStorage.getItem(`${META}_${dono}`) || "null"); return m && typeof m === "object" ? m : {}; }
   catch { return {}; }
 };
-const salvarMeta = (m: Meta) => { try { localStorage.setItem(META, JSON.stringify(m)); } catch {} };
+const salvarMeta = (dono: string, m: Meta) => { try { localStorage.setItem(`${META}_${dono}`, JSON.stringify(m)); } catch {} };
 
 /* Chave local -> chave canônica da conta (sem o dono do aparelho). */
 export function canonica(chave: string): string | null {
@@ -106,7 +108,7 @@ export async function sincronizarEstadoConta(
     const r = await fetch(`${api}/estado`, { headers: cab });
     if (!r.ok) return [];
     const servidor: Record<string, Item> = (await r.json().catch(() => null))?.itens || {};
-    const meta = lerMeta();
+    const meta = lerMeta(dono);
     const locais = coletar(dono);
     /* 1) Servidor mais recente (ou primeira vez neste aparelho, com
        dado no servidor) vence e é aplicado aqui. */
@@ -152,7 +154,7 @@ export async function sincronizarEstadoConta(
         body: JSON.stringify({ itens: subir }),
       }).catch(() => null);
     }
-    salvarMeta(meta);
+    salvarMeta(dono, meta);
     if (aplicadas.length) {
       try {
         window.dispatchEvent(new CustomEvent("bancoiq:estado-sincronizado", { detail: { chaves: aplicadas } }));

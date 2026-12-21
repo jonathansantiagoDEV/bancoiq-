@@ -4,23 +4,19 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
 // e ao sair da conta. Qualquer concurso: a pessoa monta o próprio
-// edital; DPE-PB aparece só como exemplo de preset. Tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
+// edital, do zero. Tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
-// Exemplo de preset DPE-PB: 9 matérias/blocos (3 gerais + 6 específicos).
+// Sem matéria padrão: quem cria a conta cadastra as matérias do
+// próprio edital, do zero. Nenhum preset entra na conta nova.
 const DISCIPLINAS = [
-  ["Língua Portuguesa", "Interpretação, crase, concordância e regência. Sugestão: 30 min por dia, no seu ritmo."],
-  ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
-  ["Conhecimentos Jurídicos e Institucionais", "Instituições, funções essenciais à Justiça e noções do edital."],
-  ["Administração Pública Aplicada às Defensorias", "Gestão pública, planejamento e atendimento na Defensoria."],
-  ["Direito do Consumidor", "CDC na prática: práticas abusivas, defeitos e prazos."],
-  ["Direito Constitucional", "Art. 5º, organização do Estado e competências."],
-  ["Direito Administrativo", "Atos, licitação, contratos e responsabilidade do Estado."],
-  ["Direitos Humanos", "Tratados, sistema interamericano e grupos vulneráveis."],
-  ["Direito da Criança, do Adolescente, do Idoso, da Pessoa com Deficiência, da Mulher e da Pessoa em Situação de Rua", "Bloco único do edital: ECA, Estatuto do Idoso, LBI, Lei Maria da Penha e política para a população em situação de rua, organizados por subtema dentro do app."],
+  ["1 · Seu concurso", "Nome, cargo, banca e data da prova, se já souber."],
+  ["2 · Suas matérias", "Você cadastra as matérias do seu edital, uma por linha."],
+  ["3 · Seu cronograma", "A grade nasce só das matérias que você cadastrou."],
+  ["4 · Seu progresso", "Respostas, revisões e metas são só da sua conta."],
 ] as const;
 
 const ROTA = [
-  ["Edital mapeado", "Monte as matérias do seu edital ou use um preset pronto, como o da DPE-PB.", Layers],
+  ["Edital mapeado", "Cadastre as matérias do seu edital, do zero, na sua conta.", Layers],
   ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
   ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
@@ -129,7 +125,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo atual · <b className="text-white">preset DPE-PB de exemplo</b>.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo atual · <b className="text-white">suas matérias, cadastradas por você</b>.
         </p>}
       </div>
 
@@ -178,8 +174,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">Exemplo pronto: preset DPE-PB</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Um exemplo de edital já mapeado. No seu concurso, entram as matérias que você informar.</p>
+      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">Sem matéria padrão: você cadastra as suas</h2>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Conta nova começa sem nenhuma matéria. O cronograma só é gerado depois que você cadastra as matérias do seu edital.</p>
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">

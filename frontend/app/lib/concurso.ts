@@ -1,9 +1,15 @@
 // Concurso configurável por conta: a plataforma serve qualquer edital.
-// DPE-PB é só um preset de exemplo/opção. Conta nova escolhe o próprio
-// concurso; concurso salvo no servidor continua mandando.
+// Conta nova cadastra o próprio concurso e as próprias matérias, do
+// zero: não existe matéria padrão nem preset para quem acabou de criar
+// a conta. O preset DPE-PB abaixo só preserva contas antigas que já o
+// tinham salvo (conta principal do John); concurso salvo manda.
+export type MateriaEdital = { nome: string; topicos: string[] };
+export type BlocoEdital = { nome: string; materias: MateriaEdital[] };
 export type Concurso = {
   nome: string; cargo: string; banca: string; dataProva: string; // AAAA-MM-DD
   materias: string[]; preset?: string;
+  horasDia?: number; // meta da própria conta; ausente = sem meta
+  blocos?: BlocoEdital[]; // edital verticalizado revisado pela pessoa
 };
 
 // Edital DPE-PB Técnico sem especialidade: 3 matérias de Conhecimentos
@@ -37,13 +43,43 @@ export const CONCURSO_DPE: Concurso = {
   dataProva: "2027-02-28", materias: MATERIAS_DPE, preset: "dpe-pb",
 };
 
-export const MATERIAS_GENERICAS = [
-  "Língua Portuguesa", "Raciocínio Lógico", "Informática",
-  "Direito Constitucional", "Direito Administrativo",
-];
-
+/** Concurso só vale com nome E matérias cadastradas pela pessoa.
+ *  Sem matérias não há cronograma: nada de grade padrão emprestada. */
 export const concursoValido = (c: any): c is Concurso =>
-  !!c && typeof c.nome === "string" && c.nome.trim().length > 0;
+  !!c && typeof c.nome === "string" && c.nome.trim().length > 0
+  && Array.isArray(c.materias)
+  && c.materias.some((m: any) => typeof m === "string" && m.trim().length > 0);
+
+export const materiasDoConcurso = (c: Concurso | null): string[] =>
+  [...new Set([...(c?.materias || []),
+    ...((c?.blocos || []).flatMap((b) => (b.materias || []).map((m) => m.nome)))]
+    .map((m) => (m || "").trim()).filter(Boolean))];
+
+export const blocosDoConcurso = (c: Concurso | null): BlocoEdital[] =>
+  (c?.blocos || []).map((b) => ({
+    nome: (b.nome || "Edital").trim() || "Edital",
+    materias: (b.materias || [])
+      .map((m) => ({ nome: (m.nome || "").trim(),
+                     topicos: [...new Set((m.topicos || []).map((t) => (t || "").trim()).filter(Boolean))] }))
+      .filter((m) => m.nome),
+  })).filter((b) => b.materias.length);
+
+/** Grade seg–dom da própria conta: gira SOMENTE as matérias que a
+ *  pessoa cadastrou. O deslocamento inicial sai do concurso dela
+ *  (nome/cargo/banca/data/horas), então contas com editais ou metas
+ *  diferentes não nascem com a mesma grade; duas contas com tudo
+ *  igual têm a mesma base, mas progresso/metas seguem individuais.
+ *  Sem matérias cadastradas, grade vazia — nunca matéria padrão. */
+export const gradeSemanaConta = (c: Concurso | null): string[] => {
+  const ms = materiasDoConcurso(c);
+  if (!ms.length) return [];
+  const semente = [c?.nome, c?.cargo, c?.banca, c?.dataProva,
+    c?.horasDia ? String(c.horasDia) : ""].filter(Boolean).join("|");
+  let h = 0;
+  for (let i = 0; i < semente.length; i++) h = ((h << 5) - h + semente.charCodeAt(i)) >>> 0;
+  const inicio = ms.length ? h % ms.length : 0;
+  return Array.from({ length: 7 }, (_, i) => ms[(inicio + i) % ms.length]);
+};
 
 export const rotuloConcurso = (c: Concurso | null) =>
   c ? [c.nome, c.cargo].filter(Boolean).join(" · ") : "Configure seu concurso";
@@ -66,12 +102,11 @@ export const diasAteProva = (c: Concurso | null) => {
   return Math.max(0, Math.round((prova - hojeData) / 86400000));
 };
 
-/** Matéria do dia genérica (concurso sem cronograma próprio): gira as
- *  matérias do edital pelos dias da semana, sem matéria nova inventada. */
+/** Matéria do dia da conta: sai da grade dela (matérias cadastradas).
+ *  Sem matérias, vazio — o Hoje pede o cadastro em vez de emprestar
+ *  matéria de outro concurso/conta. */
 export const materiaDoDiaGenerica = (c: Concurso | null) => {
-  const ms = (c?.materias || []).filter(Boolean);
-  if (!ms.length) return "";
-  const hoje = new Date();
-  const diaAno = Math.floor((hoje.getTime() - new Date(hoje.getFullYear(), 0, 0).getTime()) / 86400000);
-  return ms[diaAno % ms.length];
+  const grade = gradeSemanaConta(c);
+  if (!grade.length) return "";
+  return grade[(new Date().getDay() + 6) % 7] || "";
 };

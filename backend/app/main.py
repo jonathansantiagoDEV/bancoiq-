@@ -32,7 +32,7 @@ def scanned_pdf_pages(*args, **kwargs):
 def extract_questions(*args, **kwargs):
     from .services.pipeline import extract_questions as _f
     return _f(*args, **kwargs)
-from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, edital_verticalizado as edital_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
 
 
 _schema_garantido = False
@@ -223,7 +223,7 @@ class _LerIn(_BaseModel):
 # com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
 # a cota. Tetos generosos p/ o uso real e baixos p/ abuso. Memória do
 # processo, mesmo padrão do limite de login; reiniciar zera a janela.
-_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30}  # por hora, por usuário
+_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30, "mapear_edital": 10}  # por hora, por usuário
 _uso_recente: dict[str, list[float]] = {}
 
 def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
@@ -575,20 +575,97 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
     if data.concurso is not None:
         import json as _json
         c = data.concurso or {}
-        materias = [str(m).strip()[:80] for m in (c.get("materias") or []) if str(m).strip()][:30]
+        materias = list(dict.fromkeys(
+            str(m).strip()[:80] for m in (c.get("materias") or [])
+            if str(m).strip()))[:30]
+        try:
+            horas = float(c.get("horasDia") or 0)
+        except (TypeError, ValueError):
+            horas = 0
+        preset = str(c.get("preset") or "").strip()[:20]
+        if preset:
+            # Preset/matéria padrão não entra em conta nova: só continua
+            # em conta antiga que já o tinha salvo (principal do John).
+            atual = _concurso_da_conta(user) or {}
+            legado = (getattr(user, "created_at", None) is not None
+                      and user.created_at < datetime(2026, 12, 21, 3, 0))
+            if not (atual.get("preset") == preset or legado):
+                raise HTTPException(400, "Cadastre as matérias do seu edital: conta nova não usa preset.")
+        # Edital verticalizado da própria conta: blocos > matérias >
+        # tópicos, só o que a pessoa revisou/confirmou. Matérias do
+        # cronograma derivam daqui quando os blocos vêm preenchidos.
+        blocos = []
+        for bloco in (c.get("blocos") or [])[:20]:
+            if not isinstance(bloco, dict):
+                continue
+            materias_bloco = []
+            for mat in (bloco.get("materias") or [])[:40]:
+                if isinstance(mat, dict):
+                    nome_mat = str(mat.get("nome") or "").strip()[:80]
+                    topicos = list(dict.fromkeys(
+                        str(t).strip()[:160] for t in (mat.get("topicos") or [])
+                        if str(t).strip()))[:200]
+                else:
+                    nome_mat, topicos = str(mat).strip()[:80], []
+                if nome_mat and nome_mat not in [m["nome"] for m in materias_bloco]:
+                    materias_bloco.append({"nome": nome_mat, "topicos": topicos})
+            if materias_bloco:
+                blocos.append({"nome": str(bloco.get("nome") or "Edital").strip()[:80] or "Edital",
+                               "materias": materias_bloco})
+        if blocos:
+            materias = list(dict.fromkeys(
+                m["nome"] for b in blocos for m in b["materias"]))[:40]
         limpo = {
             "nome": str(c.get("nome") or "").strip()[:80],
             "cargo": str(c.get("cargo") or "").strip()[:80],
             "banca": str(c.get("banca") or "").strip()[:40],
             "dataProva": str(c.get("dataProva") or "").strip()[:10],
             "materias": materias,
-            "preset": str(c.get("preset") or "").strip()[:20],
+            "preset": preset,
+            **({"horasDia": min(24.0, horas)} if horas > 0 else {}),
+            **({"blocos": blocos} if blocos else {}),
         }
         if not limpo["nome"]:
             raise HTTPException(400, "Informe o nome do concurso.")
+        if not materias:
+            raise HTTPException(400, "Cadastre pelo menos uma matéria do seu edital.")
         user.concurso_json = _json.dumps(limpo, ensure_ascii=False)
     db.commit()
     return _usuario_out(user)
+
+@app.post("/edital/mapear")
+async def edital_mapear(texto: str = Form(""), file: UploadFile | None = File(None),
+                        user: User = Depends(usuario_atual)):
+    """Mapeia o edital da conta (colar ou anexar) e devolve PRÉVIA
+    verticalizada para revisão. Não salva nada: salvar é a confirmação
+    explícita da pessoa em PUT /auth/preferencias."""
+    _limitar_uso(user, "mapear_edital")
+    conteudo = (texto or "").strip()
+    if file is not None and (file.filename or ""):
+        sufixo = Path(file.filename).suffix.lower()
+        if sufixo not in ALLOWED_SUFFIXES:
+            raise HTTPException(400, "Formato não aceito. Anexe PDF, Word, ODT, RTF, TXT, HTML ou foto do edital.")
+        tmp, _digest, _tam = await _receber_upload(file, 15)
+        try:
+            caminho = tmp.with_suffix(sufixo)
+            tmp.replace(caminho)
+            try:
+                extraido = await run_in_threadpool(extract_text, caminho, sufixo)
+            finally:
+                caminho.unlink(missing_ok=True)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(400, "Não consegui ler este arquivo. Tente outro formato ou cole o texto do edital.")
+        conteudo = (conteudo + "\n\n" + (extraido or "")).strip()
+    if len(conteudo) > edital_svc.MAX_CHARS:
+        conteudo = conteudo[:edital_svc.MAX_CHARS]
+    try:
+        return await run_in_threadpool(edital_svc.mapear, conteudo)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
 
 @app.get("/cronograma")
 def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):

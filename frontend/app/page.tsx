@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -18,12 +18,13 @@ import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova, DashboardIa } from "./components/TelasNovas";
 import Landing from "./components/Landing";
+import { ImportarEdital, TelaEditalVerticalizado } from "./components/EditalVerticalizado";
 import PainelLgpd, { LinksLegais } from "./components/Lgpd";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
-import { CONCURSO_DPE, concursoValido, materiasEditalDpe, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
+import { CONCURSO_DPE, concursoValido, materiasEditalDpe, materiasDoConcurso, gradeSemanaConta, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
@@ -32,7 +33,7 @@ import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"desempenho"|TelaNova;
+type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"edital"|"desempenho"|TelaNova;
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number; fonte?:string; exam_board?:string; year?:number|null; orgao?:string; nivel?:string };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -117,8 +118,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Cartões de revisão", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Cartões de revisão",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Cartões de revisão", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Cartões de revisão",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 const fmtNum = (n:number) => n.toLocaleString("pt-BR");
@@ -159,29 +160,43 @@ const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",
    "bancoiq:proximo-bloco" para Cockpit/TelasNovas consumirem
    (integração sinalizada: hoje o Cockpit usa disciplina_do_dia do
    backend e o ciclo do Planejamento usa a fila de feitos). */
-const GRADE_PADRAO = ["Direito Constitucional","Direitos Humanos","Direito do Consumidor","Direito Administrativo","Direito da Criança e do Adolescente","Legislação da Defensoria","Língua Portuguesa"];
+// Sem grade padrão: conta sem matérias cadastradas não herda matéria
+// de outro concurso (era a GRADE_PADRAO DPE vazando p/ todo mundo).
 const DIAS_SEMANA = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"];
 type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?: import("./lib/cronograma").DiaCronograma;
   atrasados:number; hojeCronograma?: import("./lib/cronograma").DiaCronograma };
-function lerProximoBloco(dono:string):ProximoBloco{
-  // Fonte única: cronograma oficial dia a dia (PDF do John). Dia perdido
-  // empurra para hoje, sem dobrar — mas nunca prende o usuário: a Hoje
-  // mostra Concluir este dia e Pular para hoje bem visíveis.
+function lerProximoBloco(dono:string, concurso?:Concurso|null):ProximoBloco{
   const hoje = isoLocal();
-  const concluidos = concluidosCronograma(dono);
-  const dia = diaVigente(hoje, concluidos);
   const indice = (new Date().getDay()+6)%7;
-  const hojeCronograma = CRONOGRAMA.find(r=>r.data===hoje);
-  if(dia) return { disciplina: dia.disciplinaPrincipal || dia.principal.split(" — ")[0],
-    dia: dia.data===hoje ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
-    indice, cronograma: dia, atrasados: diasAnterioresPendentes(hoje, concluidos).length,
-    hojeCronograma } as ProximoBloco;
-  return { disciplina: GRADE_PADRAO[indice], dia: DIAS_SEMANA[indice], indice, atrasados:0, hojeCronograma };
+  // Cronograma dia a dia de 76 dias é SÓ da conta que já tinha o
+  // preset DPE-PB salvo (principal do John). Conta nova/outro
+  // concurso usa a grade das matérias que ela mesma cadastrou.
+  if(concurso?.preset==="dpe-pb"){
+    const concluidos = concluidosCronograma(dono);
+    const dia = diaVigente(hoje, concluidos);
+    const hojeCronograma = CRONOGRAMA.find(r=>r.data===hoje);
+    if(dia) return { disciplina: dia.disciplinaPrincipal || dia.principal.split(" — ")[0],
+      dia: dia.data===hoje ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
+      indice, cronograma: dia, atrasados: diasAnterioresPendentes(hoje, concluidos).length,
+      hojeCronograma } as ProximoBloco;
+    return { disciplina:"", dia:DIAS_SEMANA[indice], indice, atrasados:0, hojeCronograma };
+  }
+  const grade = gradeSemanaConta(concurso ?? null);
+  // Grade editada no Planejamento desta conta manda, se só tiver
+  // matérias do edital dela (grade de outro concurso não vaza).
+  try{
+    const salva = JSON.parse(localStorage.getItem(`bancoiq_plano_grade_${dono}`)||"null");
+    const ms = materiasDoConcurso(concurso ?? null);
+    if(Array.isArray(salva) && salva.length===7 && ms.length
+      && salva.every((d:any)=>typeof d==="string" && ms.includes(d)))
+      return { disciplina: salva[indice]||"", dia:DIAS_SEMANA[indice], indice, atrasados:0 };
+  }catch{}
+  return { disciplina: grade[indice]||"", dia:DIAS_SEMANA[indice], indice, atrasados:0 };
 }
 /* ===== Rotas compartilháveis por hash: #/hoje, #/questoes, #/inicio…
    Voltar/avançar do navegador funciona via hashchange. */
 const ROTA_POR_TELA: Record<View,string> = { painel:"hoje", topicos:"disciplinas", resolver:"questoes",
-  provas:"provas", simulado:"simulados", erros:"erros", acervo:"acervo", importar:"importar",
+  provas:"provas", simulado:"simulados", erros:"erros", acervo:"acervo", importar:"importar", edital:"edital-verticalizado",
   desempenho:"estatisticas", objetivos:"objetivos", planejamento:"planejamento", sessoes:"sessoes",
   mural:"mural", estante:"estante", flashcards:"flashcards", vespera:"vespera", revisoes:"revisoes" };
 const TELA_POR_ROTA: Record<string,View> = Object.fromEntries(
@@ -309,8 +324,8 @@ export default function Home() {
      || !!JSON.parse(localStorage.getItem("bancoiq_usuario")||"null")?.id; }catch{ return true; } });
  const [concurso,setConcurso] = useState<Concurso|null>(null);
  const [concursoAberto,setConcursoAberto] = useState(false);
- const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
- const EDITAL = useMemo(()=>[...(concurso?.preset==="dpe-pb"?materiasEditalDpe(concurso.materias||[]):(concurso?.materias||[])),"A classificar"],[concurso]);
+ const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""});
+ const EDITAL = useMemo(()=>[...(concurso?.preset==="dpe-pb"?materiasEditalDpe(materiasDoConcurso(concurso)):materiasDoConcurso(concurso)),"A classificar"],[concurso]);
  const presetAtual = concurso?.preset || "";
  const ehForaEditalDpe = (s:string)=>presetAtual==="dpe-pb"
    && (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="direito previdenciario";
@@ -387,7 +402,7 @@ export default function Home() {
      const r = await fetch(`${API}/cronograma`,{method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${authToken}`},body:JSON.stringify({datas:locais})});
      if(r.ok){ const d = await r.json().catch(()=>null);
        if(d?.datas) { const todas = salvarConcluidosCronograma(dono, d.datas);
-         setProximoBloco(lerProximoBloco(dono)); return todas; } }
+         setProximoBloco(lerProximoBloco(dono, concurso)); return todas; } }
    }catch{}
    return locais;
  },[donoOffline,usuario,authToken,concurso?.preset]);
@@ -749,14 +764,14 @@ export default function Home() {
  // Fonte única do próximo bloco: relê a grade ao trocar de tela (editar
  // no Planejamento reflete aqui), ao focar a aba e quando outra aba muda.
  useEffect(()=>{
-   const atualizar = () => { const pb = lerProximoBloco(donoOffline); setProximoBloco(pb);
+   const atualizar = () => { const pb = lerProximoBloco(donoOffline, concurso); setProximoBloco(pb);
      try{ localStorage.setItem(`bancoiq_proximo_bloco_${donoOffline}`, JSON.stringify(pb)); }catch{}
      try{ window.dispatchEvent(new CustomEvent("bancoiq:proximo-bloco",{detail:pb})); }catch{} };
    atualizar();
    const aoStorage = (e:StorageEvent) => { if(!e.key || e.key.startsWith("bancoiq_plano_grade_")) atualizar(); };
    window.addEventListener("storage",aoStorage); window.addEventListener("focus",atualizar);
    return ()=>{ window.removeEventListener("storage",aoStorage); window.removeEventListener("focus",atualizar); };
- },[donoOffline,view]);
+ },[donoOffline,view,concurso]); // eslint-disable-line
  // Rota inicial pelo hash (link compartilhado) + voltar/avançar
  useEffect(()=>{
    const aplicar = () => { const rota = rotaDoHash();
@@ -835,12 +850,28 @@ export default function Home() {
    }catch{}
    setConcurso(null);
  },[usuario?.id, usuario?.concurso, usuario?.criado_em, authToken]); // eslint-disable-line
- const salvarConcurso = async (c:Concurso) => {
-   setConcurso(c); setConcursoAberto(false);
-   try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(c)); }catch{}
-   if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:c})}).catch(()=>{});
+ const salvarConcurso = async (c:Concurso, irParaEdital=false) => {
+   // Sem matérias não salva: cronograma só nasce do edital da pessoa.
+   const limpo:Concurso = {...c, materias:materiasDoConcurso(c)};
+   if(!concursoValido(limpo)) return;
+   setConcurso(limpo); setConcursoAberto(false);
+   if(irParaEdital) setView("edital");
+   if(usuario) setUsuario(u=>u?{...u,concurso:limpo}:u);
+   try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(limpo)); }catch{}
+   if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:limpo})}).catch(()=>{});
  };
- const abrirConcurso = () => { setConcursoForm({nome:concurso?.nome||"",cargo:concurso?.cargo||"",banca:concurso?.banca||"",dataProva:concurso?.dataProva||"",materias:(concurso?.materias||[]).join("\n")}); setConcursoAberto(true); };
+ const abrirConcurso = () => { const base = concurso || usuario?.concurso || null;
+   setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""}); setConcursoAberto(true); };
+ // Onboarding obrigatório da conta: logado sem concurso/matérias
+ // cadastrados abre o cadastro (do zero, sem preset) e não gera
+ // cronograma emprestado enquanto não preencher.
+ const precisaOnboarding = !!usuario && !concursoValido(concurso);
+ useEffect(()=>{
+   if(!precisaOnboarding || authModal || view==="importar" || view==="edital") return;
+   const base = usuario?.concurso || null;
+   setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""});
+   setConcursoAberto(true);
+ },[precisaOnboarding,authModal,usuario?.id,view]); // eslint-disable-line
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
@@ -931,7 +962,7 @@ export default function Home() {
  },[]);
  useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setAuthModal(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto) setConcursoAberto(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto]);
+ useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto && !precisaOnboarding) setConcursoAberto(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,precisaOnboarding]);
  useEffect(()=>{ if(!visitanteEscolha && claimCount===null && !confirmEnd && !confirmVoltar && !confirmClear) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(visitanteEscolha) setVisitanteEscolha(null); else if(confirmClear) setConfirmClear(false); else if(confirmVoltar){ setConfirmVoltar(false); if(phase==="answering") setPaused(false); } else if(confirmEnd) setConfirmEnd(false); else if(claimCount!==null) setClaimCount(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[visitanteEscolha,claimCount,confirmEnd,confirmVoltar,confirmClear,phase]);
  useEffect(()=>{ buscarCache(`rev:${authToken||"v"}`,comAluno(`${API}/revisao/hoje`),authHeaders(),30000).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }); },[view,authToken,authHeaders,buscarCache]);
  useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
@@ -1128,6 +1159,7 @@ export default function Home() {
  const depoisDeEntrar = (token:string, u:Usuario, contaNova=false) => {
    try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro(""); setMostrarLanding(false);
+   if(contaNova){ setConcurso(null); setConcursoForm({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""}); }
    const voltaTela = telaGuardada(); if(voltaTela) setView(voltaTela);
    try{ localStorage.removeItem("bancoiq_visitante"); }catch{}
    if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); }
@@ -1243,7 +1275,7 @@ export default function Home() {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
      localStorage.removeItem("bancoiq_ultima_tela"); }catch{} // sessão fica guardada por dono, sem vazar p/ próxima conta
-   setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null);
+   setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setConcurso(null); setConcursoAberto(false);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
  };
@@ -1491,6 +1523,9 @@ export default function Home() {
      <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
+ const propsEdital = { api:API, logado:!!usuario, concurso, authHeaders:()=>authHeaders(),
+   onSalvar:(c:Concurso)=>salvarConcurso(c,true), onManual:abrirConcurso,
+   irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao acervo</div>
   <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, vai para a Curadoria.</p>
@@ -1550,13 +1585,24 @@ export default function Home() {
  </div>;
 
  const modalConcurso = concursoAberto && (
-  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={()=>setConcursoAberto(false)}>
+  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={()=>{ if(!precisaOnboarding) setConcursoAberto(false); }}>
    <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}>
-    <button autoFocus onClick={()=>setConcursoAberto(false)} aria-label="Fechar configuração do concurso" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>
+    {!precisaOnboarding && <button autoFocus onClick={()=>setConcursoAberto(false)} aria-label="Fechar configuração do concurso" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>}
     <h2 className="pr-12 text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
-    <p className="mt-1 text-sm leading-6 text-slate-500">Qualquer concurso: informe o seu edital. DPE-PB é só um preset pronto, se for o seu caso.</p>
-    <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); if(!concursoForm.nome.trim()) return;
-      salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias:concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean)});}}>
+    <p className="mt-1 text-sm leading-6 text-slate-500">Importe seu edital para a IA mapear blocos, matérias e tópicos, ou cadastre manualmente. Sem matérias cadastradas, nenhum cronograma é gerado.</p>
+    <button type="button" onClick={()=>{setConcursoAberto(false); setView("importar"); rolarParaTopo({top:0});}}
+     className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">
+     <FileUp size={17}/> Importe aqui seu edital</button>
+    <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200"/>ou cadastre manualmente<span className="h-px flex-1 bg-slate-200"/></div>
+    <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault();
+      const materias=[...new Set(concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean))];
+      if(!concursoForm.nome.trim() || !materias.length) return;
+      const horas=Number(String(concursoForm.horasDia).replace(",","."));
+      salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias,
+        ...(horas>0?{horasDia:Math.min(24,horas)}:{}),
+        // Preset só continua em conta antiga que já o tinha salvo;
+        // conta nova nunca ganha preset/matéria padrão.
+        ...(concurso?.preset?{preset:concurso.preset}:{})});}}>
      <label className="block text-sm font-semibold text-slate-700">Nome/órgão do seu concurso
       <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="grid grid-cols-2 gap-3">
@@ -1569,16 +1615,14 @@ export default function Home() {
       <input type="date" value={concursoForm.dataProva} onChange={e=>setConcursoForm(f=>({...f,dataProva:e.target.value}))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <label className="block text-sm font-semibold text-slate-700">Matérias do edital (uma por linha)
       <span className="mt-0.5 block text-xs font-normal text-slate-500">{concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean).length} {concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean).length===1?"matéria informada":"matérias informadas"}.</span>
-      <textarea rows={5} value={concursoForm.materias} onChange={e=>setConcursoForm(f=>({...f,materias:e.target.value}))} placeholder={"Língua Portuguesa\nRaciocínio Lógico\nInformática"} aria-label="Matérias do edital, uma por linha" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+      <textarea required rows={5} value={concursoForm.materias} onChange={e=>setConcursoForm(f=>({...f,materias:e.target.value}))} placeholder={"Uma matéria por linha, do seu edital"} aria-label="Matérias do edital, uma por linha" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
+     <label className="block text-sm font-semibold text-slate-700">Horas de estudo por dia (opcional)
+      <input type="number" inputMode="decimal" min={0} max={24} step={0.5} value={concursoForm.horasDia} onChange={e=>setConcursoForm(f=>({...f,horasDia:e.target.value}))} placeholder="Sem meta definida" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="flex gap-2 pt-1">
       <button type="submit" className="flex-1 rounded-full bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">Salvar meu concurso</button>
       {concurso && <button type="button" onClick={()=>setConcursoAberto(false)} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>}
      </div>
     </form>
-    <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
-      <span className="block font-extrabold text-slate-900">Usar preset pronto: DPE-PB · Técnico da Defensoria</span>
-      <span className="text-sm text-slate-500">Exemplo já mapeado · banca FCC · prova prevista em 28/02/2027 (previsão, sem confirmação oficial da banca)</span>
-    </button>
    </div>
   </div>);
  const modalConta = (
@@ -1899,7 +1943,7 @@ export default function Home() {
    <nav aria-label="Menu principal" className="sidebar-rolagem min-h-0 flex-1 overflow-y-auto px-3 pb-3">
     {([["", ["painel","desempenho","objetivos","topicos","revisoes","vespera"]],
        ["Ferramentas",["planejamento","sessoes","mural","estante"]],
-       ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar"]]] as [string,View[]][]).map(([grupo,ids])=>(
+       ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar","edital"]]] as [string,View[]][]).map(([grupo,ids])=>(
      <div key={grupo} className="mt-4 first:mt-1">
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">{grupo}</div>}
       <div className="space-y-0.5">
@@ -1964,8 +2008,8 @@ export default function Home() {
    {view==="painel" && <>
     {!concurso && <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm">
       <div className="font-extrabold text-slate-900">Qual é o seu concurso?</div>
-      <p className="mt-1 text-sm leading-6 text-slate-600">Monte seu edital com suas matérias. DPE-PB é só um preset de exemplo.</p>
-      <button onClick={abrirConcurso} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Escolher meu concurso</button>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Cadastre seu concurso e as matérias do seu edital. Sem isso, nenhum cronograma é gerado.</p>
+      <button onClick={abrirConcurso} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Cadastrar meu concurso e matérias</button>
     </div>}
     {demoBanner}
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
@@ -1975,7 +2019,7 @@ export default function Home() {
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[26px]">{saud}{nome?`, ${nome}`:""}</h1>
        <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova":`Faltam ${diasAteProva(concurso)} dias para a prova`}</b></> : ""}</span>
       </div>; })()}
-    {proximoBloco && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
+    {proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
       const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
         return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);
       const rodando = !!timerSessao && timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
@@ -2032,11 +2076,11 @@ export default function Home() {
           </div>}
           {estudouHoje==="nao" && <p role="status" className="mt-2 text-sm leading-6 text-slate-700">Dia registrado como <b>não estudou</b>. A matéria fica para o próximo dia, sem concluir e sem dobrar. <button onClick={()=>{removerNaoEstudou(cron.data); setEstudouHoje(null); setSessaoMsg("");}} className="inline-flex min-h-[44px] items-center font-bold text-blue-700 underline underline-offset-4">Corrigir</button></p>}
           {estudouHoje==="sim" && <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-           <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} do cronograma concluído. Cronograma avançado, sem dobrar. Cronômetro e blocos zerados para o dia novo.`);}}
+           <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} do cronograma concluído. Cronograma avançado, sem dobrar. Cronômetro e blocos zerados para o dia novo.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-3 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Concluir este dia</button>
-           <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(atrasado?pularParaHojeCronograma(donoOffline):marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} do cronograma registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Cronômetro e blocos zerados para o dia novo.`);}}
+           <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(atrasado?pularParaHojeCronograma(donoOffline):marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} do cronograma registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Cronômetro e blocos zerados para o dia novo.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Concluir parcialmente</button>
-           {atrasado && <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga. Cronômetro e blocos zerados.");}}
+           {atrasado && <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(pularParaHojeCronograma(donoOffline)); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg("Dias anteriores marcados como concluídos/pulados. Você está no dia de hoje, sem dobrar a carga. Cronômetro e blocos zerados.");}}
              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 sm:col-span-1">Pular para hoje{disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
           </div>}
          </div>; })()}
@@ -2219,8 +2263,9 @@ export default function Home() {
 
    {view==="importar" && <>
     {demoBanner}
-    <div><h1 className="titulo-tela titulo-conteudo">Importar materiais</h1>
-    <p className="mt-1 text-sm leading-6 text-slate-600">Adicione provas e cadernos.</p></div>
+    <div><h1 className="titulo-tela titulo-conteudo">Importar</h1>
+    <p className="mt-1 text-sm leading-6 text-slate-600">Importe seu edital e adicione provas e cadernos.</p></div>
+    <ImportarEdital {...propsEdital}/>
     <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}
     <div className={card}>
      <h2 className="font-bold">Arquivos já importados <span className="font-semibold text-slate-500">({fmtNum(sources.length)})</span></h2>
@@ -2237,8 +2282,9 @@ export default function Home() {
     </div>
     </div></>}
 
+   {view==="edital" && <TelaEditalVerticalizado {...propsEdital}/>}
    {(["objetivos","planejamento","sessoes","mural","estante","flashcards","vespera","revisoes"] as View[]).includes(view) &&
-    <TelasNovas concurso={concurso} tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
+    <TelasNovas key={`${donoOffline}:${concurso?.nome||""}:${materiasDoConcurso(concurso).join("|")}`} concurso={concurso} tela={view as TelaNova} api={API} authToken={authToken} dono={donoOffline} proximoBloco={proximoBloco||undefined} disciplinaDoDia={disciplinaDoDia||undefined}
       urlComAluno={comAluno} stats={apiStats} questions={base} sources={sources} history={historyEfetivo}
       disciplinas={EDITAL} ir={(v)=>{setView(v as View); rolarParaTopo({top:0});}}
       revisarQuestoes={redoQuestions}

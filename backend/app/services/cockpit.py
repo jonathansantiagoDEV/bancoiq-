@@ -32,8 +32,9 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
     Qualquer concurso é o padrão: conta nova sem concurso é genérica.
     Só contas criadas antes de 21/12/2026, que nasceram no preset
     DPE-PB, preservam esse preset até salvarem outro concurso."""
-    if preset and str(preset).strip():
-        return str(preset).strip().lower()
+    # Preset pedido pelo cliente só vale para conta antiga que já o
+    # tinha: conta nova não ganha matéria padrão nem por parâmetro.
+    pedido = str(preset or "").strip().lower()
     if dono.startswith("user:"):
         try:
             uid = int(dono.split(":", 1)[1])
@@ -47,7 +48,8 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
         except Exception:
             c = None
         if isinstance(c, dict) and c.get("preset"):
-            return str(c["preset"]).strip().lower()
+            salvo = str(c["preset"]).strip().lower()
+            return pedido if pedido == salvo else salvo
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
         criado = getattr(u, "created_at", None)
@@ -55,6 +57,33 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             return "dpe-pb"  # legado: nasceu no preset, preserva
         return ""
     return ""
+
+
+def _materias_da_conta(db, dono: str) -> list[str]:
+    """Matérias cadastradas pela própria conta (vazio = sem cadastro)."""
+    if not dono.startswith("user:"):
+        return []
+    try:
+        uid = int(dono.split(":", 1)[1])
+    except ValueError:
+        return []
+    u = db.query(User).filter(User.id == uid).first()
+    if u is None:
+        return []
+    try:
+        c = json.loads(getattr(u, "concurso_json", "") or "")
+    except Exception:
+        return []
+    if not isinstance(c, dict):
+        return []
+    materias = [str(m).strip() for m in (c.get("materias") or []) if str(m).strip()]
+    for bloco in c.get("blocos") or []:
+        if isinstance(bloco, dict):
+            for mat in bloco.get("materias") or []:
+                nome = str(mat.get("nome") if isinstance(mat, dict) else mat).strip()
+                if nome and nome not in materias:
+                    materias.append(nome)
+    return materias
 
 
 def _fora_dpe(preset: str, disciplina: str | None) -> bool:
@@ -605,6 +634,12 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     disciplina_dia = (disciplina_do_dia or "").strip()[:120] or (
         CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
         if preset == "dpe-pb" else "")
+    if preset != "dpe-pb" and disciplina_dia:
+        # Sem matérias cadastradas nesta conta, nenhuma matéria do
+        # acervo/outra conta vira "matéria do dia".
+        materias_conta = _materias_da_conta(db, dono)
+        if disciplina_dia not in materias_conta:
+            disciplina_dia = ""
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:

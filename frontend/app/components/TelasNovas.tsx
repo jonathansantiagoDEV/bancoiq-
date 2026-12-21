@@ -4,7 +4,7 @@ import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
-import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, type Concurso } from "../lib/concurso";
+import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, materiasDoConcurso, gradeSemanaConta, concursoValido, type Concurso } from "../lib/concurso";
 import { frenteCurtaErro, versoCurtoErro } from "../lib/cartaoErro";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
 
@@ -389,7 +389,11 @@ function Planejamento(p:Props & {dias:number}){
   const horasDia = Number((metas as any).horasDia) > 0 ? Number((metas as any).horasDia)
     : diasEstudo>0 && Number((metas as any).horas)>0 ? Number((metas as any).horas)/diasEstudo : 0;
   const metaHoras = diasEstudo*horasDia;
-  const blocos = p.disciplinas.filter(d=>!/não classificado|a classificar/i.test(d));
+  // Cronograma só das matérias cadastradas nesta conta. Sem cadastro,
+  // nada de cair nas disciplinas do acervo (era o cronograma igual
+  // entre contas). Preset antigo salvo segue com as matérias dele.
+  const materiasConta = materiasDoConcurso(p.concurso ?? null);
+  const blocos = materiasConta;
   const estudar = (d:string)=>{ if(p.estudarDisciplina) p.estudarDisciplina(d); else p.ir("resolver"); };
   // semana atual (segunda a domingo) e progresso real
   const hojeD = new Date(); const seg = new Date(hojeD); seg.setDate(hojeD.getDate()-((hojeD.getDay()+6)%7));
@@ -410,15 +414,17 @@ function Planejamento(p:Props & {dias:number}){
   // Grade = semana real do cronograma oficial (principal de cada dia).
   const _seg = new Date(hojeD); _seg.setDate(hojeD.getDate()-((hojeD.getDay()+6)%7));
   const ehDpe = p.concurso?.preset==="dpe-pb";
-  const gradePadrao = Array.from({length:7},(_,i)=>{ const d=new Date(_seg); d.setDate(_seg.getDate()+i);
-    if(ehDpe){ const r=CRONOGRAMA.find(x=>x.data===isoLocal(d));
-      return r?.disciplinaPrincipal || r?.principal.split(" — ")[0] || "Revisão"; }
-    const ms=(p.concurso?.materias||[]).filter(Boolean);
-    return ms.length ? ms[i % ms.length] : (blocos[i % Math.max(1,blocos.length)] || "Revisão"); });
+  const gradePadrao = ehDpe
+    ? Array.from({length:7},(_,i)=>{ const d=new Date(_seg); d.setDate(_seg.getDate()+i);
+        const r=CRONOGRAMA.find(x=>x.data===isoLocal(d));
+        return r?.disciplinaPrincipal || r?.principal.split(" — ")[0] || ""; })
+    : gradeSemanaConta(p.concurso ?? null);
   const [gradeSalva,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
   // Trocar de concurso não herda grade do edital anterior: se nenhuma
   // matéria salva pertence ao edital atual, usa a grade dele.
-  const grade = (!ehDpe && (p.concurso?.materias?.length) && !gradeSalva.some(d=>p.concurso!.materias.includes(d))) ? gradePadrao : gradeSalva;
+  const grade = ehDpe ? gradeSalva
+    : (Array.isArray(gradeSalva) && gradeSalva.length===7 && materiasConta.length
+       && gradeSalva.every(d=>materiasConta.includes(d))) ? gradeSalva : gradePadrao;
   const diasSemana = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
   const hojeIdx = (hojeD.getDay()+6)%7;
   const formatos = [
@@ -429,7 +435,7 @@ function Planejamento(p:Props & {dias:number}){
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
   const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono)) : null;
-  const disciplinaHoje = _vigente?.disciplinaPrincipal || gradePadrao[hojeIdx];
+  const disciplinaHoje = _vigente?.disciplinaPrincipal || grade[hojeIdx] || "";
   const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
     .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
   const [feitosNomes,setFeitosNomes] = useLocal<string[]>(`bancoiq_plano_feitos_nomes_${p.dono}`,[]);
@@ -441,10 +447,9 @@ function Planejamento(p:Props & {dias:number}){
   const feitosNaVolta = ordemCiclo.filter(d=>feitosNomes.includes(d)).length;
   const alternarFeito = (d:string)=>setFeitosNomes(f=>f.includes(d)?f.filter(x=>x!==d):[...f,d]);
   // Publica o proximo bloco (grade de hoje) para a tela Hoje/cockpit lerem o mesmo.
-  useEffect(()=>{ try{ const payload=JSON.stringify({disciplina:disciplinaHoje,
+  useEffect(()=>{ if(!disciplinaHoje) return; try{ const payload=JSON.stringify({disciplina:disciplinaHoje,
       data:isoDia(new Date()),minutos:75,motivo:"Matéria principal de hoje na grade"});
-    localStorage.setItem(`bancoiq_proximo_bloco_${p.dono}`,payload);
-    localStorage.setItem("bancoiq_proximo_bloco_atual",payload); }catch{} },
+    localStorage.setItem(`bancoiq_proximo_bloco_${p.dono}`,payload); }catch{} },
     [disciplinaHoje,p.dono]);
   // Peso real do bloco: questoes e erros da disciplina no seu banco.
   const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
@@ -458,6 +463,15 @@ function Planejamento(p:Props & {dias:number}){
     const peso = { questoes:qs.length, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
+  if(!concursoValido(p.concurso)){
+    return <div className="space-y-4">
+      <div><h2 className={titulo}>Planejamento</h2>
+      <p className={sub}>Cadastre seu concurso e as matérias do seu edital para gerar seu cronograma. Sem matérias cadastradas, nenhum cronograma é montado.</p></div>
+      <div className={card}><div className="font-bold">Nenhuma matéria cadastrada nesta conta</div>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Volte ao Hoje e toque em “Cadastrar meu concurso e matérias”. O cronograma nasce só das matérias que você informar.</p>
+      <button onClick={()=>p.ir("painel")} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Ir para o Hoje</button></div>
+    </div>;
+  }
   return <div className="space-y-4">
     <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}. Escolha o formato — cada um mostra sua tela própria.</p></div>
     <div className="grid gap-3 min-[900px]:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
@@ -474,8 +488,9 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir avança a fila.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""} · próximo bloco principal de <b>75 min</b>,
-        dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).
+        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""}.
+        {ehDpe ? <> Próximo bloco principal de <b>75 min</b>, dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).</>
+          : <> Grade montada só das matérias cadastradas nesta conta{p.concurso?.horasDia?<> · meta de <b>{String(p.concurso.horasDia).replace(".",",")}h por dia</b></>:" · sem meta de horas definida"}.</>}
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
@@ -579,7 +594,7 @@ function Planejamento(p:Props & {dias:number}){
           <select value={disc} aria-label={`Matéria de ${dia}`}
             onChange={e=>setGrade(g=>{const n=[...gradePadrao.map((x,j)=>g[j]??x)]; n[i]=e.target.value; return n;})}
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
-            {[...new Set([...blocos,...gradePadrao, disc])].map(d=><option key={d} value={d}>{d}</option>)}
+            {[...new Set(ehDpe?[...blocos,...gradePadrao,disc]:[...materiasConta,disc].filter(Boolean))].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
           <p className="mt-2 text-xs text-slate-500">{ehDpe?<>{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.</>:ehHoje?"Matéria principal de hoje na sua grade.":"Matéria principal deste dia na sua grade."}</p>
           <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
