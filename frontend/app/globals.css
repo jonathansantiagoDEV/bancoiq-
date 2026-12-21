@@ -2159,3 +2159,22 @@ html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
 .sidebar-recolhida .menu-item{text-align:center;}
 .conteudo-app{padding-bottom:calc(196px + env(safe-area-inset-bottom));}
 @media(min-width:1024px){.conteudo-app{padding-bottom:176px;}}
+
+/* v17.19c: abas do Perfil harmonizadas no celular (print do John:
+   Armazenamento truncado e canto direito maior que o esquerdo).
+   Causa: o aside reservava pr-16 para o X e a grade inteira herdava
+   essa margem; agora so o cabecalho reserva o X, a grade ocupa a
+   largura toda com margens simetricas e 4 colunas iguais. Rotulo
+   completo, sem truncar nem quebrar, de 320 a 430px. */
+@media(max-width:639px){
+  .entrada-cartao aside[aria-label="Sua conta"]{padding-inline:16px!important;}
+  .entrada-cartao aside[aria-label="Sua conta"]>div:first-child{padding-right:52px;}
+  .entrada-cartao .perfil-abas{display:grid;width:100%;margin-inline:0;
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;
+    box-sizing:border-box;}
+  .entrada-cartao .perfil-abas .menu-item{width:100%;min-width:0;
+    padding-inline:1px;align-items:center;justify-content:center;text-align:center;}
+  .entrada-cartao .perfil-abas .perfil-aba-rotulo{display:block;width:100%;
+    text-align:center;white-space:nowrap;overflow:visible;text-overflow:clip;
+    font-size:clamp(7.6px,2.4vw,10px);letter-spacing:-.04em;}
+}
