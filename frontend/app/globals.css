@@ -1778,3 +1778,15 @@ a,summary,label,select{touch-action:manipulation;}
    sem scroll-padding-top, o foco de teclado e as ancoras nascem
    escondidos atras dela. 72px = barra (56px) + respiro. */
 main.app-shell>.conteudo-app{scroll-padding-top:72px;}
+
+/* v17.18g: checkbox desmarcado no tema escuro sumia (contorno escuro +
+   opacity-60 da Lei seca). No escuro ele fica quase opaco e com acento
+   violeta claro; no claro nada muda. */
+html.dark input[type="checkbox"]:not(:checked){opacity:.92;}
+html.dark input[type="checkbox"],html.dark input[type="radio"]{accent-color:#a78bfa;}
+
+/* v17.18g: destaque duplo transitório do menu ao trocar de tela — a
+   transição global de background-color fazia o item antigo apagar
+   enquanto o novo acendia. Item de menu troca de fundo na hora. */
+.sidebar-app .menu-item,nav[aria-label="Menu"] button{
+  transition:transform .15s ease,box-shadow .15s ease;}
