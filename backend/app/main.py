@@ -259,13 +259,39 @@ OWNER = "local-dev"  # acervo base compartilhado (catálogo opcional)
 def _owners(db: Session, dono: str) -> list[str]:
     return banco_svc.owners_visiveis(db, dono)
 
+def _admin_emails() -> set[str]:
+    """E-mails admin configurados em ADMIN_EMAILS (ambiente do servidor,
+    separados por vírgula/espaço). Lido a cada chamada de settings para
+    a configuração valer sem código novo; nenhum e-mail fica gravado no
+    repositório e nenhuma credencial nova é criada."""
+    bruto = getattr(settings, "admin_emails", "") or ""
+    return {e.strip().lower() for e in bruto.replace(";", ",").replace(" ", ",").split(",")
+            if e.strip()}
+
+
 def _eh_admin(db: Session, dono: str) -> bool:
-    """Dono original do acervo base (primeira conta): só ele gerencia
-    (exclui/reprocessa) arquivos da base; os demais só os próprios."""
+    """Dono do acervo base: só ele gerencia (exclui/reprocessa) arquivos
+    da base e textos compartilhados; os demais só os próprios.
+
+    Com ADMIN_EMAILS configurado, admin é quem tem conta com e-mail na
+    lista (comparação sem caixa; e-mail da conta já é normalizado no
+    cadastro, mas não confiamos só nisso). Sem a variável, vale a regra
+    antiga — a primeira conta (menor User.id), que é a do John — para a
+    troca de configuração nunca trancá-lo fora do próprio acervo. Ao
+    configurar ADMIN_EMAILS no servidor, o e-mail dele precisa estar na
+    lista, senão o fallback deixa de valer."""
     if not dono.startswith("user:"):
         return False
+    try:
+        uid = int(dono.split(":", 1)[1])
+    except ValueError:
+        return False
+    emails = _admin_emails()
+    if emails:
+        user = db.get(User, uid)
+        return bool(user and (user.email or "").strip().lower() in emails)
     primeiro = db.query(func.min(User.id)).scalar()
-    return primeiro is not None and dono == f"user:{primeiro}"
+    return primeiro is not None and uid == primeiro
 
 def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
              db: Session = Depends(get_db)) -> str:
@@ -886,6 +912,85 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     return 0
 
 
+def _ids_com_historico(db: Session, ids: list[int]) -> set[int]:
+    """Quais questões têm histórico do aluno (tentativa, revisão
+    espaçada, simulado, item de revisão de erro ou destaque na questão).
+    Em lote: reprocessar arquivo grande não pode virar N consultas."""
+    if not ids:
+        return set()
+    com: set[int] = set()
+    for modelo in (Attempt, RevisaoEspacada, SimuladoQuestao):
+        com.update(qid for (qid,) in db.query(modelo.question_id)
+                   .filter(modelo.question_id.in_(ids)).distinct().all())
+    refs = {str(i) for i in ids}
+    com.update(int(ref) for (ref,) in db.query(ItemRevisao.ref)
+               .filter(ItemRevisao.tipo == "erro", ItemRevisao.ref.in_(refs))
+               .distinct().all() if ref.isdigit())
+    for (scope,) in (db.query(DestaqueTexto.scope)
+                     .filter(DestaqueTexto.scope.like("q:%")).distinct().all()):
+        partes = (scope or "").split(":")
+        if len(partes) >= 2 and partes[1].isdigit() and partes[1] in refs:
+            com.add(int(partes[1]))
+    return com
+
+
+def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> None:
+    """Transfere TODO o histórico de uma questão para a equivalente que
+    fica (nova do reprocesso ou cópia já existente no acervo), sem apagar
+    tentativa/revisão/simulado. Colisão de unique usa a mesma regra do
+    saneamento (P0.3/P0.4): revisão mantém a etapa maior somando erros e
+    só fica concluída se as duas estavam; simulado não duplica a questão
+    e preserva a resposta já dada; item de erro idem (etapa maior)."""
+    if origem_id == destino_id:
+        return
+    db.query(Attempt).filter(Attempt.question_id == origem_id).update(
+        {Attempt.question_id: destino_id}, synchronize_session=False)
+    for rev in db.query(RevisaoEspacada).filter(
+            RevisaoEspacada.question_id == origem_id).all():
+        outra = (db.query(RevisaoEspacada)
+                 .filter_by(owner_id=rev.owner_id, question_id=destino_id).first())
+        if outra is None:
+            rev.question_id = destino_id
+        else:
+            if (rev.etapa or 0) > (outra.etapa or 0):
+                outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
+                outra.acertos_seguidos = rev.acertos_seguidos
+            outra.erros = (outra.erros or 0) + (rev.erros or 0)
+            outra.concluida = bool(outra.concluida and rev.concluida)
+            db.delete(rev)
+    for sq in db.query(SimuladoQuestao).filter(
+            SimuladoQuestao.question_id == origem_id).all():
+        outra_sq = (db.query(SimuladoQuestao)
+                    .filter_by(simulado_id=sq.simulado_id,
+                               question_id=destino_id).first())
+        if outra_sq is None:
+            sq.question_id = destino_id
+        else:
+            if not outra_sq.resposta and sq.resposta:
+                outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
+                outra_sq.attempt_id = sq.attempt_id
+            outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar
+                                            or sq.marcada_revisar)
+            db.delete(sq)
+    for item in db.query(ItemRevisao).filter(
+            ItemRevisao.tipo == "erro", ItemRevisao.ref == str(origem_id)).all():
+        outro = (db.query(ItemRevisao)
+                 .filter_by(owner_id=item.owner_id, tipo="erro",
+                            ref=str(destino_id)).first())
+        if outro is None:
+            item.ref = str(destino_id)
+        else:
+            if (item.etapa or 0) > (outro.etapa or 0):
+                outro.etapa, outro.vencimento = item.etapa, item.vencimento
+            outro.concluido = bool(outro.concluido and item.concluido)
+            db.delete(item)
+    prefixo = f"q:{origem_id}:"
+    for destaque in db.query(DestaqueTexto).filter(
+            DestaqueTexto.scope.like(prefixo + "%")).all():
+        destaque.scope = f"q:{destino_id}:" + destaque.scope[len(prefixo):]
+    db.flush()
+
+
 def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
     if answer_key.key_base(record.original_name):
@@ -897,13 +1002,18 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
         # não apaga o que já existia se a nova leitura não encontrou nada
         db.commit()
         return {**parsed, "found": 0, "method": method, "warning": warning or "Mantive as questões que já existiam."}
-    # respostas já dadas nas questões antigas deste arquivo: guardadas pela chave do enunciado
-    old_attempts: dict[str, list[int]] = {}
+    # Questões antigas deste arquivo, pela chave do enunciado: é o par
+    # (antiga -> nova equivalente ou cópia que já estava no acervo) que
+    # recebe o histórico no fim. Sem par, antiga com histórico é
+    # arquivada (nunca apagada) e antiga sem histórico é removida.
+    old_questions: list[Question] = []
+    chave_por_old: dict[int, str] = {}
     old_meta: dict[str, dict] = {}
     if old_ids:
-        for oq in db.query(Question).filter(Question.id.in_(old_ids)).all():
+        old_questions = db.query(Question).filter(Question.id.in_(old_ids)).all()
+        for oq in old_questions:
             k = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
-            old_attempts.setdefault(k, []).extend(a for (a,) in db.query(Attempt.id).filter_by(question_id=oq.id).all())
+            chave_por_old[oq.id] = k
             # etiqueta de prova da questão antiga sobrevive ao reprocessar
             old_meta.setdefault(k, {"banca": oq.exam_board or "", "ano": oq.year,
                                     "orgao": oq.orgao or "", "cargo": oq.cargo or "",
@@ -914,10 +1024,14 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     for xid, stmt, oa, ob, oc, od, oe, xgab in (db.query(
             Question.id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e, Question.correct_option)
-            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]))
+            .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
+                    Question.arquivada.isnot(True))
             .yield_per(500)):
         existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = (xid, (xgab or "").strip().upper())
     novas: list[tuple[str, Question]] = []
+    # chave -> id da questão que fica (nova, resolvida após o flush, ou
+    # cópia já existente). É para ela que o histórico da antiga migra.
+    destino_por_chave: dict[str, int | Question] = {}
     duplicadas = problemas = 0
     for q in parsed["questions"]:
         saneamento.curar(q, record.extracted_text or "")
@@ -927,6 +1041,14 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             if k in existentes:
                 xid, xgab = existentes[k]
                 ngab = (q.get("correct") or "").strip().upper()
+                if not (ngab and xgab and ngab != xgab):
+                    # cópia que já estava no acervo é o par da antiga:
+                    # o histórico migra para ela (colisão de unique é
+                    # resolvida na migração, sem apagar nada). Com
+                    # gabarito conflitante NÃO mescla (P1.5): a antiga
+                    # com histórico fica arquivada e a cópia vai para a
+                    # Curadoria, quem decide a letra é o dono.
+                    destino_por_chave.setdefault(k, xid)
                 if ngab and xgab and ngab != xgab:
                     alvo = db.get(Question, xid)
                     if alvo is not None:
@@ -957,14 +1079,35 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             metadados.aplicar_na_questao(nq, meta_arquivo, so_vazios=True)
         db.add(nq)
         novas.append((k, nq))
+        destino_por_chave.setdefault(k, nq)
     db.flush()
     if old_ids:
-        # o histórico de respostas passa para a questão nova equivalente; o que não tiver par é apagado
-        for k, nq in novas:
-            if old_attempts.get(k):
-                db.query(Attempt).filter(Attempt.id.in_(old_attempts[k])).update({Attempt.question_id: nq.id}, synchronize_session=False)
-        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(synchronize_session=False)
-        db.query(Question).filter(Question.id.in_(old_ids)).delete(synchronize_session=False)
+        # Reprocessar nunca apaga histórico (P0.3): antiga com par
+        # transfere tentativa/revisão/simulado/item/destaque para a que
+        # fica e só então sai; antiga sem par e com histórico fica
+        # arquivada (fora do acervo resolvível, histórico íntegro);
+        # antiga sem par e sem histórico é removida via
+        # _delete_questions, que limpa qualquer referência restante.
+        destinos = {k: (v.id if isinstance(v, Question) else v)
+                    for k, v in destino_por_chave.items()}
+        com_historico = _ids_com_historico(db, old_ids)
+        apagar: list[int] = []
+        for oq in old_questions:
+            destino = destinos.get(chave_por_old.get(oq.id, ""))
+            if destino and destino != oq.id:
+                if oq.id in com_historico:
+                    _migrar_historico_questao(db, oq.id, destino)
+                if oq.id in _ids_com_historico(db, [oq.id]):
+                    oq.arquivada = True  # sobrou referência: arquiva, não apaga
+                else:
+                    apagar.append(oq.id)
+            elif oq.id in com_historico:
+                oq.arquivada = True
+            else:
+                apagar.append(oq.id)
+        if apagar:
+            _delete_questions(db, apagar)
+        db.flush()
     validas = len(novas) - problemas
     pendentes = sum(1 for _, x in novas if not x.correct_option
                     and "alternativas faltando" not in (x.review_reasons or "")

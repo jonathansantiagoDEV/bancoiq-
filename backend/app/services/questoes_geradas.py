@@ -23,7 +23,7 @@ SYSTEM = """Crie as questões inéditas pedidas, padrão FCC (nível médio/téc
 Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
 Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
 Distratores plausíveis FCC: palavra trocada, exceção omitida, número/prazo alterado, troca de papéis, meio-verdade. Nada absurdo.
-"explanation": no máximo 2 frases, citando artigo/inciso/parágrafo do trecho e por que a principal errada falha.
+"explanation": no máximo 2 frases, citando artigo/inciso/parágrafo DO TRECHO e por que a principal errada falha. Nunca cite a letra da alternativa na explicação (as letras são embaralhadas depois) e nunca cite artigo fora do trecho.
 "artigo": ex. "art. 37" ou "art. 5º, XXIII". Não copie questão de prova real.
 Responda APENAS JSON válido, sem ```:
 {"questions":[{"statement":"...","options":{"A":"...","B":"...","C":"...","D":"...","E":"..."},"answer":"B","explanation":"...","artigo":"art. 37"}]}"""
@@ -241,7 +241,190 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
     return "\n\n".join(parts), labels, missing
 
 
-def _validar(raw, questions, seen, limite):
+def _norm(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", texto or "")
+                   if not unicodedata.combining(c)).lower()
+
+
+_ART_CIT_RE = re.compile(
+    r"\barts?\.?\s*(\d{1,4})\s*[º°o]?\s*(?:-\s*([A-Za-z]{1,2})\b)?"
+    r"|\bartigos?\s+(\d{1,4})\s*[º°o]?\s*(?:-\s*([A-Za-z]{1,2})\b)?",
+    re.I)
+
+
+def _citacoes(texto: str) -> list[dict]:
+    """Citações de artigo num texto da IA: número, sufixo (103-A), ADCT,
+    parágrafo/inciso/alínea/caput quando citados junto. 'arts. 37 e 38'
+    conta os dois. É a base para rejeitar artigo inventado/fora do
+    trecho selecionado — a IA só pode citar o que o aluno selecionou."""
+    texto = texto or ""
+    norm = _norm(texto)
+    citas = []
+    for m in _ART_CIT_RE.finditer(texto):
+        num = int(m.group(1) or m.group(3))
+        suffix = (m.group(2) or m.group(4) or "").upper()
+        # janela da citação: um pouco antes ("§ 6º do art. 37") e até o
+        # fim da frase depois ("art. 37, § 6º, ...")
+        antes = norm[max(0, m.start() - 30):m.start()]
+        depois = norm[m.end():m.end() + 60].split(".")[0].split(";")[0]
+        # parte citada ANTES só conta na forma "§ 6º do art. 37" /
+        # "caput do art. 37"; § da frase anterior não é desta citação
+        antes_parte = antes if re.search(
+            r"(§\s*\d+|paragrafo\s+(unico|\d+)|caput|inciso\s+[ivxlc]+)\s+do\s*$",
+            antes.rstrip()) else ""
+        janela = antes_parte + " " + depois
+        paragrafo = None
+        mp = re.search(r"§\s*(\d+)|paragrafo\s+(\d+)", janela)
+        if "§§" in janela or "paragrafos" in janela:
+            paragrafo = "todos"
+        elif "paragrafo unico" in janela:
+            paragrafo = "unico"
+        elif mp:
+            paragrafo = str(int(mp.group(1) or mp.group(2)))
+        inciso = None
+        mi = re.search(r"inciso\s+([ivxlc]{1,7})\b", depois)
+        if mi and ROMAN.match(mi.group(1).upper()):
+            inciso = mi.group(1).upper()
+        else:
+            mi2 = re.match(r"\s*,\s*([IVXLC]{1,7})\b", texto[m.end():m.end() + 20])
+            if mi2 and ROMAN.match(mi2.group(1)):
+                inciso = mi2.group(1)
+        ma = re.search(r"alinea\s+([a-z])\b", depois)
+        citas.append({
+            "num": num, "suffix": suffix,
+            "adct": "adct" in antes + depois or "disposicoes constitucionais transitorias" in antes + depois,
+            "paragrafo": paragrafo, "inciso": inciso,
+            "alinea": ma.group(1) if ma else None,
+            "caput": "caput" in janela,
+        })
+        # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"
+        if norm[m.start():m.start() + 4] == "arts":
+            resto = texto[m.end():m.end() + 30]
+            for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:\s*-\s*([A-Za-z]{1,2})\b)?", resto):
+                citas.append({"num": int(extra.group(1)),
+                              "suffix": (extra.group(2) or "").upper(),
+                              "adct": citas[-1]["adct"], "paragrafo": None,
+                              "inciso": None, "alinea": None, "caput": False})
+                if resto[extra.end():extra.end() + 2].strip() not in (",", "e"):
+                    break
+    return citas
+
+
+def _selecionados(texto: str, labels: list[str] | None) -> dict:
+    """Artigos (e partes) que estão DE FATO no trecho selecionado.
+    Rótulo sem parte = artigo inteiro; rótulo com parte (caput, §,
+    inciso...) restringe àquela parte, mesmo que a linha 'Art. N'
+    apareça no trecho parcial. Artigo presente como cabeçalho no
+    trecho e sem rótulo restritivo conta inteiro."""
+    sel: dict[tuple[int, str], dict] = {}
+
+    def entrada(num, suffix):
+        return sel.setdefault((num, suffix), {"adct": set(), "partes": set()})
+
+    for label in labels or []:
+        for cit in _citacoes(label):
+            e = entrada(cit["num"], cit["suffix"])
+            e["adct"].add(bool(cit["adct"]))
+            norm = _norm(label)
+            partes = set()
+            if cit["caput"] or "caput" in norm:
+                partes.add(("caput", None))
+            if "incisos" in norm:
+                partes.add(("incisos", None))
+            if "paragrafos" in norm:
+                partes.add(("paragrafos", None))
+            if cit["paragrafo"]:
+                partes.add(("paragrafo", cit["paragrafo"]))
+            if cit["inciso"]:
+                partes.add(("inciso", cit["inciso"]))
+            if cit["alinea"]:
+                partes.add(("alinea", cit["alinea"]))
+            if partes:
+                if e["partes"] is not None:  # inteiro já selecionado vence
+                    e["partes"].update(partes)
+            else:
+                e["partes"] = None  # artigo inteiro selecionado
+    for bloco in split_articles(texto or ""):
+        e = entrada(bloco["num"], bloco["suffix"])
+        e["adct"].add(bool(bloco["adct"]))
+        if (bloco["num"], bloco["suffix"]) not in {
+                (c["num"], c["suffix"]) for label in labels or []
+                for c in _citacoes(label)}:
+            e["partes"] = None
+    return sel
+
+
+def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
+    e = sel.get((cit["num"], cit["suffix"]))
+    if e is None:
+        return False
+    if cit["adct"] and True not in e["adct"]:
+        return False
+    partes = e["partes"]
+    if partes is None:
+        return True
+    if cit["caput"] and ("caput", None) not in partes:
+        return False
+    if cit["paragrafo"]:
+        if cit["paragrafo"] == "todos":
+            if ("paragrafos", None) not in partes and not any(
+                    k == "paragrafo" for k, _ in partes):
+                return False
+        elif (("paragrafo", cit["paragrafo"]) not in partes
+              and ("paragrafos", None) not in partes):
+            return False
+    if cit["inciso"] and not (
+            ("inciso", cit["inciso"]) in partes
+            or ("incisos", None) in partes
+            or ("paragrafos", None) in partes
+            or any(k == "paragrafo" for k, _ in partes)):
+        return False
+    if cit["alinea"] and not (
+            ("alinea", cit["alinea"]) in partes
+            or ("incisos", None) in partes
+            or any(k in ("inciso", "paragrafo") for k, _ in partes)):
+        return False
+    return True
+
+
+_LETRA_EXPLICACAO_RE = re.compile(
+    r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
+    r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
+    r"|\b(?i:resposta)(?:\s+(?i:correta))?\s+(?:(?i:é|eh)\s+)?(?:(?i:a)\s+)?([A-E])\b")
+
+
+def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:
+    """Gabarito x explicação: rejeita explicação que cita letra de
+    alternativa (o balanceamento embaralha as letras e a explicação
+    passaria a apontar para outra), que afirma o texto de um distrator
+    como resposta, ou que diz que o texto da correta está errado.
+    Citar o distrator para refutar ('não é X, pois...') continua válido."""
+    if _LETRA_EXPLICACAO_RE.search(explanation or ""):
+        return False
+    correta = _norm(opts.get(answer, "")).strip(" .")
+    distratores = [_norm(v).strip(" .") for L, v in opts.items() if L != answer]
+    for frase in re.split(r"[.;]", _norm(explanation)):
+        negada = bool(re.search(r"\b(nao|nunca|errad|incorret|fals|vedado|proibido)", frase))
+        afirma = bool(re.search(r"\b(correta|resposta|gabarito|deve ser|e a|e o)\b", frase))
+        if correta and len(correta) >= 25 and correta in frase and negada:
+            return False
+        if afirma and not negada:
+            for d in distratores:
+                if len(d) >= 25 and d in frase:
+                    return False
+    return True
+
+
+def _validar(raw, questions, seen, limite, trecho: str = "",
+             labels: list[str] | None = None):
+    """Aceita só questão ancorada no trecho selecionado: o artigo do
+    campo 'artigo', toda citação da explicação e do enunciado têm de
+    estar no trecho (artigo fora da seleção = rejeitada, nunca
+    'corrigida' inventando gabarito), a explicação tem de citar o mesmo
+    artigo e ser coerente com o gabarito. Sem trecho informado (chamada
+    antiga), mantém só as validações estruturais."""
+    sel = _selecionados(trecho, labels) if (trecho or labels) else None
     for q in raw or []:
         statement = str(q.get("statement") or "").strip()
         options = q.get("options") or {}
@@ -249,10 +432,25 @@ def _validar(raw, questions, seen, limite):
         explanation = str(q.get("explanation") or "").strip()
         artigo = str(q.get("artigo") or "").strip()
         opts = {L: str(options.get(L) or "").strip() for L in "ABCDE"}
-        if not statement or answer not in "ABCDE" or not explanation:
+        if not statement or answer not in "ABCDE" or not explanation or not artigo:
             continue
-        if any(not v for v in opts.values()) or len(set(opts.values())) < 5:
+        if any(not v for v in opts.values()) or len({_norm(v) for v in opts.values()}) < 5:
             continue
+        if not _explicacao_coerente(explanation, opts, answer):
+            continue
+        if sel is not None:
+            citas_artigo = _citacoes(artigo)
+            citas_explicacao = _citacoes(explanation)
+            if not citas_artigo or not citas_explicacao:
+                continue
+            if not all(_citacao_no_trecho(c, sel)
+                       for c in citas_artigo + citas_explicacao
+                       + _citacoes(statement)):
+                continue
+            # explicação ancorada no mesmo artigo do campo 'artigo'
+            if not ({(c["num"], c["suffix"]) for c in citas_artigo}
+                    & {(c["num"], c["suffix"]) for c in citas_explicacao}):
+                continue
         key = re.sub(r"\W+", "", statement.lower())[:120]
         if key in seen:
             continue
@@ -358,6 +556,17 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
         hit = _CACHE.get(chave)
         resultado = hit[1] if hit and time.time() - hit[0] < _CACHE_TTL else _cache_db_get(chave)
         if resultado and resultado.get("questions"):
+            # cache antigo não escapa da validação atual: questão com
+            # artigo fora do trecho ou explicação incoerente descarta o
+            # cache inteiro e gera de novo (nunca entrega a inválida).
+            _conferidas: list[dict] = []
+            _validar(resultado["questions"], _conferidas, set(),
+                     len(resultado["questions"]), trecho=texto, labels=labels)
+            if len(_conferidas) != len(resultado["questions"]):
+                resultado = None
+            else:
+                resultado = {**resultado, "questions": _conferidas}
+        if resultado and resultado.get("questions"):
             for q in resultado["questions"]:
                 yield {"tipo": "questao", "question": q}
             yield {"tipo": "fim", **{k: resultado.get(k) for k in
@@ -391,7 +600,8 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
                 SYSTEM, [{"type": "text", "text": prompt}],
                 max_tokens=700 * pedir, timeout=75, rapido=True)
             antes = len(questions)
-            _validar(data.get("questions") or [], questions, seen, quantidade)
+            _validar(data.get("questions") or [], questions, seen, quantidade,
+                     trecho=texto, labels=labels)
             for i, q in enumerate(questions[antes:], start=antes):
                 yield {"tipo": "questao", "question": _balancear(q, i, rng)}
             if len(questions) == antes:

@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # Google funcionar, ativar o provider no painel e preencher estas duas.
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    # Dono(s) do acervo base (admin): e-mails separados por vírgula em
+    # ADMIN_EMAILS no ambiente do servidor (ex.: Render). Não é credencial
+    # nova: é só a lista de contas já existentes que podem gerenciar a
+    # base compartilhada. Vazio = regra antiga (menor User.id), para não
+    # trancar o dono atual antes de a variável ser configurada. Ao
+    # configurar, inclua o e-mail da conta do dono (John) na lista.
+    admin_emails: str = ""
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 settings = Settings()

@@ -53,12 +53,18 @@ def teste_hoje_fuso():
                        selected_option="B", is_correct=False,
                        created_at=datetime(2026, 12, 17, 2, 0)))
         db.commit()
+        # preset DPE-PB explícito: cronograma semanal é do preset, conta
+        # genérica (qualquer concurso) não herda matéria do dia do DPE
         out = cockpit.hoje(db, "aluno:teste-fuso",
                            agora=datetime(2026, 12, 18, 1, 30),
-                           tz_offset_minutos=-180)
+                           tz_offset_minutos=-180, preset="dpe-pb")
+        generico = cockpit.hoje(db, "aluno:teste-fuso",
+                                agora=datetime(2026, 12, 18, 1, 30),
+                                tz_offset_minutos=-180)
     assert out["data"] == "2026-12-17", out["data"]
     # 17/12/2026 é quinta -> matéria do cronograma de quinta
     assert out["disciplina_do_dia"] == "Direito do Consumidor", out["disciplina_do_dia"]
+    assert generico["disciplina_do_dia"] == "", generico["disciplina_do_dia"]
     assert out["indicadores"]["questoes_hoje"] == 1, out["indicadores"]
 
 

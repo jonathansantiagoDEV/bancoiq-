@@ -31,8 +31,8 @@ def _fk_on(dbapi_conn, _rec):
 
 
 from app import main as main_mod  # noqa: E402
-from app.models import (Attempt, Question, RevisaoEspacada, Simulado,  # noqa: E402
-                        SimuladoQuestao, SourceFile)
+from app.models import (Attempt, DestaqueTexto, ItemRevisao, Question,  # noqa: E402
+                        RevisaoEspacada, Simulado, SimuladoQuestao, SourceFile)
 
 
 OPTS = {"A": "alfa", "B": "beta", "C": "gama", "D": "delta", "E": "epsilon"}
@@ -75,6 +75,7 @@ def main():
     q1 = _questao(db, record, 1, "Questão um sobre direitos fundamentais?")
     q2 = _questao(db, record, 2, "Questão dois que some no reprocesso?")
     q3 = _questao(db, record, 3, "Questão três sem histórico nenhum?")
+    q5 = _questao(db, record, 5, "Questão cinco só com destaque, sem par?")
     # histórico: errou q1 (attempt+revisão) e q1+q2 estão num simulado
     att = Attempt(owner_id="user:1", question_id=q1.id, selected_option="B",
                   is_correct=False, elapsed_seconds=60)
@@ -93,8 +94,16 @@ def main():
     sq2 = SimuladoQuestao(simulado_id=sim.id, question_id=q2.id, ordem=2,
                           bloco="especificos", resposta="B")
     db.add_all([sq1, sq2])
+    # item de revisão de erro + destaque também são histórico do aluno
+    item = ItemRevisao(owner_id="user:1", tipo="erro", ref=str(q1.id),
+                       titulo="Questão um", vencimento=datetime.utcnow())
+    dest = DestaqueTexto(owner_id="user:1", client_id="d-q1",
+                         scope=f"q:{q1.id}:enunciado", texto="direitos")
+    dest5 = DestaqueTexto(owner_id="user:1", client_id="d-q5",
+                          scope=f"q:{q5.id}:enunciado", texto="destaque")
+    db.add_all([item, dest, dest5])
     db.commit()
-    old_ids = (q1.id, q2.id, q3.id)
+    old_ids = (q1.id, q2.id, q3.id, q5.id)
     att_id, rev_id, sq1_id = att.id, rev.id, sq1.id
 
     # reprocesso: q1 volta igual (par), q2 some (sem par), q3 some sem
@@ -129,6 +138,13 @@ def main():
     # sem par e sem histórico: apagada
     assert db.get(Question, old_ids[2]) is None
     assert db.get(Question, old_ids[0]) is None
+    # item de erro e destaque acompanham a questão nova equivalente
+    assert db.get(ItemRevisao, item.id).ref == str(nq1.id)
+    assert db.get(DestaqueTexto, dest.id).scope == f"q:{nq1.id}:enunciado"
+    # sem par mas com destaque: arquivada, destaque intacto
+    antiga5 = db.get(Question, old_ids[3])
+    assert antiga5 is not None and getattr(antiga5, "arquivada", False)
+    assert db.get(DestaqueTexto, dest5.id).scope == f"q:{old_ids[3]}:enunciado"
 
     # colisão de unique: já existe revisão do mesmo dono na questão-alvo
     # (outro arquivo) e o simulado já contém a questão-alvo
