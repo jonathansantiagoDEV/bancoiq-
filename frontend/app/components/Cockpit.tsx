@@ -325,9 +325,9 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
           {disciplinas.map((d) => (
             <button key={d.disciplina} onClick={() => acoes.onDisciplina?.(d.disciplina)}
               title={rotuloDisciplina(d.disciplina)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
+              className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
-              <span className="max-w-[110px] truncate sm:max-w-[180px] text-[13px] font-semibold text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
+              <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
               {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
