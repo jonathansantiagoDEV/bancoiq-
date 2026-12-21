@@ -390,9 +390,25 @@ def html_to_text(html: str) -> str:
     # remove linhas consecutivas repetidas e junta fragmentos restantes
     out = []
     for l in lines:
+        if "{{" in l or "}}" in l:
+            continue  # resíduo de template da página (corpus ENFAM)
+        if l.startswith("Para visualizar a jurisprudência"):
+            continue  # cabeçalho do corpus ENFAM, não é texto da lei
         if not out or out[-1] != l:
             out.append(l)
-    return limpar_historico_texto(reflow_text("\n".join(out)))
+    texto = limpar_historico_texto(reflow_text("\n".join(out)))
+    # corpus ENFAM: cabeçalho/rodapé de jurisprudência colados no texto
+    texto = texto.replace("Estatuto da Criança e do Adolescente topo IR ", "")
+    corte = texto.find("Controle de Constitucionalidade Súmula Vinculante")
+    if corte > 0:
+        texto = texto[:corte].rstrip()
+    return texto
+
+
+def texto_com_residuo(content: str) -> bool:
+    """Cópia guardada com resíduo de template da fonte reserva (ENFAM):
+    tratada como vencida para baixar de novo já limpa."""
+    return bool(content) and ("{{" in content or "Para visualizar a jurisprudência" in content or "Posicionamentos isolados do STJ" in content)
 
 def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     """Baixa da fonte principal; se vier incompleta (sem o marcador),

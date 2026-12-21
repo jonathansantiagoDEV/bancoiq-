@@ -2256,7 +2256,8 @@ def legal_text(key: str, db: Session = Depends(get_db)):
         (entry.get("marker") and not lei_seca.marker_present(entry["marker"], row.content))
         or "�" in row.content[:5000] or "Art." not in row.content
         or lei_seca.texto_fragmentado(row.content)
-        or lei_seca.texto_com_historico(row.content)))
+        or lei_seca.texto_com_historico(row.content)
+        or lei_seca.texto_com_residuo(row.content)))
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
@@ -2290,7 +2291,8 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
         (entry.get("marker") and not lei_seca.marker_present(entry["marker"], row.content))
         or "�" in row.content[:5000] or "Art." not in row.content
         or lei_seca.texto_fragmentado(row.content)
-        or lei_seca.texto_com_historico(row.content)))
+        or lei_seca.texto_com_historico(row.content)
+        or lei_seca.texto_com_residuo(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
         row = _refresh_legal(db, entry)
     if not row or not row.content:
