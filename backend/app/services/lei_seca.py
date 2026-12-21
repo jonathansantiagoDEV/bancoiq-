@@ -46,6 +46,7 @@ CATALOG = [
     {"group": "Conhecimentos Específicos", "subject": "Direito Administrativo", "topics": [
         {**L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/l14133.htm"), "marker": "Art. 194"},
         L("l8429", "Lei nº 8.429/1992 – Improbidade Administrativa", f"{P}/leis/l8429.htm"),
+        {**L("l9784", "Lei nº 9.784/1999 – Processo Administrativo Federal (texto integral até o art. 70)", f"{P}/leis/l9784.htm", "Anulação e revogação no art. 53."), "marker": "Art. 70. Esta Lei entra em vigor"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direitos Humanos", "topics": [
         L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"),
