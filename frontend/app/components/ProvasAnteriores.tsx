@@ -400,8 +400,8 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     return partes.join(" · ");
   }, [filtros]);
 
-  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
-  const selectCls = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
+  const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5";
+  const selectCls = "mt-2 block h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
   const opcoes = (lista: Faceta[] | undefined, atual: string, rotulo: (v: string) => string) => {
     const itens = (lista ?? []).filter(i => String(i.valor) !== "");
@@ -413,11 +413,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   };
 
   const segmentado = (campo: "nivel" | "fonte", opcoesSeg: { valor: string; rotulo: string; n: number | null }[]) => (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
+    <div className="flex flex-wrap gap-2" role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
       {opcoesSeg.map(o => {
         const ativo = filtros[campo] === o.valor;
         return <button key={o.valor || "todos"} onClick={() => mudar(campo, o.valor)} aria-pressed={ativo}
-          className={`min-w-0 break-words rounded-full border px-3 py-2 text-left text-xs font-bold sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+          className={`min-h-[44px] min-w-0 break-words rounded-xl border px-3 py-2 text-left text-[13px] font-bold transition sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
           {o.rotulo} <span className={`font-normal ${ativo ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "questão", "questões")}</span>
         </button>;
       })}
@@ -428,26 +428,26 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} className="shrink-0 text-violet-600" /> Provas anteriores</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Treine com provas anteriores. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
+          <h2 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Provas anteriores</h2>
+          <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-500">Treine com provas anteriores. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
         </div>
-        <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex shrink-0 items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar filtros</button>
+        <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"><RefreshCw size={16} strokeWidth={1.75} /> Atualizar filtros</button>
       </div>
-      {erro && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erro}</span><button onClick={() => buscar(filtros)} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+      {erro && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{erro}</span><button onClick={() => buscar(filtros)} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>}
     </div>
 
     <div className={card}>
-      <div className="flex items-center gap-2 font-bold"><Search size={18} className="shrink-0 text-violet-600" /> Buscar prova oficial FCC</div>
-      <p className="mt-2 text-sm leading-6 text-slate-500">Pesquise no catálogo de provas oficiais anteriores, toque em <b>Importar prova</b> e o site importa a prova oficial da FCC.</p>
-      {erroCat && <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="shrink-0 rounded-full bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
-      <label className="mt-4 block text-sm font-medium text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
-        <span className="relative mt-1 block">
+      <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-slate-900"><Search size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Buscar prova oficial FCC</div>
+      <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-500">Pesquise no catálogo e toque em <b>Importar prova</b>: ela entra no acervo sozinha.</p>
+      {erroCat && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>}
+      <label className="mt-4 block text-sm font-semibold text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
+        <span className="relative mt-2 block">
           <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
-            className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-12 text-sm text-slate-800" />
+            className="block h-11 w-full rounded-xl border border-slate-200 bg-white pl-3 pr-12 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
           {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
-            className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15} /></button>}
+            className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"><X size={16} strokeWidth={1.75} /></button>}
         </span></label>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <div className="mb-2 text-sm font-bold text-slate-800">Nível</div>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Nível do catálogo">
@@ -455,121 +455,120 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
               { v: "medio", r: "Médio", n: catalogo?.niveis.medio ?? null },
               { v: "superior", r: "Superior", n: catalogo?.niveis.superior ?? null }].map(o =>
               <button key={o.v || "todos"} onClick={() => setNivelCat(o.v)} aria-pressed={nivelCat === o.v}
-                className={`rounded-full border px-2 py-2 text-xs font-bold sm:text-sm ${nivelCat === o.v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+                className={`min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-bold transition sm:text-sm ${nivelCat === o.v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
                 {o.r} <span className={`font-normal ${nivelCat === o.v ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "prova", "provas")}</span>
               </button>)}
           </div>
         </div>
-        <label className="block text-sm font-medium text-slate-700">Ano da prova
+        <label className="block text-sm font-semibold text-slate-700">Ano da prova
           <select value={anoCat} onChange={e => setAnoCat(e.target.value)} disabled={!catalogo} className={selectCls}>
             <option value="">Todos</option>
             {(catalogo?.anos ?? []).map(a => <option key={a} value={a}>{a}</option>)}
           </select></label>
       </div>
 
-      <div className="mt-4 space-y-2.5" aria-live="polite">
+      <div className="mt-4 space-y-3" aria-live="polite">
         {carregandoCat && !catalogo && <div role="status" aria-label="carregando catálogo" className="space-y-2">
-          <p className="text-sm font-medium text-slate-600">Carregando provas oficiais…</p>
-          {[0,1].map(i => <div key={i} className="h-10 animate-pulse rounded-xl bg-slate-100" />)}</div>}
-        {catalogo && <p className="text-xs font-semibold text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")} no catálogo importável{carregandoCat ? " · atualizando…" : ""} — catálogo é a lista de provas para importar, não o acervo já importado.</p>}
-        {catalogo && provasFiltradas.length === 0 && <p className="text-sm leading-6 text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
-        {provasFiltradas.map(p => <div key={p.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
+          <p className="text-[15px] font-medium text-slate-600">Carregando provas oficiais…</p>
+          {[0,1].map(i => <div key={i} className="h-11 animate-pulse rounded-2xl bg-slate-100" />)}</div>}
+        {catalogo && <p className="text-xs font-semibold leading-5 text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")} no catálogo importável{carregandoCat ? " · atualizando…" : ""} — catálogo é a lista de provas para importar, não o acervo já importado.</p>}
+        {catalogo && provasFiltradas.length === 0 && <p className="text-justify text-[15px] leading-[1.65] text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
+        {provasFiltradas.map(p => <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 break-words font-bold text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
-            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-900">{nomeExibicao(p.banca)} oficial</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{rotuloNivel(p.nivel)}</span>
-            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"><CheckCircle2 size={14} /> Já no acervo ({fmtMilhar(p.questoes_no_acervo)} {plural(p.questoes_no_acervo,"questão","questões")})</span>}
+            <span className="min-w-0 break-words text-[15px] font-bold leading-5 text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
+            <span className="rounded-full bg-violet-50 px-2 py-1 text-xs font-semibold leading-none text-violet-900">{nomeExibicao(p.banca)} oficial</span>
+            <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold leading-none text-slate-700">{rotuloNivel(p.nivel)}</span>
+            {p.ja_no_acervo && <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold leading-none text-emerald-800"><CheckCircle2 size={16} strokeWidth={1.75} /> Já no acervo ({fmtMilhar(p.questoes_no_acervo)} {plural(p.questoes_no_acervo,"questão","questões")})</span>}
           </div>
-          <p className="mt-1 break-words text-sm text-slate-600">{nomeExibicao(p.cargo)}</p>
-          <p className="mt-1 break-words text-xs leading-5 text-slate-500" title={p.disciplinas.map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}>{fmtMilhar(p.questoes_aproveitaveis)} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}{p.disciplinas.length > 4 && <> · +{fmtMilhar(p.disciplinas.length - 4)} {plural(p.disciplinas.length - 4,"outra disciplina","outras disciplinas")}</>}</p>
-          {resultadoCat[p.id] && <p className="mt-2 break-words rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">{limpaCopy(resultadoCat[p.id])}</p>}
+          <p className="mt-1 break-words text-[15px] leading-5 text-slate-600">{nomeExibicao(p.cargo)}</p>
+          <p className="mt-1 break-words text-[13px] leading-5 text-slate-500" title={p.disciplinas.map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}>{fmtMilhar(p.questoes_aproveitaveis)} {plural(p.questoes_aproveitaveis,"questão","questões")} do seu edital · {p.disciplinas.slice(0, 4).map(d => `${nomeExibicao(d.nome)} ${fmtMilhar(d.questoes)}`).join(" · ")}{p.disciplinas.length > 4 && <> · +{fmtMilhar(p.disciplinas.length - 4)} {plural(p.disciplinas.length - 4,"outra disciplina","outras disciplinas")}</>}</p>
+          {resultadoCat[p.id] && <p className="mt-3 break-words rounded-2xl bg-violet-50 p-4 text-justify text-[15px] leading-[1.65] text-violet-900">{limpaCopy(resultadoCat[p.id])}</p>}
           {!p.ja_no_acervo && <button disabled={importando === p.id} onClick={() => importarProva(p)}
             aria-label={`Importar prova ${nomeExibicao(p.orgao)} ${p.ano} — ${nomeExibicao(p.cargo)}`}
-            className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold sm:w-auto ${importando === p.id ? "cursor-wait bg-slate-200 text-slate-500" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
-            {importando === p.id ? <><RefreshCw size={18} className="shrink-0 animate-spin" /> Buscando e lendo a prova…</>
-              : <><Download size={18} className="shrink-0" /> Importar prova</>}
+            className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition sm:w-auto ${importando === p.id ? "cursor-wait bg-slate-200 text-slate-500" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
+            {importando === p.id ? <><RefreshCw size={18} strokeWidth={1.75} className="shrink-0 animate-spin" /> Buscando e lendo a prova…</>
+              : <><Download size={18} strokeWidth={1.75} className="shrink-0" /> Importar prova</>}
           </button>}
         </div>)}
       </div>
-      {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
-        <div className="font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
-        <p className="mt-1 text-sm leading-6 text-amber-900">Só entram provas com caderno e gabarito públicos oficiais.</p>
+      {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <div className="text-[15px] font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
+        <p className="mt-1 text-justify text-[15px] leading-[1.65] text-amber-900">Só entram provas com caderno e gabarito públicos oficiais.</p>
         <ul className="mt-3 space-y-2">
-          {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
+          {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-xl bg-white/70 p-3 text-justify text-[15px] leading-[1.65] text-slate-700">
             <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
-            <span className="block text-xs leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="inline-flex min-h-[44px] items-center px-1 font-semibold text-violet-700 underline">Página oficial FCC</a></span>
+            <span className="block text-[13px] leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-violet-700 underline">Página oficial FCC</a></span>
           </li>)}
         </ul>
       </div>}
-      <p className="mt-4 text-xs leading-5 text-slate-500">Provas oficiais FCC do seu edital.</p>
     </div>
 
     <div className={card}>
-      <div className="font-bold">Treinar com o que já está no acervo</div>
+      <div className="text-[17px] font-bold tracking-tight text-slate-900">Treinar com o que já está no acervo</div>
       <div className="mt-4">
-        <div className="mb-1.5 text-sm font-bold text-slate-800">Nível da questão</div>
+        <div className="mb-2 text-sm font-bold text-slate-800">Nível da questão</div>
         {segmentado("nivel", [
           { valor: "", rotulo: "Todos", n: totalNivel },
           { valor: "medio", rotulo: "Médio", n: contagem(facetas?.niveis, "medio") },
           { valor: "superior", rotulo: "Superior", n: contagem(facetas?.niveis, "superior") },
         ])}
-        {(contagem(facetas?.niveis, "") ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{fmtMilhar(contagem(facetas?.niveis, "") ?? 0)} {plural(contagem(facetas?.niveis, "") ?? 0,"questão","questões")} ainda sem nível informado (importadas sem etiqueta) — só aparecem em “Todos”.</p>}
+        {(contagem(facetas?.niveis, "") ?? 0) > 0 && <p className="mt-2 text-justify text-[13px] leading-5 text-slate-500">{fmtMilhar(contagem(facetas?.niveis, "") ?? 0)} {plural(contagem(facetas?.niveis, "") ?? 0,"questão","questões")} ainda sem nível informado (importadas sem etiqueta) — só aparecem em “Todos”.</p>}
       </div>
 
       <div className="mt-4">
-        <div className="mb-1.5 text-sm font-bold text-slate-800">Fonte</div>
+        <div className="mb-2 text-sm font-bold text-slate-800">Fonte</div>
         {segmentado("fonte", [
           { valor: "", rotulo: "Todas", n: totalFonte },
           { valor: "oficial_fcc", rotulo: "Só oficiais FCC", n: contagem(facetas?.fontes, "oficial_fcc") },
           { valor: "inedita", rotulo: "Só inéditas", n: contagem(facetas?.fontes, "inedita") },
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}
-        {facetas?.por_fonte && <p className="mt-2 text-xs leading-5 text-slate-500">
+        {facetas?.por_fonte && <p className="mt-2 text-justify text-[13px] leading-5 text-slate-500">
           Neste recorte: <b>{fmtMilhar(facetas.por_fonte.oficial_fcc)}</b> {plural(facetas.por_fonte.oficial_fcc,"oficial FCC","oficiais FCC")} · <b>{fmtMilhar(facetas.por_fonte.inedita)}</b> {plural(facetas.por_fonte.inedita,"inédita","inéditas")} · <b>{fmtMilhar(facetas.por_fonte.material_john)}</b> do seu material
           {facetas.por_fonte.sem_fonte > 0 && <> · <b>{fmtMilhar(facetas.por_fonte.sem_fonte)}</b> sem fonte informada</>}.
           Banca, ano e órgão abaixo só contam as oficiais FCC — inédita e material não são da banca.
           {(facetas.oficiais_sem_ano ?? 0) > 0 && <> {fmtMilhar(facetas.oficiais_sem_ano ?? 0)} {plural(facetas.oficiais_sem_ano ?? 0,"oficial","oficiais")} sem ano informado não {plural(facetas.oficiais_sem_ano ?? 0,"entra","entram")} na soma dos anos.</>}
         </p>}
         {filtros.fonte === "oficial_fcc" && facetas && facetas.total === 0 && !carregando &&
-          <p className="mt-2 rounded-lg bg-violet-50 p-3 text-sm leading-6 text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
+          <p className="mt-3 rounded-2xl bg-violet-50 p-4 text-justify text-[15px] leading-[1.65] text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="block text-sm font-medium text-slate-700">Disciplina
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="block text-sm font-semibold text-slate-700">Disciplina
           <select value={filtros.disciplina} onChange={e => mudar("disciplina", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.disciplinas, filtros.disciplina, nomeExibicao)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700">Assunto
+        <label className="block text-sm font-semibold text-slate-700">Assunto
           <select value={filtros.assunto} onChange={e => mudar("assunto", e.target.value)} disabled={!facetas}
             title={filtros.disciplina ? undefined : "Assuntos de todas as disciplinas; escolha uma disciplina para encurtar a lista"} className={selectCls}>
             <option value="">{filtros.disciplina ? "Todos desta disciplina" : "Todos (escolha a disciplina p/ filtrar)"}</option>{opcoes(facetas?.assuntos, filtros.assunto, nomeExibicao)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700">Banca (só oficiais)
+        <label className="block text-sm font-semibold text-slate-700">Banca (só oficiais)
           <select value={filtros.banca} onChange={e => mudar("banca", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todas</option>{opcoes(facetas?.bancas, filtros.banca, nomeExibicao)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700">Ano da prova (só oficiais)
+        <label className="block text-sm font-semibold text-slate-700">Ano da prova (só oficiais)
           <select value={filtros.ano} onChange={e => mudar("ano", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.anos, filtros.ano, v => v)}
           </select></label>
-        <label className="block text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Órgão (só oficiais)
+        <label className="block text-sm font-semibold text-slate-700 sm:col-span-2 lg:col-span-2">Órgão (só oficiais)
           <select value={filtros.orgao} onChange={e => mudar("orgao", e.target.value)} disabled={!facetas} className={selectCls}>
             <option value="">Todos</option>{opcoes(facetas?.orgaos, filtros.orgao, nomeExibicao)}
           </select></label>
       </div>
-      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-violet-600"><RotateCcw size={16} /> Limpar filtros</button>}
+      {temFiltro && <button onClick={() => setFiltros(VAZIO)} className="mt-4 flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-violet-700 transition hover:bg-violet-50"><RotateCcw size={16} strokeWidth={1.75} /> Limpar filtros</button>}
     </div>
 
     <div className={card} aria-live="polite">
       <div className="text-sm text-slate-500">Questões neste filtro{temFiltro ? "" : " (sem filtro: acervo inteiro já importado)"}</div>
-      <div className="mt-1 text-3xl font-bold text-slate-900">{!facetas ? (erro ? "—" : "contando…") : fmtMilhar(facetas.total)}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
-      {history && facetas && <p className="mt-2 text-sm leading-6 text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é dos seus erros","são dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
-      <p className="mt-2 text-xs leading-5 text-slate-500">Na próxima tela: tamanho, embaralhar e modo da sessão.</p>
+      <div className="mt-1 text-[28px] font-bold leading-8 tracking-tight text-slate-900">{!facetas ? (erro ? "—" : "contando…") : fmtMilhar(facetas.total)}{carregando && facetas ? <span className="ml-2 align-middle text-xs font-semibold text-slate-500">atualizando…</span> : null}</div>
+      {history && facetas && <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-600">Destas, <b>{fmtMilhar(soErros ?? 0)}</b> {plural(soErros ?? 0,"é dos seus erros","são dos seus erros")} e <b>{fmtMilhar(naoRespondidas ?? 0)}</b> você ainda não respondeu.</p>}
+      <p className="mt-2 text-[13px] leading-5 text-slate-500">Na próxima tela: tamanho, embaralhar e modo da sessão.</p>
       <button disabled={!facetas || facetas.total === 0 || carregando} onClick={() => onMontar(ids, titulo)}
-        className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-semibold ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>
-        <Play size={18} /> Montar sessão com este filtro
+        className={`mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-semibold transition ${!facetas || facetas.total === 0 || carregando ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-600 text-white shadow-sm hover:bg-violet-700"}`}>
+        <Play size={18} strokeWidth={1.75} /> Montar sessão com este filtro
       </button>
-      {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-sm text-amber-700">Nenhuma questão neste filtro.</p>}
+      {facetas && facetas.total === 0 && !carregando && <p className="mt-3 text-[15px] leading-[1.65] text-amber-700">Nenhuma questão neste filtro.</p>}
     </div>
   </div>;
 }

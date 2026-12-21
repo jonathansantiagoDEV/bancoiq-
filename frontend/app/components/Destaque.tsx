@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves,
+import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
 
@@ -610,7 +610,7 @@ export function FerramentaDestaque() {
     fechar();
   };
   const iconeBtn = "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white sm:h-[26px] sm:w-[26px]";
-  const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-[10px] border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
+  const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-2xl border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
   const popoverEstilo = { background: "#1E1B2E", borderColor: "#3B3556", color: "#e7e5f4" } as const;
   const conteudo = <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
@@ -647,20 +647,20 @@ export function FerramentaDestaque() {
     <span aria-hidden className="h-[18px] w-px shrink-0" style={{ background: "#3B3556" }} />
     <button type="button" title="Sublinhado" aria-label="Sublinhado" aria-pressed={tipoBar === "sublinhado"}
       onClick={() => aplicarEstilo("sublinhado")} className={iconeBtn}>
-      <Underline size={15} /></button>
+      <Underline size={16} strokeWidth={1.75} /></button>
     <button type="button" title="Riscado" aria-label="Riscado" aria-pressed={tipoBar === "tachado"}
       onClick={() => aplicarEstilo("tachado")} className={iconeBtn}>
-      <Strikethrough size={15} /></button>
+      <Strikethrough size={16} strokeWidth={1.75} /></button>
     <button type="button" title="Adicionar comentário" aria-label="Adicionar comentário" aria-expanded={notaAberta}
       onClick={() => { setNotaAberta(v => !v); setCoresAbertas(false); }}
       className={`${iconeBtn} ${notaAberta ? "bg-white/10 text-white" : ""}`}>
-      <MessageSquare size={15} /></button>
+      <MessageSquare size={16} strokeWidth={1.75} /></button>
     <button type="button" title="Remover marcação" aria-label="Remover marcação"
       onClick={() => { if (b.grupoExistente) removerGrupo(b.grupoExistente); fechar(); }}
       className={`${iconeBtn} hover:bg-red-500/15 hover:text-red-300`}>
-      <Trash2 size={15} /></button>
+      <Trash2 size={16} strokeWidth={1.75} /></button>
     {coresAbertas && <div data-marcador-ui role="dialog" aria-label="Cor personalizada"
-      className={`${popoverBase} w-[190px] max-w-[calc(100vw-16px)] cursor-default p-[10px]`}
+      className={`${popoverBase} w-[190px] max-w-[calc(100vw-16px)] cursor-default p-3`}
       style={popoverEstilo}>
       <div role="slider" aria-label="Seletor de cor personalizada" tabIndex={0}
         aria-valuemin={0} aria-valuemax={100}
@@ -682,23 +682,23 @@ export function FerramentaDestaque() {
       <div className="mt-2 flex items-center gap-1.5">
         <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: corCustom }} />
         <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código hex da cor" spellCheck={false} autoComplete="off" autoCapitalize="characters"
-          className="h-11 min-w-0 flex-1 rounded-md border bg-transparent px-1.5 text-[11px] font-bold uppercase outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
+          className="h-11 min-w-0 flex-1 rounded-xl border bg-transparent px-2 text-xs font-bold uppercase outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
           style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
         <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)}
           onClick={() => aplicarDestaque(corCustom.toLowerCase())}
-          className="h-11 shrink-0 rounded-md bg-violet-600 px-3 text-xs font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
+          className="h-11 shrink-0 rounded-xl bg-violet-600 px-4 text-[13px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
           Aplicar</button>
       </div>
     </div>}
     {notaAberta && <div data-marcador-ui role="dialog" aria-label="Adicionar comentário"
-      className={`${popoverBase} w-[260px] max-w-[calc(100vw-16px)] cursor-default p-[10px]`}
+      className={`${popoverBase} w-[260px] max-w-[calc(100vw-16px)] cursor-default p-3`}
       style={popoverEstilo}>
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} autoFocus
         placeholder="Seu comentário sobre este trecho…" aria-label="Comentário do trecho"
-        className="w-full min-w-0 resize-none rounded-md border bg-transparent p-2 text-xs outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
+        className="w-full min-w-0 resize-none rounded-xl border bg-transparent p-3 text-[15px] leading-[1.65] outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
         style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
       <button type="button"
-        className="mt-1.5 flex h-11 w-full items-center justify-center rounded-md bg-violet-600 text-xs font-bold text-white transition hover:bg-violet-500"
+        className="mt-2 flex h-11 w-full items-center justify-center rounded-xl bg-violet-600 text-sm font-bold text-white transition hover:bg-violet-500"
         onClick={() => { if (b.grupoExistente) salvarNotaGrupo(b.grupoExistente, nota.trim());
           else aplicarTipo(b.segmentos, "destaque", corAtual || "amarelo", nota.trim());
           fechar(); }}>
@@ -775,16 +775,16 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      document.querySelector(`[data-anotacao-id="${segs[0].id}"]`))
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
-  const corpo = aberto && <div className={modoIcone ? "p-3" : "border-t border-slate-100 p-3"}>
+  const corpo = aberto && <div className={modoIcone ? "p-4" : "border-t border-slate-100 p-4"}>
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
-          className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
+          className="h-11 min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
         {historico.length > 0 && <button type="button" onClick={desfazer}
-          className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700">↩ Desfazer</button>}
+          className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Undo2 size={16} strokeWidth={1.75} /> Desfazer</button>}
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por cor">
+      <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por cor">
         <button type="button" onClick={() => setCorFiltro("")}
-          className={`min-h-[44px] rounded-full px-3 text-xs font-bold ${!corFiltro ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-600"}`}>Todas</button>
+          className={`min-h-[44px] rounded-xl px-3 text-[13px] font-bold transition ${!corFiltro ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>Todas</button>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
           aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
           onClick={() => setCorFiltro(corCanonica(corFiltro) === cor ? "" : cor)}
@@ -797,66 +797,66 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
           className={`h-11 w-11 rounded-full border-2 ${corCanonica(corFiltro) === c ? "border-slate-900 ring-2 ring-slate-900/30" : "border-black/20"}`}
           style={{ background: c }} />)}
       </div>
-      {lista.length === 0 ? <div className="mt-3 text-sm text-slate-500">
+      {lista.length === 0 ? <div className="mt-3 text-justify text-[15px] leading-[1.65] text-slate-500">
         <p>{grupos.size === 0 ? "Nenhum destaque ainda. Selecione um trecho do texto e escolha a cor." : "Nenhum destaque com esse filtro."}</p>
         {grupos.size > 0 && <button type="button" onClick={() => { setBusca(""); setCorFiltro(""); }}
-          className="mt-1 min-h-[44px] rounded-full px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+          className="mt-1 min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-violet-700 transition hover:bg-violet-50">
           Limpar busca e filtro — mostrar {grupos.size === 1 ? "a anotação" : `as ${grupos.size} anotações`}</button>}
       </div> :
         <ul className="mt-2 max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
-          {lista.map(x => <li key={x.grupo} className="py-2.5">
+          {lista.map(x => <li key={x.grupo} className="py-3">
             <div className="flex items-start gap-2">
-              <span aria-hidden className="mt-1 h-4 w-4 shrink-0 rounded"
+              <span aria-hidden className="mt-1.5 h-4 w-4 shrink-0 rounded"
                 style={{ background: infoCor(x.cor).fundo, borderBottom: `2px solid ${infoCor(x.cor).borda}` }} />
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-violet-600">
                   {ROTULO_TIPO[x.tipo] || "Destaque"}{x.rotulo ? ` · ${x.rotulo}` : ""}</div>
-                <div className="text-sm leading-5 text-slate-800">{x.texto}</div>
-                {x.nota && editandoNota !== x.grupo && <div className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">✎ {x.nota}</div>}
+                <div className="mt-1 text-justify text-[15px] leading-[1.65] text-slate-800">{x.texto}</div>
+                {x.nota && editandoNota !== x.grupo && <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-justify text-[13px] leading-5 text-amber-900">{x.nota}</div>}
                 {editandoNota === x.grupo && <div className="mt-1">
                   <textarea value={notaTxt} onChange={e => setNotaTxt(e.target.value)} rows={2} autoFocus
-                    aria-label="Editar nota" className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
-                  <div className="mt-1 flex gap-1.5">
-                    <button type="button" className="min-h-[44px] rounded-full bg-blue-600 px-3 text-sm font-bold text-white"
+                    aria-label="Editar nota" className="w-full rounded-xl border border-slate-200 p-3 text-[15px] leading-[1.65] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" className="min-h-[44px] rounded-xl bg-violet-600 px-4 text-sm font-bold text-white transition hover:bg-violet-700"
                       onClick={() => { salvarNotaGrupo(x.grupo, notaTxt.trim()); setEditandoNota(null); }}>Salvar nota</button>
-                    <button type="button" className="min-h-[44px] rounded-full px-3 text-sm font-bold text-slate-500"
+                    <button type="button" className="min-h-[44px] rounded-xl px-3 text-sm font-bold text-slate-500 transition hover:bg-slate-100"
                       onClick={() => setEditandoNota(null)}>Cancelar</button>
                   </div></div>}
-                <div className="mt-1 flex flex-wrap gap-1">
+                <div className="mt-2 flex flex-wrap gap-1">
                   <button type="button" onClick={() => ir(x.segs)}
-                    className="min-h-[44px] rounded-full px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50">Ir ao trecho</button>
+                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-violet-700 transition hover:bg-violet-50">Ir ao trecho</button>
                   <button type="button" onClick={() => { setEditandoNota(x.grupo); setNotaTxt(x.nota); }}
-                    className="min-h-[44px] rounded-full px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100">{x.nota ? "Editar nota" : "+ Nota"}</button>
+                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-slate-600 transition hover:bg-slate-100">{x.nota ? "Editar nota" : "+ Nota"}</button>
                   <button type="button" onClick={() => removerGrupo(x.grupo)}
-                    className="min-h-[44px] rounded-full px-2.5 text-xs font-bold text-red-600 hover:bg-red-50">Remover</button>
+                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-red-600 transition hover:bg-red-50">Remover</button>
                 </div>
               </div>
             </div>
           </li>)}
         </ul>}
-      <p className="mt-2 text-xs text-slate-600">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
+      <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>;
   if (modoIcone) return <div ref={painelRef} data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
     <button type="button" onClick={alternar} aria-expanded={aberto}
       title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas)`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}`}
-      className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
-      <Highlighter size={16} aria-hidden/>
+      className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
+      <Highlighter size={16} strokeWidth={1.75} aria-hidden/>
       {grupos.size > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
     </button>
-    {aberto && <div className="absolute right-0 top-full z-50 mt-2 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800">
-        <span aria-hidden>🖍</span> {titulo} ({grupos.size} {grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"})
+    {aberto && <div className="absolute right-0 top-full z-50 mt-2 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+      <div className="flex items-center gap-2 border-b border-slate-100 py-2 pl-4 pr-2 text-[15px] font-bold text-slate-800">
+        <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" /> {titulo} ({grupos.size} {grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"})
         <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
-          className="ml-auto grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100">✕</button>
+          className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
       </div>
       {corpo}
     </div>}
   </div>;
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
     <button type="button" onClick={alternar} aria-expanded={aberto}
-      className="flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm font-bold text-slate-800">
-      <span aria-hidden>🖍</span> {titulo} ({grupos.size})
-      <span className="ml-auto text-slate-400">{aberto ? "▲" : "▼"}</span>
+      className="flex min-h-[44px] w-full items-center gap-2 px-4 py-2 text-left text-[15px] font-bold text-slate-800">
+      <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" /> {titulo} ({grupos.size})
+      <span className="ml-auto shrink-0 text-slate-400">{aberto ? <ChevronUp size={16} strokeWidth={1.75} /> : <ChevronDown size={16} strokeWidth={1.75} />}</span>
     </button>
     {corpo}
   </div>;
@@ -928,18 +928,18 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "h-11 px-3"} items-center gap-1.5 rounded-full text-sm font-bold shadow-sm transition ${
+        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "h-11 px-3"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
           aberto ? "bg-violet-600 text-white" : emFaixa ? "bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20" : "border border-violet-200 bg-white text-violet-800 hover:border-violet-300"}`}>
-        <MessageSquareText size={16} />
+        <MessageSquareText size={16} strokeWidth={1.75} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-1.5 w-full max-w-none" : "mt-1.5 max-w-full"} overflow-hidden rounded-xl bg-[#211539]/95 p-1.5 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
-      <div className="flex items-center justify-between gap-2 px-1 pb-1">
+      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} overflow-hidden rounded-2xl bg-[#211539]/95 p-2 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
+      <div className="flex items-center justify-between gap-2 pb-1 pl-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Comentários</span>
         <button type="button" onClick={fechar} title="Fechar" aria-label="Fechar comentários"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20">
-          <X size={14} /></button>
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
+          <X size={16} strokeWidth={1.75} /></button>
       </div>
       <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
         {grupos.map((g, gi) => <div key={g.titulo} role="group" aria-label={g.titulo}
@@ -947,23 +947,23 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
             aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
               ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
-            <Icone size={18} className={cor} />
+            <Icone size={17} strokeWidth={1.75} className={cor} />
           </button>)}
         </div>)}
         <div className="flex shrink-0 items-stretch gap-1 border-l border-white/10 pl-1">
           <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
             onClick={desfazer}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
-            <Undo2 size={18} className="text-red-400" /></button>
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
+            <Undo2 size={18} strokeWidth={1.75} className="text-red-400" /></button>
         </div>
       </div>
-      {mostraCores && <div className="mt-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-1.5 [scrollbar-width:thin]">
+      {mostraCores && <div className="mt-2 flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-white/10 pt-2 [scrollbar-width:thin]">
         <button type="button" title="Cor" aria-label="Cor" aria-expanded={coresComentarios}
           onClick={() => setCoresComentarios(v => !v)}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/10 ${coresComentarios ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85"}`}>
-          <Palette size={17} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white/70" style={{ background: CORES[corAtiva].solido }} /></button>
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-white/10 ${coresComentarios ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85"}`}>
+          <Palette size={17} strokeWidth={1.75} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white/70" style={{ background: CORES[corAtiva].solido }} /></button>
         {coresComentarios && <>
         {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
           aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
@@ -974,23 +974,23 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
           
           {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
             aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
-            className={`grid h-11 w-11 place-items-center rounded-lg ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
+            className={`grid h-11 w-11 place-items-center rounded-xl transition ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
             <span className="w-6 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
           </button>)}
         </span>}</>}
       </div>}
-      {ferramenta === "pesquisar" && <form className="mt-1.5 flex flex-nowrap items-center gap-1.5 border-t border-white/10 pt-1.5"
+      {ferramenta === "pesquisar" && <form className="mt-2 flex flex-nowrap items-center gap-2 border-t border-white/10 pt-2"
         onSubmit={e => { e.preventDefault();
           const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
           setMsg(n ? `${n} ${n===1?'ocorrência destacada':'ocorrências destacadas'}. Desfazer volta atrás.`
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
         <input type="search" enterKeyHint="search" autoComplete="off" value={termo} onChange={e => setTermo(e.target.value)} autoFocus
           placeholder="Termo para destacar em tudo…" aria-label="Termo para pesquisar e destacar"
-          className="h-11 min-w-0 flex-1 rounded-lg bg-white/10 px-2.5 text-sm text-violet-50 outline-none ring-1 ring-white/15 placeholder:text-violet-200/50 focus:ring-violet-300" />
-        <button type="submit" className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-3 bg-violet-600 px-2.5 text-[13px] font-bold text-white">
-          <Search size={14} /> Destacar</button>
+          className="h-11 min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-[15px] text-violet-50 outline-none ring-1 ring-white/15 placeholder:text-violet-200/50 focus:ring-violet-300" />
+        <button type="submit" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">
+          <Search size={16} strokeWidth={1.75} /> Destacar</button>
       </form>}
-      <p className="mt-1 truncate px-1 text-xs text-violet-100/90" role="status" title={msg || DICAS[ferramenta]}>{msg || DICAS[ferramenta]}</p>
+      <p className="mt-2 truncate px-2 text-[13px] leading-5 text-violet-100/90" role="status" title={msg || DICAS[ferramenta]}>{msg || DICAS[ferramenta]}</p>
     </div>}
   </div>;
 }
@@ -1177,9 +1177,9 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         title={h.texto} aria-label={`Nota: ${h.texto}`}
         className="absolute grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white shadow-md"
         style={{ ...comum.style, background: c.solido }}>
-        <StickyNote size={16} /></button>;
+        <StickyNote size={16} strokeWidth={1.75} /></button>;
       if (h.tipo === "balao") return <div key={h.id} {...comum} title={h.texto}
-        className="absolute max-w-[240px] rounded-2xl px-3 py-2 text-sm font-semibold text-slate-800 shadow-md"
+        className="absolute max-w-[240px] rounded-2xl px-3 py-2 text-justify text-[15px] font-medium leading-[1.65] text-slate-800 shadow-md"
         style={{ ...comum.style, width: `${Math.min(g.w || 46, 70)}%`, background: c.fundo,
           border: `2px solid ${c.borda}` }}>
         {h.texto}
@@ -1187,7 +1187,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
           style={{ background: c.fundo, borderRight: `2px solid ${c.borda}`,
             borderBottom: `2px solid ${c.borda}` }} /></div>;
       return <div key={h.id} {...comum} title={h.texto}
-        className="absolute max-w-[260px] rounded-lg bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-md"
+        className="absolute max-w-[260px] rounded-2xl bg-white/95 px-3 py-2 text-justify text-[15px] font-medium leading-[1.65] text-slate-800 shadow-md"
         style={{ ...comum.style, width: `${Math.min(g.w || 46, 70)}%`,
           border: `2px dashed ${c.borda}` }}>{h.texto}</div>;
     })}
@@ -1197,25 +1197,25 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         border: `2px solid ${CORES[corAtiva].borda}` }} />}
     {/* editor de nota/caixa/balão */}
     {editor && (() => { const topo = topoDe(editor.geo) ?? editor.geo.y; return <div
-      className="absolute z-30 w-[min(300px,86%)] rounded-2xl border border-slate-300 bg-white p-2 shadow-xl"
+      className="absolute z-30 w-[min(300px,86%)] rounded-2xl border border-slate-200 bg-white p-3 shadow-lg"
       style={{ left: `${Math.min(editor.geo.x, 52)}%`, top: topo + 14, pointerEvents: "auto" }}
       onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-      <div className="px-1 pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+      <div className="px-1 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
         {ROTULO_TIPO[editor.tipo]}</div>
       <textarea value={editor.texto} autoFocus rows={3}
         onChange={e => setEditor({ ...editor, texto: e.target.value })}
         placeholder={editor.tipo === "nota" ? "Escreva a nota…" : "Escreva sua anotação…"}
         aria-label={`Texto da ${ROTULO_TIPO[editor.tipo].toLowerCase()}`}
-        className="w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40" />
-      <div className="mt-1.5 flex gap-1.5">
+        className="w-full rounded-xl border border-slate-200 p-3 text-[15px] leading-[1.65] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+      <div className="mt-2 flex gap-2">
         <button type="button" onClick={salvarEditor}
-          className="min-h-[44px] flex-1 rounded-full bg-blue-600 px-3 text-sm font-bold text-white">
+          className="min-h-[44px] flex-1 rounded-xl bg-violet-600 px-3 text-sm font-bold text-white transition hover:bg-violet-700">
           {editor.texto.trim() ? "Salvar" : editor.id ? "Apagar" : "Cancelar"}</button>
         {editor.id && <button type="button"
           onClick={() => { aplicarMudanca([], [editor.id!]); setEditor(null); }}
-          className="min-h-[44px] rounded-full px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remover</button>}
+          className="min-h-[44px] rounded-xl px-3 text-sm font-bold text-red-600 transition hover:bg-red-50">Remover</button>}
         <button type="button" onClick={() => setEditor(null)} aria-label="Fechar editor"
-          className="min-h-[44px] rounded-full px-3 text-sm font-bold text-slate-500 hover:bg-slate-100">✕</button>
+          className="grid min-h-[44px] w-11 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
       </div>
     </div>; })()}
   </div>;
