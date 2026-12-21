@@ -2178,3 +2178,25 @@ html.dark .perfil-acao-sair{color:#c4b5fd;border-color:rgba(167,139,250,.45);
     text-align:center;white-space:nowrap;overflow:visible;text-overflow:clip;
     font-size:clamp(7.6px,2.4vw,10px);letter-spacing:-.04em;}
 }
+
+/* v17.19d: modal Entrar em janela baixa (599px: botao principal cortado
+   ao meio, so 28px visiveis). Em altura <=720px o cabecalho do visitante
+   compacta (sem o paragrafo explicativo, que repete o subtitulo) e os
+   espacamentos encolhem para o botao Entrar caber inteiro sem rolar;
+   como rede de seguranca em janela ainda mais baixa (celular deitado),
+   o botao principal fica fixo na base do modal ao rolar. Credito do
+   rodape ganha sublinhado permanente: e link, nao texto comum.
+   Nenhuma funcao removida; bolinha/Importar/dados intocados. */
+@media(max-height:720px){
+  .entrada-cartao.max-w-md{padding:14px 16px!important;}
+  .entrada-cartao.max-w-md .mb-2.text-center{margin-bottom:0!important;}
+  .entrada-cartao.max-w-md .mb-2.text-center>p{display:none;}
+  .entrada-cartao.max-w-md .mb-2.text-center>div:first-child{width:32px;height:32px;}
+  .entrada-cartao.max-w-md .grid.grid-cols-2{margin-top:10px!important;}
+  .entrada-cartao.max-w-md>button.mt-4{margin-top:10px!important;padding-block:10px!important;}
+  .entrada-cartao.max-w-md form{margin-top:10px!important;}
+  .entrada-cartao.max-w-md form>*+*{margin-top:8px!important;}
+  .entrada-cartao.max-w-md form .text-right>p{display:none;}
+  .entrada-cartao.max-w-md form button[type="submit"]{position:sticky;bottom:8px;z-index:15;}
+}
+a[href="mailto:jonathansantiagodev@gmail.com"]{text-decoration:underline;text-underline-offset:3px;}
