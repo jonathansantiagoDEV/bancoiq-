@@ -432,7 +432,7 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
         explanation = str(q.get("explanation") or "").strip()
         artigo = str(q.get("artigo") or "").strip()
         opts = {L: str(options.get(L) or "").strip() for L in "ABCDE"}
-        if not statement or answer not in "ABCDE" or not explanation or not artigo:
+        if not statement or answer not in tuple("ABCDE") or not explanation or not artigo:
             continue
         if any(not v for v in opts.values()) or len({_norm(v) for v in opts.values()}) < 5:
             continue
@@ -459,6 +459,35 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
                           "explanation": explanation, "artigo": artigo})
         if len(questions) >= limite:
             break
+
+
+SYSTEM_CONFERENCIA = """Você é o revisor de uma prova. Responda cada questão usando SOMENTE o trecho de lei fornecido.
+Se houver mais de uma alternativa correta, nenhuma correta, ou o trecho não bastar para decidir, responda "X".
+Responda APENAS JSON válido, sem ```, na ordem das questões:
+{"respostas":["A","X"]}"""
+
+
+def _conferir(trecho: str, candidatas: list[dict]) -> list[dict]:
+    """Conferência cega (Claude, fiscalização 2026-12-21): segunda chamada
+    resolve as questões SEM ver o gabarito; só passa a questão em que o
+    revisor chega à mesma letra. Complementa a validação determinística
+    de artigo/explicação — não a substitui. Falha da chamada propaga:
+    questão não conferida não é entregue."""
+    if not candidatas:
+        return []
+    enunciados = "\n\n".join(
+        f"Questão {n}: {q['statement']}\n" + "\n".join(f"{L}) {q['options'][L]}" for L in "ABCDE")
+        for n, q in enumerate(candidatas, start=1))
+    data = ai_extract.call_with_system(
+        SYSTEM_CONFERENCIA,
+        [{"type": "text", "text": f"--- TRECHO ---\n{trecho}\n\n--- QUESTÕES ---\n{enunciados}"}],
+        max_tokens=300 + 20 * len(candidatas), timeout=60, rapido=True)
+    respostas = data.get("respostas") or []
+    if len(respostas) != len(candidatas):
+        return []  # resposta desalinhada: não dá para saber qual é de qual
+    return [q for q, r in zip(candidatas, respostas)
+            if str(r or "").strip().upper() == q["answer"]]
+
 
 # Cache por seleção: repetir a mesma seleção devolve na hora (o botão
 # "Gerar novas" manda novo=True e ignora). Vive no processo; deploy limpa.
@@ -550,7 +579,7 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
     if len(texto) > 90000:
         raise ValueError("Artigos demais para gerar de uma vez. Selecione menos artigos ou trechos menores.")
     chave = hashlib.sha256(
-        f"{law_title}|{selection.strip().lower()}|{quantidade}|"
+        f"conferida-v2|{law_title}|{selection.strip().lower()}|{quantidade}|"
         f"{hashlib.sha256(texto.encode()).hexdigest()}".encode()).hexdigest()
     if not novo and not ja_tem:
         hit = _CACHE.get(chave)
@@ -600,12 +629,14 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
                 SYSTEM, [{"type": "text", "text": prompt}],
                 max_tokens=700 * pedir, timeout=75, rapido=True)
             antes = len(questions)
-            _validar(data.get("questions") or [], questions, seen, quantidade,
+            candidatas: list[dict] = []
+            _validar(data.get("questions") or [], candidatas, seen, faltam,
                      trecho=texto, labels=labels)
+            questions.extend(_conferir(trecho[:6500], candidatas))
             for i, q in enumerate(questions[antes:], start=antes):
                 yield {"tipo": "questao", "question": _balancear(q, i, rng)}
             if len(questions) == antes:
-                erros.append("IA devolveu questões inválidas/duplicadas")
+                erros.append("IA devolveu questões inválidas, duplicadas ou reprovadas na conferência")
         except Exception as exc:
             erros.append(str(exc)[:200])
             if "429" in str(exc) or "limite" in str(exc).lower():

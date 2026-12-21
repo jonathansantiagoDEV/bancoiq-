@@ -161,7 +161,7 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     q = (db.query(Attempt, Question)
          .join(Question, Question.id == Attempt.question_id)
          .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None),
-                 Question.needs_review.isnot(True)))
+                 Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     if fonte:
         q = q.filter(Question.fonte == fonte)
     if nivel:

@@ -735,7 +735,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         if _fora_dpe(preset, q.subject):
             continue
@@ -830,7 +830,7 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     questoes, vistos = [], set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         if _fora_dpe(preset, q.subject):
             continue

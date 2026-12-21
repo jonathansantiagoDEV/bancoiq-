@@ -887,7 +887,7 @@ def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) 
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
     for f in targets:
-        qs = db.query(Question).filter_by(source_file_id=f.id).all()
+        qs = db.query(Question).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).all()
         applied += answer_key.apply_key(qs, key)
         saneamento.revalidar(qs)
         names.append(f.original_name)
@@ -908,7 +908,7 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid), permitir_ia)
-            qs = db.query(Question).filter_by(source_file_id=record.id).all()
+            qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
             db.commit()
@@ -1125,7 +1125,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     from_key = apply_pending_key(db, record, permitir_ia) if novas else 0
     if from_key:
         # gabarito separado pode liberar questões que estavam aguardando
-        qs = db.query(Question).filter_by(source_file_id=record.id).all()
+        qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
         parsed = {**parsed,
                   "found": sum(1 for x in qs if not x.needs_review),
                   "pending_answer": sum(1 for x in qs if not x.correct_option
@@ -1263,7 +1263,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     _backfill_hashes(db, dono)
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=dono).first()
     if existing:
-        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).scalar() or 0
+        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).scalar() or 0
         ja_entrou = have > 0 or (answer_key.key_base(existing.original_name)
                                  and existing.status == ImportStatus.completed)
         if ja_entrou:
@@ -1279,7 +1279,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
             # assim dá para marcar como prova oficial um PDF já importado.
             if metadados.tem_metadados(meta) and have:
                 metadados.aplicar_no_arquivo(existing, meta, so_vazios=True)
-                for q in db.query(Question).filter_by(source_file_id=existing.id).all():
+                for q in db.query(Question).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).all():
                     metadados.aplicar_na_questao(q, meta, so_vazios=True)
                 db.commit()
                 detalhe += " Os metadados informados foram aplicados às questões já existentes (onde ainda não havia etiqueta)."
@@ -1330,9 +1330,9 @@ def imports_status():
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True)).group_by(Question.source_file_id).all())
-    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None)).group_by(Question.source_file_id).all())
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
@@ -1361,13 +1361,13 @@ def _prova_no_acervo(db: Session, prova: dict, dono: str = OWNER) -> int:
     """
     por_nome = (db.query(func.count(Question.id))
                 .join(SourceFile, Question.source_file_id == SourceFile.id)
-                .filter(Question.owner_id.in_(_owners(db, dono)),
+                .filter(Question.owner_id.in_(_owners(db, dono)), Question.arquivada.isnot(True),
                         SourceFile.original_name == prova.get("arquivo_preparado", ""))
                 .scalar() or 0)
     if por_nome:
         return por_nome
     return (db.query(func.count(Question.id))
-            .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc",
+            .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
                     Question.orgao == prova.get("orgao", ""),
                     Question.cargo == prova.get("cargo", ""),
                     Question.year == prova.get("ano"))
@@ -1391,7 +1391,7 @@ def provas_catalogo(q: str = Query("", max_length=120),
     por_arquivo = dict(
         db.query(SourceFile.original_name, func.count(Question.id))
         .join(Question, Question.source_file_id == SourceFile.id)
-        .filter(Question.owner_id.in_(donos))
+        .filter(Question.owner_id.in_(donos), Question.arquivada.isnot(True))
         .group_by(SourceFile.original_name).all())
     por_orgao = {
         (orgao or "", cargo or "", ano_q): n
@@ -1399,7 +1399,7 @@ def provas_catalogo(q: str = Query("", max_length=120),
         db.query(Question.orgao, Question.cargo, Question.year,
                  func.count(Question.id))
         .filter(Question.owner_id.in_(donos),
-                Question.fonte == "oficial_fcc")
+                Question.fonte == "oficial_fcc", Question.arquivada.isnot(True))
         .group_by(Question.orgao, Question.cargo, Question.year).all()}
     itens = []
     for p in provas:
@@ -1497,9 +1497,9 @@ def delete_import(file_id: int, aluno: str = Depends(aluno_id), db: Session = De
 def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
-    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None)).all()]
+    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None), Question.arquivada.isnot(True)).all()]
     n = _delete_questions(db, ids)
-    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).scalar() or 0
+    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
     if left == 0:
         f.status = ImportStatus.needs_review
     db.commit()
@@ -2024,11 +2024,11 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 @app.get("/stats", response_model=StatsOut)
 def stats(preset: str = Query("", max_length=20),
           aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo)
     rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
             .join(Attempt, Attempt.question_id == Question.id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
             .group_by(Question.subject).all())
     # apelidos antigos da mesma disciplina somam juntos ("Português" +
     # "Língua Portuguesa"), como nas outras telas
@@ -2104,7 +2104,7 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 @app.get("/questions", response_model=list[QuestionOut])
 def list_questions(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True))
+    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     linhas = metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
     if cockpit_svc.preset_efetivo(db, aluno, preset) == "dpe-pb":
         linhas = [x for x in linhas if not curadoria.fora_do_edital_dpe(x.subject)]
@@ -2157,7 +2157,7 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
-    q = db.query(Question.id, Question.statement, Question.subject).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True))
+    q = db.query(Question.id, Question.statement, Question.subject).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
@@ -2239,7 +2239,7 @@ def acervo_classificar(aplicar: bool = False, aluno: str = Depends(aluno_id),
 @app.get("/acervo/problemas")
 def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     owners = _owners(db, aluno)
-    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True)).order_by(Question.id).all()
+    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
     return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
                  numero=q.source_question_number, disciplina=q.subject,
@@ -2275,7 +2275,7 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
 def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
     cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
-        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True)).group_by(Question.subject).all())
+        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.subject).all())
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]

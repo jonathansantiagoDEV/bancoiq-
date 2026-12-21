@@ -7,7 +7,7 @@ Nunca apaga registros de source_files (arquivos-fonte) nem o texto extraído del
 from collections import Counter, defaultdict
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
-from ..models import Question, Attempt, RevisaoEspacada, SimuladoQuestao, SourceFile
+from ..models import Question, Attempt, RevisaoEspacada, SimuladoQuestao, SourceFile, ItemRevisao, DestaqueTexto
 from . import curadoria as C
 
 MOTIVO_CONFLITO = "gabarito conflitante"  # P1.5: cópias com gabaritos diferentes
@@ -57,6 +57,61 @@ def curar(q: dict, fonte: str | None = None) -> dict:
 
 def motivos(q: dict) -> str:
     return "; ".join(q["problems"] + q["warnings"])
+
+
+def transferir_historico(db, sai: list[int], fica: int) -> None:
+    """Move tentativas, revisão, simulado, cartão de erro e destaques das
+    questões `sai` para `fica`, sem violar os índices únicos e sem apagar
+    histórico (colisão mantém etapa maior somando erros, como no
+    reprocesso do main.py). Não commita. (Helper do Claude, fiscalização
+    2026-12-21, estendido aos destaques.)"""
+    sai = [i for i in sai if i != fica]
+    if not sai:
+        return
+    db.query(Attempt).filter(Attempt.question_id.in_(sai)).update(
+        {Attempt.question_id: fica}, synchronize_session=False)
+    for rev in db.query(RevisaoEspacada).filter(RevisaoEspacada.question_id.in_(sai)).all():
+        outra = db.query(RevisaoEspacada).filter_by(owner_id=rev.owner_id, question_id=fica).first()
+        if outra is None:
+            rev.question_id = fica
+        else:
+            if (rev.etapa or 0) > (outra.etapa or 0):
+                outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
+                outra.acertos_seguidos = rev.acertos_seguidos
+            outra.erros = (outra.erros or 0) + (rev.erros or 0)
+            outra.concluida = bool(outra.concluida and rev.concluida)
+            db.delete(rev)
+        db.flush()
+    for sq in db.query(SimuladoQuestao).filter(SimuladoQuestao.question_id.in_(sai)).all():
+        outra_sq = db.query(SimuladoQuestao).filter_by(
+            simulado_id=sq.simulado_id, question_id=fica).first()
+        if outra_sq is None:
+            sq.question_id = fica
+        else:
+            if not outra_sq.resposta and sq.resposta:
+                outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
+                outra_sq.attempt_id = sq.attempt_id
+            outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar or sq.marcada_revisar)
+            db.delete(sq)
+        db.flush()
+    for item in db.query(ItemRevisao).filter(
+            ItemRevisao.tipo == "erro", ItemRevisao.ref.in_([str(i) for i in sai])).all():
+        outro = db.query(ItemRevisao).filter_by(
+            owner_id=item.owner_id, tipo="erro", ref=str(fica)).first()
+        if outro is None:
+            item.ref = str(fica)
+        else:
+            if (item.etapa or 0) > (outro.etapa or 0):
+                outro.etapa, outro.vencimento = item.etapa, item.vencimento
+            outro.concluido = bool(outro.concluido and item.concluido)
+            db.delete(item)
+        db.flush()
+    for qid in sai:
+        prefixo = f"q:{qid}:"
+        for destaque in db.query(DestaqueTexto).filter(
+                DestaqueTexto.scope.like(prefixo + "%")).all():
+            destaque.scope = f"q:{fica}:" + destaque.scope[len(prefixo):]
+    db.flush()
 
 
 def revalidar(qs: list[Question]) -> None:
@@ -194,43 +249,9 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
                              "disciplina": fica.subject,
                              "criterio": "quase iguais" if quase else "idênticas",
                              "enunciado": fica.statement[:160]})
-        # o histórico passa para a cópia que fica (P0.4: attempt, revisão
-        # espaçada e simulado — sem isto o delete dá IntegrityError de FK,
-        # inclusive na simulação). Colisão de unique com a mesma regra do
-        # P0.3: revisão mantém a etapa maior somando erros, concluída só se
-        # as duas; simulado não duplica e preserva a resposta já dada.
-        # Lógica repetida do main.py de propósito: extrair helper tocaria no
-        # P0.3 já publicado por poucas linhas.
-        db.query(Attempt).filter(Attempt.question_id.in_(sai)).update(
-            {Attempt.question_id: fica.id}, synchronize_session=False)
-        for rev in db.query(RevisaoEspacada).filter(
-                RevisaoEspacada.question_id.in_(sai)).all():
-            outra = (db.query(RevisaoEspacada)
-                     .filter_by(owner_id=rev.owner_id, question_id=fica.id).first())
-            if outra is None:
-                rev.question_id = fica.id
-            else:
-                if (rev.etapa or 0) > (outra.etapa or 0):
-                    outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
-                    outra.acertos_seguidos = rev.acertos_seguidos
-                outra.erros = (outra.erros or 0) + (rev.erros or 0)
-                outra.concluida = bool(outra.concluida and rev.concluida)
-                db.delete(rev)
-        for sq in db.query(SimuladoQuestao).filter(
-                SimuladoQuestao.question_id.in_(sai)).all():
-            outra_sq = (db.query(SimuladoQuestao)
-                        .filter_by(simulado_id=sq.simulado_id,
-                                   question_id=fica.id).first())
-            if outra_sq is None:
-                sq.question_id = fica.id
-            else:
-                if not outra_sq.resposta and sq.resposta:
-                    outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
-                    outra_sq.attempt_id = sq.attempt_id
-                outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar
-                                                or sq.marcada_revisar)
-                db.delete(sq)
-        db.flush()
+        # o histórico passa para a cópia que fica (tentativa, revisão,
+        # simulado, cartão de erro e destaques — sem apagar nada)
+        transferir_historico(db, sai, fica.id)
         for x in qs:
             if x.id != fica.id:
                 db.delete(x)
