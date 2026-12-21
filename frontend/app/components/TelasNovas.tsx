@@ -145,19 +145,30 @@ export default function TelasNovas(p:Props){
         if(!vivo) return;
         const lista:any[] = Array.isArray(j?.topicos)?j.topicos:[];
         const classif = lista.filter(t=>!t?.a_classificar);
-        setTopicosCockpit({
+        const todasDisc:any[] = Array.isArray(j?.disciplinas)?j.disciplinas:[];
+        // Concurso próprio (sem preset): Objetivos conta só as matérias
+        // do edital da conta, igual aos chips do Hoje (v17.18k). Sem
+        // concurso ou no preset, o backend já entrega o escopo certo.
+        const materias = !preset ? (p.concurso?.materias ?? []).filter(Boolean) : [];
+        const disc = materias.length
+          ? todasDisc.filter((d:any)=>materias.includes(d.disciplina)) : todasDisc;
+        setTopicosCockpit(materias.length ? {
+          total: disc.reduce((n:number,d:any)=>n+(d.topicos??0),0),
+          praticados: disc.reduce((n:number,d:any)=>n+(d.topicos_com_pratica??0),0),
+          disciplinas: disc,
+        } : {
           total: typeof j?.resumo?.total_topicos==="number"
             ? j.resumo.total_topicos : classif.length,
           praticados: typeof j?.resumo?.total_topicos_praticados==="number"
             ? j.resumo.total_topicos_praticados
             : classif.filter(t=>(t.tentativas??0)>0).length,
-          disciplinas: Array.isArray(j?.disciplinas)?j.disciplinas:[],
+          disciplinas: disc,
         });
         setTopicosErro(false);
       })
       .catch(()=>{ if(vivo) setTopicosErro(true); });
     return ()=>{ vivo=false; };
-  },[p.tela,p.api,p.authToken,preset]); // eslint-disable-line
+  },[p.tela,p.api,p.authToken,preset,(p.concurso?.materias??[]).join("|")]); // eslint-disable-line
   const dias = diasAteProva(p.concurso);
   const tentativas = p.stats?.attempts ?? 0;
   const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
@@ -210,7 +221,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
         : p.topicos?`${coberturaTxt} dos tópicos com assunto (mesma conta de Disciplinas; a classificar fora)`:"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
-      p.ultimoSimulado?"meta 80+/100":"faça o primeiro para ter termômetro"],
+      p.ultimoSimulado?"compare com o simulado anterior":"faça o primeiro para ter termômetro"],
   ];
   const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
     setExtras(x=>[...x,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
@@ -225,7 +236,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     {novoAberto && <form className={`${card} flex flex-wrap items-center gap-2.5`}
       onSubmit={e=>{e.preventDefault();adicionar();}}>
       <input autoFocus value={texto} onChange={e=>setTexto(e.target.value)} maxLength={120}
-        placeholder="Ex.: fechar Direito Administrativo até domingo"
+        placeholder="Ex.: fechar uma matéria até domingo"
         aria-label="Texto do novo objetivo"
         className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm"/>
       <button type="submit" disabled={!texto.trim()}
@@ -300,7 +311,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
               Nenhum objetivo extra ainda. Toque numa meta curta para
               começar, ou use <b>Novo objetivo</b>.</p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {["Revisar os erros de hoje","30 min de Português","Fechar 1 bloco de 50 min","Lista de erros por lei e artigo"].map(t=>
+              {["Revisar os erros de hoje",p.disciplinaDoDia?`Estudar ${p.disciplinaDoDia}`:"Estudar a matéria do dia","Fechar 1 bloco de estudo","Lista de erros por lei e artigo"].map(t=>
                 <button key={t} onClick={()=>setExtras(x=>[...x,{id:Date.now()+Math.random(),texto:t,feito:false}])}
                   className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">
                   + {t}</button>)}
@@ -351,15 +362,15 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 <span className="shrink-0 tabular-nums text-slate-500">{d.respondidas}/{d.total}</span></div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></li>)}</ul>
-          : <p className="mt-1.5 text-sm leading-6 text-slate-600">Acervo vazio. Importe um PDF ou abra Resolver.</p>}
-        <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${porDisciplina.reduce((n,d)=>n+d.total,0)} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} no acervo · mesma fonte de Disciplinas.`}</p></div>
+          : <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.concurso?.materias?.length && !p.concurso?.preset) ? "Nenhuma matéria do seu edital tem questões no acervo ainda. Importe um PDF ou abra Resolver." : "Acervo vazio. Importe um PDF ou abra Resolver."}</p>}
+        <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${porDisciplina.reduce((n,d)=>n+d.total,0)} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} ${(p.concurso?.materias?.length && !p.concurso?.preset) ? "nas matérias do seu edital" : "no acervo"} · mesma fonte de Disciplinas.`}</p></div>
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
           <li><b>{p.dias} {plural(p.dias,"dia","dias")}</b> até a prova prevista em {dataProvaBR(p.concurso ?? null)} (previsão, sem confirmação oficial da banca) ({semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}).</li>
-          <li>Em 3h por dia: até <b>{p.dias*3}h</b> de estudo líquido.</li></>
+          </>
           : <li>Data da prova não definida.</li>}
-          <li>Planejamento em blocos de 50 min + 10 de descanso, dentro das 3h do dia.</li>
+          <li>Blocos curtos com descanso ajudam a manter a constância até lá.</li>
         </ul>
         <button onClick={()=>p.ir("planejamento")} className="mt-auto self-start rounded-full border border-violet-200 [margin-top:auto] px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">Ajustar o planejamento</button></div>
     </div>
