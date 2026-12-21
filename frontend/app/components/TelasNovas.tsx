@@ -357,7 +357,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {["Revisar os erros de hoje",p.disciplinaDoDia?`Estudar ${p.disciplinaDoDia}`:"Estudar a matéria do dia","Fechar 1 bloco de estudo","Lista de erros por lei e artigo"].map(t=>
                 <button key={t} onClick={()=>setExtras(x=>[...x,{id:Date.now()+Math.random(),texto:t,feito:false}])}
-                  className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">
                   + {t}</button>)}
             </div></>
           : <ul className="mt-2 space-y-1.5">{extras.map(o=><li key={o.id}
@@ -554,11 +554,11 @@ function Planejamento(p:Props & {dias:number}){
         return <div key={d} className={`flex items-center gap-3 rounded-xl border p-3 transition hover:border-violet-300 ${ehAtual?"border-violet-500 bg-violet-50":"border-slate-200 bg-white"}`}>
           <button aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`}
             onClick={()=>alternarFeito(d)}
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
           <div className="min-w-0 flex-1"><div className="titulo-assunto titulo-assunto-2 text-sm font-semibold leading-snug" title={d}>{d}</div>
           <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
-          <button onClick={()=>estudar(d)} className="shrink-0 rounded-full border border-violet-200 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
+          <button onClick={()=>estudar(d)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-violet-200 px-3.5 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
       <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {(ordemCiclo.reduce((n,d)=>n+pesoDe(d).minutos,0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
@@ -789,20 +789,20 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
             className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-violet-50 hover:text-violet-700"><X size={15}/></button>}</div>
         <p className="mt-3 text-xs font-semibold text-slate-500">{buscando?`Busca em todos os dias · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")}`:`${maiusculaInicial(new Date(diaSel+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · ${visiveis.length} ${plural(visiveis.length,"tarefa","tarefas")} · ${visiveis.filter(t=>t.feita).length} ${plural(visiveis.filter(t=>t.feita).length,"concluída","concluídas")}`}</p>
         {visiveis.length===0 ? <div className="py-5 text-center">
-          <p className="text-sm leading-6 text-slate-600">{buscando?<span>Nenhuma tarefa com esse texto. <button onClick={()=>setBusca("")} className="font-bold text-violet-700 underline">Limpar a busca</button></span>:tarefas.length?"Nada neste dia. Toque em outro dia no calendário, adicione acima ou pegue uma pronta:":"Nenhuma tarefa ainda. Pegue uma pronta ou adicione a sua acima — fica no dia selecionado."}</p>
+          <p className="text-sm leading-6 text-slate-600">{buscando?<span>Nenhuma tarefa com esse texto. <button onClick={()=>setBusca("")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Limpar a busca</button></span>:tarefas.length?"Nada neste dia. Toque em outro dia no calendário, adicione acima ou pegue uma pronta:":"Nenhuma tarefa ainda. Pegue uma pronta ou adicione a sua acima — fica no dia selecionado."}</p>
           {!buscando && <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             {["Revisar erros vencidos","Português 30 min","Bloco de 50 min da matéria do dia","Fechar com lista de erros"].map(t=>
               <button key={t} onClick={()=>setTarefas(ts=>[{id:Date.now()+Math.random(),texto:t,feita:false,data:diaSel},...ts])}
-                className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">+ {t}</button>)}
+                className="inline-flex min-h-[44px] items-center rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">+ {t}</button>)}
           </div>}</div>
         : <div className="mt-4 space-y-2">{visiveis.map(t=>
           <div key={t.id} className="flex items-center gap-3 rounded-2xl border border-slate-100 p-3">
             <button aria-label={t.feita?"Reabrir tarefa":"Concluir tarefa"} aria-pressed={t.feita}
               onClick={()=>setTarefas(ts=>ts.map(x=>x.id===t.id?{...x,feita:!x.feita}:x))}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${t.feita?"bg-emerald-500 text-white":"border border-slate-300 text-transparent"}`}><Check size={16}/></button>
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${t.feita?"bg-emerald-500 text-white":"border border-slate-300 text-transparent"}`}><Check size={16}/></button>
             <span className={`min-w-0 flex-1 break-words text-sm ${t.feita?"text-slate-400 line-through":"font-medium"}`}>{t.texto}</span>
             <button aria-label="Excluir tarefa" onClick={()=>{setExcluida(t);setTarefas(ts=>ts.filter(x=>x.id!==t.id));}}
-              className="shrink-0 rounded-full p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={16}/></button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={16}/></button>
           </div>)}</div>}
       </div>
       <div className={card}>
@@ -858,14 +858,14 @@ function Estante(p:Props){
         </span>
       </div>
       {disciplinasVisiveis.length===0
-        ? <p className="mt-3 text-sm text-slate-600">Nenhuma disciplina com esse texto. <button onClick={()=>setBuscaDisc("")} className="font-bold text-violet-700 underline">Limpar a busca</button> para ver todas.</p>
+        ? <p className="mt-3 text-sm text-slate-600">Nenhuma disciplina com esse texto. <button onClick={()=>setBuscaDisc("")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Limpar a busca</button> para ver todas.</p>
         : <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{disciplinasVisiveis.map(d=>
         <li key={d.disciplina} className="rounded-xl border border-slate-200 p-3">
           <div className="break-words text-sm font-bold leading-snug text-slate-900">{d.disciplina}</div>
           <div className="mt-1 text-xs text-slate-500">{d.vistas} de {d.total} {plural(d.total,"questão vista","questões vistas")}</div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
             <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.vistas/d.total*100:0}%`,minWidth:d.vistas>0?5:0}}/></div>
-          <button onClick={()=>estudar(d.disciplina)} className="mt-2.5 rounded-full border border-violet-200 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar esta disciplina</button>
+          <button onClick={()=>estudar(d.disciplina)} className="mt-2.5 inline-flex min-h-[44px] items-center rounded-full border border-violet-200 px-3.5 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar esta disciplina</button>
         </li>)}</ul>}
     </div>}
     {porDisciplina.length===0 && <div className={card}>
@@ -1088,7 +1088,7 @@ function Flashcards(p:Props){
     </div>
     {msg && <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
       <span className="min-w-0 flex-1 basis-48">{msg}</span>
-      {cardExcluido && <button onClick={desfazerExcluir} className="font-bold text-violet-700 underline">Desfazer exclusão</button>}</p>}
+      {cardExcluido && <button onClick={desfazerExcluir} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Desfazer exclusão</button>}</p>}
     {(form==="manual"||form==="ia") && <div className="fixed inset-0 z-[70] grid items-start justify-items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:place-items-center"
       onClick={()=>{setForm("");setEditando(null);}}>
       <div role="dialog" aria-modal="true" aria-label="Novo flashcard"
@@ -1194,7 +1194,7 @@ function Flashcards(p:Props){
                   const sel = valor.slice(ini,fim) || "texto";
                   const novo = valor.slice(0,ini)+`[cor:${cor}]${sel}[/cor]`+valor.slice(fim);
                   if(alvo==="verso") setVerso(novo); else setFrente(novo); }}
-                className="h-9 w-9 rounded-full border-2 border-black/10"
+                className="h-11 w-11 rounded-full border-2 border-black/10"
                 style={{background:{violeta:"#8b5cf6",vermelho:"#ef4444",verde:"#10b981",azul:"#3b82f6"}[cor]}}/>)}
             <span className="ml-1 text-xs text-slate-500">selecione o texto e toque no formato</span>
           </div>
@@ -1204,7 +1204,7 @@ function Flashcards(p:Props){
               className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
           <div className="flex justify-center">
             <button type="button" onClick={()=>{const f=frente;setFrente(verso);setVerso(f);}}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
               <ArrowUpDown size={14} className="shrink-0"/> Trocar frente e verso</button></div>
           <label className="block text-sm font-semibold text-slate-700">Verso
             <textarea id="flash-verso" value={verso} onChange={e=>setVerso(e.target.value)} rows={3} maxLength={900}
@@ -1220,10 +1220,10 @@ function Flashcards(p:Props){
             {mostrarVersoPreview
               ? <div className="mt-1 text-slate-700"><TextoFormatado texto={verso||"—"}/></div>
               : <button type="button" onClick={()=>setMostrarVersoPreview(true)}
-                  className="mt-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
+                  className="mt-1.5 inline-flex min-h-[44px] items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
                   Mostrar o verso (sem spoiler até aqui)</button>}
             {mostrarVersoPreview && <button type="button" onClick={()=>setMostrarVersoPreview(false)}
-              className="mt-1.5 text-xs font-bold text-violet-700 underline">Esconder o verso</button>}</div>}
+              className="mt-1.5 inline-flex min-h-[44px] items-center text-xs font-bold text-violet-700 underline">Esconder o verso</button>}</div>}
           <div className="flex flex-wrap items-center gap-2.5">
             <button type="submit" disabled={!frente.trim()||!verso.trim()}
               className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
@@ -1376,21 +1376,21 @@ function Flashcards(p:Props){
               <span className={`mt-2 whitespace-pre-line break-words text-sm font-semibold leading-6 text-slate-900 ${expandido===c.id?"":"line-clamp-4"}`}><TextoFormatado texto={c.frente}/></span>
               {c.frente.length>160 && <button onClick={()=>setExpandido(expandido===c.id?null:c.id)}
                 aria-expanded={expandido===c.id}
-                className="mt-1 self-start text-xs font-bold text-violet-700 underline">
+                className="mt-1 inline-flex min-h-[44px] items-center self-start text-xs font-bold text-violet-700 underline">
                 {expandido===c.id?"Mostrar menos":"Ver enunciado completo"}</button>}
               <span className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2.5 text-xs text-slate-500">
                 <span>{!agenda[c.id] ? "novo no baralho" : agenda[c.id].vence < hoje ? `vencido desde ${agenda[c.id].vence.split("-").reverse().join("/")}` : agenda[c.id].vence === hoje ? "vence hoje" : `volta em ${agenda[c.id].vence.split("-").reverse().join("/")}`}</span>
                 <span className="flex flex-wrap items-center gap-1">
                   <button onClick={()=>editarCard(c as CardManual)}
-                    className="rounded-full px-2.5 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Editar</button>
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Editar</button>
                   {confirmandoExcluir===c.id
                     ? <><span className="font-bold text-red-700">Excluir?</span>
                       <button onClick={()=>excluirCard(c as CardManual)}
-                        className="rounded-full bg-red-600 px-2.5 py-1.5 text-xs font-bold text-white">Sim</button>
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-bold text-white">Sim</button>
                       <button onClick={()=>setConfirmandoExcluir(null)}
-                        className="rounded-full border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700">Não</button></>
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-slate-300 px-3.5 py-1.5 text-xs font-bold text-slate-700">Não</button></>
                     : <button onClick={()=>setConfirmandoExcluir(c.id)}
-                        aria-label="Excluir card" className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">
+                        aria-label="Excluir card" className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">
                         <Trash2 size={15}/> Excluir</button>}</span>
               </span></li>)}
           </ul>
