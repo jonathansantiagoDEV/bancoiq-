@@ -2299,3 +2299,15 @@ article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] 
 @media(min-width:640px) and (max-width:1023px){
   .barra-topo.barra-hoje{top:20px}
 }
+
+/* v17.20f: John - barra de rolagem roxa fora de vez (sidebar e
+   area principal). Rolagem continua (roda, toque, teclado), so a
+   barra some. Resto intocado, bolinha/Importar/dados fora. */
+html,body,.sidebar-app>nav,.sidebar-rolagem,
+main.app-shell>.conteudo-app{
+  scrollbar-width:none!important;-ms-overflow-style:none!important}
+html::-webkit-scrollbar,body::-webkit-scrollbar,
+.sidebar-app>nav::-webkit-scrollbar,
+.sidebar-rolagem::-webkit-scrollbar,
+main.app-shell>.conteudo-app::-webkit-scrollbar{
+  width:0!important;height:0!important;display:none!important}
