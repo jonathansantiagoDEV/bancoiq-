@@ -1475,9 +1475,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
+      <div className="flex items-center gap-2 px-3 py-0 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
-          <div className="mb-0.5 hidden text-[11px] font-semibold uppercase leading-4 tracking-wider text-slate-600 dark:text-slate-200 sm:block">
+          <div className="hidden text-[11px] font-semibold uppercase leading-3 tracking-wider text-slate-600 dark:text-slate-200 sm:block">
             Para estudar
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
