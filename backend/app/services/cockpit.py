@@ -515,7 +515,7 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
 # ------------------------------------------------------------------- Hoje
 def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
          disciplina_do_dia: str = "", preset: str | None = None) -> dict:
-    """Fila curta do dia dentro da meta de 3h: revisões vencidas, grifos
+    """Fila curta do dia, sem inventar meta para quem não definiu: revisões vencidas, grifos
     para revisar, tópico fraco, matéria do cronograma e tópico novo."""
     agora = _agora(agora)
     # P1.7: data/disciplina/questões de hoje no dia do aluno
@@ -691,7 +691,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         },
         "data": agora_local.date().isoformat(),
         "disciplina_do_dia": disciplina_dia,
-        "meta_minutos": 180, "total_estimado": total,
+        "meta_minutos": None,  # sem meta definida no servidor; o cliente usa a meta do aluno ou nenhuma "total_estimado": total,
         "revisoes_vencidas": fila_revisao["vencidas"],
         "proxima_revisao": fila_revisao["proxima"],
         "itens": fila_final,

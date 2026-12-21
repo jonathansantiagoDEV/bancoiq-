@@ -25,7 +25,7 @@ const DISCIPLINAS = [
 
 const ROTA = [
   ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
-  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português na meta diária de 3h, em blocos de 50 + 10 minutos.", Compass],
+  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo, em blocos de 50 + 10 minutos.", Compass],
   ["Questões com gabarito comentado", "Oficiais da FCC e inéditas do acervo DPE-PB, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
   ["Simulados no peso da prova", "20 questões gerais e 40 específicas, com nota ponderada de até 100 pontos.", Timer],
@@ -33,7 +33,7 @@ const ROTA = [
 ] as const;
 
 const MODULOS = [
-  ["Planejamento", "Ciclo, semana ou dia na meta diária de 3h, com blocos de 50 + 10 minutos e ajustes no planejamento.", CalendarRange],
+  ["Planejamento", "Ciclo, semana ou dia com a meta que você definir e blocos de 50 + 10 minutos e ajustes no planejamento.", CalendarRange],
   ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
   ["Cartões de revisão dos seus erros", "Errou um prazo? Vira cartão frente/verso e retorna nas revisões; depois de fixar, continua voltando a cada 15 dias.", NotebookTabs],
   ["Objetivos e sessões", "Contagem até a data prevista da prova da DPE-PB, constância da semana e tempo líquido real no cronômetro em blocos.", Target],
@@ -66,6 +66,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
+  const [questoesBase, setQuestoesBase] = useState<number | null>(null);
+  useEffect(() => {
+    const api = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+    if (!api) return;
+    fetch(`${api}/banco/status?aluno=landing-publico`).then(r => r.json())
+      .then(d => { if (typeof d?.questoes_base === "number") setQuestoesBase(d.questoes_base); })
+      .catch(() => {});
+  }, []);
   const dataProva = concurso?.dataProva || "2027-02-28";
   const temData = true;
   const dias = Math.max(0, Math.ceil(
@@ -86,8 +94,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         {logado
           ? null
           : <>
-            <button onClick={onEntrar} className="rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
-            <button onClick={onCriar} className="whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
+            <button onClick={onEntrar} className="inline-flex min-h-[44px] items-center rounded-full border border-white/25 px-3 py-2 text-[13px] font-semibold text-white transition hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-sm">Entrar</button>
+            <button onClick={onCriar} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-violet-600 px-3 py-2 text-[13px] font-bold text-white shadow-lg shadow-violet-900/50 transition hover:bg-violet-500 sm:px-4 sm:py-2.5 sm:text-sm">Criar conta grátis</button>
           </>}
       </nav>
     </header>
@@ -99,10 +107,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <Sparkles size={14} /> Grátis no acesso atual, sem plano
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-normal sm:text-5xl lg:text-[3.35rem]">
-          Seu rumo até a{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">aprovação</span>, um dia de cada vez.
+          Seu estudo para a DPE-PB,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões oficiais da FCC e inéditas do acervo DPE-PB com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — na meta diária de 3h, em blocos de 50 + 10 minutos.
+          Questões oficiais da FCC e inéditas do acervo DPE-PB com gabarito comentado (nas já classificadas, com a lei e o artigo), lei seca com marcador, revisões que voltam na hora certa e simulados no peso da prova — no seu ritmo, em blocos de 50 + 10 minutos.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -120,6 +128,9 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           {["Conta nova começa zerada", "Seu progresso e banco pessoal são só seus", "Sem internet com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
+        {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB, em <b className="text-white">13 disciplinas</b> e <b className="text-white">190 tópicos</b> do edital{questoesBase === 2085 ? <>: <b className="text-white">479</b> já classificadas por assunto e <b className="text-white">1.606</b> ainda a classificar (sem assunto definido — entram no acervo, mas não fingem cobertura por tópico)</> : <>; dentro do app você vê quantas já estão classificadas por assunto e quantas ainda estão a classificar</>}.
+        </p>}
       </div>
 
       {/* bússola de score + card flutuante */}
