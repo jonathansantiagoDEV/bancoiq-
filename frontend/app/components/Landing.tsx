@@ -145,7 +145,6 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             {temData ? <div>
               <div className="text-[28px] font-extrabold leading-none">{dias}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
-              <div className="mx-auto mt-1.5 max-w-[200px] text-[11px] leading-snug text-violet-100/80">prova: {dataProvaTexto}</div>
             </div> : <div className="px-6">
               <div className="text-lg font-extrabold leading-snug">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso"}</div>
               <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">escolha seu concurso e monte seu edital</div>
@@ -175,7 +174,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6">
       <h2 className="landing-revela text-xl font-extrabold tracking-normal sm:text-2xl">Sem matéria padrão: você cadastra as suas</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Conta nova começa zerada. O cronograma nasce das matérias que você cadastrar.</p>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">O cronograma nasce das matérias que você cadastrar.</p>
       <div className="landing-revela mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-2xl border border-white/10 bg-white/[.04] p-4 transition hover:border-violet-400/60 hover:bg-violet-500/10">
