@@ -1477,7 +1477,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
       <div className="flex items-center gap-2 px-3 py-2 min-[1400px]:gap-3 min-[1400px]:px-4">
         <div className="min-w-0">
-          <div className="hidden text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300 sm:block">
+          <div className="mb-0.5 hidden text-[11px] font-semibold uppercase leading-4 tracking-wider text-slate-600 dark:text-slate-200 sm:block">
             Para estudar
           </div>
           <select aria-label="Disciplina para estudar" value={disciplinaTimer}
@@ -1536,12 +1536,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             <Crosshair size={12}/> Foco{saidasFoco ? ` · ${saidasFoco} saída(s)` : ""}
           </span>)}
         <span className="flex-1"/>
-        {onQuestao && <button onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
+        {onQuestao && <button aria-label={`Fazer questão de ${disciplinaTimer}`} title="Fazer questão" onClick={() => { aplicarAtividade("questoes"); onQuestao(disciplinaTimer); }}
           className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
-          <ListChecks size={16}/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
-        {onRevisao && <button onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
+          <ListChecks size={16} aria-hidden/> <span className="hidden min-[1400px]:inline">Questão</span></button>}
+        {onRevisao && <button aria-label="Revisar flashcards" title="Revisar flashcards" onClick={() => { aplicarAtividade("flashcards"); onRevisao(); }}
           className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-violet-50 dark:text-slate-100 dark:hover:bg-white/10 lg:flex">
-          <RotateCcw size={16}/> <span className="hidden min-[1400px]:inline">Flashcards</span></button>}
+          <RotateCcw size={16} aria-hidden/> <span className="hidden min-[1400px]:inline">Flashcards</span></button>}
       </div>
     </div>
     {/* bolinha livre do cronômetro (decisão do Jon): arrastável para
