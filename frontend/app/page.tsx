@@ -234,6 +234,13 @@ const fmtMinutos = (min:number) => min<1 ? "0 min" : min<60 ? `${Math.floor(min)
 export default function Home() {
  const [view,setView] = useState<View>(()=>{ try{ return telaInicial(); }catch{ return "painel"; } });
  const [menuMais,setMenuMais] = useState(false);
+ const [arrastoMais,setArrastoMais] = useState(0);
+ const [arrastandoMais,setArrastandoMais] = useState(false);
+ const inicioArrastoMais = useRef<{y:number;dy:number;tempo:number}|null>(null);
+ const fecharMenuMais = () => { setMenuMais(false); setArrastoMais(0); setArrastandoMais(false); inicioArrastoMais.current=null; };
+ const iniciarArrastoMais = (e:any) => { if(e.button!==undefined && e.button!==0) return; inicioArrastoMais.current={y:e.clientY,dy:0,tempo:Date.now()}; setArrastandoMais(true); try{e.currentTarget.setPointerCapture(e.pointerId);}catch{} };
+ const moverArrastoMais = (e:any) => { const ini=inicioArrastoMais.current; if(!ini) return; const bruto=e.clientY-ini.y; ini.dy=bruto; setArrastoMais(bruto<0?Math.max(-28,bruto/3):Math.min(720,bruto)); };
+ const soltarArrastoMais = () => { const ini=inicioArrastoMais.current; if(!ini) return; const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo); inicioArrastoMais.current=null; setArrastandoMais(false); if(ini.dy>90 || (ini.dy>32 && velocidade>0.45)){ setArrastoMais(760); window.setTimeout(fecharMenuMais,190); } else setArrastoMais(0); };
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
  const [loaded,setLoaded] = useState(false);
  const [sources,setSources] = useState<Source[]>([]);
@@ -2428,15 +2435,15 @@ export default function Home() {
     </div>
    </div>
   </div>);})()}
-  {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>setMenuMais(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div className="relative mb-2 flex h-10 items-center justify-center">
+  {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={fecharMenuMais}>
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" style={{transform:`translateY(${arrastoMais}px)`,transition:arrastandoMais?"none":"transform 220ms ease"}} className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div role="button" tabIndex={0} aria-label="Arrastar para fechar o menu Mais" title="Arraste para baixo para fechar" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fecharMenuMais();}}} className="relative mb-2 flex h-10 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
-     <button autoFocus onClick={()=>setMenuMais(false)} aria-label="Fechar menu Mais" style={{minHeight:36,minWidth:36}} className="absolute right-0 top-0.5 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
+     <button autoFocus onPointerDown={e=>e.stopPropagation()} onClick={fecharMenuMais} aria-label="Fechar menu Mais" style={{minHeight:36,minWidth:36}} className="absolute right-0 top-0.5 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
     <div className="grid grid-cols-3 gap-2">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
-      <button key={id} onClick={()=>{setView(id); setMenuMais(false); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
+      <button key={id} onClick={()=>{setView(id); fecharMenuMais(); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
        <Icon size={18}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
@@ -2445,7 +2452,7 @@ export default function Home() {
   <nav aria-label="Menu" className={`menu-inferior fixed inset-x-0 bottom-0 z-40 border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
     {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
-    <button data-tour="menu-mais" onClick={()=>setMenuMais(true)} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
+    <button data-tour="menu-mais" onClick={()=>{setArrastoMais(0); setMenuMais(true);}} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;
