@@ -1,0 +1,320 @@
+"""LGPD (item 4): exportar os dados da conta e excluir a conta.
+
+Regras que este módulo NÃO quebra:
+- Só a própria conta autenticada (Bearer válido): nenhum id de usuário
+  vem do cliente; o dono é sempre ``user:<id>`` da sessão.
+- O acervo base compartilhado (owner ``local-dev``) e os dados de
+  outras contas/visitantes nunca são exportados nem apagados.
+- Senha (hash), tokens de sessão e tokens de recuperação nunca saem
+  na exportação.
+- Exclusão é uma transação só: ou apaga tudo o que é da conta, ou
+  nada (rollback). Confirmação forte: digitar EXCLUIR + senha atual;
+  conta Google verificada (que pode não ter senha conhecida) pode
+  confirmar digitando o e-mail da conta no lugar da senha.
+- Questão pessoal que, por algum motivo, esteja referenciada por
+  dados de OUTRA pessoa não é apagada (apagá-la destruiria dado
+  alheio): ela é desvinculada (owner ``conta-excluida``) e contada
+  na resposta. No isolamento normal isso é zero.
+"""
+import base64
+import enum
+import json
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from .database import get_db
+from .models import (
+    Attempt, AuthSession, BancoUsuario, ClassificacaoBackup,
+    CronogramaProgresso, CronometroEstado, DestaqueTexto, EstadoConta,
+    ItemRevisao, LegalText, LocalClaim, MapaMental, NotaTopico,
+    PasswordResetToken, Question, RevisaoEspacada, SessaoEstudo,
+    Simulado, SimuladoQuestao, SourceFile, User,
+)
+from .services import auth as auth_svc
+
+router = APIRouter(tags=["lgpd"])
+
+OWNER_BASE = "local-dev"          # acervo compartilhado: intocado
+OWNER_EXCLUIDO = "conta-excluida"  # desvinculo do caso raro acima
+
+# Tabelas pessoais chaveadas por owner_id = "user:<id>".
+# (nome na exportação, modelo) — Question/SourceFile/LegalText entram
+# aqui também, mas só as linhas do próprio dono; as da base, não.
+_TABELAS_DONO = [
+    ("tentativas", Attempt),
+    ("revisao_espacada", RevisaoEspacada),
+    ("cronograma_progresso", CronogramaProgresso),
+    ("cronometro_estado", CronometroEstado),
+    ("estado_conta", EstadoConta),
+    ("mapas_mentais", MapaMental),
+    ("destaques_texto", DestaqueTexto),
+    ("notas_topico", NotaTopico),
+    ("itens_revisao", ItemRevisao),
+    ("sessoes_estudo", SessaoEstudo),
+    ("banco_usuario", BancoUsuario),
+    ("questoes_pessoais", Question),
+    ("arquivos_importados", SourceFile),
+    ("textos_legais_pessoais", LegalText),
+    ("classificacao_backup", ClassificacaoBackup),
+]
+
+# Nunca exportar, mesmo sendo da conta.
+_CAMPOS_OCULTOS = {"password_hash", "token_hash", "stored_path"}
+# Campos de texto que guardam JSON: exportar já interpretados.
+_CAMPOS_JSON = {"concurso_json", "valor_json", "estado_json", "datas",
+                "composicao"}
+
+
+def _usuario_atual(authorization: str = Header(""),
+                   db: Session = Depends(get_db)) -> User:
+    # Mesmo critério do main.usuario_atual, sem importar o main
+    # (evita import circular: o main é quem inclui este router).
+    cab = (authorization or "").strip()
+    token = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
+    user = auth_svc.usuario_do_token(db, token)
+    if not user:
+        raise HTTPException(
+            401, "Sua sessão expirou. Entre de novo para continuar.")
+    return user
+
+
+def _valor(v):
+    if isinstance(v, datetime):
+        return v.isoformat() + "Z"
+    if isinstance(v, enum.Enum):
+        return v.value
+    if isinstance(v, (bytes, bytearray)):
+        return {"base64": base64.b64encode(bytes(v)).decode("ascii")}
+    return v
+
+
+def _linha(obj) -> dict:
+    saida = {}
+    for col in obj.__table__.columns:
+        if col.name in _CAMPOS_OCULTOS:
+            continue
+        v = getattr(obj, col.name)
+        if col.name in _CAMPOS_JSON and isinstance(v, str) and v:
+            try:
+                v = json.loads(v)
+            except Exception:
+                pass  # texto livre: exporta como está
+        saida[col.name] = _valor(v)
+    return saida
+
+
+def _linhas_dono(db: Session, modelo, dono: str) -> list:
+    q = db.query(modelo).filter(modelo.owner_id == dono)
+    if hasattr(modelo, "id"):
+        q = q.order_by(modelo.id)
+    return q.all()
+
+
+@router.get("/auth/meus-dados")
+def exportar_meus_dados(user: User = Depends(_usuario_atual),
+                        db: Session = Depends(get_db)):
+    """Download JSON com tudo o que é da conta (LGPD, art. 18)."""
+    dono = f"user:{user.id}"
+    dados: dict = {}
+    contagens: dict = {}
+    for nome, modelo in _TABELAS_DONO:
+        linhas = _linhas_dono(db, modelo, dono)
+        dados[nome] = [_linha(o) for o in linhas]
+        contagens[nome] = len(linhas)
+    # Simulados com as questões de cada um (a resposta é da conta;
+    # a questão em si pode ser da base e não é copiada para cá).
+    simulados = (db.query(Simulado).filter(Simulado.owner_id == dono)
+                 .order_by(Simulado.id).all())
+    dados["simulados"] = []
+    for sim in simulados:
+        item = _linha(sim)
+        item["questoes"] = [
+            _linha(sq) for sq in
+            db.query(SimuladoQuestao)
+            .filter(SimuladoQuestao.simulado_id == sim.id)
+            .order_by(SimuladoQuestao.ordem).all()]
+        dados["simulados"].append(item)
+    contagens["simulados"] = len(simulados)
+    # Sessões/vínculos: só datas e ids locais, nunca token/hash.
+    dados["sessoes_login"] = [
+        {"criada_em": _valor(s.created_at),
+         "expira_em": _valor(s.expires_at)}
+        for s in db.query(AuthSession)
+        .filter(AuthSession.user_id == user.id).all()]
+    dados["vinculos_aparelho"] = [
+        {"local_id": c.local_id, "criado_em": _valor(c.created_at)}
+        for c in db.query(LocalClaim)
+        .filter(LocalClaim.user_id == user.id).all()]
+    contagens["sessoes_login"] = len(dados["sessoes_login"])
+    contagens["vinculos_aparelho"] = len(dados["vinculos_aparelho"])
+
+    conta = _linha(user)  # password_hash já fica de fora
+    corpo = {
+        "formato": "editalize-meus-dados/1",
+        "exportado_em": datetime.utcnow().isoformat() + "Z",
+        "conta": conta,
+        "contagens": contagens,
+        "dados": dados,
+        "nao_incluido": [
+            "senha e seu hash (nunca saem do servidor)",
+            "tokens de sessão e de recuperação de senha",
+            "acervo base compartilhado e dados de outras contas",
+            "caches compartilhados sem dono (áudio/questões geradas)",
+        ],
+    }
+    texto = json.dumps(corpo, ensure_ascii=False, indent=2)
+    nome_arquivo = ("editalize-meus-dados-"
+                    + datetime.utcnow().strftime("%Y%m%d") + ".json")
+    return Response(
+        content=texto, media_type="application/json",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="{nome_arquivo}"',
+            "Cache-Control": "no-store",
+        })
+
+
+class ExcluirContaIn(BaseModel):
+    confirmacao: str = ""   # precisa ser exatamente "EXCLUIR"
+    senha: str = ""         # senha atual da conta
+    email: str = ""         # alternativa só p/ conta Google verificada
+
+
+def _ip_real(request: Request) -> str:
+    # Mesmo critério do login (P1.6): último item do X-Forwarded-For.
+    xff = request.headers.get("x-forwarded-for", "")
+    partes = [p.strip() for p in xff.split(",") if p.strip()]
+    if partes:
+        return partes[-1]
+    return request.client.host if request.client else "?"
+
+
+@router.post("/auth/minha-conta/excluir")
+def excluir_minha_conta(data: ExcluirContaIn, request: Request,
+                        user: User = Depends(_usuario_atual),
+                        db: Session = Depends(get_db)):
+    """Apaga a conta e só os dados dela. Irreversível."""
+    if (data.confirmacao or "").strip() != "EXCLUIR":
+        raise HTTPException(
+            400, "Para excluir, digite EXCLUIR (em maiúsculas) "
+                 "no campo de confirmação.")
+    ip = _ip_real(request)
+    if auth_svc.login_bloqueado(user.email, ip):
+        raise HTTPException(
+            429, "Muitas tentativas seguidas. Espere alguns minutos "
+                 "e tente de novo.")
+    senha = data.senha or ""
+    if senha:
+        # Senha informada precisa conferir — e-mail certo não salva
+        # senha errada (senão a senha viraria enfeite).
+        if not auth_svc.conferir_senha(senha, user.password_hash):
+            auth_svc.registrar_falha(user.email, ip)
+            raise HTTPException(401, "Senha incorreta. "
+                                     "Nada foi excluído.")
+    elif not (getattr(user, "email_verificado", False)
+              and auth_svc.normalizar_email(data.email or "")
+              == user.email):
+        # Sem senha: só conta Google verificada, digitando o e-mail.
+        raise HTTPException(
+            401, "Informe sua senha atual para excluir a conta. "
+                 "Se você entra com o Google, digite o e-mail "
+                 "da conta no campo indicado.")
+    auth_svc.limpar_falhas(user.email, ip)
+
+    dono = f"user:{user.id}"
+    apagados: dict = {}
+    try:
+        # 1) Filhos de simulado e tabelas pessoais (só owner = dono).
+        ids_sim = [i for (i,) in db.query(Simulado.id)
+                   .filter(Simulado.owner_id == dono).all()]
+        apagados["simulado_questoes"] = (
+            db.query(SimuladoQuestao)
+            .filter(SimuladoQuestao.simulado_id.in_(ids_sim or [0]))
+            .delete(synchronize_session=False))
+        apagados["simulados"] = (
+            db.query(Simulado).filter(Simulado.owner_id == dono)
+            .delete(synchronize_session=False))
+        for nome, modelo in _TABELAS_DONO:
+            if modelo in (Question, SourceFile):
+                continue  # tratados abaixo, com a trava de referência
+            apagados[nome] = (
+                db.query(modelo).filter(modelo.owner_id == dono)
+                .delete(synchronize_session=False))
+
+        # 2) Questões pessoais: apaga as que ninguém mais referencia.
+        #    Referenciada por outra pessoa = desvincula, não apaga
+        #    dado alheio junto.
+        ids_q = [i for (i,) in db.query(Question.id)
+                 .filter(Question.owner_id == dono).all()]
+        referenciadas = set()
+        if ids_q:
+            for modelo_ref in (Attempt, RevisaoEspacada,
+                               SimuladoQuestao):
+                referenciadas |= {
+                    qid for (qid,) in db.query(modelo_ref.question_id)
+                    .filter(modelo_ref.question_id.in_(ids_q)).all()}
+            # As referências da própria conta já foram apagadas no
+            # passo 1; o que restou é de outra pessoa.
+        desvinculadas = 0
+        if referenciadas:
+            desvinculadas = (
+                db.query(Question)
+                .filter(Question.id.in_(referenciadas),
+                        Question.owner_id == dono)
+                .update({Question.owner_id: OWNER_EXCLUIDO},
+                        synchronize_session=False))
+        apagados["questoes_pessoais"] = (
+            db.query(Question).filter(Question.owner_id == dono)
+            .delete(synchronize_session=False))
+
+        # 3) Arquivos importados: apaga os sem questão restante;
+        #    referenciado por questão que ficou = desvincula e limpa
+        #    nome/texto (podem ser documento pessoal).
+        ids_f = [i for (i,) in db.query(SourceFile.id)
+                 .filter(SourceFile.owner_id == dono).all()]
+        arquivos_presos = set()
+        if ids_f:
+            arquivos_presos = {
+                fid for (fid,) in db.query(Question.source_file_id)
+                .filter(Question.source_file_id.in_(ids_f)).all()
+                if fid is not None}
+        if arquivos_presos:
+            db.query(SourceFile).filter(
+                SourceFile.id.in_(arquivos_presos),
+                SourceFile.owner_id == dono).update(
+                {SourceFile.owner_id: OWNER_EXCLUIDO,
+                 SourceFile.original_name: "arquivo removido",
+                 SourceFile.extracted_text: ""},
+                synchronize_session=False)
+        apagados["arquivos_importados"] = (
+            db.query(SourceFile).filter(SourceFile.owner_id == dono)
+            .delete(synchronize_session=False))
+
+        # 4) Sessões, recuperação, vínculos e a conta em si.
+        apagados["sessoes_login"] = (
+            db.query(AuthSession)
+            .filter(AuthSession.user_id == user.id)
+            .delete(synchronize_session=False))
+        apagados["tokens_recuperacao"] = (
+            db.query(PasswordResetToken)
+            .filter(PasswordResetToken.user_id == user.id)
+            .delete(synchronize_session=False))
+        apagados["vinculos_aparelho"] = (
+            db.query(LocalClaim)
+            .filter(LocalClaim.user_id == user.id)
+            .delete(synchronize_session=False))
+        db.delete(user)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            500, "Não consegui excluir agora. Nada foi apagado; "
+                 "tente de novo em instantes.")
+    return {"ok": True, "apagados": apagados,
+            "questoes_desvinculadas": desvinculadas,
+            "message": "Conta e dados pessoais excluídos. O acervo "
+                       "base e as outras contas não foram tocados."}

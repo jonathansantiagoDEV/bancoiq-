@@ -154,6 +154,10 @@ app = FastAPI(title="Editalize API", version="0.2.0")
 from .agents import router as _agents_router
 app.include_router(_agents_router)
 
+# LGPD (item 4): exportar dados da conta + excluir a própria conta.
+from .lgpd import router as _lgpd_router
+app.include_router(_lgpd_router)
+
 # Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
 if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
     _manutencao_boot()

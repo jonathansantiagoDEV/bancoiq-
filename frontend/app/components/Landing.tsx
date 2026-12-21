@@ -240,6 +240,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/80 sm:px-6">
         <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · para qualquer concurso<br/><a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
+        <span className="flex flex-wrap items-center gap-x-2"><a href="/termos" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Termos de uso</a><span aria-hidden>·</span><a href="/privacidade" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Privacidade</a></span>
         <span className="flex gap-2">
           {logado
             ? null

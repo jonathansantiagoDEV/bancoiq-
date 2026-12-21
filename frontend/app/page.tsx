@@ -18,6 +18,7 @@ import CronometroEstudos from "./components/CronometroEstudos";
 import { TelaHoje, TelaTopicos, BuscaGlobal, type AcoesCockpit } from "./components/Cockpit";
 import TelasNovas, { type TelaNova, DashboardIa } from "./components/TelasNovas";
 import Landing from "./components/Landing";
+import PainelLgpd, { LinksLegais } from "./components/Lgpd";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
@@ -1694,6 +1695,7 @@ export default function Home() {
         <p className="mt-1 text-sm leading-6 text-slate-600">Seus dados ficam só na sua conta.</p>
         <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
        </section>
+       <PainelLgpd api={API} token={authToken} email={usuario.email} usuarioId={usuario.id} onContaExcluida={()=>{ setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel"); setMostrarLanding(true); rolarParaTopo({top:0}); }}/>
       </div>}
 
       {contaSecao==="armazenamento" && <div className="mt-5 space-y-4">
@@ -1851,6 +1853,7 @@ export default function Home() {
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-1 flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
      <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">Continuar como visitante</button>
+     <p className="mt-2 text-center text-xs text-slate-500"><LinksLegais/></p>
     </>}
    </div>
   </div>);
