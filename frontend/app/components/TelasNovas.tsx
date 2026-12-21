@@ -263,7 +263,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
     ["Tópicos praticados",
       p.topicos===null || !p.topicos ? "—" : `${p.topicosPraticados??0}/${p.topicos}`,
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
-        : p.topicos?`${coberturaTxt} com assunto`:"acervo ainda sem tópicos classificados"],
+        : p.topicos?"com questões respondidas":"acervo ainda sem tópicos classificados"],
     ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
       p.ultimoSimulado?"compare com o simulado anterior":"faça o primeiro para ter termômetro"],
   ];
@@ -311,7 +311,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           {p.concurso?.dataProva ? <div className="text-center">
             <div className="text-[40px] font-bold leading-none tabular-nums text-slate-900">{p.dias}</div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">
-              {p.dias===1?"dia até a prova":"dias até a prova"}<br/>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</div>
+              {p.dias===1?"dia até a prova":"dias até a prova"}</div>
           </div> : <div className="max-w-[180px] text-center">
             <div className="text-[22px] font-extrabold leading-tight text-slate-900">Sem data definida</div>
             <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova no seu concurso e a contagem aparece aqui</div>
@@ -360,8 +360,8 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                   className="inline-flex min-h-[44px] items-center rounded-full border border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100">
                   + {t}</button>)}
             </div></>
-          : <ul className="mt-2 space-y-1.5">{extras.map(o=><li key={o.id}
-              className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
+          : <ul className="mt-1 divide-y divide-slate-100">{extras.map(o=><li key={o.id}
+              className="flex items-center gap-2.5 py-1.5">
               <button onClick={()=>setExtras(xs=>xs.map(x=>x.id===o.id?{...x,feito:!x.feito}:x))}
                 aria-label={o.feito?"Desmarcar objetivo":"Marcar objetivo como feito"} aria-pressed={o.feito}
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full">
@@ -411,7 +411,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
-          <li><b>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</b> até {dataProvaBR(p.concurso ?? null)}.</li>
+          <li><b>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</b> até a prova.</li>
           </>
           : <li>Data da prova não definida.</li>}
           <li>Blocos curtos com descanso ajudam a manter a constância até lá.</li>
@@ -686,7 +686,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         ["Dias seguidos",String(seguidos),seguidos?"com tempo registrado":"registre hoje para começar a sequência"],
         ["Tentativas",String(tentativas),"respostas contando repetições"],
         ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
-        ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?`${p.stats?.correct??0} certas em ${tentativas} tentativas`:"nasce da primeira questão"],
+        ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?"certas sobre as tentativas":"nasce da primeira questão"],
         ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)}min${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1492,20 +1492,20 @@ function Revisoes(p:Props & {revisao:any}){
       <Kpi rotulo="Na fila" valor={r?String(r.total_fila??r.total??r.na_fila??0):"carregando"} dica="questões na repetição espaçada"/>
       <Kpi rotulo="Erros registrados" valor={String(p.history?.error_ids?.length??0)} dica={(p.history?.error_ids?.length??0)?"alimentam a fila e a véspera":"aparece quando você errar a primeira questão"}/>
       <Kpi rotulo="Próxima revisão" valor={vencidas>0?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
-        dica={vencidas>0?`${vencidas} ${plural(vencidas,"vencida esperando","vencidas esperando")}.`
+        dica={vencidas>0?"comece pela fila de hoje abaixo"
           : r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
     </div>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <div className={card}>
         <div className="flex items-center gap-2 font-bold"><Flame size={18} className="shrink-0 text-violet-600"/> Fila de hoje</div>
         {(r?.vencidas??0)>0
-          ? <><p className="mt-3 text-sm leading-6 text-slate-600">{r.vencidas} {plural(r.vencidas,"questão vencida esperando","questões vencidas esperando")}. Revisar hoje é o que fixa.</p>
+          ? <><p className="mt-3 text-sm leading-6 text-slate-600">Suas vencidas estão prontas: comece por elas, antes de matéria nova.</p>
             <button onClick={revisarAgora} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700"><RotateCcw size={16}/> Revisar agora</button></>
           : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<>, próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Responda questões da matéria do dia: o que você errar entra aqui sozinho.</>:"Carregando sua fila de revisão…"}</p>}
         {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
-        <div className="mt-5 grid grid-cols-4 gap-1.5 text-center" role="group" aria-label="Intervalos da repetição espaçada">
+        <div className="mt-5 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center" role="group" aria-label="Intervalos da repetição espaçada">
           {[["1 dia","errou, volta"],["3 dias","acertou"],["7 dias","fixando"],["15 dias","quase lá"]].map(([d,t])=>
-            <div key={d} className="rounded-xl bg-violet-50 px-1 py-2.5">
+            <div key={d} className="px-1 py-1">
               <div className="text-sm font-extrabold text-violet-900">{d}</div>
               <div className="mt-0.5 text-[11px] leading-4 text-slate-600">{t}</div></div>)}
         </div>
