@@ -2350,3 +2350,61 @@ button[role="switch"][aria-checked="true"]>span{left:23px!important;}
   .entrada-cartao .conta-secao dt{min-width:0;overflow-wrap:break-word;}
   .entrada-cartao .conta-secao dd{flex:none;text-align:right;}
 }
+
+/* v17.19n: revisao do sistema CSS/Tailwind (prints espremidos).
+   Framework: Tailwind 3.4 + globals.css 2.3k linhas com regras
+   globais duplicadas e sem camada: regra solta apos @tailwind
+   utilities vencia utilitario (button{font-size:14px} apagava
+   text-xs/sm, input{padding:10px 12px} apagava pl-/pr- de busca,
+   p,li{justify!important} espremia cartao curto com buracos,
+   .flex>*{min-width:0} encolhia icone/toggle). Consolidacao:
+   globais novos em :where() (especificidade zero) para o
+   utilitario Tailwind da tela sempre vencer; respiro simetrico
+   unico; justificado so em leitura corrida longa; alvo 44 sem
+   esticar switch/icone; bolinha do cronometro fora de tudo. */
+:root{--ed-respiro:16px;--ed-respiro-lg:20px;--ed-alvo:44px}
+:where(*,::before,::after){box-sizing:border-box}
+:where(html,body){max-width:100%;overflow-x:clip}
+:where(img,video,canvas){max-width:100%;height:auto}
+:where(svg.lucide){flex:none;stroke-width:1.8}
+:where(.grid,.flex)>:where(:not(svg):not(button[role="switch"])){min-width:0}
+button:where(:not(.cronometro-circulo)){font:inherit;max-width:100%}
+:where(button:not([role="switch"]):not(.absolute):not(.cronometro-circulo)){
+  min-height:var(--ed-alvo)}
+:where(button[aria-label]:not([role="switch"]):not(.absolute)
+  :not(.cronometro-circulo)){min-width:var(--ed-alvo)}
+:where(input:not([type="checkbox"]):not([type="radio"])
+  :not([type="file"]):not([type="hidden"]):not([type="range"]),
+  textarea,select){min-height:var(--ed-alvo);padding:10px 12px;
+  border-radius:12px;font-size:15px;line-height:1.4;max-width:100%}
+p,li,dd,figcaption{text-align:left!important;text-align-last:left!important;
+  hyphens:manual;overflow-wrap:break-word;text-wrap:pretty}
+article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] li,
+.descricao,[data-descricao]{text-align:justify!important;
+  text-align-last:left!important;hyphens:auto;-webkit-hyphens:auto}
+:where(.text-center) :where(p,li),:where(p.text-center,li.text-center){
+  text-align:center;text-align-last:center}
+:where(.conteudo-interno){width:100%;margin-inline:auto;
+  padding-inline:var(--ed-respiro)}
+:where(.conta-secao,.kpi-card){padding:var(--ed-respiro);
+  border-radius:16px;overflow-wrap:break-word}
+:where([role="dialog"]){max-width:calc(100vw - 24px);
+  overflow-wrap:break-word}
+:where(h1,.titulo-tela){font-size:22px;line-height:1.2}
+:where(h2){font-size:18px;line-height:1.3}
+:where(h3){font-size:16px;line-height:1.35}
+@media(min-width:640px){
+  :where(.conteudo-interno){padding-inline:24px}
+  :where(.conta-secao,.kpi-card){padding:var(--ed-respiro-lg)}
+}
+@media(min-width:1024px){
+  :where(.conteudo-interno){padding-inline:32px}
+  :where(h1,.titulo-tela){font-size:24px}
+}
+@media(max-width:639px){
+  :where(input:not([type="checkbox"]):not([type="radio"])
+    :not([type="file"]):not([type="hidden"]):not([type="range"]),
+    textarea,select){font-size:16px}
+  :where(h1,.titulo-tela){font-size:20px}
+  :where(h2){font-size:17px}
+}
