@@ -1998,3 +1998,109 @@ html.dark .perfil-foto-botao{color:#c4b5fd;border-color:rgba(167,139,250,.45);}
   .perfil-kpi-valor{font-size:17px;}
   .perfil-concurso-nome{font-size:14px;padding-right:78px;}
 }
+
+/* ===== v17.18w-design-e: redesign premium global (grupo E) =====
+   Shell/menu/sidebar/bottom nav/header/modais e telas que vivem no
+   page.tsx (Importar, Perfil/conta, Questões, Acervo) + Tour, LGPD,
+   Pie e selo de origem. Proporção única claro/escuro, celular
+   320-430 e desktop: ícone fino 16-18 com alvo 44, título 20-24,
+   corpo 14-16, card raio 16 borda fina sombra leve, botão 44-48
+   raio 12, campo 44 raio 12, grade 4/8, sem cartão dentro de
+   cartão. Só visual: nenhuma função removida, dados/login intactos,
+   bolinha do cronômetro e componentes dos grupos A-D intocados
+   (regras genéricas excluem .cronometro-* e switches). */
+:root{--ed-raio-card:16px;--ed-raio-controle:12px;
+  --ed-borda-clara:rgba(100,116,139,.18);
+  --ed-sombra-card:0 1px 2px rgba(15,23,42,.05),0 8px 24px -18px rgba(76,29,149,.35);}
+body{font-size:15px;line-height:1.55;}
+/* títulos: uma escala só (antes titulo-topo chegava a 42px) */
+.titulo-topo{font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.02em;}
+.titulo-tela{font-size:22px;line-height:1.2;font-weight:800;letter-spacing:-.02em;}
+h1{font-size:22px;line-height:1.2;}
+h2{font-size:18px;line-height:1.3;}
+h3{font-size:16px;line-height:1.35;}
+@media(min-width:1024px){
+  .titulo-topo{font-size:22px;max-width:32vw;}
+  .titulo-tela,h1{font-size:24px;}
+}
+/* cards: raio 16, borda fina, sombra leve nos dois temas */
+.conta-secao,.kpi-card{border-radius:var(--ed-raio-card);
+  border:1px solid var(--ed-borda-clara);box-shadow:var(--ed-sombra-card);}
+html.dark .conta-secao,html.dark .kpi-card{border-radius:var(--ed-raio-card);
+  border:1px solid rgba(167,139,250,.22);
+  box-shadow:0 1px 2px rgba(0,0,0,.25),0 12px 28px -20px rgba(0,0,0,.7);}
+.conteudo-interno .rounded-2xl{border-radius:var(--ed-raio-card);}
+.conteudo-interno .rounded-3xl{border-radius:var(--ed-raio-card);}
+[role="dialog"].rounded-2xl,[role="dialog"] .rounded-2xl{border-radius:var(--ed-raio-card);}
+[role="dialog"].rounded-3xl{border-radius:var(--ed-raio-card);}
+/* KPI dentro de card vira faixa plana, sem cartão dentro de cartão */
+.conteudo-interno .rounded-2xl .kpi-card{box-shadow:none;
+  border-color:var(--ed-borda-clara);}
+html.dark .conteudo-interno .rounded-2xl .kpi-card{box-shadow:none;
+  border-color:rgba(255,255,255,.08);}
+/* botões 44-48 raio 12 (pílula só em badge/chip/switch/bolinha) */
+button.rounded-full:not(.cronometro-circulo):not([role="switch"]):not(.absolute){
+  border-radius:var(--ed-raio-controle);}
+button{min-height:44px;font-size:14px;}
+button svg.lucide{stroke-width:1.8;}
+/* campos 44 raio 12, alinhados à grade */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]),
+textarea,select{min-height:44px;border-radius:var(--ed-raio-controle);
+  padding:10px 12px;font-size:15px;line-height:1.4;}
+label{line-height:1.4;}
+/* sidebar: menu proporcional (antes até 18.5px), ícone 18 fino */
+.sidebar-app .menu-item{min-height:44px;gap:12px;padding:10px 12px;
+  border-radius:var(--ed-raio-controle);font-size:14px;line-height:20px;
+  font-weight:550;align-items:center;}
+.sidebar-app .menu-item svg.lucide{width:18px;height:18px;stroke-width:1.8;}
+.sidebar-app .menu-grupo{font-size:11px;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;padding:0 12px 6px;}
+.sidebar-app .menu-badge{font-size:11px;line-height:1.4;padding:1px 8px;}
+.sidebar-recolhida .menu-item{justify-content:center;padding-inline:0;}
+/* header celular + barra do topo: compactos e alinhados */
+.barra-topo{gap:12px;align-items:center;}
+.barra-topo [data-tour="busca-topo"]{border-radius:var(--ed-raio-controle);
+  min-height:44px;font-size:14px;}
+.barra-topo [data-tour="tutorial"]{border-radius:var(--ed-raio-controle);
+  width:44px;height:44px;}
+.barra-topo [data-tour="tutorial"] svg.lucide{width:18px;height:18px;stroke-width:1.8;}
+/* bottom nav: ícone 18, rótulo 11, alvo cheio, ativo discreto */
+nav[aria-label="Menu"] button{min-height:52px;font-size:11px;line-height:1.2;}
+nav[aria-label="Menu"] button svg.lucide{width:18px;height:18px;stroke-width:1.8;}
+html.dark nav[aria-label="Menu"] button[aria-current="page"]{border-radius:0;}
+/* modais: título 18-20, corpo 14, respiro 20, sombra contida */
+[role="dialog"] h2{font-size:18px;line-height:1.3;font-weight:800;letter-spacing:-.01em;}
+[role="dialog"]{box-shadow:0 24px 56px -24px rgba(15,23,42,.45);}
+html.dark [role="dialog"]:not(.fixed){border:1px solid rgba(167,139,250,.22);}
+/* Perfil/conta: mantém o premium v17.18v, só alinha raio/alvo */
+.entrada-cartao{border-radius:var(--ed-raio-card);}
+.entrada-cartao aside[aria-label="Sua conta"] nav .menu-item{min-height:48px;
+  border-radius:var(--ed-raio-controle);}
+.entrada-cartao aside[aria-label="Sua conta"] nav .menu-item svg.lucide{
+  width:16px;height:16px;stroke-width:1.8;}
+.perfil-concurso,.perfil-kpis{border-radius:var(--ed-raio-card);}
+.perfil-concurso-botao{min-height:44px;border-radius:var(--ed-raio-controle);}
+.perfil-foto-botao,.perfil-foto-remover{min-height:44px;}
+/* selo de origem: discreto e alinhado, mesma leitura nos dois temas */
+.selo-origem{display:inline-flex;align-items:center;min-height:22px;
+  padding:2px 9px;font-size:10.5px;font-weight:700;letter-spacing:.04em;
+  line-height:1.35;vertical-align:middle;}
+/* listas do Acervo/Importar: linhas planas com divisor, sem caixas */
+.conteudo-interno .divide-y>div{padding-top:12px;padding-bottom:12px;}
+/* celular 320-430: respiro 16, título 20, nada estoura */
+@media(max-width:639px){
+  .conteudo-interno{padding-inline:16px;}
+  .titulo-topo{font-size:20px;}
+  .titulo-tela,h1{font-size:20px;}
+  h2{font-size:17px;}
+  .conta-secao,.kpi-card{border-radius:var(--ed-raio-card);}
+  [role="dialog"] h2{font-size:17px;}
+  .sidebar-app .menu-item{font-size:14px;}
+}
+@media(max-width:360px){
+  .conteudo-interno{padding-inline:12px;}
+  .titulo-topo{font-size:19px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar-app .menu-item,nav[aria-label="Menu"] button{transition:none;}
+}

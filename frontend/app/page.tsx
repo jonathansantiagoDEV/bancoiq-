@@ -1540,7 +1540,7 @@ export default function Home() {
  const abs = Math.abs(seconds);
  const mmss = `${seconds<0?"+":""}${String(Math.floor(abs/60)).padStart(2,"0")}:${String(abs%60).padStart(2,"0")}`;
  const overtime = seconds<=0 && phase==="answering";
- const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]";
+ const card = "min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5";
  const bySubject = useMemo(()=>{ const m:Record<string,number>={}; base.forEach(x=>{m[x.subject]=(m[x.subject]||0)+1}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[base]);
 
  const offlineCard = <OfflineCard online={online} usandoOffline={usandoOffline} pacote={pacote}
@@ -1598,8 +1598,8 @@ export default function Home() {
   {uploadResults.length>0 && (()=>{ const allDup = uploadResults.every(r=>r.duplicado); const someDup = uploadResults.some(r=>r.duplicado);
     return <div className={`mt-4 rounded-2xl border p-4 ${allDup?"border-amber-200 bg-amber-50":"border-emerald-200 bg-emerald-50"}`} role="status">
      <div className="flex items-start gap-3">
-      {allDup ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-700 text-white"><CheckCircle2 size={22}/></span>
-              : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><CheckCircle2 size={22}/></span>}
+      {allDup ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-700 text-white"><CheckCircle2 size={18}/></span>
+              : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><CheckCircle2 size={18}/></span>}
       <div className="min-w-0 flex-1">
        <div className={`font-bold ${allDup?"text-amber-900":"text-emerald-900"}`}>{allDup ? "Este PDF já consta na base de questões." : uploadResults.length>1 ? "Arquivos enviados e incorporados ao acervo" : "PDF enviado e incorporado ao acervo"}</div>
        <div className="mt-1 space-y-2">
@@ -1620,7 +1620,7 @@ export default function Home() {
 
  const modalConcurso = concursoAberto && (
   <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={()=>{ if(!precisaOnboarding) setConcursoAberto(false); }}>
-   <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}>
+   <div className="relative w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onClick={e=>e.stopPropagation()}>
     {!precisaOnboarding && <button autoFocus onClick={()=>setConcursoAberto(false)} aria-label="Fechar configuração do concurso" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>}
     <h2 className="pr-12 text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
     <p className="mt-1 text-sm leading-6 text-slate-500">Importe seu edital para a IA mapear blocos, matérias e tópicos, ou cadastre manualmente. Sem matérias cadastradas, nenhum cronograma é gerado.</p>
@@ -1661,17 +1661,17 @@ export default function Home() {
   </div>);
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-3xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-2xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <>
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="relative mb-2 text-center">
-     <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
+     <div className="mx-auto grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Qualquer concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
      </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
-     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={20}/></button>
+     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={18}/></button>
      {/* menu interno da conta */}
      <aside aria-label="Sua conta" className="shrink-0 border-b border-slate-200 p-4 pb-3 pr-16 sm:border-b-0 sm:border-r sm:p-5 sm:pr-5">
       <div className="flex items-center gap-3">
@@ -1700,7 +1700,7 @@ export default function Home() {
      </aside>
 
      {/* conteúdo da seção */}
-     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-7">
+     <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-6">
       {contaSecao!=="perfil" && <div>
         <h3 className="text-lg font-extrabold tracking-tight text-slate-900">
          {contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":"Aparência"}</h3>
@@ -1751,7 +1751,7 @@ export default function Home() {
       {contaSecao==="acesso" && <div className="mt-5 space-y-4">
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-3">
-         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-600 text-white"><BadgeCheck size={22}/></span>
+         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><BadgeCheck size={18}/></span>
          <div>
           <div className="text-base font-extrabold text-slate-900">Acesso completo · gratuito</div>
           <p className="text-sm text-slate-500">Sem plano, sem assinatura, sem compra dentro do Editalize.</p>
@@ -1774,10 +1774,10 @@ export default function Home() {
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
          <div>
-          <div className="text-3xl font-extrabold text-slate-900">{fmtBytes(usoArmazenamento?.uso)}</div>
+          <div className="text-2xl font-extrabold text-slate-900">{fmtBytes(usoArmazenamento?.uso)}</div>
           <p className="mt-1 text-sm text-slate-500">usados neste aparelho pelo Editalize{usoArmazenamento?.quota?` · espaço disponível no navegador: ${fmtBytes(usoArmazenamento.quota)}`:""}</p>
          </div>
-         <HardDrive size={28} className="text-blue-600"/>
+         <HardDrive size={18} className="text-blue-600"/>
         </div>
         {usoArmazenamento?.uso!=null && usoArmazenamento?.quota ?
          <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Uso do armazenamento deste aparelho" aria-valuenow={Math.min(100,Math.round(usoArmazenamento.uso/usoArmazenamento.quota*100))} aria-valuemin={0} aria-valuemax={100}>
@@ -1931,7 +1931,7 @@ export default function Home() {
   </div>);
  const visitanteDialog = visitanteEscolha && (
   <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/50 p-4" onClick={()=>setVisitanteEscolha(null)}>
-   <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h2 className="text-center text-lg font-bold text-slate-900">Este aparelho já tem dados de visitante</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">
       {visitanteEscolha.respostas>0
@@ -1956,9 +1956,9 @@ export default function Home() {
    <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
-     <span className="shrink-0 rounded-xl bg-blue-600 p-2 text-white"><GraduationCap size={22}/></span>
+     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></span>
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[18px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize</span>
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize</span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
@@ -1978,7 +1978,7 @@ export default function Home() {
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
         <button key={id} data-tour={`nav-${id}`} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
-         <span className="grid w-6 shrink-0 place-items-center"><Icon size={22}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
+         <span className="grid w-6 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
          {id==="revisoes" && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
         </button>); })}
@@ -2001,8 +2001,8 @@ export default function Home() {
    <div className="flex items-center justify-between gap-1.5 px-3 py-3 sm:px-4">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex shrink-0 items-center gap-2 rounded-xl text-left">
-     <span className="shrink-0 rounded-xl bg-blue-600 p-1 text-white sm:p-1.5"><GraduationCap size={20}/></span>
-     <span className="whitespace-nowrap text-[16px] sm:text-[17px] font-extrabold tracking-tight text-slate-900">Editalize</span>
+     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></span>
+     <span className="whitespace-nowrap text-[16px] font-extrabold tracking-tight text-slate-900">Editalize</span>
     </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
@@ -2024,7 +2024,7 @@ export default function Home() {
     </button>
     <button aria-haspopup="dialog" data-tour="tutorial" onClick={()=>setTourAberto(true)} aria-label="Tutorial: tour guiado pelo site" title="Tutorial — tour guiado"
      className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-violet-600 shadow-sm transition hover:border-violet-300 hover:bg-violet-50">
-     <CircleHelp size={20}/>
+     <CircleHelp size={18}/>
     </button>
    </div>}
    <section id="conteudo-tela" tabIndex={-1} className="min-w-0 space-y-3.5 outline-none">
@@ -2044,7 +2044,7 @@ export default function Home() {
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-       <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[26px]">{saud}{nome?`, ${nome}`:""}</h1>
+       <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
        <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova":`Faltam ${diasAteProva(concurso)} dias para a prova`}</b></> : ""}</span>
       </div>; })()}
     {proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
@@ -2084,7 +2084,7 @@ export default function Home() {
          {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 py-2.5 text-sm font-semibold text-slate-500 underline-offset-4 hover:bg-slate-50 hover:underline">Encerrar e gravar</button>}
         </div>
        </div>
-       <details className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
+       <details className="mt-3 border-t border-slate-200/80 px-1 py-1">
          <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
          <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Hoje</b> é o tempo já estudado; <b>total · últimos 7 dias</b> soma a semana. A fila do dia é o plano dentro da sua meta — fila e estudado <b>não somam</b>. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
@@ -2113,10 +2113,10 @@ export default function Home() {
           </div>}
          </div>; })()}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">
-        <div className="col-span-2 rounded-xl bg-slate-50 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
+        <div className="col-span-2 rounded-xl border border-slate-200/80 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
+        <div className="rounded-xl border border-slate-200/80 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
+        <div className="rounded-xl border border-slate-200/80 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
+        <div className="rounded-xl border border-slate-200/80 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
@@ -2147,7 +2147,7 @@ export default function Home() {
    {view==="resolver" && <>
     {demoBanner}
     {!loaded && <div className={card}>Carregando questões…</div>}
-    {loaded && !started && <div className={`${card} w-full sm:p-6`}>
+    {loaded && !started && <div className={`${card} w-full`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
      <h1 className="titulo-tela titulo-conteudo mt-1.5">Resolver questões</h1>
@@ -2182,7 +2182,7 @@ export default function Home() {
      </div>
      <div className="mt-4">{offlineCard}</div>
     </div>}
-    {loaded && started && finished && <div className={`${card} w-full sm:p-6`}>
+    {loaded && started && finished && <div className={`${card} w-full`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{session.total===0?"Sessão encerrada":partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
      <h2 className="titulo-tela mt-1.5">{session.total===0?"Nenhuma questão respondida":<>Você acertou {fmtNum(session.correct)} de {plural(session.total,"questão","questões")} ({pct(session.correct,session.total)}%)</>}</h2>{session.total===0&&<p className="mt-2 text-sm leading-6 text-slate-600">A sessão foi encerrada antes da primeira resposta, então não há resultado para mostrar. Nada foi registrado no seu histórico.</p>}
      {(usandoOffline || pendentesOffline>0) && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Offline — {plural(pendentesOffline,"resposta guardada","respostas guardadas")} neste aparelho, sincronizam quando a internet voltar.</p>}
@@ -2219,7 +2219,7 @@ export default function Home() {
         resultado={answered?{gabarito:q.correct_option,resposta:selected}:null} />
       {phase==="answering"&&!reviewMode&&<BotaoConfirmar marcada={marcada} onConfirmar={answer} />}
       {answered&&selected===null&&<div className="mt-3 rounded-lg bg-slate-100 px-4 py-2 text-xs text-slate-600">{reviewMode?"Modo revisão: nenhuma resposta sua nesta visualização.":"O tempo acabou e nenhuma alternativa foi marcada."}</div>}
-      {answered&&showComment&&<div role="status" aria-live="polite" className="mt-5 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between gap-2"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="flex items-center gap-2"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span><button onClick={()=>setShowComment(false)} aria-label="Fechar comentário" className="grid h-11 w-11 place-items-center rounded-full bg-white text-slate-600 hover:bg-slate-100"><X size={18}/></button></span></div><div className="mt-2 text-3xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">{revisaoMsg}</p>}</div></div>}
+      {answered&&showComment&&<div role="status" aria-live="polite" className="mt-5 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><div className="flex items-center justify-between gap-2"><div className="text-xs font-bold uppercase tracking-wider text-emerald-800">Gabarito comentado</div><span className="flex items-center gap-2"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">{reviewMode?"Revisão":selected===null?"Tempo esgotado":selected===q.correct_option?"Resposta correta":"Resposta incorreta"}</span><button onClick={()=>setShowComment(false)} aria-label="Fechar comentário" className="grid h-11 w-11 place-items-center rounded-full bg-white text-slate-600 hover:bg-slate-100"><X size={18}/></button></span></div><div className="mt-2 text-2xl font-extrabold text-emerald-800">Alternativa {q.correct_option || "pendente"}</div><p className="mt-3 text-sm font-semibold leading-6 text-slate-800">{q.correct_option?optionsByLetter[q.correct_option as string]:"O gabarito desta questão não foi encontrado no arquivo importado."}</p><div className="mt-4 border-t border-emerald-200 pt-4"><div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">Comentário{q.review_reasons&&/coment/i.test(q.review_reasons)&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={q.review_reasons}>comentário a revisar</span>}</div><p className="mt-2 text-sm leading-6 text-slate-700">{q.explanation || "Comentário ainda não cadastrado."}</p>{q.legal_basis&&<p className="mt-3 text-xs font-semibold text-slate-600">Fundamentação: {q.legal_basis}</p>}{revisaoMsg&&<p className="mt-3 rounded-lg bg-violet-100 px-3 py-2 text-xs font-semibold text-violet-900">{revisaoMsg}</p>}</div></div>}
       <CamadaAnotacoes superficie={`q:${q.id}:superficie`} rotulo={q.subject}/>
       </div>
       <PainelDestaques prefixo={`q:${q.id}:`} titulo="Anotações desta questão"/><div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&!reviewMode&&<button onClick={redo} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap"><RotateCcw size={18}/> Refazer questão</button>}{phase==="comment"&&<button onClick={()=>setShowComment(v=>!v)} aria-expanded={showComment} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base col-span-2 whitespace-nowrap sm:col-span-1">{showComment?<><EyeOff size={18}/> Ocultar comentário</>:<><Eye size={18}/> Ver comentário</>}</button>}{phase!=="comment"&&!reviewMode&&<button onClick={next} className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-blue-300 px-5 py-3 text-sm font-bold text-blue-700 transition hover:bg-blue-50 sm:min-w-[200px] sm:py-4 sm:text-base">{index<activePool.length-1?"Pular questão":"Pular e finalizar"} <ChevronRight size={18}/></button>}{phase==="comment"&&<button onClick={next} className="col-span-2 flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-5 py-4 font-semibold text-white sm:min-w-[220px] shadow-sm transition hover:bg-blue-700">{reviewMode?"Voltar ao quadro de erros":index<activePool.length-1?"Próxima questão":"Finalizar sessão"} <ChevronRight size={18}/></button>}</div>
@@ -2240,7 +2240,7 @@ export default function Home() {
    {view==="acervo" && <>
     {!leiAbertaTitulo && <>
     {!usuario && <p className="text-sm leading-6 text-slate-600">Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.</p>}
-    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`acervo-controle rounded-[10px] px-3.5 py-1.5 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
+    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`acervo-controle rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
     {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei} onLeiAberta={setLeiAbertaTitulo}/>}
     {acervoTab==="arquivos" && <>
@@ -2291,8 +2291,7 @@ export default function Home() {
 
    {view==="importar" && <>
     {demoBanner}
-    <div><h1 className="titulo-tela titulo-conteudo">Importar</h1>
-    <p className="mt-1 text-sm leading-6 text-slate-600">Importe seu edital e adicione provas e cadernos.</p></div>
+    <p className="text-sm leading-6 text-slate-600">Importe seu edital e adicione provas e cadernos.</p>
     <ImportarEdital {...propsEdital}/>
     <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}
     <div className={card}>
@@ -2321,7 +2320,7 @@ export default function Home() {
       importar={()=>setView("importar")} estudarDisciplina={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver"); rolarParaTopo({top:0});}}/>}
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-start justify-between gap-3">
-     <div><h1 className="titulo-tela titulo-conteudo">Estatísticas</h1>
+     <div>
      <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta, em qualquer aparelho.</>:<>Visitante: progresso só neste navegador. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
     </div>
     {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
@@ -2370,8 +2369,8 @@ export default function Home() {
  {visitanteDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
-   <div role="dialog" aria-modal="true" aria-label="Trazer o que está neste aparelho?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl">
-    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22}/></div>
+   <div role="dialog" aria-modal="true" aria-label="Trazer o que está neste aparelho?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl">
+    <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={18}/></div>
     <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Trazer o que está neste aparelho?</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Encontramos{claimCount>0&&<> <b>{plural(claimCount,"resposta","respostas")}</b></>}{claimCount>0&&claimMapas>0&&" e"}{claimMapas>0&&<> <b>{claimMapas} {claimMapas===1?'mapa mental':'mapas mentais'}</b></>} neste aparelho como visitante. Quer trazer para a sua conta (<b>{usuario.email}</b>) para aparecer em qualquer dispositivo?</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2382,7 +2381,7 @@ export default function Home() {
   </div>)}
  {confirmEnd&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmEnd(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Encerrar a sessão agora?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Encerrar a sessão agora?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
     <h2 className="text-center text-lg font-bold text-slate-900">Encerrar a sessão agora?</h2>
     <p className="mt-2 text-center text-sm text-slate-600">Resultado parcial: <b>{session.correct} {session.correct===1?'acerto':'acertos'}</b> em {session.total} respondidas de {sessionQuestions.length}. Você verá o resumo com os erros.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2393,8 +2392,8 @@ export default function Home() {
   </div>)}
  {confirmVoltar&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={cancelarVoltarMaterias}>
-   <div role="dialog" aria-modal="true" aria-label="Sair da sessão?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={22}/></div>
+   <div role="dialog" aria-modal="true" aria-label="Sair da sessão?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-blue-100 text-blue-700"><ArrowLeft size={18}/></div>
     <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Sair da sessão?</h2>
     <p className="mt-2 text-center text-sm leading-6 text-slate-600">Suas respostas ficam salvas. Você volta para a escolha de matérias{naoRespondidas>0&&<> com <b>{plural(naoRespondidas,"questão","questões")}</b> ainda sem responder nesta sessão</>}.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2405,8 +2404,8 @@ export default function Home() {
   </div>)}
  {confirmClear&&(
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmClear(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Limpar seu progresso?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
+   <div role="dialog" aria-modal="true" aria-label="Limpar seu progresso?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={18}/></div>
     <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Limpar seu progresso?</h2>
     <p className="mt-2 text-center text-sm text-slate-600">Apaga suas respostas, o quadro de erros e o desempenho {usuario ? <b>da sua conta, em todos os dispositivos</b> : <b>neste aparelho</b>}. As questões do banco não são apagadas. Isso não pode ser desfeito.</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2417,8 +2416,8 @@ export default function Home() {
   </div>)}
  {confirmDel&&(()=>{const src=sources.find(x=>x.id===confirmDel.id); const file=confirmDel.kind==="file"; return (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={()=>setConfirmDel(null)}>
-   <div role="dialog" aria-modal="true" aria-label={file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"} className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22}/></div>
+   <div role="dialog" aria-modal="true" aria-label={file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"} className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={18}/></div>
     <h2 className="mt-4 text-center text-lg font-bold text-slate-900">{file?"Deseja realmente deletar o arquivo?":"Deseja realmente deletar as questões sem gabarito?"}</h2>
     <p className="mt-2 break-words text-center text-sm text-slate-600"><span className="font-semibold" title={src?.original_name}>{nomeAmigavel(src?.original_name)}</span><br/>{file?`${plural(src?.questions??0,"questão será apagada","questões serão apagadas")}, junto com suas respostas nelas.`:`${plural(src?.without_answer??0,"questão sem gabarito será apagada","questões sem gabarito serão apagadas")}.`}</p>
     <div className="mt-6 grid grid-cols-2 gap-3">
@@ -2428,7 +2427,7 @@ export default function Home() {
    </div>
   </div>);})()}
   {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>setMenuMais(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-4 pb-8 shadow-xl" onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-6 shadow-xl" onClick={e=>e.stopPropagation()}>
     <div className="relative mb-3 flex items-center justify-center">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
      <button autoFocus onClick={()=>setMenuMais(false)} aria-label="Fechar menu Mais" className="absolute right-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={18}/></button>
@@ -2436,15 +2435,15 @@ export default function Home() {
     <div className="grid grid-cols-3 gap-2">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); setMenuMais(false); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
-       className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
-       <Icon size={20}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+       className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
+       <Icon size={18}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}
   <nav aria-label="Menu" className={`menu-inferior fixed inset-x-0 bottom-0 z-40 border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={20}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
-    <button data-tour="menu-mais" onClick={()=>setMenuMais(true)} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-8 w-14 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={20}/></span><span className="w-full truncate text-center">Mais</span></button>
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    <button data-tour="menu-mais" onClick={()=>setMenuMais(true)} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;

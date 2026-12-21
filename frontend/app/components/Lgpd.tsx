@@ -25,7 +25,7 @@ export function LinksLegais({ className = "" }: { className?: string }) {
 export function TextoLegal({ tipo }: { tipo: "termos" | "privacidade" }) {
   if (tipo === "termos") {
     return (
-      <div className="space-y-4 text-sm leading-6 text-slate-700">
+      <div className="space-y-3.5 text-sm leading-6 text-slate-700">
         <p><b>Termos de uso do Editalize</b> (versão 1.0, resumo simples).</p>
         <p>O Editalize é uma ferramenta gratuita de estudo para concursos:
           questões, lei seca, revisões, simulados e planejamento para
@@ -54,7 +54,7 @@ export function TextoLegal({ tipo }: { tipo: "termos" | "privacidade" }) {
     );
   }
   return (
-    <div className="space-y-4 text-sm leading-6 text-slate-700">
+    <div className="space-y-3.5 text-sm leading-6 text-slate-700">
       <p><b>Privacidade do Editalize</b> (resumo simples, LGPD —
         Lei nº 13.709/2018).</p>
       <p><b>O que guardamos:</b> seu e-mail, nome (se informar), foto de
@@ -186,15 +186,14 @@ export default function PainelLgpd({
     <section className="conta-secao rounded-2xl p-4 sm:p-5"
              aria-label="Seus dados (LGPD)">
       <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-        <ShieldCheck size={16} /> Seus dados
+        <ShieldCheck size={16} strokeWidth={1.8} /> Seus dados
       </h4>
       <p className="mt-1 text-sm leading-6 text-slate-600">
-        Baixe uma cópia completa dos dados da sua conta ou exclua a
-        conta de vez. <LinksLegais />
+        Baixe seus dados ou exclua a conta de vez. <LinksLegais />
       </p>
       <button type="button" onClick={exportar} disabled={baixando}
-        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
-        <Download size={16} />
+        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+        <Download size={16} strokeWidth={1.8} />
         {baixando ? "Gerando arquivo…" : "Baixar meus dados (JSON)"}
       </button>
       {aviso && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">{aviso}</p>}
@@ -204,7 +203,7 @@ export default function PainelLgpd({
         {!abrirExcluir ? (
           <button type="button" onClick={() => setAbrirExcluir(true)}
             className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline">
-            <Trash2 size={14} /> Excluir minha conta
+            <Trash2 size={16} strokeWidth={1.8} /> Excluir minha conta
           </button>
         ) : (
           <div className="space-y-3">
@@ -221,7 +220,7 @@ export default function PainelLgpd({
                 onChange={(e) => setConfirmacao(e.target.value)}
                 autoComplete="off" autoCapitalize="characters"
                 placeholder="EXCLUIR"
-                className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
             </label>
             <label className="block text-sm font-medium text-slate-700">
               Sua senha atual
@@ -229,7 +228,7 @@ export default function PainelLgpd({
                 onChange={(e) => setSenha(e.target.value)}
                 autoComplete="current-password"
                 placeholder="Sua senha"
-                className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
             </label>
             <label className="block text-sm font-medium text-slate-700">
               Entra com o Google e não tem senha? Digite o e-mail da conta
@@ -237,17 +236,17 @@ export default function PainelLgpd({
                 onChange={(e) => setEmailDigitado(e.target.value)}
                 autoComplete="email" inputMode="email"
                 placeholder="voce@exemplo.com"
-                className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
             </label>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={excluir} disabled={!podeExcluir}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-40">
-                <Trash2 size={16} />
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-40">
+                <Trash2 size={16} strokeWidth={1.8} />
                 {excluindo ? "Excluindo…" : "Excluir conta para sempre"}
               </button>
               <button type="button"
                 onClick={() => { setAbrirExcluir(false); setConfirmacao(""); setSenha(""); setEmailDigitado(""); setErro(""); }}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Cancelar
               </button>
             </div>

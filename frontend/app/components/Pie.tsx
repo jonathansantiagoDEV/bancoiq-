@@ -44,7 +44,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
   // de 360° não aparece no SVG, então desenhamos um círculo inteiro
   const visible = data.filter(d => d.value > 0);
-  const S = 136, C = S / 2, R = 62;
+  const S = 128, C = S / 2, R = 58;
   let acc = 0;
   const shown = hover !== null && data[hover]?.value > 0 ? data[hover] : null;
   const rotulos = data.map(d => d.label.toLowerCase()).join(" ");
@@ -62,14 +62,14 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
     return `${Math.round(pct)}%`;
   };
   return (
-    <div className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+    <div className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="font-bold text-slate-900">{title}</div>
+        <div className="text-[15px] font-bold leading-snug text-slate-900">{title}</div>
         {total > 0 && <div className="text-xs font-semibold text-slate-500">
           {fmt(total)} {total === 1 ? unidadeSingular : unidadeReal} no total</div>}
       </div>
       {total === 0 ? <div className="mt-3 flex items-center gap-3">
-          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden className="shrink-0">
+          <svg width="44" height="44" viewBox="0 0 52 52" aria-hidden className="shrink-0">
             <circle cx="26" cy="26" r="21" fill="none" stroke="#cbd5e1" strokeWidth="7" strokeDasharray="4 5" />
           </svg>
           <p className="min-w-0 text-sm leading-6 text-slate-500">{empty}</p>
@@ -99,7 +99,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
             </svg>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
-                <div className="text-xl font-extrabold leading-none tabular-nums text-slate-900">
+                <div className="text-[18px] font-extrabold leading-none tabular-nums text-slate-900">
                   {shown ? fmtPct(shown.value) : fmt(total)}</div>
                 <div title={shown ? shown.label : unidadeReal}
                   className="mx-auto mt-1 line-clamp-2 max-w-[68px] break-words text-[11px] font-semibold leading-tight text-slate-600">
@@ -107,15 +107,15 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
               </div>
             </div>
           </div>
-          <ul className="w-full min-w-0 flex-1 space-y-1 text-sm">
+          <ul className="w-full min-w-0 flex-1 space-y-0.5 text-sm">
             {data.map((d, i) => (
               <li key={`${d.label}-${i}`}>
                 <button type="button" disabled={d.value === 0}
                   onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                   onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-55" : ""}`}>
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded text-[11px] font-extrabold"
+                  className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-55" : ""}`}>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[11px] font-extrabold"
                     style={{ background: d.color, color: textoNaFatia(d.color), boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }}>{i + 1}</span>
                   <span className="min-w-0 flex-1 break-words leading-5 text-slate-700" title={d.label}>{d.label}</span>
                   <span className="shrink-0 font-bold tabular-nums text-slate-900">{fmt(d.value)}</span>

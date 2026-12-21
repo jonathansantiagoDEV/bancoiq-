@@ -10,9 +10,9 @@ type Passo = { tela?: string; alvo?: string; titulo: string; texto: string };
 
 const PASSOS: Passo[] = [
   { tela: "painel", titulo: "Bem-vindo ao Editalize",
-    texto: "Este tour rápido mostra onde fica cada coisa. Você pode pular quando quiser e refazer depois pelo botão de interrogação, no topo da tela." },
+    texto: "Onde fica cada coisa, em passos curtos. Pule quando quiser; refaça pelo botão de interrogação no topo." },
   { tela: "painel", alvo: '[data-tour="nav-painel"]', titulo: "Hoje: seu rumo do dia",
-    texto: "A tela Hoje segue o seu cronograma: mostra a matéria principal, a de manutenção, o tema de Português e quanto falta para fechar a sua meta do dia." },
+    texto: "Matéria principal, manutenção, Português e quanto falta para fechar o dia, conforme o seu cronograma." },
   { tela: "painel", alvo: '[data-tour="busca-topo"], [aria-label="Busca global"]', titulo: "Busca no topo",
     texto: "Este campo pesquisa em tudo: lei seca, questões, grifos, mapas e tópicos. No computador, o atalho Ctrl+K abre a mesma busca de qualquer tela." },
   { tela: "topicos", alvo: '[data-tour="nav-topicos"]', titulo: "Disciplinas e tópicos",
@@ -28,7 +28,7 @@ const PASSOS: Passo[] = [
   { tela: "acervo", alvo: '[data-tour="nav-acervo"]', titulo: "Acervo e lei seca",
     texto: "Sua lei seca com busca por artigo e inciso, marcador de cores, comentários e mapas mentais, tudo sincronizado com a sua conta." },
   { tela: "simulado", alvo: '[data-tour="nav-simulado"], [data-tour="menu-mais"]', titulo: "Simulados",
-    texto: "Prova no formato do concurso: 60 questões em 3 horas, sem gabarito durante, com nota ponderada e correção comentada no fim." },
+    texto: "No formato do seu concurso, sem gabarito durante a prova e com correção comentada no fim." },
   { tela: "painel", alvo: ".cronometro-circulo", titulo: "Bolinha do cronômetro",
     texto: "A bolinha comanda a sua sessão de estudo em blocos de estudo e descanso. Toque para abrir, arraste para mover e jogue para ela quicar na tela." },
   { tela: "painel", alvo: '[data-tour="tutorial"]', titulo: "Pronto para estudar",
@@ -161,46 +161,46 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
     <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true"
       aria-label={`Tour guiado, passo ${passo + 1} de ${PASSOS.length}: ${atual.titulo}`}>
       {ret ? (
-        <div aria-hidden className="pointer-events-none fixed rounded-2xl ring-4 ring-violet-400 transition-all duration-300"
+        <div aria-hidden className="pointer-events-none fixed rounded-2xl ring-[3px] ring-violet-400 transition-all duration-300"
           style={{ top: ret.top - 6, left: ret.left - 6, width: ret.width + 12, height: ret.height + 12,
             boxShadow: "0 0 0 9999px rgba(10,6,24,0.72)" }} />
       ) : (
         <div aria-hidden className="fixed inset-0" style={{ background: "rgba(10,6,24,0.72)" }} />
       )}
-      <div ref={cartaoRef} className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl transition-all duration-300 dark:bg-[#1b1433]"
+      <div ref={cartaoRef} className="fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xl transition-all duration-300 dark:bg-[#1b1433]"
         style={estiloCartao}>
         <div className="flex items-start justify-between gap-3">
-          <div className="pt-3 text-[11px] font-extrabold uppercase tracking-[0.12em] text-violet-600 dark:text-violet-300">
+          <div className="pt-3.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-violet-600 dark:text-violet-300">
             Tour · passo {passo + 1} de {PASSOS.length}
           </div>
           <button type="button" onClick={fecharRestaurando} aria-label="Fechar tour"
             className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-white/10">
-            <X size={20} aria-hidden />
+            <X size={18} strokeWidth={1.8} aria-hidden />
           </button>
         </div>
         <div aria-live="polite" aria-atomic="true">
-        <h2 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-900 dark:text-white">{atual.titulo}</h2>
+        <h2 className="mt-1 text-[18px] font-extrabold leading-snug text-slate-900 dark:text-white">{atual.titulo}</h2>
         <p className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-slate-300">{atual.texto}</p>
         </div>
         <div className="mt-4 flex gap-1.5" aria-hidden>
           {PASSOS.map((_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= passo ? "bg-violet-600" : "bg-slate-200 dark:bg-white/15"}`} />
+            <span key={i} className={`h-1 flex-1 rounded-full transition-colors ${i <= passo ? "bg-violet-600" : "bg-slate-200 dark:bg-white/15"}`} />
           ))}
         </div>
         <div className="mt-4 flex flex-nowrap items-center gap-1.5 sm:gap-2">
           <button type="button" onClick={fecharRestaurando}
-            className="tour-pular inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10 sm:px-3">
+            className="tour-pular inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-white/10 sm:px-3">
             Pular tour
           </button>
           <span className="min-w-0 flex-1" />
           <button type="button" onClick={() => setPasso(p => Math.max(p - 1, 0))} disabled={passo === 0}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-60 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10 sm:px-4">
-            <ChevronLeft size={16} aria-hidden className="shrink-0" /> Voltar
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-60 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10 sm:px-4">
+            <ChevronLeft size={16} strokeWidth={1.8} aria-hidden className="shrink-0" /> Voltar
           </button>
           <button type="button" data-tour-proximo
             onClick={() => ultimo ? fecharRestaurando() : setPasso(p => p + 1)}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700 sm:px-5">
-            {ultimo ? "Concluir" : "Próximo"} {!ultimo && <ChevronRight size={16} aria-hidden />}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/30 transition hover:bg-violet-700 sm:px-5">
+            {ultimo ? "Concluir" : "Próximo"} {!ultimo && <ChevronRight size={16} strokeWidth={1.8} aria-hidden />}
           </button>
         </div>
       </div>
