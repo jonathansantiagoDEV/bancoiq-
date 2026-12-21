@@ -591,7 +591,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     </div>}
     {err && !loading && err.msg && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{err.msg}</div>}
     {law?.warning && <div className="mt-3 break-words rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{limpaCopy(law.warning)}</div>}
-    {law?.key === "eca" && !law.text.includes("Art. 267. Esta Lei entra em vigor") && <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900">Esta cópia do ECA está incompleta: não chegou ao art. 267. Feche e abra de novo para conferir na fonte oficial; não estude por esta cópia cortada.</div>}
+    {law?.key === "eca" && !/Art\. 267\s*\.\s*Revogam-se/.test(law.text) && <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900">Esta cópia do ECA está incompleta: não chegou ao art. 267. Feche e abra de novo para conferir na fonte oficial; não estude por esta cópia cortada.</div>}
     {law && <>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] leading-4 text-slate-600">
         <span>Fonte oficial · baixado em {fmt(law.fetched_at)}</span>
