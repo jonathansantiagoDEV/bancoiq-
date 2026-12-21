@@ -2347,3 +2347,21 @@ main.app-shell>.conteudo-app::-webkit-scrollbar{
     text-align:center;justify-content:center;
     white-space:normal;overflow-wrap:break-word}
 }
+
+/* v17.20p: Lei seca ilegivel no modo claro em tela cheia
+   (print do John: fundo preto, texto escuro). Causa: o
+   conteiner .lei-leitura nao tinha fundo proprio; em
+   fullscreen o navegador pinta preto atras do elemento
+   transparente e o texto escuro do tema claro some.
+   Agora a leitura tem superficie e texto do tema ativo
+   (claro: branco + texto escuro; escuro: superficie
+   roxa + texto claro, como ja era), inclusive em
+   :fullscreen e na tela inteira simulada. So a leitura
+   da lei; resto, bolinha e funcoes intocados. */
+.lei-leitura{background-color:var(--superficie);color:var(--texto)}
+.lei-leitura:fullscreen{background-color:var(--superficie);
+  color:var(--texto);overflow-y:auto}
+.lei-leitura-tela-inteira{background-color:var(--superficie);
+  color:var(--texto)}
+html.dark .lei-expandir{background-color:var(--superficie-2);
+  color:var(--texto)}
