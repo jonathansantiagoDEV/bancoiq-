@@ -400,7 +400,10 @@ function Planejamento(p:Props & {dias:number}){
       return r?.disciplinaPrincipal || r?.principal.split(" — ")[0] || "Revisão"; }
     const ms=(p.concurso?.materias||[]).filter(Boolean);
     return ms.length ? ms[i % ms.length] : (blocos[i % Math.max(1,blocos.length)] || "Revisão"); });
-  const [grade,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
+  const [gradeSalva,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
+  // Trocar de concurso não herda grade do edital anterior: se nenhuma
+  // matéria salva pertence ao edital atual, usa a grade dele.
+  const grade = (!ehDpe && (p.concurso?.materias?.length) && !gradeSalva.some(d=>p.concurso!.materias.includes(d))) ? gradePadrao : gradeSalva;
   const diasSemana = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
   const hojeIdx = (hojeD.getDay()+6)%7;
   const formatos = [

@@ -190,9 +190,9 @@ function useApi(api: string, authToken: string) {
 }
 
 // ------------------------------------------------------------------ Hoje
-export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaGenerica = "" }: {
+export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaGenerica = "", materiasEdital = [] }: {
   api: string; authToken: string; acoes: AcoesCockpit;
-  presetDpe?: boolean; disciplinaGenerica?: string;
+  presetDpe?: boolean; disciplinaGenerica?: string; materiasEdital?: string[];
 }) {
   const chamar = useApi(api, authToken);
   const [dados, setDados] = useState<any>(null);
@@ -291,6 +291,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.acerto_pct === null || ind.acerto_pct === undefined
         ? "nasce da primeira questão" : "sobre as tentativas" },
   ];
+  const disciplinasEdital = materiasEdital.length ? disciplinas.filter((d) => materiasEdital.includes(d.disciplina)) : disciplinas;
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);
@@ -315,14 +316,14 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
         </div>
       ))}
     </div>
-    {disciplinas.length > 0 && (
+    {disciplinasEdital.length > 0 && (
       <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{contarBlocos(disciplinas.map((d) => d.disciplina))}</span></h2>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{contarBlocos(disciplinasEdital.map((d) => d.disciplina))}</span></h2>
           <span className="hidden text-xs text-slate-500 sm:inline">toque para abrir</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          {disciplinas.map((d) => (
+          {disciplinasEdital.map((d) => (
             <button key={d.disciplina} onClick={() => acoes.onDisciplina?.(d.disciplina)}
               title={rotuloDisciplina(d.disciplina)}
               className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
