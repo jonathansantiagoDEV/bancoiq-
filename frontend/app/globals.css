@@ -1649,3 +1649,65 @@ button.tesoura-alternativa:disabled{opacity:1!important;filter:none!important;cu
   main.app-shell>.conteudo-app{margin-bottom:calc(84px + env(safe-area-inset-bottom));}
   .conteudo-interno{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
 }
+
+/* ===== v17.17o: redesign premium (só visual, zero função) =====
+   John autorizou mudar formato, não só reorganizar, sem mexer em
+   funcionalidade: nenhuma regra aqui esconde, remove ou altera
+   comportamento — só tipografia, cor, espaçamento, sombra e alvo. */
+:root{--ed-violeta:#7c3aed;--ed-violeta-claro:#c4b5fd;--ed-fundo:#0d0a1a;
+  --ed-cartao:rgba(38,28,74,.72);--ed-borda:rgba(167,139,250,.28);}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  letter-spacing:-.01em;}
+html.dark body{background:
+  radial-gradient(1100px 520px at 85% -10%,rgba(124,58,237,.34),transparent 60%),
+  radial-gradient(800px 460px at -10% 30%,rgba(76,29,149,.30),transparent 55%),
+  linear-gradient(180deg,#120c26 0%,#0d0a1a 42%,#0a0817 100%);
+  background-attachment:fixed;color:#f1edff;}
+h1,h2,h3,.titulo-tela{letter-spacing:-.025em;line-height:1.12;}
+.titulo-tela{font-weight:800;}
+p{line-height:1.55;}
+/* cartões: vidro roxo, borda luminosa fina, sombra profunda suave */
+html.dark .conta-secao,html.dark .kpi-card{
+  background:linear-gradient(160deg,rgba(52,38,102,.78),rgba(26,19,54,.82));
+  border:1px solid var(--ed-borda);border-radius:20px;
+  box-shadow:0 18px 40px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06);}
+.conta-secao,.kpi-card{border-radius:20px;}
+.kpi-card{text-align:center;}
+/* botões: alvo mínimo, raio generoso, transição curta */
+button,a[role="button"]{min-height:44px;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;}
+button:active{transform:scale(.985);}
+html.dark button.bg-violet-600,html.dark button.bg-blue-600{
+  background:linear-gradient(135deg,#8b5cf6,#6d28d9);
+  box-shadow:0 10px 26px rgba(124,58,237,.42);border-radius:16px;}
+/* menu inferior: vidro fosco, item ativo em pílula roxa */
+.menu-inferior{backdrop-filter:blur(16px) saturate(1.4);
+  -webkit-backdrop-filter:blur(16px) saturate(1.4);}
+html.dark .menu-inferior{background:rgba(18,12,38,.82);
+  border-top:1px solid var(--ed-borda);
+  box-shadow:0 -14px 36px rgba(0,0,0,.42);}
+html.dark nav[aria-label="Menu"] button[aria-current="page"]{
+  background:linear-gradient(135deg,rgba(139,92,246,.42),rgba(109,40,217,.30));
+  border-radius:16px;color:#ffffff;}
+/* conteúdo: largura de leitura e respiro por aparelho */
+.conteudo-interno{max-width:1180px;margin-inline:auto;width:100%;}
+@media(max-width:639px){
+  .conteudo-interno{padding-inline:14px;}
+  h1{font-size:clamp(1.55rem,7vw,2rem);}
+  .conta-secao,.kpi-card{border-radius:18px;}
+}
+@media(min-width:640px) and (max-width:1023px){
+  .conteudo-interno{padding-inline:22px;}
+}
+@media(min-width:1024px){
+  .conteudo-interno{padding-inline:32px;}
+}
+/* foco visível premium, sem cortar */
+:focus-visible{outline:3px solid var(--ed-violeta-claro);outline-offset:3px;border-radius:10px;}
+/* rolagem fina roxa */
+*{scrollbar-width:thin;scrollbar-color:rgba(139,92,246,.55) transparent;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:rgba(139,92,246,.5);border-radius:99px;}
+@media(prefers-reduced-motion:reduce){
+  button{transition:none;}button:active{transform:none;}
+}
