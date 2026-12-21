@@ -64,7 +64,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   useEffect(() => { load(); }, [load]);
 
   const levelOf = useMemo(() => { const m: Record<string, TopicError["level"]> = {}; data?.topics.forEach(t => { m[t.subject + "||" + t.topic] = t.level; }); return m; }, [data]);
-  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
+  const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5";
   const notebook = data?.notebooks.find(n => n.subject === openSubject) || null;
   const items = notebook ? notebook.questions.filter(q => (!topicFilter || q.topic === topicFilter) && (!onlyOpen || !q.last_correct)) : [];
   const totalErrQ = data?.notebooks.reduce((n, b) => n + b.total_questions, 0) ?? 0;
@@ -85,23 +85,28 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   return <>
     <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="titulo-conteudo flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} className="shrink-0 text-red-600" /> Quadro de erros</h2>
-        <button onClick={() => { load(); setRefreshKey(k => k + 1); }} aria-label="Atualizar quadro e revisão" className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600"><RefreshCw size={14} /> Atualizar</button>
+        <h2 className="titulo-conteudo flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900"><AlertTriangle size={18} strokeWidth={1.8} className="shrink-0 text-red-600" /> Quadro de erros</h2>
+        <button onClick={() => { load(); setRefreshKey(k => k + 1); }} aria-label="Atualizar quadro e revisão" className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-500 hover:bg-violet-50 hover:text-violet-700"><RefreshCw size={16} strokeWidth={1.8} /> Atualizar</button>
       </div>
-      <p className="mt-2 text-sm leading-6 text-slate-600">Veja em quais assuntos você mais erra e abra o caderno de erros de cada disciplina. {data && <b>{fmtMilhar(totalErrQ)} {plural(totalErrQ,"questão","questões")} com erro, {fmtMilhar(totalOpen)} ainda {plural(totalOpen,"errada","erradas")} na última tentativa.</b>}</p>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Assuntos que você mais erra e caderno por disciplina. {data && <b>{fmtMilhar(totalErrQ)} {plural(totalErrQ,"questão","questões")} com erro, {fmtMilhar(totalOpen)} ainda {plural(totalOpen,"errada","erradas")} na última tentativa.</b>}</p>
+      {data && <div className="mt-3 grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-2.5 text-center">
+        <div className="px-1"><div className="text-lg font-extrabold tabular-nums text-slate-900">{fmtMilhar(totalErrQ)}</div><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">com erro</div></div>
+        <div className="px-1"><div className="text-lg font-extrabold tabular-nums text-red-700">{fmtMilhar(totalOpen)}</div><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">ainda erradas</div></div>
+        <div className="px-1"><div className="text-lg font-extrabold tabular-nums text-slate-900">{fmtMilhar(data.topics.length)}</div><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">assuntos</div></div>
+      </div>}
       <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
         {(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(k => <span key={k} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${LEVELS[k].card} ${LEVELS[k].text}`}><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${LEVELS[k].badge}`}>{k === "red" ? "VERMELHO" : k === "yellow" ? "AMARELO" : "VERDE"}</span><b>{LEVELS[k].label}</b><span className="opacity-80">· {LEVELS[k].rule}</span></span>)}
       </div>
     </div>
 
-    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{error}</span><button onClick={load} className="shrink-0 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Tentar de novo</button></div>}
+    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{error}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-xl bg-red-600 px-4 text-sm font-bold text-white">Tentar de novo</button></div>}
     {!data && !error && <div className={card} role="status" aria-label="carregando quadro de erros"><p className="text-sm font-medium text-slate-600">Carregando seus erros…</p><div className="mt-3 space-y-2">{[0,1].map(i => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}</div></div>}
 
     <RevisaoHoje key={refreshKey} api={api} authToken={authToken} onRevisar={onRedo} ocultarAtualizar />
 
-    {data && (data.topics.length > 0 || data.notebooks.length > 0) && <div className="flex flex-wrap gap-2">
+    {data && (data.topics.length > 0 || data.notebooks.length > 0) && <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1" role="tablist" aria-label="Quadro de erros">
       {([["assuntos", "Assuntos que mais errei"], ["cadernos", "Cadernos de erros"]] as const).map(([id, label]) =>
-        <button key={id} onClick={() => { setTab(id); setOpenSubject(null); setTopicFilter(null); }} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === id ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-sm hover:bg-slate-50"}`}>{label}</button>)}
+        <button key={id} onClick={() => { setTab(id); setOpenSubject(null); setTopicFilter(null); }} className={`min-h-[44px] rounded-xl px-3 text-sm font-bold ${tab === id ? "bg-violet-700 text-white" : "text-slate-600 hover:bg-violet-50"}`}>{label}</button>)}
     </div>}
 
     {data && (tab === "assuntos" || (data.topics.length === 0 && data.notebooks.length === 0)) && <div className={card}>
@@ -109,48 +114,48 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }}
             placeholder="Buscar assunto ou disciplina" aria-label="Buscar assunto ou disciplina"
-            className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
+            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
           {busca && <button onClick={() => { setBusca(""); setLimite(30); }}
-            className="flex shrink-0 items-center gap-1 rounded-full border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-violet-50">
-            <X size={14} /> Limpar</button>}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
+            <X size={16} strokeWidth={1.8} /> Limpar</button>}
           <span className="text-xs font-medium text-slate-500">
             {fmtMilhar(topicosFiltrados.length)} {plural(topicosFiltrados.length,"assunto","assuntos")}
           </span>
         </div>
-        <div className="space-y-2.5">{topicosFiltrados.slice(0, limite).map(t => { const L = LEVELS[t.level]; return (
+        <div className="divide-y divide-slate-100">{topicosFiltrados.slice(0, limite).map(t => { const L = LEVELS[t.level]; return (
           <button key={t.subject + t.topic} onClick={() => { setTab("cadernos"); setOpenSubject(t.subject); setTopicFilter(t.topic); }} disabled={t.errors === 0}
-            className={`block w-full rounded-xl border p-3.5 text-left transition enabled:hover:shadow-sm disabled:cursor-default disabled:opacity-70 disabled:saturate-50 ${L.card}`}>
+            className={`block min-h-[44px] w-full border-l-4 px-3 py-3 text-left transition enabled:hover:bg-slate-50 disabled:cursor-default disabled:opacity-70 disabled:saturate-50 ${t.level === "red" ? "border-l-red-500" : t.level === "yellow" ? "border-l-amber-500" : "border-l-emerald-500"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0"><div className="break-words text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotuloAssunto(t.subject)}</div><div className={`line-clamp-3 break-words text-sm font-bold leading-snug ${L.text}`} title={rotuloAssunto(t.topic)}>{rotuloAssunto(t.topic)}</div></div>
               <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${L.badge}`}>{L.label}</span>
             </div>
-            <div className="mt-3 flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-white/80"><div className={`h-2 rounded-full ${L.bar}`} style={{ width: fmtPct(t.error_rate), minWidth: t.error_rate > 0 ? 6 : 0 }} /></div><div className={`shrink-0 text-sm font-bold tabular-nums ${L.text}`}>{fmtPct(t.error_rate)} de erro</div></div>
+            <div className="mt-2.5 flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><div className={`h-2 rounded-full ${L.bar}`} style={{ width: fmtPct(t.error_rate), minWidth: t.error_rate > 0 ? 6 : 0 }} /></div><div className={`shrink-0 text-sm font-bold tabular-nums ${L.text}`}>{fmtPct(t.error_rate)} de erro</div></div>
             <div className="mt-1 text-xs text-slate-600">{fmtMilhar(t.errors)} {plural(t.errors,"erro","erros")} em {fmtMilhar(t.attempts)} {plural(t.attempts,"resposta","respostas")}{t.errors > 0 ? " · toque para abrir o caderno" : ""}</div>
           </button>); })}</div>
         {topicosFiltrados.length > limite &&
-          <button onClick={() => setLimite(n => n + 30)} className="mt-3 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">Mostrar mais assuntos ({fmtMilhar(topicosFiltrados.length - limite)} restantes)</button>}
+          <button onClick={() => setLimite(n => n + 30)} className="mt-3 min-h-[44px] w-full rounded-xl border border-slate-300 text-sm font-bold text-slate-700 hover:bg-violet-50">Mostrar mais assuntos ({fmtMilhar(topicosFiltrados.length - limite)} restantes)</button>}
         {topicosFiltrados.length === 0 &&
-          <p className="py-2 text-sm text-slate-500">Nenhum assunto com esse texto. <button onClick={() => { setBusca(""); setLimite(30); }} className="font-bold text-violet-700 underline">Limpar a busca</button> para ver todos.</p>}
+          <p className="py-2 text-sm text-slate-500">Nenhum assunto com esse texto. <button onClick={() => { setBusca(""); setLimite(30); }} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Limpar a busca</button> para ver todos.</p>}
       </>}
     </div>}
 
     {data && tab === "cadernos" && !notebook && !(data.topics.length === 0 && data.notebooks.length === 0) && <div className={card}>
       {data.notebooks.length === 0 ? <p className="text-sm text-slate-500">Nenhum erro ainda.</p> :
-        <div className="grid gap-3 sm:grid-cols-2">{data.notebooks.map(n => <button key={n.subject} onClick={() => { setOpenSubject(n.subject); setTopicFilter(null); }} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-violet-400 hover:bg-violet-50">
-          <div className="flex items-center gap-2 break-words text-sm font-bold text-slate-800"><NotebookPen size={16} className="shrink-0 text-violet-700" /> {rotuloAssunto(n.subject)}</div>
+        <div className="grid gap-2.5 sm:grid-cols-2">{data.notebooks.map(n => <button key={n.subject} onClick={() => { setOpenSubject(n.subject); setTopicFilter(null); }} className="min-h-[44px] rounded-2xl border border-slate-200 p-4 text-left transition hover:border-violet-400 hover:bg-violet-50">
+          <div className="flex items-center gap-2 break-words text-sm font-bold text-slate-800"><NotebookPen size={16} strokeWidth={1.8} className="shrink-0 text-violet-700" /> {rotuloAssunto(n.subject)}</div>
           <div className="mt-2 text-xs text-slate-600">{fmtMilhar(n.total_questions)} {plural(n.total_questions,"questão errada","questões erradas")}</div>
           <div className="text-xs font-semibold text-red-700">{fmtMilhar(n.open_questions)} ainda {plural(n.open_questions,"errada","erradas")} na última tentativa</div>
         </button>)}</div>}
     </div>}
 
     {data && tab === "cadernos" && notebook && <div className={card}>
-      <button onClick={() => { setOpenSubject(null); setTopicFilter(null); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-violet-600"><ChevronLeft size={14} /> Todos os cadernos</button>
+      <button onClick={() => { setOpenSubject(null); setTopicFilter(null); }} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-500 hover:bg-violet-50 hover:text-violet-700"><ChevronLeft size={16} strokeWidth={1.8} /> Todos os cadernos</button>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><div className="flex items-center gap-2 break-words text-lg font-bold"><NotebookPen size={18} className="shrink-0 text-violet-600" /> Caderno de erros · {rotuloAssunto(notebook.subject)}</div>
-          {topicFilter && <div className="mt-1 text-xs text-slate-600">Assunto: <b>{rotuloAssunto(topicFilter)}</b> <button className="ml-2 underline" onClick={() => setTopicFilter(null)}>ver todos</button></div>}</div>
+        <div className="min-w-0"><h3 className="flex items-center gap-2 break-words text-xl font-extrabold tracking-tight text-slate-900"><NotebookPen size={18} strokeWidth={1.8} className="shrink-0 text-violet-600" /> Caderno de erros · {rotuloAssunto(notebook.subject)}</h3>
+          {topicFilter && <div className="mt-1 text-xs text-slate-600">Assunto: <b>{rotuloAssunto(topicFilter)}</b> <button className="ml-2 inline-flex min-h-[44px] items-center font-semibold text-violet-700 underline" onClick={() => setTopicFilter(null)}>ver todos</button></div>}</div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Só as que ainda erro</label>
-          <button disabled={!items.length} onClick={() => onRedo(items.map(i => i.id), `Caderno de erros · ${rotuloAssunto(notebook.subject)}`)} className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${items.length ? "bg-violet-600 text-white hover:bg-violet-700" : "cursor-not-allowed bg-slate-200 text-slate-500"}`}><RotateCcw size={16} /> Refazer ({fmtMilhar(items.length)})</button>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-slate-600"><input type="checkbox" className="h-5 w-5 accent-violet-600" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Só as que ainda erro</label>
+          <button disabled={!items.length} onClick={() => onRedo(items.map(i => i.id), `Caderno de erros · ${rotuloAssunto(notebook.subject)}`)} className={`flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold ${items.length ? "bg-violet-600 text-white hover:bg-violet-700" : "cursor-not-allowed bg-slate-200 text-slate-500"}`}><RotateCcw size={16} strokeWidth={1.8} /> Refazer ({fmtMilhar(items.length)})</button>
         </div>
       </div>
       <div className="mt-4 divide-y divide-slate-100">
@@ -164,8 +169,8 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
               <div className="mt-1 text-xs text-slate-500">Errou {fmtMilhar(q.wrong_count)}x em {fmtMilhar(q.attempts)} {plural(q.attempts,"tentativa","tentativas")} · {q.last_correct ? <b className="text-emerald-700">acertou na última</b> : <b className="text-red-700">errou na última</b>}</div>
             </div>
             <div className="flex shrink-0 gap-2">
-              <button onClick={() => onReview(q.id)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Eye size={14} /> Gabarito</button>
-              <button onClick={() => onRedo([q.id], `Questão #${q.source_question_number || q.id}`)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><RotateCcw size={14} /> Refazer</button>
+              <button onClick={() => onReview(q.id)} className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"><Eye size={16} strokeWidth={1.8} /> Gabarito</button>
+              <button onClick={() => onRedo([q.id], `Questão #${q.source_question_number || q.id}`)} className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"><RotateCcw size={16} strokeWidth={1.8} /> Refazer</button>
             </div>
           </div>); })}
       </div>

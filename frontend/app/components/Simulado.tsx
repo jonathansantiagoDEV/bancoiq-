@@ -248,39 +248,38 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     finally { setBusy(false); }
   };
 
-  const card = "min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5";
+  const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5";
   if (carregando) return <div className={card} role="status" aria-label="carregando simulado">
     <div className="h-3.5 w-44 max-w-full animate-pulse rounded bg-slate-200" />
     <div className="mt-2.5 h-3.5 w-64 max-w-full animate-pulse rounded bg-slate-200" />
     <p className="mt-3 text-sm text-slate-500">Carregando seu simulado…</p>
-    <button onClick={load} className="mt-3 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+    <button onClick={load} className="mt-3 min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
       Demorando? Tentar de novo</button></div>;
 
   // Em andamento mas sem questões carregadas: nunca prender sem saída.
   if (emProva && !simulado?.questoes?.length) return <div className="space-y-4">
     {erro && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{erro}</div>}
-    <div className={`${card} sm:p-6`}>
-      <h1 className="text-xl font-extrabold text-slate-900">Simulado em andamento</h1>
+    <div className={card}>
+      <h1 className="text-[22px] font-extrabold leading-7 tracking-tight text-slate-900">Simulado em andamento</h1>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Há uma prova aberta ({simulado?.respondidas ?? 0} de {simulado?.total ?? 60} respondidas),
-        mas as questões não carregaram agora. Retome para continuar de onde parou — o relógio segue
-        correndo — ou abandone para voltar à tela inicial do simulado.</p>
+        mas as questões não carregaram. Retome (o relógio segue) ou abandone.</p>
       <div className="mt-5 flex flex-wrap gap-3">
-        <button onClick={load} disabled={busy} className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Play size={16} /> Retomar simulado</button>
+        <button onClick={load} disabled={busy} className="flex items-center gap-2 min-h-[48px] rounded-xl bg-violet-600 px-5 text-sm font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          <Play size={16} strokeWidth={1.8} /> Retomar simulado</button>
         <button onClick={() => setConfirmAbandonar(true)} disabled={busy}
-          className="flex items-center gap-2 rounded-xl border border-red-300 px-5 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Trash2 size={16} /> Abandonar simulado</button>
+          className="flex items-center gap-2 min-h-[48px] rounded-xl border border-red-300 px-5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          <Trash2 size={16} strokeWidth={1.8} /> Abandonar simulado</button>
       </div>
     </div>
     {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
-      <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
-        <h2 className="text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h2>
+      <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+        <h2 className="text-center text-xl font-extrabold tracking-tight text-slate-900">Abandonar este simulado?</h2>
         <p className="mt-2 text-center text-sm leading-6 text-slate-600">As respostas marcadas serão descartadas e nada fica registrado no seu estudo.</p>
         {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Continuar prova</button>
-          <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Continuar prova</button>
+          <button onClick={abandonar} disabled={busy} className="min-h-[44px] rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             {busy ? "Abandonando…" : "Abandonar"}</button>
         </div>
       </div></div>}
@@ -296,24 +295,24 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     const fontes = Object.entries(comp.fontes || {})
       .map(([f, n]) => `${n} ${fonteLabel(f)}`).join(" · ");
     return <div className="space-y-4">
-      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
-      <div className={`${card} sm:p-8`}>
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-xl bg-red-600 px-4 text-sm font-bold text-white">Tentar de novo</button></div>}
+      <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-600">
-          <Trophy size={16} className="shrink-0" /> Simulado entregue{r.tempo_esgotado ? " (tempo esgotado)" : ""}
+          <Trophy size={16} strokeWidth={1.8} className="shrink-0" /> Simulado entregue{r.tempo_esgotado ? " (tempo esgotado)" : ""}
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-1">
-          <span className="text-5xl font-extrabold text-slate-900">{r.nota}</span>
-          <span className="pb-1.5 text-lg font-semibold text-slate-500">de {r.nota_maxima} pontos</span>
+          <span className="text-[32px] font-extrabold leading-9 tracking-tight text-slate-900">{r.nota}</span>
+          <span className="pb-0.5 text-base font-semibold text-slate-500">de {r.nota_maxima} pontos</span>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Gerais (peso 1)</div>
-            <div className="mt-1 text-lg font-bold">{r.acertos_gerais}/{r.total_gerais} <span className="text-sm font-semibold text-slate-500">= {r.acertos_gerais} pts</span></div></div>
-          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Conhecimentos Específicos (peso 2)</div>
-            <div className="mt-1 text-lg font-bold">{r.acertos_especificos}/{r.total_especificos} <span className="text-sm font-semibold text-slate-500">= {r.acertos_especificos * 2} pts</span></div></div>
-          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Tempo usado</div>
-            <div className="mt-1 text-lg font-bold">{tempoLegivel(r.tempo_usado_segundos)}</div></div>
-          <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Em branco (conta como erro)</div>
-            <div className="mt-1 text-lg font-bold">{r.em_branco}</div></div>
+        <div className="mt-4 grid grid-cols-2 border-y border-slate-200 sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
+          <div className="px-2 py-3 text-center"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Gerais · peso 1</div>
+            <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{r.acertos_gerais}/{r.total_gerais} <span className="text-sm font-semibold text-slate-500">= {r.acertos_gerais} pts</span></div></div>
+          <div className="px-2 py-3 text-center"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Específicos · peso 2</div>
+            <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{r.acertos_especificos}/{r.total_especificos} <span className="text-sm font-semibold text-slate-500">= {r.acertos_especificos * 2} pts</span></div></div>
+          <div className="px-2 py-3 text-center"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Tempo usado</div>
+            <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{tempoLegivel(r.tempo_usado_segundos)}</div></div>
+          <div className="px-2 py-3 text-center"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Em branco = erro</div>
+            <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{r.em_branco}</div></div>
         </div>
         <p className="mt-4 text-xs leading-5 text-slate-500">
           Composição real desta prova: {comp.total ?? (r.total_gerais + r.total_especificos)} {plural(comp.total ?? (r.total_gerais + r.total_especificos),"questão","questões")}
@@ -321,23 +320,23 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           {completados.length > 0 && <> Faltou questão em alguma disciplina e o bloco foi completado: {completados.join("; ")}.</>}
           {(comp.total ?? (r.total_gerais + r.total_especificos)) !== TOTAL_QUESTOES
             && <> Formato anterior. As próximas: 60 questões, 3 horas.</>}
-          {" "}As respostas ficam registradas no seu estudo: estatísticas por assunto e erros na revisão espaçada. Como visitante, esse registro fica neste navegador.
+          {" "}Erros vão para a revisão espaçada.
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-wrap gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
           {r.erros.length > 0 && <button onClick={() => onRevisarErros(r.erros.map(e => e.id), "Erros do simulado")}
-            className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">
+            className="min-h-[48px] rounded-xl bg-red-600 px-5 text-sm font-bold text-white hover:bg-red-700">
             Revisar erros ({r.erros.length})</button>}
-          <button onClick={() => setVerErros(v => !v)} aria-expanded={verErros} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <button onClick={() => setVerErros(v => !v)} aria-expanded={verErros} className="min-h-[48px] rounded-xl border border-slate-200 px-5 text-sm font-bold text-slate-700 hover:bg-slate-50">
             {verErros ? "Ocultar gabarito comentado" : "Ver gabarito comentado dos erros"}</button>
-          <button onClick={iniciar} disabled={busy} className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          <button onClick={iniciar} disabled={busy} className="min-h-[48px] rounded-xl bg-violet-600 px-5 text-sm font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
             {busy ? "Montando…" : "Novo simulado"}</button>
-          <button onClick={() => { setSimulado(null); loadHistorico(); }} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <button onClick={() => { setSimulado(null); loadHistorico(); }} className="min-h-[48px] rounded-xl border border-slate-200 px-5 text-sm font-bold text-slate-700 hover:bg-slate-50">
             Voltar</button>
         </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className={card}><div className="font-bold">Por disciplina (mais fracas primeiro)</div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className={card}><h3 className="text-base font-extrabold text-slate-900">Por disciplina (mais fracas primeiro)</h3>
           <div className="mt-4 space-y-3">{r.por_disciplina.map(d => <div key={d.subject}>
             <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 break-words text-slate-700">{rotuloAssunto(d.subject)}</span>
               <b className="shrink-0 tabular-nums">{d.correct}/{d.total} ({d.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)</b></div>
@@ -345,9 +344,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
               <div className={`h-2 rounded-full ${d.accuracy < 50 ? "bg-red-500" : d.accuracy < 75 ? "bg-amber-500" : "bg-emerald-500"}`}
                 style={{ width: `${Math.min(100, Math.max(0, d.accuracy))}%`, minWidth: d.accuracy > 0 ? 6 : 0 }} /></div></div>)}</div>
           {r.por_disciplina.length === 0 && <p className="mt-3 text-sm text-slate-500">Sem quebra por disciplina nesta prova.</p>}</div>
-        <div className={card}><div className="font-bold">Assuntos mais fracos neste simulado</div>
-          <div className="mt-4 space-y-2">{r.por_assunto.slice(0, 10).map(a =>
-            <div key={a.subject + a.topic} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+        <div className={card}><h3 className="text-base font-extrabold text-slate-900">Assuntos mais fracos neste simulado</h3>
+          <div className="mt-1 divide-y divide-slate-100">{r.por_assunto.slice(0, 10).map(a =>
+            <div key={a.subject + a.topic} className="flex min-h-[44px] items-center justify-between gap-3 px-1 py-2.5">
               <div className="min-w-0"><div className="break-words text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotuloAssunto(a.subject)}</div>
                 <div className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={rotuloAssunto(a.topic)}>{rotuloAssunto(a.topic)}</div></div>
               <div className={`shrink-0 text-base font-extrabold ${a.accuracy < 50 ? "text-red-700" : a.accuracy < 75 ? "text-amber-700" : "text-emerald-700"}`}>
@@ -355,14 +354,14 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           {r.por_assunto.length === 0 && <p className="text-sm text-slate-500">Sem quebra por assunto nesta prova.</p>}</div></div>
       </div>
 
-      {verErros && <div className={card}><div className="font-bold">Erros com gabarito comentado ({r.erros.length})</div>
+      {verErros && <div className={card}><h3 className="text-base font-extrabold text-slate-900">Erros com gabarito comentado ({r.erros.length})</h3>
         {r.erros.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nenhum erro nesta prova.</p>
-        : <div className="mt-4 space-y-4">{r.erros.map(e => <div key={e.ordem} className="rounded-xl border border-slate-200 p-4">
+        : <div className="mt-1 divide-y divide-slate-100">{r.erros.map(e => <div key={e.ordem} className="py-4">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-violet-600">
               <span className="min-w-0 break-words">Questão {e.ordem} · {rotuloAssunto(e.subject)}</span>
               <SeloOrigem questao={e} className="normal-case" />
             </div>
-            {e.contexto && <div className="mt-2 rounded-lg bg-violet-50 p-3">
+            {e.contexto && <div className="mt-2 rounded-r-xl border-l-2 border-violet-300 bg-violet-50 p-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base</div>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{e.contexto}</p></div>}
             <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-900">
@@ -396,42 +395,42 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     const enunciado = limpo.texto;
     return <div className="space-y-4">
       {/* Saída sempre visível: abandonar/entregar sem rolar até o fim. */}
-      <div className="sticky top-2 z-40 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="sticky top-2 z-40 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-1.5">
         <span className="min-w-0 truncate pl-2 text-sm font-bold text-slate-800" title={`Simulado · questão ${q.ordem} de ${questoes.length}`}>
           Simulado · questão {q.ordem}/{questoes.length} · <span className={`font-mono ${urgente ? "text-red-700" : "text-slate-600"}`}>{hms(restante)}</span></span>
         <span className="flex shrink-0 gap-2">
           <button onClick={() => setConfirmAbandonar(true)} disabled={busy}
-            className="flex min-h-[44px] items-center gap-1 rounded-xl border border-red-300 bg-white px-2 py-2.5 text-[13px] font-semibold text-red-700 sm:gap-1.5 sm:px-3 sm:text-sm hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-            <Trash2 size={15} className="shrink-0" /> Abandonar</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 text-[13px] font-bold text-red-700 sm:text-sm hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+            <Trash2 size={16} strokeWidth={1.8} className="shrink-0" /> Abandonar</button>
           <button onClick={() => setConfirmEntregar(true)} disabled={busy}
-            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-600 px-2 py-2.5 text-[13px] font-semibold text-white sm:gap-1.5 sm:px-3 sm:text-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-            <ClipboardCheck size={15} className="shrink-0" /> Entregar</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-[13px] font-bold text-white sm:text-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+            <ClipboardCheck size={16} strokeWidth={1.8} className="shrink-0" /> Entregar</button>
         </span>
       </div>
-      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
+      {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-xl bg-red-600 px-4 text-sm font-bold text-white">Tentar de novo</button></div>}
       {formatoLegado && <p role="note" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
         Este simulado começou no formato anterior ({questoes.length} questões
         {simulado.duracao_segundos ? <> em {tempoLegivel(simulado.duracao_segundos)}</> : ""}) e termina
         como começou, sem perder respostas nem tempo. Os próximos já são no formato do edital:
         60 questões (20 Gerais peso 1 + 40 Específicos peso 2) em 3 horas.</p>}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className={`min-w-0 rounded-2xl p-3 shadow-sm sm:p-5 ${urgente ? "bg-red-600 text-white" : "bg-violet-950 text-white"}`}>
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide opacity-80"><Timer size={14} className="shrink-0" /> Tempo restante</div>
-          <div className="mt-1 break-words font-mono text-lg font-extrabold min-[400px]:text-2xl sm:text-3xl">{hms(restante)}</div>
+      <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className={`min-w-0 px-2 py-3 text-center sm:px-4 ${urgente ? "bg-red-600 text-white" : ""}`}>
+          <div className={`flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${urgente ? "opacity-90" : "text-slate-500"}`}><Timer size={16} strokeWidth={1.8} className="shrink-0" /> <span className="truncate">Tempo</span></div>
+          <div className={`mt-0.5 font-mono text-lg font-extrabold tabular-nums min-[400px]:text-xl sm:text-2xl ${urgente ? "" : "text-slate-900"}`}>{hms(restante)}</div>
         </div>
-        <div className={card}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
-          <div className="mt-1 text-2xl font-extrabold">{respondidas}<span className="text-base font-semibold text-slate-600">/{questoes.length}</span></div>
-          <div className="text-xs text-slate-500">{emBranco} em branco · {marcadas} {plural(marcadas,"marcada","marcadas")}</div></div>
+        <div className="min-w-0 px-2 py-3 text-center sm:px-4"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Respondidas</div>
+          <div className="mt-0.5 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">{respondidas}<span className="text-sm font-semibold text-slate-500">/{questoes.length}</span></div>
+          <div className="truncate text-[11px] text-slate-500">{emBranco} em branco · {marcadas} {plural(marcadas,"marcada","marcadas")}</div></div>
         <button onClick={() => setConfirmEntregar(true)} disabled={busy}
-          className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-emerald-600 p-4 font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <ClipboardCheck size={22} /> Entregar prova</button>
+          className="flex min-h-[44px] flex-col items-center justify-center gap-1 bg-emerald-600 px-2 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          <ClipboardCheck size={18} strokeWidth={1.8} /> Entregar prova</button>
       </div>
 
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button onClick={() => setMapaAberto(v => !v)} aria-expanded={mapaAberto}
-            className="font-bold text-slate-900 hover:text-violet-700">
-            <span className="flex items-center gap-1.5">Mapa de questões {mapaAberto ? <ChevronDown size={16} className="shrink-0" /> : <ChevronRight size={16} className="shrink-0" />}</span></button>
+            className="flex min-h-[44px] items-center rounded-xl px-1 text-base font-extrabold text-slate-900 hover:text-violet-700">
+            <span className="flex items-center gap-1.5">Mapa de questões {mapaAberto ? <ChevronDown size={16} strokeWidth={1.8} className="shrink-0" /> : <ChevronRight size={16} strokeWidth={1.8} className="shrink-0" />}</span></button>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-violet-600" />respondida</span>
             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-slate-200" />em branco</span>
@@ -450,22 +449,22 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         {mapaAberto && <p className="mt-2 text-xs text-slate-500">Questões 1–{simulado.total_gerais}: Gerais (peso 1) · {simulado.total_gerais + 1}–{questoes.length}: Específicos (peso 2).</p>}
       </div>
 
-      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="text-xs font-semibold uppercase tracking-wider text-violet-700">{blocoLabel(q.bloco)}</div>
           <div className="text-sm font-semibold text-slate-600">Questão {q.ordem} de {questoes.length}</div>
         </div>
-        {temContexto && <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
+        {temContexto && <div className="mt-4 rounded-r-xl border-l-2 border-violet-300 bg-violet-50 p-3.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">Texto-base — considere para responder a esta questão</div>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{q.contexto}</p>
           </div>}
         {enunciado
-          ? <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">{enunciado}</h2>
+          ? <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900">{enunciado}</h2>
           : <>
-            <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+            <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm leading-6 text-amber-900">
               O texto-base desta questão não veio no cadastro dela. Responda pelo que as alternativas
               permitem concluir — ou marque para revisar e siga para a próxima, sem travar a prova.</div>
-            <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-8">
+            <h2 className="mt-4 break-words text-base font-semibold leading-7 text-slate-900">
               Assinale a alternativa correta.</h2>
           </>}
         {(() => { const pendente = q.ordem in pendentes ? pendentes[q.ordem] : q.resposta;
@@ -487,57 +486,57 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
           onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }} />
         <p className="mt-3 text-xs text-slate-600">Vale só no Confirmar. Sem correção durante a prova.</p>
           </>; })()}
-        <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
+        <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-            <ChevronLeft size={18} /> Anterior</button>
+            className="flex items-center gap-2 min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+            <ChevronLeft size={18} strokeWidth={1.8} /> Anterior</button>
           <button onClick={() => salvar(q, { marcada_revisar: !q.marcada_revisar })} aria-pressed={q.marcada_revisar}
-            className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-semibold ${
               q.marcada_revisar ? "border-amber-300 bg-amber-50 text-amber-800"
               : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
-            <Bookmark size={16} /> {q.marcada_revisar ? "Marcada p/ revisar" : "Marcar p/ revisar"}</button>
+            <Bookmark size={16} strokeWidth={1.8} /> {q.marcada_revisar ? "Marcada p/ revisar" : "Marcar p/ revisar"}</button>
           {idx < questoes.length - 1
             ? <button onClick={() => setIdx(i => i + 1)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white hover:bg-violet-700">
-                Próxima questão <ChevronRight size={18} /></button>
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 text-sm font-bold text-white hover:bg-violet-700">
+                Próxima questão <ChevronRight size={18} strokeWidth={1.8} /></button>
             : <button onClick={() => setConfirmEntregar(true)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700">
-                <Flag size={16} /> Entregar prova</button>}
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white hover:bg-emerald-700">
+                <Flag size={16} strokeWidth={1.8} /> Entregar prova</button>}
         </div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
           <span className="text-xs text-slate-600">Respostas salvas. O relógio não para.</span>
           <button onClick={() => setConfirmAbandonar(true)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:underline">
-            <Trash2 size={14} /> Abandonar simulado</button>
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-red-700 hover:bg-red-50">
+            <Trash2 size={16} strokeWidth={1.8} /> Abandonar simulado</button>
         </div>
       </div>
 
       {confirmEntregar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => setConfirmEntregar(false)}>
-        <div role="dialog" aria-modal="true" aria-label="Entregar a prova?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={22} /></div>
-          <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Entregar a prova?</h2>
+        <div role="dialog" aria-modal="true" aria-label="Entregar a prova?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+          <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700"><ClipboardCheck size={18} strokeWidth={1.8} /></div>
+          <h2 className="mt-3 text-center text-xl font-extrabold tracking-tight text-slate-900">Entregar a prova?</h2>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
             {respondidas} {plural(respondidas,"respondida","respondidas")} de {questoes.length}
             {emBranco > 0 && <> · <b className="text-red-700">{emBranco} em branco</b> (branco conta como erro)</>}
             {marcadas > 0 && <> · {marcadas} {plural(marcadas,"marcada","marcadas")} para revisar</>}.
             {" "}Faltam <b>{hms(restante)}</b>. Depois de entregar não dá para mudar resposta.</p>
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            <button autoFocus onClick={() => setConfirmEntregar(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
-            <button onClick={() => entregar()} disabled={busy} className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <button autoFocus onClick={() => setConfirmEntregar(false)} className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Continuar prova</button>
+            <button onClick={() => entregar()} disabled={busy} className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
               {busy ? "Corrigindo…" : "Entregar"}</button>
           </div>
         </div></div>}
       {confirmAbandonar && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={() => !busy && setConfirmAbandonar(false)}>
-        <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={22} /></div>
-          <h2 className="mt-4 text-center text-lg font-bold text-slate-900">Abandonar este simulado?</h2>
+        <div role="dialog" aria-modal="true" aria-label="Abandonar este simulado?" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+          <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-red-100 text-red-600"><Trash2 size={18} strokeWidth={1.8} /></div>
+          <h2 className="mt-3 text-center text-xl font-extrabold tracking-tight text-slate-900">Abandonar este simulado?</h2>
           <p className="mt-2 text-center text-sm leading-6 text-slate-600">
             As {respondidas} {plural(respondidas,"resposta marcada será descartada","respostas marcadas serão descartadas")} e nada fica registrado no seu estudo.
             Se só precisa parar um pouco, feche a página: a prova fica salva para retomar neste aparelho (o relógio continua).</p>
           {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{erro}</p>}
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Continuar prova</button>
-            <button onClick={abandonar} disabled={busy} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">{busy ? "Abandonando…" : "Abandonar"}</button>
+          <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <button autoFocus onClick={() => setConfirmAbandonar(false)} disabled={busy} className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Continuar prova</button>
+            <button onClick={abandonar} disabled={busy} className="min-h-[44px] rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">{busy ? "Abandonando…" : "Abandonar"}</button>
           </div>
         </div></div>}
     </div>;
@@ -546,37 +545,37 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   // ---------------------------------------------------------- início + histórico
   const melhor = historico.reduce((m, s) => Math.max(m, s.nota ?? 0), 0);
   return <div className="space-y-4">
-    {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-full bg-red-600 px-4 text-xs font-bold text-white">Tentar de novo</button></div>}
-    <div className={`${card} sm:p-6`}>
+    {erro && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800"><span>{erro}</span><button onClick={load} className="min-h-[44px] shrink-0 rounded-xl bg-red-600 px-4 text-sm font-bold text-white">Tentar de novo</button></div>}
+    <div className={card}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-700">
-        <AlarmClock size={16} className="shrink-0" /> Simulado estilo prova{concurso ? ` · ${[concurso.nome, concurso.cargo].filter(Boolean).join(" ")}${concurso.banca ? ` (${concurso.banca})` : ""}` : ""}</div>
-      <h2 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">60 questões, 3 horas, nota de 0 a 100</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Gerais · 20 questões · peso 1</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">{concurso?.materias?.length ? concurso.materias.slice(0, 3).join(", ") : "Conhecimentos gerais do seu edital"}. Vale até 20 pontos.</p></div>
-        <div className="rounded-xl bg-slate-50 p-4"><div className="font-bold">Conhecimentos Específicos · 40 questões · peso 2</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">{(concurso?.materias?.length ?? 0) > 3 ? concurso!.materias.slice(3).join(", ") : "Conhecimentos específicos do seu edital"}. Vale até 80 pontos.</p></div>
+        <AlarmClock size={16} strokeWidth={1.8} className="shrink-0" /> Simulado estilo prova{concurso ? ` · ${[concurso.nome, concurso.cargo].filter(Boolean).join(" ")}${concurso.banca ? ` (${concurso.banca})` : ""}` : ""}</div>
+      <h2 className="mt-1.5 text-2xl font-extrabold leading-8 tracking-tight text-slate-900">60 questões, 3 horas, nota de 0 a 100</h2>
+      <div className="mt-3 grid border-y border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-slate-200">
+        <div className="py-3 sm:pr-4"><div className="flex items-baseline justify-between gap-2"><span className="text-[15px] font-extrabold text-slate-900">Gerais · peso 1</span><span className="shrink-0 text-sm font-bold tabular-nums text-violet-700">20 questões · até 20 pts</span></div>
+          <p className="mt-1 break-words text-sm leading-6 text-slate-600">{concurso?.materias?.length ? concurso.materias.slice(0, 3).join(", ") : "Conhecimentos gerais do seu edital"}.</p></div>
+        <div className="border-t border-slate-100 py-3 sm:border-t-0 sm:pl-4"><div className="flex items-baseline justify-between gap-2"><span className="text-[15px] font-extrabold text-slate-900">Específicos · peso 2</span><span className="shrink-0 text-sm font-bold tabular-nums text-violet-700">40 questões · até 80 pts</span></div>
+          <p className="mt-1 break-words text-sm leading-6 text-slate-600">{(concurso?.materias?.length ?? 0) > 3 ? concurso!.materias.slice(3).join(", ") : "Conhecimentos específicos do seu edital"}.</p></div>
       </div>
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-600">
         <li>Sem correção e sem pausa.</li>
         <li>Em branco conta como erro.</li>
-        <li>A montagem prioriza <b>questões oficiais da banca</b> e as que você ainda não respondeu, completando com inéditas e seu material.</li>
+        <li>Prioriza <b>oficiais da banca</b> e não respondidas.</li>
         <li>Erros vão para a revisão. Com conta, seu progresso acompanha você.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}
-        className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-        <Play size={18} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
-      <p className="mt-3 pr-24 text-[13px] font-medium leading-5 text-slate-600 sm:pr-28">Reserve as 3 horas de uma vez: é o treino de ritmo que mais se aproxima do dia da prova.</p>
+        className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 text-[15px] font-bold text-white hover:bg-violet-700 sm:w-auto sm:min-w-[240px] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+        <Play size={18} strokeWidth={1.8} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
+      <p className="mt-2.5 text-[13px] font-medium leading-5 text-slate-600">Reserve as 3 horas de uma vez.</p>
     </div>
 
     <div className={card}>
       <div className="flex items-center justify-between gap-2">
-        <div className="font-bold">Histórico de simulados</div>
-        <button onClick={loadHistorico} className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600">
-          <RefreshCw size={14} className="shrink-0" /> Atualizar</button>
+        <h3 className="text-base font-extrabold text-slate-900">Histórico de simulados</h3>
+        <button onClick={loadHistorico} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-500 hover:bg-violet-50 hover:text-violet-700">
+          <RefreshCw size={16} strokeWidth={1.8} className="shrink-0" /> Atualizar</button>
       </div>
       {historico.length === 0
-        ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-4">
+        ? <div className="mt-2 border-y border-slate-200 py-3">
             <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">
               Nenhum simulado entregue ainda. O primeiro vira seu termômetro — a meta de trabalho é
               <b> 32 a 34 acertos nas 40 de Específicos</b> (só Específicos: até 68 pontos;
@@ -587,9 +586,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         : <>
           <p className="mt-2 text-sm text-slate-600">{historico.length} {plural(historico.length,"simulado","simulados")} · melhor nota <b>{melhor}/100</b>
             {historico.length > 1 && <> · último <b>{historico[0].nota}/100</b></>}</p>
-          <div className="mt-3 space-y-2">{historico.map(s => (
+          <div className="mt-1 divide-y divide-slate-100">{historico.map(s => (
             <button key={s.id} onClick={() => abrirHistorico(s.id)} disabled={busy}
-              className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left transition hover:border-violet-400 hover:bg-violet-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+              className="flex min-h-[44px] w-full flex-wrap items-center justify-between gap-3 px-1 py-3 text-left transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
               <div className="min-w-0">
                 <div className="break-words text-sm font-bold text-slate-800">
                   {s.entregue_em ? new Date(s.entregue_em).toLocaleDateString("pt-BR") : ""} · nota {s.nota}/{s.nota_maxima}</div>
