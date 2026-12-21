@@ -460,7 +460,7 @@ function Planejamento(p:Props & {dias:number}){
   };
   return <div className="space-y-4">
     <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}. Escolha o formato — cada um mostra sua tela própria.</p></div>
-    <div className="grid gap-3 md:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
+    <div className="grid gap-3 min-[900px]:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} type="button" aria-pressed={formato===id} onClick={()=>setFormato(id)}
         className={`rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
         <div className="flex items-center justify-between font-bold">{nome}{formato===id&&<Check size={18}/>}</div>
