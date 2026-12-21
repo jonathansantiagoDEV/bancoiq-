@@ -1722,3 +1722,13 @@ h1,h2,h3{text-wrap:balance;}
 article p,.lei-texto p,[data-leitura] p{text-align:justify;hyphens:auto;}
 button{text-align:center;}
 input,textarea,select{text-align:left;}
+/* v17.17u: texto corrido justificado (ordem do John), ultima linha a esquerda */
+p,li,blockquote,figcaption,dd,.descricao,[data-descricao]{
+  text-align:justify !important;text-align-last:left;
+  hyphens:auto;-webkit-hyphens:auto;}
+/* onde justificar prejudica: botoes, titulos curtos, menu, KPI e campos */
+button p,button li,a[role="button"] p,nav p,nav li,.menu-item p,.menu-inferior p,.menu-inferior li,
+.kpi-card p,.kpi-card li,h1,h2,h3,h4,h5,h6,label{text-align:inherit !important;text-align-last:auto;hyphens:manual;-webkit-hyphens:manual;}
+p.text-center,li.text-center,.text-center p,.text-center li{text-align:center !important;text-align-last:center;}
+button,a[role="button"],.menu-item,.menu-inferior button{text-align:center;}
+input,textarea,select{text-align:left !important;text-align-last:left;}
