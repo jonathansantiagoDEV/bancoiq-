@@ -28,10 +28,10 @@ from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
 OWNER_ACERVO = "local-dev"
 
 def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
-    """Preset que manda na exibição: o explícito do cliente; sem ele, o
-    da conta (concurso_json). Conta logada sem concurso salvo nasce no
-    preset DPE-PB, como o front; concurso próprio salvo sem preset é
-    genérico e visitante sem preset também."""
+    """Preset da exibição: explícito do cliente ou salvo na conta.
+    Qualquer concurso é o padrão: conta nova sem concurso é genérica.
+    Só contas criadas antes de 21/12/2026, que nasceram no preset
+    DPE-PB, preservam esse preset até salvarem outro concurso."""
     if preset and str(preset).strip():
         return str(preset).strip().lower()
     if dono.startswith("user:"):
@@ -50,7 +50,10 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             return str(c["preset"]).strip().lower()
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
-        return "dpe-pb"
+        criado = getattr(u, "created_at", None)
+        if criado is not None and _sem_tz(criado) < datetime(2026, 12, 21, 3, 0):
+            return "dpe-pb"  # legado: nasceu no preset, preserva
+        return ""
     return ""
 
 
@@ -599,8 +602,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # 4) matéria principal do dia: fonte única é o front (cronograma
     # vigente/concurso/explorar); grade por dia da semana é só reserva
     # para cliente antigo que não manda a disciplina.
-    disciplina_dia = (disciplina_do_dia or "").strip()[:120] or \
+    disciplina_dia = (disciplina_do_dia or "").strip()[:120] or (
         CRONOGRAMA_SEMANA.get(agora_local.weekday(), "")
+        if preset == "dpe-pb" else "")
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:
@@ -625,7 +629,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             })
     # 5) Português de manutenção (30 min do dia normal), se houver questões
     portugues = [o for o in outs.values()
-                 if o["disciplina"] == "Língua Portuguesa"]
+                 if preset == "dpe-pb" and o["disciplina"] == "Língua Portuguesa"]
     if portugues:
         portugues.sort(key=lambda o: (o["score"] is None,
                                       o["score"] if o["score"] is not None else 0))

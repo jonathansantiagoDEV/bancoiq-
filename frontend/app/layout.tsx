@@ -1,7 +1,7 @@
 import "./globals.css";
 import RegistrarOffline from "./components/RegistrarOffline";
 import FocoModais from "./components/FocoModais";
-export const metadata = { title: "Editalize — DPE-PB, um dia de cada vez", description: "Editalize: questões comentadas, lei seca, revisões e simulados para Técnico da Defensoria da DPE-PB. Grátis no acesso atual, sem plano.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Editalize", statusBarStyle: "black-translucent" }, icons: { icon: "/icon.svg", apple: "/icon.svg" } };
+export const metadata = { title: "Editalize — qualquer concurso, um dia de cada vez", description: "Editalize: monte seu edital e estude com questões comentadas, lei seca, revisões e simulados para qualquer concurso. Grátis no acesso atual, sem plano.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Editalize", statusBarStyle: "black-translucent" }, icons: { icon: "/icon.svg", apple: "/icon.svg" } };
 export const viewport = { width: "device-width", initialScale: 1, themeColor: "#6d28d9" };
 // Aplica o tema salvo ANTES da primeira pintura (sem flash de tema errado):
 // preferência no aparelho (claro|escuro|automatico); automático segue o sistema.

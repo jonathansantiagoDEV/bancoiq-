@@ -216,14 +216,14 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
-    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${presetDpe ? "&preset=dpe-pb" : ""}`).then((j) => {
+    chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${presetDpe ? "&preset=dpe-pb" : disciplinaGenerica ? `&disciplina=${encodeURIComponent(disciplinaGenerica)}` : ""}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
       try { localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
     }).catch((e) => setErro(
       e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
                              : e.message));
-  }, [chamar, authToken]);
+  }, [chamar, authToken, presetDpe, disciplinaGenerica]);
   useEffect(() => { carregar(); }, [carregar]);
   const [blocoCronograma, setBlocoCronograma] = useState<string>("");
   useEffect(() => {
@@ -965,7 +965,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <Layers size={20} className="text-violet-600" />
               <h2 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h2>
             </div>
-            <p className="mt-1 text-sm text-slate-600">9 matérias do edital. Fracos primeiro.</p>
+            <p className="mt-1 text-sm text-slate-600">Matérias do seu edital. Fracos primeiro.</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}

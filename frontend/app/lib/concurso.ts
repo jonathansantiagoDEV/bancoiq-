@@ -1,6 +1,6 @@
 // Concurso configurável por conta: a plataforma serve qualquer edital.
-// O preset DPE-PB é o padrão do produto: conta logada sem concurso
-// salvo nasce nele; concurso próprio salvo no servidor continua mandando.
+// DPE-PB é só um preset de exemplo/opção. Conta nova escolhe o próprio
+// concurso; concurso salvo no servidor continua mandando.
 export type Concurso = {
   nome: string; cargo: string; banca: string; dataProva: string; // AAAA-MM-DD
   materias: string[]; preset?: string;

@@ -22,7 +22,7 @@ import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta } from "./lib/estadoConta";
-import { CONCURSO_DPE, MATERIAS_GENERICAS, concursoValido, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
+import { CONCURSO_DPE, concursoValido, materiasEditalDpe, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
@@ -309,7 +309,7 @@ export default function Home() {
  const [concurso,setConcurso] = useState<Concurso|null>(null);
  const [concursoAberto,setConcursoAberto] = useState(false);
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:""});
- const EDITAL = useMemo(()=>[...((concurso?.materias?.length?concurso.materias:MATERIAS_GENERICAS)),"A classificar"],[concurso]);
+ const EDITAL = useMemo(()=>[...(concurso?.preset==="dpe-pb"?materiasEditalDpe(concurso.materias||[]):(concurso?.materias||[])),"A classificar"],[concurso]);
  const presetAtual = concurso?.preset || "";
  const ehForaEditalDpe = (s:string)=>presetAtual==="dpe-pb"
    && (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="direito previdenciario";
@@ -378,6 +378,7 @@ export default function Home() {
  // Cronograma persistente: conta sincroniza com o backend (qualquer
  // aparelho, login nunca reseta); visitante fica local e migra ao logar.
  const sincronizarCronograma = useCallback(async(datas?:string[])=>{
+   if(concurso?.preset!=="dpe-pb") return [];
    const dono = donoOffline;
    const locais = salvarConcluidosCronograma(dono, datas||[]);
    if(!usuario || !authToken) return locais;
@@ -388,8 +389,8 @@ export default function Home() {
          setProximoBloco(lerProximoBloco(dono)); return todas; } }
    }catch{}
    return locais;
- },[donoOffline,usuario,authToken]);
- useEffect(()=>{ if(usuario && authToken) sincronizarCronograma(); },[usuario?.id,authToken]);
+ },[donoOffline,usuario,authToken,concurso?.preset]);
+ useEffect(()=>{ if(usuario && authToken && concurso?.preset==="dpe-pb") sincronizarCronograma(); },[usuario?.id,authToken,concurso?.preset]); // eslint-disable-line
  // Concluir/pular o dia encerra a sessão anterior do cronômetro
  // (creditando o tempo já estudado no histórico) e zera os blocos
  // feitos, para o dia novo nascer limpo em qualquer aparelho.
@@ -472,7 +473,7 @@ export default function Home() {
        const timer = JSON.parse(localStorage.getItem(
          `bancoiq_cronometro_estudos_${donoOffline}`)||"null");
        if(!timer?.iniciadoEm || migracaoTimerRef.current===timer.iniciadoEm) return;
-       if(sessaoDeDiaEncerrado(timer.iniciadoEm, undefined,
+       if(concurso?.preset==="dpe-pb" && sessaoDeDiaEncerrado(timer.iniciadoEm, undefined,
            concluidosCronograma(donoOffline))){
          migracaoTimerRef.current = timer.iniciadoEm;
          zerarParaDiaNovo();
@@ -811,19 +812,28 @@ export default function Home() {
    localStorage.setItem("bancoiq_ultima_tela",view);
    localStorage.setItem("bancoiq_acervo_aba",acervoTab);
  }catch{} } },[view,acervoTab,mostrarLanding]);
- // Concurso da conta: o salvo no servidor manda. Conta logada sem
- // concurso salvo nasce no preset DPE-PB (produto atual), sem herdar
- // concurso velho deste aparelho (ex.: INSS de outro uso/teste) e sem
- // abrir modal antes de estudar. Visitante usa o salvo local.
+ // Concurso da conta: o salvo no servidor manda. Conta nova escolhe
+ // o próprio concurso (DPE-PB é só preset). Contas criadas antes de
+ // 21/12/2026 nasceram no preset DPE-PB: preserva esse estado e salva,
+ // para a conta principal do John não perder edital/cronograma.
  useEffect(()=>{
    if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); return; }
-   if(usuario){ setConcurso(CONCURSO_DPE); return; }
+   if(usuario){
+     const criado = usuario.criado_em ? new Date(usuario.criado_em).getTime() : NaN;
+     if(Number.isFinite(criado) && criado < new Date("2026-12-21T00:00:00-03:00").getTime()){
+       setConcurso(CONCURSO_DPE);
+       try{ localStorage.setItem(`bancoiq_concurso_user:${usuario.id}`, JSON.stringify(CONCURSO_DPE)); }catch{}
+       if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:CONCURSO_DPE})}).catch(()=>{});
+       return;
+     }
+     setConcurso(null); return;
+   }
    try{
      const salvo = JSON.parse(localStorage.getItem("bancoiq_concurso_visitante")||"null");
      if(concursoValido(salvo)){ setConcurso(salvo); return; }
    }catch{}
    setConcurso(null);
- },[usuario?.id, usuario?.concurso]); // eslint-disable-line
+ },[usuario?.id, usuario?.concurso, usuario?.criado_em, authToken]); // eslint-disable-line
  const salvarConcurso = async (c:Concurso) => {
    setConcurso(c); setConcursoAberto(false);
    try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(c)); }catch{}
@@ -837,7 +847,7 @@ export default function Home() {
      if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
      else window.history.pushState(null,"",desejado); } }catch{}
    rotaInicialRef.current = false;
-   document.title = mostrarLanding ? (concurso ? `Editalize — ${rotuloConcurso(concurso)}` : "Editalize — DPE-PB, um dia de cada vez")
+   document.title = mostrarLanding ? (concurso ? `Editalize — ${rotuloConcurso(concurso)}` : "Editalize — qualquer concurso, um dia de cada vez")
      : `${shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"} · Editalize`;
  },[view,mostrarLanding,concurso]);
  // Simulado em prova: estado real via /simulados/atual (mesmo endpoint da
@@ -1344,7 +1354,7 @@ export default function Home() {
    img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
    img.src = url;
  };
- const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || proximoBloco?.disciplina || "";
+ const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || "";
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -1543,14 +1553,10 @@ export default function Home() {
    <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}>
     <button autoFocus onClick={()=>setConcursoAberto(false)} aria-label="Fechar configuração do concurso" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>
     <h2 className="pr-12 text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
-    <p className="mt-1 text-sm leading-6 text-slate-500">Organizado pelo seu edital.</p>
-    <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
-      <span className="block font-extrabold text-slate-900">DPE-PB · Técnico da Defensoria</span>
-      <span className="text-sm text-slate-500">Banca FCC · prova prevista em 28/02/2027 (previsão, sem confirmação oficial da banca) · edital já mapeado</span>
-    </button>
+    <p className="mt-1 text-sm leading-6 text-slate-500">Qualquer concurso: informe o seu edital. DPE-PB é só um preset pronto, se for o seu caso.</p>
     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault(); if(!concursoForm.nome.trim()) return;
       salvarConcurso({nome:concursoForm.nome.trim(),cargo:concursoForm.cargo.trim(),banca:concursoForm.banca.trim(),dataProva:concursoForm.dataProva,materias:concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean)});}}>
-     <label className="block text-sm font-semibold text-slate-700">Outro concurso — nome/órgão
+     <label className="block text-sm font-semibold text-slate-700">Nome/órgão do seu concurso
       <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="grid grid-cols-2 gap-3">
       <label className="block text-sm font-semibold text-slate-700">Cargo
@@ -1568,6 +1574,10 @@ export default function Home() {
       {concurso && <button type="button" onClick={()=>setConcursoAberto(false)} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>}
      </div>
     </form>
+    <button onClick={()=>salvarConcurso(CONCURSO_DPE)} className="mt-4 w-full rounded-2xl border-2 border-violet-200 bg-violet-50 px-4 py-3 text-left hover:border-violet-400">
+      <span className="block font-extrabold text-slate-900">Usar preset pronto: DPE-PB · Técnico da Defensoria</span>
+      <span className="text-sm text-slate-500">Exemplo já mapeado · banca FCC · prova prevista em 28/02/2027 (previsão, sem confirmação oficial da banca)</span>
+    </button>
    </div>
   </div>);
  const modalConta = (
@@ -1578,7 +1588,7 @@ export default function Home() {
      <div className="relative mb-2 text-center">
      <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-blue-600 text-white"><GraduationCap size={22}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
-     <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "DPE-PB"} · grátis, sem plano</div>
+     <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Qualquer concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
      </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
@@ -1809,7 +1819,7 @@ export default function Home() {
          <input type={mostrarSenha?"text":"password"} required minLength={authMode==="criar"?8:undefined} autoComplete={authMode==="criar"?"new-password":"current-password"} aria-describedby={authErro?"auth-erro":undefined} value={authSenha} onChange={e=>setAuthSenha(e.target.value)} placeholder={authMode==="criar"?"Pelo menos 8 caracteres":"Sua senha"} className="block w-full rounded-xl border border-slate-200 px-3 py-2.5 pr-12 text-sm"/>
          <button type="button" onClick={()=>setMostrarSenha(v=>!v)} aria-label={mostrarSenha?"Ocultar senha":"Mostrar senha"} aria-pressed={mostrarSenha} className="absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">{mostrarSenha?<EyeOff size={18}/>:<Eye size={18}/>}</button>
         </span></label>
-      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada no progresso. As matérias e o cronograma são os do edital DPE-PB, iguais para todo candidato — não são dados de outra conta.</p>}
+      {authMode==="criar" && <p className="text-xs leading-5 text-slate-500">Conta nova começa zerada. Depois você escolhe seu concurso e monta seu edital; nada vem da conta de outra pessoa.</p>}
       {authMode==="entrar" && <div className="text-right">
         <button type="button" onClick={pedirRecuperacao} disabled={recuperando}
           className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-blue-600 underline-offset-4 hover:underline disabled:opacity-50">
@@ -1949,6 +1959,11 @@ export default function Home() {
    </div>}
 
    {view==="painel" && <>
+    {!concurso && <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm">
+      <div className="font-extrabold text-slate-900">Qual é o seu concurso?</div>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Monte seu edital com suas matérias. DPE-PB é só um preset de exemplo.</p>
+      <button onClick={abrirConcurso} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Escolher meu concurso</button>
+    </div>}
     {demoBanner}
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";

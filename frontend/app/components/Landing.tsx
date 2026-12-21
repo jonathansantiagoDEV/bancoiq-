@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
-// e ao sair da conta. Textos próprios, foco por enquanto na DPE-PB
-// (Técnico da Defensoria, banca FCC) e tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
+// e ao sair da conta. Qualquer concurso: a pessoa monta o próprio
+// edital; DPE-PB aparece só como exemplo de preset. Tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
-// 9 matérias/blocos do edital (3 gerais + 6 específicos). Cada card diz o que a FCC cobra na matéria — nada de legenda repetida.
+// Exemplo de preset DPE-PB: 9 matérias/blocos (3 gerais + 6 específicos).
 const DISCIPLINAS = [
   ["Língua Portuguesa", "Interpretação, crase, concordância e regência. Sugestão: 30 min por dia, no seu ritmo."],
   ["Legislação da Defensoria", "Lei Orgânica da Defensoria e a atuação institucional na DPE-PB."],
@@ -20,11 +20,11 @@ const DISCIPLINAS = [
 ] as const;
 
 const ROTA = [
-  ["Edital mapeado", "Cada disciplina e tópico do edital da DPE-PB para Técnico da Defensoria, banca FCC.", Layers],
-  ["Hoje, sem pensar", "A fila do dia organiza revisão, matéria e Português no seu ritmo, em blocos de 50 + 10 minutos.", Compass],
-  ["Questões com gabarito comentado", "Oficiais da FCC e inéditas do acervo DPE-PB, com gabarito comentado; nas questões já classificadas, a lei e o artigo da resposta.", ListChecks],
+  ["Edital mapeado", "Monte as matérias do seu edital ou use um preset pronto, como o da DPE-PB.", Layers],
+  ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
+  ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
-  ["Simulados no peso da prova", "20 questões gerais e 40 específicas, com nota ponderada de até 100 pontos.", Timer],
+  ["Simulados no peso da prova", "Formato atual de 60 questões em 3 horas, com nota ponderada de até 100 pontos.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
 ] as const;
 
@@ -32,7 +32,7 @@ const MODULOS = [
   ["Planejamento", "Ciclo, semana ou dia com a meta que você definir e blocos de 50 + 10 minutos e ajustes no planejamento.", CalendarRange],
   ["Lei seca com marcador", "Busque o artigo (ex.: 5º, XXIII), grife em 8 cores, anote ao lado e gere questões só daquele trecho.", BookOpen],
   ["Cartões de revisão dos seus erros", "Errou um prazo? Vira cartão frente/verso e retorna nas revisões; depois de fixar, continua voltando a cada 15 dias.", NotebookTabs],
-  ["Objetivos e sessões", "Contagem até a data prevista da prova da DPE-PB, constância da semana e tempo líquido real no cronômetro em blocos.", Target],
+  ["Objetivos e sessões", "Contagem até a data da sua prova, constância da semana e tempo líquido real no cronômetro.", Target],
 ] as const;
 
 function useRevelar() {
@@ -70,15 +70,15 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       .then(d => { if (typeof d?.questoes_base === "number") setQuestoesBase(d.questoes_base); })
       .catch(() => {});
   }, []);
-  const dataProva = concurso?.dataProva || "2027-02-28";
-  const temData = true;
+  const dataProva = concurso?.dataProva || "";
+  const temData = !!dataProva;
   // Datas do calendário, não horas: 21/12 -> 28/02 = 69 dias.
-  const dias = (() => { const [a, m, d] = dataProva.split("-").map(Number);
+  const dias = (() => { if (!dataProva) return 0; const [a, m, d] = dataProva.split("-").map(Number);
     const hoje = new Date();
     return Math.max(0, Math.round((Date.UTC(a, m - 1, d)
       - Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000)); })();
-  const dataProvaTexto = new Date(`${dataProva}T12:00:00-03:00`)
-    .toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const dataProvaTexto = dataProva ? new Date(`${dataProva}T12:00:00-03:00`)
+    .toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
   const irComoFunciona = () => document.getElementById("como-funciona")?.scrollIntoView({ behavior: "smooth" });
 
   return <div ref={ref} className="landing min-h-screen overflow-x-clip text-white"><a href="#conteudo-landing" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-landing")?.focus();}}>Pular para o conteúdo</a>
@@ -87,7 +87,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-900/50"><GraduationCap size={20} /></span>
         <span className="text-lg font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1 sm:rounded-full">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial da banca)` : " · prova prevista (previsão, sem confirmação oficial da banca)"}</span>
+        <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1 sm:rounded-full">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso · seu edital"}{temData ? ` · prova em ${dataProvaTexto}` : " · monte seu edital"}</span>
       </div>
       <nav aria-label="Acesso à conta" className="flex items-center gap-2">
         {logado
@@ -107,10 +107,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <Sparkles size={14} /> Grátis no acesso atual, sem plano
         </p>
         <h1 className="mt-5 max-w-[16ch] text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-normal sm:text-5xl lg:text-[3.35rem]">
-          Seu estudo para a DPE-PB,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.
+          Seu estudo para qualquer concurso,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-violet-100/80 sm:text-lg">
-          Questões FCC, lei seca, revisões e simulados para a DPE-PB.
+          Questões, lei seca, revisões e simulados pelo seu edital.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {logado
@@ -129,11 +129,11 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} className="text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-5 max-w-xl rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> na base DPE-PB · <b className="text-white">9 matérias do edital</b>.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo atual · <b className="text-white">preset DPE-PB de exemplo</b>.
         </p>}
       </div>
 
-      <p className="sr-only">{dias} {dias === 1 ? "dia" : "dias"} até a prova prevista em {dataProvaTexto} (previsão, sem confirmação oficial da banca).</p>
+      {temData && <p className="sr-only">{dias} {dias === 1 ? "dia" : "dias"} até a prova em {dataProvaTexto}.</p>}
       {/* bússola de score + card flutuante */}
       <div className="relative mx-auto w-full max-w-lg min-w-0 lg:max-w-none" aria-hidden>
         <div className="landing-bussola relative mx-auto aspect-square w-[min(72vw,300px)] sm:w-[324px]">
@@ -149,10 +149,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             {temData ? <div>
               <div className="text-4xl font-extrabold sm:text-[2.6rem]">{dias}</div>
               <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-violet-200/80">{dias === 1 ? "dia até a prova" : "dias até a prova"}</div>
-              <div className="mx-auto mt-1.5 max-w-[200px] text-[11px] leading-snug text-violet-100/80">prova prevista: {dataProvaTexto} (previsão, sem confirmação oficial da banca)</div>
+              <div className="mx-auto mt-1.5 max-w-[200px] text-[11px] leading-snug text-violet-100/80">prova: {dataProvaTexto}</div>
             </div> : <div className="px-6">
-              <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "DPE-PB · Técnico da Defensoria"}</div>
-              <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">configure a data da prova e a contagem aparece aqui</div>
+              <div className="text-xl font-extrabold leading-snug sm:text-2xl">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso"}</div>
+              <div className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-violet-200/80">escolha seu concurso e monte seu edital</div>
             </div>}
           </div>
           {DISCIPLINAS.map(([nome], i) => {
@@ -178,8 +178,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* disciplinas */}
     <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">{DISCIPLINAS.length}{" "}matérias do edital DPE-PB</h2>
-      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">3 Gerais + 6 blocos de Específicos. Fora do edital não entra.</p>
+      <h2 className="landing-revela text-2xl font-extrabold tracking-normal sm:text-3xl">Exemplo pronto: preset DPE-PB</h2>
+      <p className="landing-revela mt-2 max-w-2xl text-sm leading-6 text-violet-100/70">Um exemplo de edital já mapeado. No seu concurso, entram as matérias que você informar.</p>
       <div className="landing-revela mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
           <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 transition hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/10">
@@ -239,7 +239,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-7 text-sm text-violet-100/80 sm:px-6">
-        <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · feito para a DPE-PB<br/><a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
+        <span><b className="text-white">Edital<span className="text-violet-400">ize</span></b> · para qualquer concurso<br/><a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
         <span className="flex gap-2">
           {logado
             ? null
