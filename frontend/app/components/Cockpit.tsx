@@ -88,6 +88,7 @@ const sigla = (d: string) => {
     .map((w) => w[0]).join("").slice(0, 4).toUpperCase();
 };
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
+const fmtNum = (n: number) => n.toLocaleString("pt-BR");
 const ehNaoClassificado = (v: string) =>
   /não classificado|a classificar|sem classifica/i.test(v || "");
 const rotuloDisciplina = (v: string) =>
@@ -1033,9 +1034,9 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
                   {rotuloDisciplina(d.disciplina)} ({d.topicos > 0
-                    ? `${d.topicos} ${plural(d.topicos,"tópico do edital","tópicos do edital")} · ${d.questoes} ${plural(d.questoes,"questão no total","questões no total")} (${d.questoesClassificadas} com assunto${d.questoesSemAssunto ? ` · ${d.questoesSemAssunto} a classificar` : ""})`
+                    ? `${fmtNum(d.topicos)} ${plural(d.topicos,"tópico do edital","tópicos do edital")} · ${fmtNum(d.questoes)} ${plural(d.questoes,"questão no total","questões no total")} (${fmtNum(d.questoesClassificadas)} com assunto${d.questoesSemAssunto ? ` · ${fmtNum(d.questoesSemAssunto)} a classificar` : ""})`
                     : d.questoes > 0
-                    ? `${d.questoes} ${plural(d.questoes,"questão","questões")} ainda a classificar (sem assunto)`
+                    ? `${fmtNum(d.questoes)} ${plural(d.questoes,"questão","questões")} ainda a classificar (sem assunto)`
                     : d.personalizados
                     ? `${d.personalizados} ${plural(d.personalizados,"tópico personalizado","tópicos personalizados")} (fora da contagem do edital)`
                     : "sem questões"}
@@ -1051,7 +1052,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 text-xs font-semibold ${filtroStatus === v ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
               {rotulo}</button>))}
           <span className="ml-auto text-xs font-medium text-slate-500" aria-live="polite">
-            {carregando ? "Carregando…" : `${classificadosBackend.length} ${plural(classificadosBackend.length,"tópico com assunto","tópicos com assunto")} · ${classificadosBackend.reduce((n,t)=>n+t.questoes,0)} ${plural(classificadosBackend.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${personalizadosVisiveis?` · ${personalizadosVisiveis} ${plural(personalizadosVisiveis,"personalizado","personalizados")} fora da contagem do edital`:""}${semClasse.length?` · ${questoesSemClasse} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
+            {carregando ? "Carregando…" : `${fmtNum(classificadosBackend.length)} ${plural(classificadosBackend.length,"tópico com assunto","tópicos com assunto")} · ${fmtNum(classificadosBackend.reduce((n,t)=>n+t.questoes,0))} ${plural(classificadosBackend.reduce((n,t)=>n+t.questoes,0),"questão com assunto","questões com assunto")}${personalizadosVisiveis?` · ${personalizadosVisiveis} ${plural(personalizadosVisiveis,"personalizado","personalizados")} fora da contagem do edital`:""}${semClasse.length?` · ${fmtNum(questoesSemClasse)} ${plural(questoesSemClasse,"questão","questões")} a classificar (sem assunto)`:""}`}
           </span>
           {(busca || filtroDisciplina !== "todas" || filtroStatus !== "todos") &&
             <button onClick={() => { setBusca(""); setFiltroDisciplina("todas"); setFiltroStatus("todos"); }}
@@ -1104,7 +1105,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                             : g.total > g.topicos.filter(t=>lista.some(x=>x.disciplina===t.disciplina&&x.topico===t.topico)).length
                             ? <>exibindo {g.topicos.filter(t=>lista.some(x=>x.disciplina===t.disciplina&&x.topico===t.topico)).length} de {g.total} {plural(g.total,"tópico","tópicos")} nesta carga · {g.questoes} {plural(g.questoes,"questão","questões")} nos exibidos · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>
                             : <>{g.total} {plural(g.total,"tópico","tópicos")} · {g.totalQuestoes} {plural(g.totalQuestoes,"questão com assunto","questões com assunto")} na disciplina</>}
-                          {g.questoesSemAssunto > 0 && <> · {g.questoesSemAssunto} a classificar</>}
+                          {g.questoesSemAssunto > 0 && <> · {fmtNum(g.questoesSemAssunto)} a classificar</>}
                         </span>
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
