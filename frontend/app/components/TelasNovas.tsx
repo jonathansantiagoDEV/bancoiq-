@@ -944,7 +944,7 @@ function Flashcards(p:Props){
     setCardExcluido(c); setConfirmandoExcluir(null);
     if(c.id.startsWith("erro-")) setOcultos(o=>[...o,c.id]);
     else setManuais(ms=>ms.filter(m=>m.id!==c.id));
-    setVirado(false); setIdx(0);
+    setVirado(false); setIdx(0); setFila(f=>f.filter(id=>id!==c.id));
     setMsg("Card excluído do baralho."); };
   const desfazerExcluir = ()=>{ if(!cardExcluido) return;
     if(cardExcluido.id.startsWith("erro-"))
@@ -956,8 +956,10 @@ function Flashcards(p:Props){
   const [ocultos,setOcultos] = useLocal<string[]>(`bancoiq_flash_ocultos_${p.dono}`,[]);
   const [mostrarVersoPreview,setMostrarVersoPreview] = useState(false);
   useEffect(()=>{ setMostrarVersoPreview(false); },[form,editando]);
-  const [agenda,setAgenda] = useLocal<Record<string,{etapa:number;vence:string}>>(
+  const [agenda,setAgenda] = useLocal<Record<string,{etapa:number;vence:string;intervalo?:number;facilidade?:number}>>(
     `bancoiq_flash_agenda_${p.dono}`,{});
+  const [fila,setFila] = useState<string[]>([]);
+  const [totalSessao,setTotalSessao] = useState(0);
   const hoje = isoDia(new Date());
   const baralho = useMemo(()=>{
     const deErros = erros.map(q=>{
@@ -987,17 +989,77 @@ function Flashcards(p:Props){
   },[erros,manuais,agenda,ocultos]);
   const vencidos = baralho.filter(c=>agenda[c.id] && agenda[c.id].vence<=hoje).length;
   const novos = baralho.filter(c=>!agenda[c.id]).length;
-  const cardAtual = baralho[idx % Math.max(1,baralho.length)];
+  const cardAtual = (estudando && fila.length
+    ? baralho.find(c=>c.id===fila[0]) : undefined) ?? baralho[idx % Math.max(1,baralho.length)];
   useEffect(()=>{ if(estudando&&baralho.length===0) setEstudando(false); },[estudando,baralho.length]);
-  const responder = (sabe:boolean)=>{ if(!cardAtual) return;
-    const etapaAtual = agenda[cardAtual.id]?.etapa ?? 0;
-    const etapa = sabe ? Math.min(3,etapaAtual+1) : 0;
-    const dias = sabe ? [1,3,7,15][etapa] : 1;
-    const vence = new Date(); vence.setDate(vence.getDate()+dias);
-    setAgenda(a=>({...a,[cardAtual.id]:{etapa,vence:isoDia(vence)}}));
-    setMsg(sabe?`Boa. Esse card volta em ${dias} ${plural(dias,"dia","dias")}.`
-      :"Sem problema: ele volta amanhã.");
-    setVirado(false); setIdx(i=>i+1); };
+  // Procedimento igual ao Anki: fila do dia (vencidos + novos),
+  // mostrar resposta, 4 notas com o intervalo em cada botão.
+  // Errei volta em 10 min (reaparece nesta sessão); Difícil/Bom/Fácil
+  // multiplicam o intervalo pela facilidade (SM-2), como no Anki.
+  const intervalos = (id:string)=>{
+    const ag = agenda[id];
+    const base = ag?.intervalo ?? (ag ? [1,3,7,15][Math.min(3,ag.etapa)] : 0);
+    const ef = ag?.facilidade ?? 2.5;
+    if(!base) return { errei:0, dificil:1, bom:3, facil:7, ef };
+    const dificil = Math.max(base+1, Math.round(base*1.2));
+    const bom = Math.max(dificil+1, Math.round(base*ef));
+    const facil = Math.max(bom+1, Math.round(base*ef*1.3));
+    return { errei:0, dificil:Math.min(180,dificil), bom:Math.min(180,bom),
+      facil:Math.min(180,facil), ef };
+  };
+  const rotuloIntervalo = (dias:number)=> dias===0 ? "<10 min"
+    : dias===1 ? "1 dia" : dias<30 ? `${dias} dias`
+    : dias<365 ? `${Math.max(1,Math.round(dias/30))} ${Math.round(dias/30)===1?"mês":"meses"}`
+    : `${Math.max(1,Math.round(dias/365))} ${Math.round(dias/365)===1?"ano":"anos"}`;
+  const iniciarEstudo = ()=>{
+    const devidos = baralho.filter(c=>agenda[c.id] && agenda[c.id].vence<=hoje);
+    const novosFila = baralho.filter(c=>!agenda[c.id]);
+    const ids = [...devidos,...novosFila].map(c=>c.id);
+    if(!ids.length){
+      const prox = baralho.map(c=>agenda[c.id]?.vence).filter(Boolean).sort()[0];
+      setMsg(prox ? `Nada vencido hoje. O próximo cartão volta em ${prox.split("-").reverse().join("/")}.`
+        : "Nenhum cartão para estudar agora.");
+      return;
+    }
+    setFila(ids); setTotalSessao(ids.length);
+    setEstudando(true); setIdx(0); setVirado(false); setMsg("");
+  };
+  const responder = (nota:1|2|3|4)=>{ if(!cardAtual) return;
+    const iv = intervalos(cardAtual.id);
+    const dias = [iv.errei,iv.dificil,iv.bom,iv.facil][nota-1];
+    const facilidade = Math.min(2.8, Math.max(1.3,
+      iv.ef + (nota===1?-0.2:nota===2?-0.15:nota===4?0.15:0)));
+    const vence = new Date(); vence.setDate(vence.getDate()+Math.max(1,dias));
+    const etapa = dias<=1?0:dias<=3?1:dias<=7?2:3;
+    setAgenda(a=>({...a,[cardAtual.id]:{etapa,vence:isoDia(vence),
+      intervalo:Math.max(1,dias),facilidade}}));
+    setVirado(false);
+    const resto = fila.slice(1);
+    if(nota===1){
+      // Errei: volta em 10 min, reaparece nesta mesma sessão.
+      const pos = Math.min(3,resto.length);
+      setFila([...resto.slice(0,pos),cardAtual.id,...resto.slice(pos)]);
+      setMsg("Errei: esse cartão volta em 10 min, ainda nesta sessão.");
+      return;
+    }
+    setFila(resto);
+    if(!resto.length){
+      setEstudando(false);
+      setMsg(`Sessão concluída: ${totalSessao} ${plural(totalSessao,"cartão revisado","cartões revisados")}.`);
+    } else {
+      setMsg(`Volta em ${rotuloIntervalo(dias)}. Restam ${resto.length} na fila.`);
+    } };
+  useEffect(()=>{ // teclado igual ao Anki: espaço mostra, 1-4 avalia
+    if(!estudando) return;
+    const aoTeclar=(e:KeyboardEvent)=>{
+      const alvo = e.target as HTMLElement|null;
+      if(alvo && /INPUT|TEXTAREA|SELECT/.test(alvo.tagName)) return;
+      if(!virado && (e.key===" "||e.key==="Enter")){ e.preventDefault(); setVirado(true); }
+      else if(virado && ["1","2","3","4"].includes(e.key)) responder(Number(e.key) as 1|2|3|4);
+    };
+    window.addEventListener("keydown",aoTeclar);
+    return ()=>window.removeEventListener("keydown",aoTeclar);
+  });
   const criarManual = ()=>{ if(!frente.trim()||!verso.trim()) return;
     if(editando && !editando.startsWith("erro-")){
       setManuais(ms=>ms.map(m=>m.id===editando?{...m,frente:frente.trim(),verso:verso.trim(),
@@ -1082,9 +1144,9 @@ function Flashcards(p:Props){
         <button onClick={()=>{setAbaEditor("ia");setForm("ia");}} aria-expanded={form==="ia"}
           className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
           <Sparkles size={16}/> Criar do artigo</button>
-        <button disabled={!baralho.length} onClick={()=>{setEstudando(true);setIdx(0);setVirado(false);}}
+        <button disabled={!baralho.length} onClick={iniciarEstudo}
           className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Play size={16}/> Estudar{vencidos?` (${vencidos} ${plural(vencidos,"vencido","vencidos")})`:""}</button>
+          <Play size={16}/> Estudar{vencidos+novos?` (${vencidos+novos} na fila)`:""}</button>
       </div>
     </div>
     {msg && <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
@@ -1277,14 +1339,14 @@ function Flashcards(p:Props){
       : estudando && cardAtual
       ? <div className="mx-auto w-full max-w-2xl">
           <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-600">
-            <span>Card {(idx%baralho.length)+1} de {baralho.length} · {vencidos} {plural(vencidos,"vencido","vencidos")} hoje</span>
+            <span>Restam {fila.length} na fila · {fila.filter(id=>!agenda[id]).length} novos · {fila.filter(id=>agenda[id] && agenda[id].vence<=hoje).length} vencidos</span>
             <button onClick={()=>setEstudando(false)} className="font-bold text-violet-700 underline">Voltar ao baralho</button></div>
           <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full rounded-full bg-violet-600 transition-all"
-              style={{width:`${Math.round(((idx%baralho.length)+1)/baralho.length*100)}%`}}/></div>
+              style={{width:`${totalSessao?Math.round(Math.min(100,(totalSessao-fila.length+1)/totalSessao*100)):0}%`}}/></div>
           <div className="flash-3d">
-          <button onClick={()=>setVirado(v=>!v)}
-            aria-label={virado?"Voltar para a frente do card":"Virar o card e ver o verso"} aria-pressed={virado}
+          <button onClick={()=>{ if(!virado) setVirado(true); }}
+            aria-label={virado?"Resposta do card":"Mostrar a resposta do card"} aria-pressed={virado}
             className={`flash-3d-inner block w-full text-left ${virado?"virado":""}`}>
             <span className="flash-face block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
@@ -1294,7 +1356,7 @@ function Flashcards(p:Props){
               <span className="mt-4 block whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">
                 <TextoFormatado texto={cardAtual.frente}/></span>
               <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-violet-700">
-                <RotateCcw size={16}/> Toque para virar a carta e ver o gabarito comentado</span>
+                <RotateCcw size={16}/> Pense na resposta, depois toque em Mostrar resposta</span>
             </span>
             <span className="flash-face flash-face-verso block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
@@ -1304,7 +1366,7 @@ function Flashcards(p:Props){
               <span className="mt-4 block whitespace-pre-line break-words text-base font-semibold leading-7 text-slate-900 sm:text-lg">
                 <TextoFormatado texto={cardAtual.verso}/></span>
               <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-emerald-800">
-                <RotateCcw size={16}/> Toque para voltar à frente</span>
+                <RotateCcw size={16}/> Como foi? Avalie abaixo: Errei, Difícil, Bom ou Fácil</span>
             </span>
           </button>
           </div>
@@ -1325,12 +1387,23 @@ function Flashcards(p:Props){
                   className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-50">
                   <Trash2 size={14}/> Excluir card</button>}
           </div>
-          {virado && <div className="mt-4 grid grid-cols-2 gap-3">
-            <button onClick={()=>responder(false)}
-              className="rounded-full border border-red-200 bg-white py-3.5 text-sm font-bold text-red-700 hover:bg-red-50">Não sei ainda</button>
-            <button onClick={()=>responder(true)}
-              className="rounded-full bg-emerald-600 py-3.5 text-sm font-bold text-white hover:bg-emerald-700">Sei</button>
-          </div>}
+          {!virado
+            ? <button onClick={()=>setVirado(true)}
+                className="mt-4 min-h-[52px] w-full rounded-full bg-violet-700 py-3.5 text-base font-bold text-white hover:bg-violet-800">
+                Mostrar resposta</button>
+            : <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Avaliar o cartão">
+                {([["Errei",1,"border-red-300 bg-red-50 text-red-700 hover:bg-red-100"],
+                   ["Difícil",2,"border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"],
+                   ["Bom",3,"border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"],
+                   ["Fácil",4,"border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"]] as const)
+                  .map(([rotulo,nota,cor])=>{ const iv = intervalos(cardAtual.id);
+                    const dias = [iv.errei,iv.dificil,iv.bom,iv.facil][nota-1];
+                    return <button key={rotulo} onClick={()=>responder(nota)}
+                      aria-label={`${rotulo}, volta em ${rotuloIntervalo(dias)}`}
+                      className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-2 text-sm font-bold ${cor}`}>
+                      <span className="text-[11px] font-semibold opacity-80">{rotuloIntervalo(dias)}</span>
+                      <span>{rotulo}</span></button>; })}
+              </div>}
         </div>
       : <div className="space-y-3">
           <div className="grid gap-2.5 sm:grid-cols-3">
