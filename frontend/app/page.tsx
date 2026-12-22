@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -370,7 +370,7 @@ export default function Home() {
  const [claimMsg,setClaimMsg] = useState("");
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [prefsAparencia,setPrefsAparencia] = useState<PrefsAparencia>(PREFS_APARENCIA_PADRAO);
- const [contaSecao,setContaSecao] = useState<"perfil"|"acesso"|"armazenamento"|"aparencia">("perfil");
+ const [contaSecao,setContaSecao] = useState<"perfil"|"acesso"|"armazenamento"|"aparencia"|"configuracoes">("perfil");
  const [usoArmazenamento,setUsoArmazenamento] = useState<{uso:number|null;quota:number|null;local:number}|null>(null);
  const mudarPrefsAparencia = (p:Partial<PrefsAparencia>) => setPrefsAparencia(atual=>{
    const novo={...atual,...p}; aplicarPrefsAparencia(novo); return novo; });
@@ -1376,7 +1376,8 @@ export default function Home() {
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
  };
- const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
+ const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setContaSecao("perfil"); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
+ const abrirConfiguracoes = () => { abrirConta("entrar"); setContaSecao("configuracoes"); };
  const salvarNomeConta = async () => {
    if(!authToken || salvandoNome) return;
    setSalvandoNome(true); setContaMsg("");
@@ -1711,10 +1712,11 @@ export default function Home() {
      <div className="sem-barra-rolagem min-h-0 flex-1 overflow-y-auto p-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:max-h-[86dvh] sm:p-6">
       {contaSecao!=="perfil" && <div>
         <h3 className="text-lg font-extrabold tracking-tight text-slate-900">
-         {contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":"Aparência"}</h3>
+         {contaSecao==="acesso"?"Acesso":contaSecao==="armazenamento"?"Armazenamento":contaSecao==="configuracoes"?"Configurações":"Aparência"}</h3>
         <p className="mt-0.5 text-[13px] text-slate-500">
          {contaSecao==="acesso"?"Tudo liberado, sem plano e sem compra."
           :contaSecao==="armazenamento"?"Uso real dos seus dados, medido neste aparelho e na conta."
+          :contaSecao==="configuracoes"?"Configurações do site e conector para IA."
           :"Tema, cor, luz azul, módulos e recolhimento automático."}</p>
       </div>}
 
@@ -1880,6 +1882,40 @@ export default function Home() {
         <p className="mt-3 text-xs leading-5 text-slate-500">Cor, luz azul, módulos e recolhimento ficam salvos neste aparelho.</p>
        </section>
       </div>}
+
+      {contaSecao==="configuracoes" && <div className="mt-5 space-y-4">
+       <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Conector para IA">
+        <div className="flex items-start gap-3">
+         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><Bot size={18}/></span>
+         <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+           <h4 className="text-base font-extrabold text-slate-900">Conector para IA</h4>
+           <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">Em preparação</span>
+          </div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">Ligue qualquer IA compatível à sua conta do Editalize: ela consulta seu edital, suas questões e seu progresso, sem você copiar e colar.</p>
+         </div>
+        </div>
+        <ol className="mt-4 space-y-2 text-sm leading-6 text-slate-700">
+         <li><strong>1.</strong> Gere a chave da sua conta aqui.</li>
+         <li><strong>2.</strong> Cole o endereço do conector e a chave na sua IA.</li>
+         <li><strong>3.</strong> Peça para ela montar treino, revisar erros e ler sua lei seca.</li>
+        </ol>
+        <button type="button" disabled aria-disabled="true" className="mt-4 min-h-[44px] w-full rounded-full bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 sm:w-auto">Gerar chave — em breve</button>
+        <p className="mt-2 text-xs leading-5 text-slate-500">A chave será só sua, revogável a qualquer momento. Nada é ligado sem você gerar.</p>
+       </section>
+
+       <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Configurações do site">
+        <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Settings size={16}/> Configurações do site</h4>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+         {([["aparencia","Aparência","Tema, cor e módulos",Palette],["acesso","Acesso","Conta e liberação",BadgeCheck],["armazenamento","Armazenamento","Uso dos seus dados",HardDrive],["perfil","Perfil","Nome, foto e concurso",UserRound]] as const).map(([id,label,desc,Icon])=>(
+          <button key={id} onClick={()=>setContaSecao(id)} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-left transition hover:border-violet-300 hover:bg-violet-50">
+           <Icon size={17} strokeWidth={1.8} className="shrink-0 text-violet-700"/>
+           <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-800">{label}</span><span className="block truncate text-xs text-slate-500">{desc}</span></span>
+           <ChevronRight size={15} className="shrink-0 text-slate-400"/>
+          </button>))}
+        </div>
+       </section>
+      </div>}
      </div>
     </div> : <>
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
@@ -1996,13 +2032,16 @@ export default function Home() {
    </nav>
    <div className="space-y-2 border-t border-slate-100 p-3">
     <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-full py-2.5 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3.5"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
-    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
+    <div className={`flex gap-2 ${sidebarRecolhida?"flex-col":""}`}>
+    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block truncate text-[14px] font-semibold leading-tight">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
+    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid w-11 shrink-0 place-items-center self-stretch rounded-2xl bg-blue-600 text-white transition hover:bg-blue-700"><Settings size={18} strokeWidth={1.9} className="transition-transform duration-300 group-hover:rotate-45 group-active:rotate-90"/></button>
+    </div>
    </div>
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
@@ -2015,7 +2054,10 @@ export default function Home() {
     </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
-     <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-2.5 text-[13px] font-semibold text-white sm:px-3.5"><CircleUserRound size={16}/><span className="max-w-[38vw] truncate">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
+     <div className="flex min-h-[44px] shrink-0 items-center overflow-hidden rounded-full bg-blue-600 text-white">
+      <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] items-center gap-1.5 py-2.5 pl-2.5 pr-1 text-[13px] font-semibold transition hover:bg-blue-700 sm:pl-3.5"><CircleUserRound size={16} className="shrink-0"/><span className="max-w-[24vw] truncate sm:max-w-[38vw]">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
+      <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid h-11 w-10 shrink-0 place-items-center border-l border-white/25 transition hover:bg-blue-700"><Settings size={17} strokeWidth={1.9} className="transition-transform duration-300 group-hover:rotate-45 group-active:rotate-90"/></button>
+     </div>
     </div>
    </div>
   </header>
