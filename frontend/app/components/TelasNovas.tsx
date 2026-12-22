@@ -1358,7 +1358,7 @@ function Flashcards(p:Props){
           <Sparkles size={16}/> Criar do artigo</button>
         <button disabled={!baralho.length} onClick={iniciarEstudo}
           className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
-          <Play size={16}/> Estudar{vencidos+novos?` (${vencidos+novos} na fila)`:""}</button>
+          <Play size={16}/> Estudar{vencidos+novos?` (${[vencidos?`${vencidos} ${plural(vencidos,"vencido","vencidos")}`:"",novos?`${novos} ${plural(novos,"novo","novos")}`:""].filter(Boolean).join(" + ")})`:""}</button>
       </div>
     </div>
     {msg && <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
