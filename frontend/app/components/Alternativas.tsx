@@ -3,7 +3,9 @@ import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "rea
 import { CheckCircle2, Scissors, XCircle } from "lucide-react";
 
 // Alternativas estilo QConcursos (pedido do John, v17.14l/n):
-// - tesoura SEMPRE visível (ordem Jon 22:47 item 11), alvo >=44px,
+// - tesoura só no hover/foco da alternativa (decisão Jon 22/12 17:02,
+//   igual QConcursos; substitui o sempre-visível), alvo >=44px, espaço
+//   reservado p/ texto não deslocar; cortada segue visível p/ restaurar,
 //   dentro da margem esquerda do card: elimina/risca a alternativa
 //   (toque de novo restaura), com selo "eliminada" e aria-pressed;
 // - clicar na alternativa só MARCA (seleciona) — não responde. Assim dá
@@ -102,12 +104,12 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           aria-label={cortada ? `Restaurar alternativa ${letra} eliminada` : `Eliminar alternativa ${letra}`}
           title={bloqueado ? "Tesoura da alternativa (gabarito já confirmado)" : cortada ? "Restaurar alternativa" : "Eliminar alternativa"}
           onClick={() => onCortar(letra)}
-          className="tesoura-alternativa group/tesoura absolute left-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-default">
+          className={`tesoura-alternativa group/tesoura absolute left-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-default ${cortada ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"}`}>
           <span aria-hidden className={`grid h-8 w-8 place-items-center rounded-full ring-1 transition ${cortada
             ? "bg-red-100 text-red-800 opacity-100 ring-red-400 group-hover/tesoura:bg-red-200 dark:bg-red-900/50 dark:text-red-100"
             : isMarcada
               ? "bg-violet-50 text-violet-800 opacity-100 ring-violet-300 group-hover/tesoura:bg-red-50 group-hover/tesoura:text-red-700 dark:bg-[#2a1e52] dark:text-violet-100 dark:ring-violet-300/60"
-              : "bg-violet-50 text-violet-800 opacity-60 ring-violet-200 group-hover:opacity-100 group-hover/tesoura:bg-red-50 group-hover/tesoura:text-red-700 dark:bg-[#2a1e52] dark:text-violet-100 dark:ring-violet-300/40"}`}>
+               : "bg-violet-50 text-violet-800 opacity-100 ring-violet-200 group-hover/tesoura:bg-red-50 group-hover/tesoura:text-red-700 dark:bg-[#2a1e52] dark:text-violet-100 dark:ring-violet-300/40"}`}>
             <Scissors size={15} strokeWidth={1.8} />
           </span>
         </button>}

@@ -492,7 +492,7 @@ html[data-luz-azul="1"] body::after { content:""; position:fixed; inset:0;
 .leitura-compacta button{max-height:40px;}
 .leitura-compacta svg{max-width:20px;max-height:20px;}
 /* login compacto: campo com espaço p/ mostrar senha */
-.entrada-cartao input{border-radius:14px!important;padding:11px 44px 11px 16px!important;}
+.entrada-cartao input:not([type="checkbox"]):not([type="radio"]){border-radius:14px!important;padding:11px 44px 11px 16px!important;}
 .dark .entrada-cartao{background:rgba(29,24,48,.96);border-color:rgba(167,139,250,.28);}
 .dark .entrada-cartao .bg-slate-50{background-color:#241d3a!important;}
 .dark .entrada-cartao .bg-slate-100{background-color:var(--superficie-2)!important;}

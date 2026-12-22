@@ -609,7 +609,7 @@ export function FerramentaDestaque() {
     else aplicarTipo(b.segmentos, t, corAtual || "amarelo", nota);
     fechar();
   };
-  const iconeBtn = "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white sm:h-[26px] sm:w-[26px]";
+  const iconeBtn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white";
   const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-2xl border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
   const popoverEstilo = { background: "#1E1B2E", borderColor: "#3B3556", color: "#e7e5f4" } as const;
   const conteudo = <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
@@ -621,7 +621,7 @@ export function FerramentaDestaque() {
       arrastoBarra.current = { x: e.clientX, y: e.clientY, dx: desloc.x, dy: desloc.y };
     }}
     onPointerMove={e => { const a = arrastoBarra.current; if (!a) return;
-      const meia = Math.min(162, Math.max(120, larguraTela / 2 - 4));
+      const meia = Math.min(264, Math.max(120, larguraTela / 2 - 4));
       const nx = Math.max(meia - b.left, Math.min(a.dx + e.clientX - a.x, larguraTela - meia - b.left));
       const ny = Math.max(48 - b.top, Math.min(a.dy + e.clientY - a.y, window.innerHeight - 48 - b.top));
       setDesloc({ x: nx, y: ny }); }}
@@ -630,19 +630,19 @@ export function FerramentaDestaque() {
     style={{ position: "fixed", top: b.top + desloc.y,
       // zIndex acima da leitura ampliada reserva (.lei-leitura-tela-inteira, z-80):
       // com z-80 a camada da lei cobria a barra e engolia os cliques
-      left: (() => { const meia = Math.min(162, Math.max(120, larguraTela / 2 - 4));
+      left: (() => { const meia = Math.min(264, Math.max(120, larguraTela / 2 - 4));
         return Math.max(meia, Math.min(b.left + desloc.x, larguraTela - meia)); })(), zIndex: 120,
       transform: `translate(-50%, ${b.abaixo ? "0" : "-100%"})`,
-      width: "fit-content", maxHeight: 38, borderRadius: 10,
+      width: "fit-content", maxWidth: "calc(100vw - 16px)", borderRadius: 10,
       background: "#1E1B2E", border: "1px solid #3B3556", padding: "4px 8px" }}
-    className="relative flex cursor-grab touch-none items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing sm:gap-1.5">
+    className="relative flex max-w-[calc(100vw-16px)] cursor-grab touch-none flex-wrap items-center justify-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing">
     {CORES_RAPIDAS.map(c => <button key={c.id} type="button" title={`Destacar em ${c.nome.toLowerCase()}`}
       aria-label={`Destacar em ${c.nome.toLowerCase()}`} onClick={() => aplicarDestaque(c.id)}
-      className="grid h-6 w-6 shrink-0 place-items-center rounded-full transition hover:scale-110 sm:h-4 sm:w-4">
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-110">
       <span aria-hidden className="pointer-events-none h-4 w-4 rounded-full" style={{ background: c.hex }} /></button>)}
     <button type="button" title="Cor personalizada" aria-label="Cor personalizada" aria-expanded={coresAbertas}
       onClick={() => { setCoresAbertas(v => !v); setNotaAberta(false); }}
-      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 sm:h-5 sm:w-5 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
       <Plus size={13} strokeWidth={2.5} /></button>
     <span aria-hidden className="h-[18px] w-px shrink-0" style={{ background: "#3B3556" }} />
     <button type="button" title="Sublinhado" aria-label="Sublinhado" aria-pressed={tipoBar === "sublinhado"}
