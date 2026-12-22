@@ -323,7 +323,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     // com linha-âncora (busca/link interno) manda mais que a retomada.
     if (!manter && pendenteRef.current === null) {
       const salvo = lerEstadoLei();
-      if (salvo && salvo.key === key) { manter = true;
+      // cf88-b (Direito Constitucional) e cf88 são a mesma lei: a
+      // chave salva é a canônica cf88, a da lista pode ser cf88-b.
+      const canonica = (k: string) => k === "cf88-b" ? "cf88" : k;
+      if (salvo && canonica(salvo.key) === canonica(key)) { manter = true;
         scrollSalvoRef.current = salvo.scroll || 0;
         ultimoScrollRef.current = salvo.scroll || 0;
         usuarioMexeuScrollRef.current = false;
