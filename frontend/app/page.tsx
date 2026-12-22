@@ -1649,7 +1649,8 @@ export default function Home() {
    questoesOnline={apiQuestions} onBaixar={baixarPacoteOffline} onApagar={apagarPacoteOffline}
    onSincronizar={sincronizarOffline}
    onUsarOffline={(usar)=>{ setUsandoOffline(usar); setPoolIds(null); setPoolTitle(""); setSubjectFilter("all"); setFileFilter("all"); endSession(); setView("resolver"); }} />;
- const demoBanner = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+ const bancoZerado = bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0;
+ const demoBanner = bancoZerado && <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
    <div className="min-w-0 w-full max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
    <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} ou importe o seu material.</p></div>
    <div className="grid w-full min-w-0 grid-cols-1 gap-2 min-[430px]:grid-cols-2 sm:w-auto sm:min-w-[22rem]">
@@ -1657,7 +1658,7 @@ export default function Home() {
      <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
- const demoBannerCompacto = (bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0) && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-violet-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+ const demoBannerCompacto = bancoZerado && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-violet-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
    <span className="flex min-w-0 flex-1 basis-56 items-center gap-2"><Database size={16} className="shrink-0"/><span className="min-w-0"><b>Banco zerado.</b> Adicione o acervo base grátis ou importe seu material.</span></span>
    <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar grátis"}</button>
  </div>;
@@ -2215,12 +2216,6 @@ export default function Home() {
    </div>}
 
    {view==="painel" && <>
-    {!concurso && <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm">
-      <div className="font-extrabold text-slate-900">Qual é o seu concurso?</div>
-      <p className="mt-1 text-sm leading-6 text-slate-600">Cadastre seu concurso e as matérias do seu edital. Sem isso, nenhum cronograma é gerado.</p>
-      <button onClick={abrirConcurso} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Cadastrar meu concurso e matérias</button>
-    </div>}
-    {demoBanner}
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
@@ -2228,6 +2223,24 @@ export default function Home() {
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
        <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova":`Faltam ${diasAteProva(concurso)} dias para a prova`}</b></> : ""}</span>
       </div>; })()}
+    {!concurso && bancoZerado
+      ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
+          <div className="text-lg font-extrabold text-slate-900">Comece por aqui</div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">1. Cadastre seu concurso e as matérias do edital. 2. Adicione as questões{bancoStatus?` — acervo base grátis com ${plural(bancoStatus.questoes_base,"questão","questões")}`:""} ou importe seu material. Aí o Hoje monta sua fila do dia.</p>
+          <div className="mt-3 grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
+            <button onClick={abrirConcurso} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Cadastrar meu concurso</button>
+            <button onClick={ativarBase} disabled={ativandoBase} className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
+          </div>
+          <button onClick={()=>setView("importar")} className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-violet-700 underline-offset-4 hover:underline">ou importar meu material</button>
+        </div>
+      : <>
+          {!concurso && <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm">
+            <div className="font-extrabold text-slate-900">Qual é o seu concurso?</div>
+            <p className="mt-1 text-sm leading-6 text-slate-600">Cadastre seu concurso e as matérias do seu edital. Sem isso, nenhum cronograma é gerado.</p>
+            <button onClick={abrirConcurso} className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Cadastrar meu concurso e matérias</button>
+          </div>}
+          {demoBanner}
+        </>}
     {proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
       const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
         return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);

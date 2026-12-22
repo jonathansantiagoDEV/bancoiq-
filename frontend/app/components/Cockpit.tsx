@@ -318,7 +318,8 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     <div className="space-y-3.5 sm:space-y-4">
     {avisoErroCache}
     {/* Saudação/H1 e data ficam no topo da tela Hoje (page.tsx), antes do Próximo bloco — aqui não repete. */}
-    <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+    {/* Conta nova: KPI todo zerado não aparece — número nasce do primeiro estudo. */}
+    {(ind.revisoes_hoje || ind.minutos_semana || ind.questoes_hoje || (ind.acerto_pct !== null && ind.acerto_pct !== undefined)) ? <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       {cards.map((c) => (
         <div key={c.rotulo} className={`kpi-hoje min-w-0 overflow-hidden rounded-2xl border p-3.5 shadow-sm sm:p-4 ${c.destaque ? "kpi-destaque border-violet-600 bg-violet-600 text-white" : "border-slate-200/70 bg-white"}`}>
           <div className={`break-words text-[11px] font-semibold uppercase tracking-wider ${c.destaque ? "text-violet-100" : "text-slate-600"}`}>{c.rotulo}</div>
@@ -328,7 +329,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
           </div>
         </div>
       ))}
-    </div>
+    </div> : null}
     {disciplinasEdital.length > 0 && (
       <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -349,7 +350,8 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
         </div>
       </div>
     )}
-    <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+    {/* Conta nova sem concurso/acervo: fila vazia não vira cartão — o cartão "Comece por aqui" (page.tsx) já diz o passo. */}
+    {(itens.length > 0 || materiaDoDia || disciplinas.length > 0 || metaMin) ? <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-extrabold tracking-tight text-slate-900">Fila do dia</h2>
         <div className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800">
@@ -453,7 +455,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
               </li>
             ))}
           </ol>}
-    </div>
+    </div> : null}
     </div>
   );
 }
