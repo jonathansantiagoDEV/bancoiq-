@@ -26,7 +26,8 @@ const COM_DONO = new Set([
   "bancoiq_cronograma_feitos", "bancoiq_cronograma_parciais",
   "bancoiq_sessao_questoes", "bancoiq_lei_estado_v1",
   "bancoiq_ultima_tela", "bancoiq_acervo_aba",
-  "bancoiq_ia_metricas",
+  "bancoiq_ia_metricas", "bancoiq_tema", "bancoiq_aparencia",
+  "bancoiq_sidebar_recolhida", "bancoiq_lei_zoom",
 ]);
 
 type Item = { valor: unknown; atualizadoEm: number };
@@ -61,6 +62,36 @@ export function canonica(chave: string): string | null {
 function local(base: string, dono: string): string {
   if (base === "bancoiq_topicos_custom") return `${base}_${dono.replace(/^user:/, "")}`;
   return COM_DONO.has(base) ? `${base}_${dono}` : base;
+}
+/* Dono das preferências neste aparelho (mesma regra do page). */
+export function donoLocal(): string {
+  try {
+    const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+    return localStorage.getItem("bancoiq_token") && u?.id
+      ? `user:${u.id}` : `aluno:${localStorage.getItem("bancoiq_aluno") || "visitante"}`;
+  } catch { return "aluno:visitante"; }
+}
+/* Tema/aparência (inclui módulos ocultos)/sidebar/zoom da Lei seca
+   são POR DONO: conta nova neste aparelho não herda a aparência de
+   quem usou antes nem sobe isso para a conta dela. A chave antiga
+   sem dono só migra para conta que já sincronizou neste aparelho
+   (meta existe = era ela quem usava) ou para o visitante do
+   aparelho; nunca é apagada. */
+export function lerPrefDono(base: string): string | null {
+  try {
+    const dono = donoLocal();
+    const chave = `${base}_${dono}`;
+    const v = localStorage.getItem(chave);
+    if (v !== null) return v;
+    const legado = localStorage.getItem(base);
+    if (legado === null) return null;
+    if (dono.startsWith("user:") && !localStorage.getItem(`${META}_${dono}`)) return null;
+    localStorage.setItem(chave, legado);
+    return legado;
+  } catch { return null; }
+}
+export function gravarPrefDono(base: string, valor: string) {
+  try { localStorage.setItem(`${base}_${donoLocal()}`, valor); } catch {}
 }
 const parse = (bruto: string): unknown => {
   try { return JSON.parse(bruto); } catch { return bruto; }

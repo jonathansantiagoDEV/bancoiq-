@@ -23,7 +23,7 @@ import PainelLgpd, { LinksLegais } from "./components/Lgpd";
 import TourGuiado from "./components/TourGuiado";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, marcarDiaCronograma, diasAnterioresPendentes, pularParaHojeCronograma, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
-import { sincronizarEstadoConta } from "./lib/estadoConta";
+import { sincronizarEstadoConta, lerPrefDono, gravarPrefDono } from "./lib/estadoConta";
 import { CONCURSO_DPE, concursoValido, materiasEditalDpe, materiasDoConcurso, gradeSemanaConta, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
 import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
@@ -65,7 +65,7 @@ type Tema = "claro"|"escuro"|"automatico";
 const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
 function aplicarTema(pref:Tema){
   try{
-    localStorage.setItem("bancoiq_tema", pref);
+    gravarPrefDono("bancoiq_tema", pref);
     const escuro = pref==="escuro" || (pref==="automatico" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     const h = document.documentElement;
     h.classList.toggle("dark", escuro); h.dataset.tema = pref;
@@ -73,7 +73,7 @@ function aplicarTema(pref:Tema){
     h.style.background = escuro ? "#0d0a18" : "#f6f7f9";
   }catch{}
 }
-const temaGuardado = ():Tema => { try{ const t=localStorage.getItem("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
+const temaGuardado = ():Tema => { try{ const t=lerPrefDono("bancoiq_tema"); return t==="claro"||t==="escuro"?t:"automatico"; }catch{ return "automatico"; } };
 /* Preferências de aparência (Minha conta > Aparência), salvas no aparelho */
 type CorTema = "violeta"|"azul"|"verde"|"rosa"|"ambar";
 type PrefsAparencia = { cor:CorTema; luzAzul:boolean; luzIntensidade:number;
@@ -94,11 +94,11 @@ function aplicarPrefsAparencia(p:PrefsAparencia){
     h.style.setProperty("--primario-suave",c.suave); h.style.setProperty("--primario-texto",c.texto);
     h.dataset.luzAzul = p.luzAzul ? "1" : "";
     h.style.setProperty("--luz-azul-opacidade", String(Math.min(60,Math.max(0,p.luzIntensidade))/100));
-    localStorage.setItem("bancoiq_aparencia", JSON.stringify(p));
+    gravarPrefDono("bancoiq_aparencia", JSON.stringify(p));
   }catch{}
 }
 const prefsAparenciaGuardadas = ():PrefsAparencia => {
-  try{ const p=JSON.parse(localStorage.getItem("bancoiq_aparencia")||"null");
+  try{ const p=JSON.parse(lerPrefDono("bancoiq_aparencia")||"null");
     return p && typeof p==="object" ? { ...PREFS_APARENCIA_PADRAO, ...p } : PREFS_APARENCIA_PADRAO;
   }catch{ return PREFS_APARENCIA_PADRAO; }
 };
@@ -377,8 +377,8 @@ export default function Home() {
   return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1";
 }catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
- const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return localStorage.getItem("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
- const alternarSidebar = () => setSidebarRecolhida(v=>{ try{ localStorage.setItem("bancoiq_sidebar_recolhida", v?"0":"1"); }catch{} return !v; });
+ const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return lerPrefDono("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
+ const alternarSidebar = () => setSidebarRecolhida(v=>{ gravarPrefDono("bancoiq_sidebar_recolhida", v?"0":"1"); return !v; });
  const [bancoStatus,setBancoStatus] = useState<{base_ativada:boolean;questoes_pessoais:number;questoes_base:number;total:number}|null>(null);
  const [ativandoBase,setAtivandoBase] = useState(false);
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
@@ -566,7 +566,7 @@ export default function Home() {
        const pa = prefsAparenciaGuardadas(); setPrefsAparencia(pa); aplicarPrefsAparencia(pa);
      }
      if(aplicadas.includes("bancoiq_sidebar_recolhida")){
-       try{ setSidebarRecolhida(localStorage.getItem("bancoiq_sidebar_recolhida")==="1"); }catch{}
+       try{ setSidebarRecolhida(lerPrefDono("bancoiq_sidebar_recolhida")==="1"); }catch{}
      }
      if(aplicadas.includes("bancoiq_concurso")){
        try{ const c = JSON.parse(localStorage.getItem(`bancoiq_concurso_${dono}`)||"null");
@@ -755,11 +755,22 @@ export default function Home() {
    }
    return ()=>mq.removeEventListener?.("change", onChange);
  },[]);
+ // Troca de dono (entrar/sair/trocar de conta): tema, aparência e
+ // sidebar passam a ser os do dono atual — conta nova não fica com
+ // os módulos ocultos/cor de quem usou o aparelho antes.
+ const donoPrefsRef = useRef(donoOffline);
+ useEffect(()=>{
+   if(donoPrefsRef.current===donoOffline) return;
+   donoPrefsRef.current = donoOffline;
+   const pref = temaGuardado(); setTemaState(pref); aplicarTema(pref);
+   const pa = prefsAparenciaGuardadas(); setPrefsAparencia(pa); aplicarPrefsAparencia(pa);
+   try{ setSidebarRecolhida(lerPrefDono("bancoiq_sidebar_recolhida")==="1"); }catch{}
+ },[donoOffline]); // eslint-disable-line
  // sidebar recolhe sozinha após 20s sem o mouse nela (preferência da conta)
  useEffect(()=>{
    if(!prefsAparencia.recolherSidebarAuto) return;
    const t=window.setTimeout(()=>{ setSidebarRecolhida(true);
-     try{ localStorage.setItem("bancoiq_sidebar_recolhida","1"); }catch{} },20000);
+     gravarPrefDono("bancoiq_sidebar_recolhida","1"); },20000);
    return ()=>window.clearTimeout(t);
  },[prefsAparencia.recolherSidebarAuto,view,authModal]);
  // módulo desligado não pode continuar aberto
@@ -1378,7 +1389,8 @@ export default function Home() {
    let local = false;
    try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
      if(/_aluno:|_visitante($|_)|bancoiq_topicos_custom_visitante/.test(k)
-        && !/bancoiq_(token|usuario|visitante)$/.test(k)){
+        && !/bancoiq_(token|usuario|visitante)$/.test(k)
+        && !/^bancoiq_(tema|aparencia|sidebar_recolhida|lei_zoom)_/.test(k)){
        const v=localStorage.getItem(k)||"";
        if(v && v!=="[]" && v!=="{}" && v!=="0") local=true; } } }catch{}
    return { tem: respostas>0 || local, respostas };
@@ -2084,7 +2096,7 @@ export default function Home() {
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
-  <aside aria-label="Barra lateral" onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); try{ localStorage.setItem("bancoiq_sidebar_recolhida","0"); }catch{} } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"}`}>
+  <aside aria-label="Barra lateral" onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); gravarPrefDono("bancoiq_sidebar_recolhida","0"); } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"}`}>
    <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">

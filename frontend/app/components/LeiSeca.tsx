@@ -4,6 +4,7 @@ import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usar
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
+import { lerPrefDono, gravarPrefDono } from "../lib/estadoConta";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen, Menu, Maximize2, Minimize2 } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
@@ -341,8 +342,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       rolarAteLinha(linha);
     }
   }, [law, rolarAteLinha]);
-  useEffect(() => { try { const z = Number(localStorage.getItem("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
-  const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); try { localStorage.setItem("bancoiq_lei_zoom", String(v)); } catch {} };
+  useEffect(() => { try { const z = Number(lerPrefDono("bancoiq_lei_zoom")); if (z >= 100 && z <= 220) setZoom(z); } catch {} }, []);
+  const mudarZoom = (z: number) => { const v = Math.min(220, Math.max(100, z)); setZoom(v); gravarPrefDono("bancoiq_lei_zoom", String(v)); };
 
   const loadCatalog = useCallback(async () => {
     try {
