@@ -2563,3 +2563,26 @@ html.dark .sidebar-rodape{border-color:rgba(167,139,250,.18);background:rgba(23,
   .sidebar-app .sidebar-rodape>div{flex:1 1 auto;min-width:0}
   .sidebar-recolhida .sidebar-rodape{flex-direction:column}
 }
+
+/* v17.23b (mengao ciclo 5, M-029 reprovado parcial de novo + padrao
+   de qualidade firme do Jon 12:19): em 959px o ultimo visivel era
+   Importar. A conta anterior esqueceu respiros reais: gaps entre
+   itens (30px), nome da conta em 2 linhas + subtitulo no rodape
+   (~34px) e a mascara esmaecia o pe do menu. Agora, so em janela
+   baixa: gaps zerados, grupos sem margem, subtitulos do cabecalho e
+   da conta somem (nome em 1 linha), rodape 44px em uma linha e sem
+   mascara. Conta: topo 50 + 18 itens x 44 = 792 + rodape 64 +
+   respiros 6 = 912 < 959, com folga. Alvos seguem 44px, padrao
+   unico, todo site/conta. Bolinha/Importar/dados intocados. */
+@media(min-width:1024px) and (max-height:1000px){
+  .sidebar-app>div:first-child{padding-top:6px;padding-bottom:0}
+  .sidebar-app>div:first-child .sidebar-subtitulo{display:none}
+  .sidebar-app nav{padding-top:0;padding-bottom:2px;
+    -webkit-mask-image:none;mask-image:none}
+  .sidebar-app nav>div{margin-top:0}
+  .sidebar-app nav .space-y-0\.5>*+*{margin-top:0}
+  .sidebar-app .sidebar-rodape{margin:0 12px 8px;padding:6px}
+  .sidebar-app .sidebar-rodape .sidebar-subtitulo{display:none}
+  .sidebar-app .sidebar-rodape>div>button{min-height:44px;
+    padding-top:0;padding-bottom:0}
+}
