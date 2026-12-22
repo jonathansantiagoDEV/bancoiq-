@@ -135,17 +135,22 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
           : "border-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-violet-950 dark:hover:text-violet-100"}`}>
         <ListChecks size={17} strokeWidth={1.8}/>
       </button>
-      <label title="Velocidade da leitura" className="flex h-9 items-center gap-1 rounded-full border border-slate-200 px-2 text-slate-600 dark:border-slate-600 dark:text-slate-300">
+      {/* v17.22t: velocidade compacta, so icone + valor, largura pelo
+          conteudo (print do John: pilula larga com sobra). O select
+          nativo reservava a largura da maior opcao + seta; botao que
+          cicla 1 -> 1,25 -> 1,5 -> 0,75 -> 1 mantem as mesmas
+          velocidades sem sobra, claro e escuro. */}
+      <button type="button"
+        aria-label={`Velocidade da leitura: ${String(velocidade).replace(".", ",")}×. Toque para mudar`}
+        title={`Velocidade da leitura: ${String(velocidade).replace(".", ",")}× — toque para mudar`}
+        onClick={() => {
+          const opcoes = [1, 1.25, 1.5, 0.75];
+          mudarVelocidade(opcoes[(opcoes.indexOf(velocidade) + 1) % opcoes.length]);
+        }}
+        className="flex h-9 w-fit shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 text-xs font-semibold tabular-nums text-slate-700 transition hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-violet-950 dark:hover:text-violet-100">
         <Gauge size={16} strokeWidth={1.8} aria-hidden className="shrink-0"/>
-        <select aria-label="Velocidade da leitura" title="Velocidade da leitura" value={velocidade}
-          onChange={e => mudarVelocidade(Number(e.target.value))}
-          className="h-9 min-h-[36px] w-auto bg-transparent px-0.5 py-0 text-xs font-semibold text-slate-800 dark:text-slate-100">
-          <option value={0.75}>0,75×</option>
-          <option value={1}>1×</option>
-          <option value={1.25}>1,25×</option>
-          <option value={1.5}>1,5×</option>
-        </select>
-      </label>
+        {String(velocidade).replace(".", ",")}×
+      </button>
       {erro && <p role="alert" className="w-full text-sm font-medium text-red-700">{erro}</p>}
     </div>
   );
