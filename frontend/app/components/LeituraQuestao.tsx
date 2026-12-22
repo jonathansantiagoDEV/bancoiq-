@@ -114,7 +114,7 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
     <div className="leitura-questao flex flex-wrap items-center gap-1.5" role="group" aria-label="Leitura em áudio da questão">
       <button type="button" onClick={ouvir} disabled={estado === "carregando"}
         aria-label={rotulo}
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-violet-300 bg-violet-50 text-violet-900 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100 dark:hover:bg-violet-900" title={rotulo}>
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-300 bg-violet-50 text-violet-900 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100 dark:hover:bg-violet-900" title={rotulo}>
         {estado === "carregando" ? <Loader2 size={17} strokeWidth={1.8} className="animate-spin"/>
           : estado === "tocando" ? <Pause size={17} strokeWidth={1.8}/>
           : estado === "pausado" ? <Play size={17} strokeWidth={1.8}/>
@@ -122,7 +122,7 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
       </button>
       {(estado === "tocando" || estado === "pausado") && (
         <button type="button" onClick={parar} aria-label="Parar leitura"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-700 transition hover:bg-slate-50" title="Parar leitura">
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-700 transition hover:bg-slate-50" title="Parar leitura">
           <Square size={15} strokeWidth={1.8}/>
         </button>
       )}
@@ -130,7 +130,7 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
         aria-label="Incluir alternativas na leitura"
         title={comAlternativas ? "Lendo com as alternativas — toque para ler só o enunciado" : "Incluir alternativas na leitura"}
         onClick={() => { setComAlternativas(!comAlternativas); parar(); }}
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border transition ${comAlternativas
+        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border transition ${comAlternativas
           ? "border-violet-600 bg-violet-600 text-white hover:bg-violet-700 dark:border-violet-500 dark:bg-violet-600"
           : "border-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-violet-950 dark:hover:text-violet-100"}`}>
         <ListChecks size={17} strokeWidth={1.8}/>
@@ -147,7 +147,7 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
           const opcoes = [1, 1.25, 1.5, 0.75];
           mudarVelocidade(opcoes[(opcoes.indexOf(velocidade) + 1) % opcoes.length]);
         }}
-        className="flex h-9 w-fit shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 text-xs font-semibold tabular-nums text-slate-700 transition hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-violet-950 dark:hover:text-violet-100">
+        className="flex h-11 min-w-[44px] w-fit shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 text-xs font-semibold tabular-nums text-slate-700 transition hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-violet-950 dark:hover:text-violet-100">
         <Gauge size={16} strokeWidth={1.8} aria-hidden className="shrink-0"/>
         {String(velocidade).replace(".", ",")}×
       </button>
