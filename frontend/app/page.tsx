@@ -1202,6 +1202,20 @@ export default function Home() {
  const enter = (i:number, list:Question[]) => {
    const t = list[i]; if(!t) return;
    setIndex(i); setReviewMode(false); setPaused(false);
+   // Trocar de questão (próxima/anterior/pular) já abre no cabeçalho
+   // da questão: sem isso a tela fica embaixo, no fim do comentário
+   // anterior, e a pessoa precisa subir para ler o enunciado novo.
+   usuarioRolouRef.current = true;
+   const subir = () => {
+     const cab = document.getElementById("cabecalho-questao");
+     const area = document.getElementById("conteudo-app");
+     if(cab && area){
+       const alvo = area.scrollTop + cab.getBoundingClientRect().top - area.getBoundingClientRect().top - 8;
+       area.scrollTo({top:Math.max(0,alvo),behavior:"auto"});
+     } else cab?.scrollIntoView({block:"start",behavior:"auto"});
+   };
+   requestAnimationFrame(()=>requestAnimationFrame(subir));
+   window.setTimeout(subir,80);
    if(t.id in answersMap){ setSelected(answersMap[t.id]); setMarcada(null); setPhase("comment"); }
    else { setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); }
  };
@@ -2444,7 +2458,7 @@ export default function Home() {
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
-    <div className="relative z-10 flex items-center gap-3 px-1 py-2">
+    <div id="cabecalho-questao" className="relative z-10 flex scroll-mt-2 items-center gap-3 px-1 py-2">
      <button onClick={requestVoltarMaterias} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={16}/> <span className="hidden sm:inline">Voltar às matérias</span><span className="sm:hidden">Voltar</span></button>
      <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h2 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h2><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label={`Progresso na sessão: questão ${index+1} de ${activePool.length}`} aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
      {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${plural(pendentesOffline,"pendente","pendentes")})`:""}</span>}
