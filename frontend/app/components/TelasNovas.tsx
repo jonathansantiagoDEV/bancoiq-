@@ -192,19 +192,21 @@ const diasAteProva = (c?: Concurso | null) => diasDoConcurso(c ?? null);
 export default function TelasNovas(p:Props){
   const [revisao,setRevisao] = useState<any>(null);
   const [simulados,setSimulados] = useState<any[]|null>(null);
+  const [simuladosErro,setSimuladosErro] = useState(false);
   useEffect(()=>{
     let vivo = true;
     // Troca de conta/dono: nao mostra revisao/simulado da conta anterior
     // nem aceita resposta atrasada dela sobrescrevendo a atual.
-    setRevisao(null); setSimulados(null);
+    setRevisao(null); setSimulados(null); setSimuladosErro(false);
     const h = p.authToken ? {Authorization:`Bearer ${p.authToken}`} : undefined;
     fetch(p.urlComAluno(`${p.api}/revisao/hoje`),{headers:h}).then(r=>r.ok?r.json():null)
       .then(d=>{ if(vivo) setRevisao(d && typeof d==="object" && !Array.isArray(d) ? d : null); })
       .catch(()=>{});
-    fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h}).then(r=>r.ok?r.json():null)
+    fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h})
+      .then(r=>r.ok?r.json():Promise.reject(new Error(String(r.status))))
       .then(d=>{ if(vivo) setSimulados(Array.isArray(d?.simulados)
         ? d.simulados.filter((x:any)=>x && typeof x==="object") : []); })
-      .catch(()=>{ if(vivo) setSimulados([]); });
+      .catch(()=>{ if(vivo){ setSimulados([]); setSimuladosErro(true); } });
     return ()=>{ vivo=false; };
   },[p.api,p.authToken,p.dono]); // eslint-disable-line
   // Fonte única Objetivos = Disciplinas: /cockpit/topicos, denominador
@@ -266,7 +268,9 @@ export default function TelasNovas(p:Props){
   if(p.tela==="objetivos") return <Premium><Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
     topicos={topicos} topicosPraticados={topicosPraticados} topicosErro={topicosErro}
     disciplinasCockpit={topicosCockpit?.disciplinas ?? null}
-    ultimoSimulado={ultimoSimulado} revisao={revisao}/></Premium>;
+    ultimoSimulado={ultimoSimulado}
+    ultimoSimuladoEstado={simulados===null?"carregando":simuladosErro?"erro":"ok"}
+    revisao={revisao}/></Premium>;
 
   if(p.tela==="planejamento") return <Premium><Planejamento {...p} dias={dias}/></Premium>;
   if(p.tela==="sessoes") return <Premium><Sessoes {...p} acerto={acerto}/></Premium>;
@@ -279,7 +283,7 @@ export default function TelasNovas(p:Props){
 
 function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;topicos:number|null;
   topicosPraticados:number|null;topicosErro:boolean;disciplinasCockpit:any[]|null;
-  ultimoSimulado:any;revisao:any}){
+  ultimoSimulado:any;ultimoSimuladoEstado:string;revisao:any}){
   const [extras,setExtras] = useLocal<{id:number;texto:string;feito:boolean}[]>(
     `bancoiq_objetivos_${p.dono}`,[]);
   const [novoAberto,setNovoAberto] = useState(false);
@@ -301,13 +305,16 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   const metricas:[string,string,string][] = [
     ["Tentativas respondidas", fmtNum(p.tentativas), p.tentativas?"contando repetições":"comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
-    ["Tópicos praticados",
-      p.topicos===null || !p.topicos ? "—" : `${p.topicosPraticados??0}/${p.topicos}`,
+    ["Tópicos restantes",
+      p.topicos===null || !p.topicos ? "—" : `${Math.max(0,p.topicos-(p.topicosPraticados??0))}`,
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
-        : p.topicos?"com questões respondidas":"acervo ainda sem tópicos classificados"],
-    ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`
+        : p.topicos?"para fechar o edital":"acervo ainda sem tópicos classificados"],
+    ["Último simulado", p.ultimoSimuladoEstado!=="ok" ? "—"
+        : p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`
         :p.ultimoSimulado?(p.ultimoSimulado.status==="em_andamento"?"em andamento":"sem nota"):"nenhum",
-      p.ultimoSimulado?.nota!=null?"nota ponderada da prova"
+      p.ultimoSimuladoEstado==="carregando" ? "conferindo seu histórico…"
+        : p.ultimoSimuladoEstado==="erro" ? "não consegui conferir agora"
+        : p.ultimoSimulado?.nota!=null?"nota ponderada da prova"
         :p.ultimoSimulado?"termine para gerar a nota":"faça o primeiro para ter termômetro"],
   ];
   const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
@@ -371,7 +378,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 <span className="text-[20px] font-bold tabular-nums text-slate-900">{p.topicos===null||!p.topicos?"—":coberturaTxt}</span>
               </div>
             </div>
-            <div className="mt-1.5 text-xs font-semibold text-slate-500">tópicos praticados</div>
+            <div className="mt-1.5 text-xs font-semibold text-slate-500">{p.topicos?`${p.topicosPraticados??0}/${p.topicos} tópicos praticados`:"tópicos praticados"}</div>
           </div>
         </div>
         <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-x-4 gap-y-3">
