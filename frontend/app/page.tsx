@@ -280,9 +280,10 @@ export default function Home() {
  const [expandidoMais,setExpandidoMais] = useState(false);
  const [arrastoMais,setArrastoMais] = useState(0);
  const [arrastandoMais,setArrastandoMais] = useState(false);
+ const [abrindoMais,setAbrindoMais] = useState(false);
  const inicioArrastoMais = useRef<{y:number;dy:number;tempo:number}|null>(null);
  const arrastouMais = useRef(false);
- const fecharMenuMais = () => { setMenuMais(false); setExpandidoMais(false); setArrastoMais(0); setArrastandoMais(false); inicioArrastoMais.current=null; };
+ const fecharMenuMais = () => { setMenuMais(false); setExpandidoMais(false); setArrastoMais(0); setArrastandoMais(false); setAbrindoMais(false); inicioArrastoMais.current=null; };
  const iniciarArrastoMais = (e:any) => { if(e.button!==undefined && e.button!==0) return; inicioArrastoMais.current={y:e.clientY,dy:0,tempo:Date.now()}; setArrastandoMais(true); try{e.currentTarget.setPointerCapture(e.pointerId);}catch{} };
  const moverArrastoMais = (e:any) => { const ini=inicioArrastoMais.current; if(!ini) return; const bruto=e.clientY-ini.y; ini.dy=bruto; setArrastoMais(bruto<0?(expandidoMais?Math.max(-24,bruto/4):Math.max(-320,bruto)):Math.min(720,bruto)); };
  const soltarArrastoMais = () => { const ini=inicioArrastoMais.current; if(!ini) return; arrastouMais.current=Math.abs(ini.dy)>8; const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo); inicioArrastoMais.current=null; setArrastandoMais(false);
@@ -291,15 +292,16 @@ export default function Home() {
   else if(!expandidoMais && (ini.dy>90 || (ini.dy>32 && velocidade>0.45))){ setArrastoMais(760); window.setTimeout(fecharMenuMais,190); }
   else setArrastoMais(0); };
  // Gesto do Jon (22/12 18:30): arrastar a BARRA INFERIOR pra cima sobe/abre
- // as opções do Mais já acompanhando o dedo; soltar expandido. Toque segue igual.
+ // as opções do Mais já acompanhando o dedo. Tamanho moderado (18:52):
+ // folha no tamanho anterior, sem expandir pra tela quase toda. Toque igual.
  const inicioArrastoBarra = useRef<{y:number;dy:number;tempo:number;abriu:boolean}|null>(null);
  const suprimirCliqueBarra = useRef(false);
  const iniciarArrastoBarra = (e:any) => { if(menuMais) return; if(e.button!==undefined && e.button!==0) return; suprimirCliqueBarra.current=false; inicioArrastoBarra.current={y:e.clientY,dy:0,tempo:Date.now(),abriu:false}; try{e.currentTarget.setPointerCapture(e.pointerId);}catch{} };
  const moverArrastoBarra = (e:any) => { const ini=inicioArrastoBarra.current; if(!ini) return; const dy=e.clientY-ini.y; ini.dy=dy;
-  if(!ini.abriu && dy<-10){ ini.abriu=true; setExpandidoMais(false); setMenuMais(true); setArrastandoMais(true); }
+  if(!ini.abriu && dy<-10){ ini.abriu=true; setExpandidoMais(false); setMenuMais(true); setArrastandoMais(true); setAbrindoMais(true); }
   if(ini.abriu) setArrastoMais(Math.max(-320,Math.min(720,dy))); };
  const soltarArrastoBarra = () => { const ini=inicioArrastoBarra.current; if(!ini) return; inicioArrastoBarra.current=null; if(!ini.abriu) return;
-  suprimirCliqueBarra.current=true; setArrastandoMais(false);
+  suprimirCliqueBarra.current=true; setArrastandoMais(false); setAbrindoMais(false);
   const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo);
   if(ini.dy<-40 || (ini.dy<-20 && velocidade<-0.3)){ setExpandidoMais(true); setArrastoMais(0); }
   else if(ini.dy>60){ setArrastoMais(760); window.setTimeout(fecharMenuMais,190); }
@@ -2715,12 +2717,12 @@ export default function Home() {
    </div>
   </div>);})()}
   {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={fecharMenuMais}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} style={{transform:`translateY(${Math.max(0,arrastoMais)}px)`,transition:arrastandoMais?"none":"transform 220ms ease, height 260ms ease",height:expandidoMais?"94dvh":`min(94dvh, calc(64dvh - ${Math.min(0,arrastoMais)}px))`,maxHeight:"94dvh",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-6 pt-2 shadow-xl" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} style={{transform:`translateY(${abrindoMais?Math.max(0,240+arrastoMais):Math.max(0,arrastoMais)}px)`,transition:arrastandoMais?"none":"transform 220ms ease",maxHeight:"68dvh",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-6 pt-2 shadow-xl" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
     <div role="button" tabIndex={0} aria-expanded={expandidoMais} aria-label={expandidoMais?"Arrastar para baixo para recolher o menu Mais":"Arrastar para cima para expandir o menu Mais, para baixo para fechar"} title={expandidoMais?"Arraste para baixo para recolher":"Arraste para cima para expandir"} onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="ArrowUp"){e.preventDefault();setExpandidoMais(true);}else if(e.key==="ArrowDown"){e.preventDefault();if(expandidoMais)setExpandidoMais(false);else fecharMenuMais();}else if(e.key==="Enter"||e.key===" "){e.preventDefault();setExpandidoMais(v=>!v);}}} className="relative mb-2 flex h-11 shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
      <button autoFocus onPointerDown={e=>e.stopPropagation()} onClick={fecharMenuMais} aria-label="Fechar menu Mais" style={{minHeight:44,minWidth:44}} className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
-    <div className={`grid min-h-0 flex-1 grid-cols-3 gap-2 pb-1 ${expandidoMais?"auto-rows-fr content-stretch":"auto-rows-fr content-stretch"} touch-none`}>
+    <div className={`grid min-h-0 flex-1 grid-cols-3 gap-2 pb-1 auto-rows-[72px] content-start touch-none`}>
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
@@ -2731,7 +2733,7 @@ export default function Home() {
   <nav aria-label="Menu" onPointerDown={iniciarArrastoBarra} onPointerMove={moverArrastoBarra} onPointerUp={soltarArrastoBarra} onPointerCancel={soltarArrastoBarra} onClickCapture={e=>{if(suprimirCliqueBarra.current){suprimirCliqueBarra.current=false;e.preventDefault();e.stopPropagation();}}} className={`menu-inferior fixed inset-x-0 bottom-0 z-40 touch-none select-none border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
     {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
-    <button data-tour="menu-mais" onClick={()=>{setArrastoMais(0); setMenuMais(true);}} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
+    <button data-tour="menu-mais" onClick={()=>{setArrastoMais(0); setAbrindoMais(false); setMenuMais(true);}} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>
  </main>;
