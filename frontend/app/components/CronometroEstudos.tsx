@@ -49,7 +49,23 @@ function resgatarSegura(pos: Ponto, vw: number, vh: number, tam: number, largura
   return r.x !== pos.x || r.y !== pos.y
     ? posicaoDockSegura(vw, vh, tam, larguraSidebar) : r;
 }
+
 const tamAtual = () => (typeof window !== "undefined" && window.innerWidth < 640 ? TAM_MOBILE : TAM);
+
+// v17.22i: rotulo curto SO na lista do seletor de disciplina. A lista
+// nativa do <select> cresce ate o nome mais longo e vazava da tela
+// cortando o comeco das opcoes (auditoria 22/12, mesmo apos fonte
+// menor na v17.22h). O valor guardado segue o nome inteiro; o titulo
+// do campo mostra o nome completo. Bolinha/arrasto intocados.
+const ROTULO_CURTO_DISCIPLINA: Record<string, string> = {
+  "Conhecimentos Jurídicos e Institucionais": "Jurídicos e Institucionais",
+  "Administração Pública Aplicada às Defensorias": "Administração Pública",
+  "Direito da Criança, do Adolescente, do Idoso, da Pessoa com Deficiência, da Mulher e da Pessoa em Situação de Rua": "Grupos Vulneráveis",
+};
+const rotuloDisciplinaCurto = (d: string): string => {
+  const curto = ROTULO_CURTO_DISCIPLINA[d] || d;
+  return curto.length > 34 ? `${curto.slice(0, 33).trimEnd()}…` : curto;
+};
 
 const CORES: Record<FaseTipo | "fim" | "parado", { anel: string; texto: string; fundo: string }> = {
   estudo:      { anel: "#8b5cf6", texto: "text-violet-700",  fundo: "bg-violet-600" },
@@ -1331,7 +1347,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
           className={campoSelect}>
           {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
-            .map(d => <option key={d} value={d}>{d}</option>)}
+            .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
         </select>
       </label>
       <div className="rounded-2xl bg-white/10 p-3 ring-1 ring-white/15">
@@ -1521,13 +1537,13 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           <div className="sr-only">
             Para estudar
           </div>
-          <select aria-label="Disciplina para estudar" value={disciplinaTimer}
+          <select aria-label="Disciplina para estudar" title={disciplinaTimer} value={disciplinaTimer}
             onChange={e => { setDisciplinaSel(e.target.value);
               try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
               if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
             className="cronometro-barra-select min-h-11 w-[104px] max-w-[104px] truncate rounded-lg border border-transparent bg-white px-1 text-base font-bold text-slate-900 outline-none hover:bg-slate-100 focus:border-violet-400 dark:bg-[#241a45] dark:text-white dark:hover:bg-[#2d2054] sm:w-[148px] sm:max-w-[148px] sm:text-sm min-[1280px]:w-[190px] min-[1280px]:max-w-[190px] min-[1400px]:w-[240px] min-[1400px]:max-w-[240px]">
             {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
-              .map(d => <option key={d} value={d}>{d}</option>)}
+              .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
           </select>
         </div>
         <button aria-label={estado?.rodando ? "Pausar cronômetro" : "Iniciar cronômetro"}

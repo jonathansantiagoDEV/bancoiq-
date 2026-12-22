@@ -144,6 +144,23 @@ const limparHistoricoLocal = (text: string) => {
   }).join("\n");
 };
 const CHAVE_CACHE_LEI = (key: string) => `bancoiq_lei_cache_v2_${key}`;
+// v17.22i: mesma junta curada do backend (lei_seca.py), aplicada ja na
+// leitura da copia guardada e na resposta do servidor. Sem isso, a
+// primeira exibicao apos a v17.22h mostrava a copia antiga do aparelho
+// com "jurisdicio nal"/"Consti tuicao" ate a revalidacao silenciosa
+// chegar (auditoria ao vivo 22/12: quebrado na 1a carga, inteiro depois).
+const PALAVRAS_QUEBRADAS: [RegExp, string][] = [
+  [/jurisdicio nal/g, "jurisdicional"],
+  [/Consti tui\u00e7\u00e3o/g, "Constitui\u00e7\u00e3o"],
+  [/consti tui\u00e7\u00e3o/g, "constitui\u00e7\u00e3o"],
+  [/admi nistrativ/g, "administrativ"],
+  [/funcio nal/g, "funcional"],
+  [/or\u00e7ament\u00e1 ria/g, "or\u00e7ament\u00e1ria"],
+  [/Defen soria/g, "Defensoria"],
+  [/defen soria/g, "defensoria"],
+];
+const juntarPalavrasQuebradas = (texto: string): string =>
+  PALAVRAS_QUEBRADAS.reduce((acc, [padrao, junta]) => acc.replace(padrao, junta), texto || "");
 // P0.2: gerar por IA e atualizar a lei exigem login (refresh, só o dono)
 const cabecalhoAuth = (): Record<string, string> => {
   try { const t = localStorage.getItem("bancoiq_token") || "";
@@ -155,7 +172,7 @@ const leiGuardadaOk = (v: any, key = ""): Law | null => v
   && typeof v.text === "string" && v.text.trim() !== ""
   && typeof v.title === "string" && v.title.trim() !== ""
   ? { key: typeof v.key === "string" && v.key ? v.key : key,
-      title: v.title, text: v.text,
+      title: v.title, text: juntarPalavrasQuebradas(v.text),
       url: typeof v.url === "string" && v.url ? v.url : null,
       fetched_at: typeof v.fetched_at === "string" ? v.fetched_at : "",
       warning: typeof v.warning === "string" ? v.warning : "" }
@@ -403,6 +420,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         } catch {}
         if (textoComHistorico(j.text)) j = { ...j, text: limparHistoricoLocal(j.text) };
       }
+      if (j?.text && typeof j.text === "string") j = { ...j, text: juntarPalavrasQuebradas(j.text) };
       if (!vigente()) return; // resposta antiga nao troca a lei escolhida depois
       setLaw(j);
       if (!manter) { setBusca(""); setArts(""); setFiltroAtivo(""); setSessao(null); }
@@ -595,6 +613,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       const r = await fetch(`${api}/lei-seca/${key}/refresh`, { method: "POST", headers: cabecalhoAuth() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.text) throw new Error(j?.detail || "Não consegui atualizar agora.");
+      j.text = juntarPalavrasQuebradas(j.text);
       // Trocou de lei no meio: guarda a copia, mas nao reabre a antiga.
       try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
       if (!vigente()) return;
