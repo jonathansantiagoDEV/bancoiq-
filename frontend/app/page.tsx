@@ -277,13 +277,18 @@ const fmtMinutos = (min:number) => min<1 ? "0 min" : min<60 ? `${Math.floor(min)
 export default function Home() {
  const [view,setView] = useState<View>(()=>{ try{ return telaInicial(); }catch{ return "painel"; } });
  const [menuMais,setMenuMais] = useState(false);
+ const [expandidoMais,setExpandidoMais] = useState(false);
  const [arrastoMais,setArrastoMais] = useState(0);
  const [arrastandoMais,setArrastandoMais] = useState(false);
  const inicioArrastoMais = useRef<{y:number;dy:number;tempo:number}|null>(null);
- const fecharMenuMais = () => { setMenuMais(false); setArrastoMais(0); setArrastandoMais(false); inicioArrastoMais.current=null; };
+ const fecharMenuMais = () => { setMenuMais(false); setExpandidoMais(false); setArrastoMais(0); setArrastandoMais(false); inicioArrastoMais.current=null; };
  const iniciarArrastoMais = (e:any) => { if(e.button!==undefined && e.button!==0) return; inicioArrastoMais.current={y:e.clientY,dy:0,tempo:Date.now()}; setArrastandoMais(true); try{e.currentTarget.setPointerCapture(e.pointerId);}catch{} };
- const moverArrastoMais = (e:any) => { const ini=inicioArrastoMais.current; if(!ini) return; const bruto=e.clientY-ini.y; ini.dy=bruto; setArrastoMais(bruto<0?Math.max(-28,bruto/3):Math.min(720,bruto)); };
- const soltarArrastoMais = () => { const ini=inicioArrastoMais.current; if(!ini) return; const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo); inicioArrastoMais.current=null; setArrastandoMais(false); if(ini.dy>90 || (ini.dy>32 && velocidade>0.45)){ setArrastoMais(760); window.setTimeout(fecharMenuMais,190); } else setArrastoMais(0); };
+ const moverArrastoMais = (e:any) => { const ini=inicioArrastoMais.current; if(!ini) return; const bruto=e.clientY-ini.y; ini.dy=bruto; setArrastoMais(bruto<0?(expandidoMais?Math.max(-24,bruto/4):Math.max(-160,bruto)):Math.min(720,bruto)); };
+ const soltarArrastoMais = () => { const ini=inicioArrastoMais.current; if(!ini) return; const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo); inicioArrastoMais.current=null; setArrastandoMais(false);
+  if(ini.dy<-60 || (ini.dy<-28 && velocidade<-0.45)){ setExpandidoMais(true); setArrastoMais(0); }
+  else if(expandidoMais && (ini.dy>70 || (ini.dy>32 && velocidade>0.45))){ setExpandidoMais(false); setArrastoMais(0); }
+  else if(!expandidoMais && (ini.dy>90 || (ini.dy>32 && velocidade>0.45))){ setArrastoMais(760); window.setTimeout(fecharMenuMais,190); }
+  else setArrastoMais(0); };
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
  const [loaded,setLoaded] = useState(false);
  const [sources,setSources] = useState<Source[]>([]);
@@ -2695,16 +2700,16 @@ export default function Home() {
    </div>
   </div>);})()}
   {menuMais && <div className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={fecharMenuMais}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" style={{transform:`translateY(${arrastoMais}px)`,transition:arrastandoMais?"none":"transform 220ms ease"}} className="absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-    <div role="button" tabIndex={0} aria-label="Arrastar para fechar o menu Mais" title="Arraste para baixo para fechar" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fecharMenuMais();}}} className="relative mb-2 flex h-10 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" style={{transform:`translateY(${arrastoMais}px)`,transition:arrastandoMais?"none":"transform 220ms ease, height 260ms ease",height:expandidoMais?"94dvh":"auto",maxHeight:expandidoMais?"94dvh":"72dvh"}} className="absolute inset-x-0 bottom-0 flex w-full flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-6 pt-2 shadow-xl" onClick={e=>e.stopPropagation()}>
+    <div role="button" tabIndex={0} aria-expanded={expandidoMais} aria-label={expandidoMais?"Arrastar para baixo para recolher o menu Mais":"Arrastar para cima para expandir o menu Mais, para baixo para fechar"} title={expandidoMais?"Arraste para baixo para recolher":"Arraste para cima para expandir"} onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="ArrowUp"){e.preventDefault();setExpandidoMais(true);}else if(e.key==="ArrowDown"){e.preventDefault();if(expandidoMais)setExpandidoMais(false);else fecharMenuMais();}else if(e.key==="Enter"||e.key===" "){e.preventDefault();setExpandidoMais(v=>!v);}}} className="relative mb-2 flex h-11 shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
      <button autoFocus onPointerDown={e=>e.stopPropagation()} onClick={fecharMenuMais} aria-label="Fechar menu Mais" style={{minHeight:44,minWidth:44}} className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid min-h-0 flex-1 auto-rows-[72px] grid-cols-3 content-start gap-2 overflow-y-auto overscroll-contain pb-1">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
-       className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
-       <Icon size={18}/><span className="text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+       className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
+       <Icon size={18} className="shrink-0"/><span className="line-clamp-2 w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}
