@@ -2283,7 +2283,7 @@ export default function Home() {
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div className="saudacao-hoje flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
-       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova":`Faltam ${diasAteProva(concurso)} dias para a prova`}</b></> : ""}</span>
+       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão, sem confirmação oficial da banca)</> : ""}</span>
       </div>; })()}
     {!concurso && bancoZerado
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
@@ -2316,7 +2316,7 @@ export default function Home() {
       return <div className="card-interativo rounded-2xl bg-white p-4 shadow-sm sm:p-[18px]">
        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-56">
-         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco</div>
+         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Próximo bloco · cronograma do dia</div>
          <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{disciplinaDoDia || proximoBloco.disciplina}</div>
          <p className="mt-0.5 text-xs leading-5 text-slate-500">{concurso?.preset==="dpe-pb" && proximoBloco.cronograma
            ? proximoBloco.cronograma.data===isoLocal()

@@ -357,7 +357,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {/* Conta nova sem concurso/acervo: fila vazia não vira cartão — o cartão "Comece por aqui" (page.tsx) já diz o passo. */}
     {(itens.length > 0 || materiaDoDia || disciplinas.length > 0 || metaMin) ? <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-extrabold tracking-tight text-slate-900">Fila do dia</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-slate-900">Fila do dia <span className="text-sm font-semibold text-slate-500">· revisões e pontos fracos</span></h2>
         <div className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800">
           {metaMin ? `Fila: ${totalEst} de ${metaMin} min` : `Fila: ${totalEst} min`}
         </div>
