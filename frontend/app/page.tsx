@@ -332,6 +332,14 @@ export default function Home() {
  const [concursoResolvidoPara,setConcursoResolvidoPara] = useState<number|null>(null);
  const onboardingAbertoRef = useRef(false);
  const [concursoAberto,setConcursoAberto] = useState(false);
+ // "Cadastrar depois": dono que fechou o onboarding sem preencher.
+ // Não reabre sozinho (nem no refresh); volta só pelo botão do Hoje/
+ // Perfil/Importar. Guardado por conta e sincronizado (estadoConta).
+ const [onboardingDepois,setOnboardingDepois] = useState<string|null>(()=>{ try{
+   const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
+   const dono=u && u.id && localStorage.getItem("bancoiq_token") ? `user:${u.id}` : null;
+   return dono && localStorage.getItem(`bancoiq_onboarding_depois_${dono}`)==="1" ? dono : null;
+ }catch{ return null; } });
  const [concursoForm,setConcursoForm] = useState({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""});
  const EDITAL = useMemo(()=>[...(concurso?.preset==="dpe-pb"?materiasEditalDpe(materiasDoConcurso(concurso)):materiasDoConcurso(concurso)),"A classificar"],[concurso]);
  const presetAtual = concurso?.preset || "";
@@ -946,14 +954,36 @@ export default function Home() {
      if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.detail||"Não consegui salvar seu concurso agora."); }
    }
    onboardingAbertoRef.current = false;
+   try{ localStorage.removeItem(`bancoiq_onboarding_depois_${donoOffline}`);
+        localStorage.removeItem(`bancoiq_concurso_rascunho_${donoOffline}`); }catch{}
+   setOnboardingDepois(null);
    setConcurso(limpo); setConcursoAberto(false);
    if(irParaEdital) setView("edital");
    if(usuario){ setUsuario(u=>u?{...u,concurso:limpo}:u); setConcursoResolvidoPara(usuario.id);
      try{ localStorage.setItem("bancoiq_usuario", JSON.stringify({...usuario,concurso:limpo})); }catch{} }
    try{ localStorage.setItem(`bancoiq_concurso_${usuario?`user:${usuario.id}`:"visitante"}`, JSON.stringify(limpo)); }catch{}
  };
- const abrirConcurso = () => { onboardingAbertoRef.current = false; const base = concurso || usuario?.concurso || null;
-   setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""}); setConcursoAberto(true); };
+ // Formulário inicial: concurso salvo ou rascunho do que a pessoa já
+ // digitou e fechou para cadastrar depois (nada do digitado se perde).
+ const formConcursoInicial = () => { const base = concurso || usuario?.concurso || null;
+   if(base) return {nome:base.nome||"",cargo:base.cargo||"",banca:base.banca||"",dataProva:base.dataProva||"",materias:(base.materias||[]).join("\n"),horasDia:base.horasDia?String(base.horasDia):""};
+   try{ const r=JSON.parse(localStorage.getItem(`bancoiq_concurso_rascunho_${donoOffline}`)||"null");
+     if(r && typeof r==="object") return {nome:String(r.nome||""),cargo:String(r.cargo||""),banca:String(r.banca||""),dataProva:String(r.dataProva||""),materias:String(r.materias||""),horasDia:String(r.horasDia||"")};
+   }catch{}
+   return {nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""}; };
+ const abrirConcurso = () => { onboardingAbertoRef.current = false;
+   setConcursoForm(formConcursoInicial()); setConcursoAberto(true); };
+ // Fechar (X, fora, Escape ou "Cadastrar depois"): guarda o rascunho e,
+ // sem concurso cadastrado, marca "depois" para não reabrir toda hora.
+ const fecharConcurso = () => {
+   try{ if(!concursoValido(concurso)){
+     localStorage.setItem(`bancoiq_concurso_rascunho_${donoOffline}`, JSON.stringify(concursoForm));
+     localStorage.setItem(`bancoiq_onboarding_depois_${donoOffline}`, "1");
+     setOnboardingDepois(donoOffline);
+   } }catch{}
+   onboardingAbertoRef.current = false; setConcursoAberto(false); };
+ // Restaura o "depois" desta conta ao entrar/trocar de dono.
+ useEffect(()=>{ try{ setOnboardingDepois(localStorage.getItem(`bancoiq_onboarding_depois_${donoOffline}`)==="1" ? donoOffline : null); }catch{ setOnboardingDepois(null); } },[donoOffline]);
  // Onboarding obrigatório da conta: logado sem concurso/matérias
  // cadastrados abre o cadastro (do zero, sem preset) e não gera
  // cronograma emprestado enquanto não preencher.
@@ -962,12 +992,11 @@ export default function Home() {
  // modal reaparecer preenchido a cada atualização da página.
  const precisaOnboarding = !!usuario && concursoResolvidoPara===usuario.id && !concursoValido(concurso);
  useEffect(()=>{
-   if(!precisaOnboarding || authModal || view==="importar" || view==="edital") return;
-   const base = usuario?.concurso || null;
-   setConcursoForm({nome:base?.nome||"",cargo:base?.cargo||"",banca:base?.banca||"",dataProva:base?.dataProva||"",materias:(base?.materias||[]).join("\n"),horasDia:base?.horasDia?String(base.horasDia):""});
+   if(!precisaOnboarding || onboardingDepois===donoOffline || authModal || view==="importar" || view==="edital") return;
+   setConcursoForm(formConcursoInicial());
    onboardingAbertoRef.current = true;
    setConcursoAberto(true);
- },[precisaOnboarding,authModal,usuario?.id,view]); // eslint-disable-line
+ },[precisaOnboarding,onboardingDepois,donoOffline,authModal,usuario?.id,view]); // eslint-disable-line
  // Concurso válido chegou (servidor/sync) com o onboarding aberto:
  // fecha sozinho. Abertura manual (Trocar) não é afetada.
  useEffect(()=>{
@@ -1065,7 +1094,7 @@ export default function Home() {
  },[]);
  useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setAuthModal(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
- useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto && !precisaOnboarding) setConcursoAberto(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,precisaOnboarding]);
+ useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto) fecharConcurso(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,concursoForm,donoOffline,concurso]); // eslint-disable-line
  useEffect(()=>{ if(!visitanteEscolha && claimCount===null && !confirmEnd && !confirmVoltar && !confirmClear) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(visitanteEscolha) setVisitanteEscolha(null); else if(confirmClear) setConfirmClear(false); else if(confirmVoltar){ setConfirmVoltar(false); if(phase==="answering") setPaused(false); } else if(confirmEnd) setConfirmEnd(false); else if(claimCount!==null) setClaimCount(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[visitanteEscolha,claimCount,confirmEnd,confirmVoltar,confirmClear,phase]);
  useEffect(()=>{ buscarCache(`rev:${authToken||"v"}`,comAluno(`${API}/revisao/hoje`),authHeaders(),30000).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }); },[view,authToken,authHeaders,buscarCache]);
  useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
@@ -1694,12 +1723,12 @@ export default function Home() {
  </div>;
 
  const modalConcurso = concursoAberto && (
-  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={()=>{ if(!precisaOnboarding) setConcursoAberto(false); }}>
+  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={fecharConcurso}>
    <div className="relative w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onClick={e=>e.stopPropagation()}>
-    {!precisaOnboarding && <button autoFocus onClick={()=>setConcursoAberto(false)} aria-label="Fechar configuração do concurso" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>}
+    <button autoFocus onClick={fecharConcurso} aria-label="Fechar e cadastrar depois" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>
     <h2 className="pr-12 text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
-    <p className="mt-1 text-sm leading-6 text-slate-500">Importe seu edital para a IA mapear blocos, matérias e tópicos, ou cadastre manualmente. Sem matérias cadastradas, nenhum cronograma é gerado.</p>
-    <button type="button" onClick={()=>{setConcursoAberto(false); setView("importar"); rolarParaTopo({top:0});}}
+    <p className="mt-1 text-sm leading-6 text-slate-500">Importe seu edital para a IA mapear blocos, matérias e tópicos, ou cadastre manualmente. Sem matérias cadastradas, nenhum cronograma é gerado. Pode fechar no X e cadastrar depois.</p>
+    <button type="button" onClick={()=>{fecharConcurso(); setView("importar"); rolarParaTopo({top:0});}}
      className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">
      <FileUp size={17}/> Importe aqui seu edital</button>
     <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200"/>ou cadastre manualmente<span className="h-px flex-1 bg-slate-200"/></div>
@@ -1729,7 +1758,9 @@ export default function Home() {
       <input type="number" inputMode="decimal" min={0} max={24} step={0.5} value={concursoForm.horasDia} onChange={e=>setConcursoForm(f=>({...f,horasDia:e.target.value}))} placeholder="Sem meta definida" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="flex gap-2 pt-1">
       <button type="submit" className="flex-1 rounded-full bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">Salvar meu concurso</button>
-      {concurso && <button type="button" onClick={()=>setConcursoAberto(false)} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>}
+      {concurso
+        ? <button type="button" onClick={fecharConcurso} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cancelar</button>
+        : <button type="button" onClick={fecharConcurso} className="rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">Cadastrar depois</button>}
      </div>
     </form>
    </div>

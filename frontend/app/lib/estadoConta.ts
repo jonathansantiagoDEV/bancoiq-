@@ -28,6 +28,7 @@ const COM_DONO = new Set([
   "bancoiq_ultima_tela", "bancoiq_acervo_aba",
   "bancoiq_ia_metricas", "bancoiq_tema", "bancoiq_aparencia",
   "bancoiq_sidebar_recolhida", "bancoiq_lei_zoom",
+  "bancoiq_onboarding_depois", "bancoiq_concurso_rascunho",
 ]);
 
 type Item = { valor: unknown; atualizadoEm: number };
