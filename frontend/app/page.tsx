@@ -42,6 +42,26 @@ const demo: Question[] = [
  {id:-1,subject:"Direito Constitucional",topic:"Direitos e garantias fundamentais",statement:"A respeito dos direitos e garantias fundamentais previstos na Constituição Federal de 1988, assinale a alternativa correta.",option_a:"Os direitos fundamentais possuem aplicação restrita às relações entre particulares.",option_b:"As normas definidoras dos direitos e garantias fundamentais têm aplicação imediata.",option_c:"Os direitos fundamentais não admitem limitações constitucionais.",option_d:"Os direitos sociais não integram o conjunto dos direitos fundamentais.",option_e:"A Constituição impede a proteção judicial dos direitos fundamentais.",correct_option:"B",explanation:"O art. 5º, § 1º, da Constituição Federal determina que as normas definidoras dos direitos e garantias fundamentais têm aplicação imediata.",legal_basis:"Constituição Federal, art. 5º, § 1º."},
  {id:-2,subject:"Direito Administrativo",topic:"Princípios da Administração Pública",statement:"No que se refere aos princípios expressos da Administração Pública, previstos no caput do art. 37 da Constituição Federal, assinale a alternativa correta.",option_a:"A publicidade é princípio absoluto e não admite hipóteses constitucionais de restrição.",option_b:"A eficiência foi incluída expressamente no texto constitucional em sua redação original.",option_c:"A Administração Pública direta e indireta de qualquer dos Poderes deve obedecer aos princípios da legalidade, impessoalidade, moralidade, publicidade e eficiência.",option_d:"A moralidade administrativa se confunde integralmente com a moral comum.",option_e:"O princípio da legalidade autoriza o administrador a agir sempre que não houver proibição expressa.",correct_option:"C",explanation:"O caput do art. 37 da Constituição Federal enumera expressamente os princípios da legalidade, impessoalidade, moralidade, publicidade e eficiência.",legal_basis:"Constituição Federal, art. 37, caput."}
 ];
+
+// Classificação errada no acervo: o enunciado de parte das questões já traz
+// a disciplina explícita no prefixo ("Direito Constitucional - ..."), mas o
+// subject gravado era outro (ex.: Direito Administrativo) e o filtro por
+// disciplina misturava Constitucional/Defensoria no Administrativo. O
+// prefixo explícito manda: corrige na leitura, sem apagar nem reescrever dado.
+const DISCIPLINAS_PREFIXO = ["Administração Pública Aplicada às Defensorias","Conhecimentos Jurídicos e Institucionais","Direito da Pessoa em Situação de Rua","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria","Direito Administrativo","Direito Constitucional","Direito do Consumidor","Direitos Humanos","Língua Portuguesa","Direito do Idoso","Direito da Mulher"];
+const corrigirDisciplina = (q:Question):Question => {
+  const st=(q.statement||"").trim();
+  for(const d of DISCIPLINAS_PREFIXO){
+    if(st.startsWith(d+" - ") || st.startsWith(d+" – ") || st.startsWith(d+" — ")){
+      if(q.subject===d) return q;
+      const resto=st.slice(d.length+3);
+      const topico=resto.split(" - ")[0]?.trim();
+      return {...q,subject:d,topic:topico && topico.length<=90 ? topico : q.topic};
+    }
+  }
+  return q;
+};
+const ehOficial = (q:Question) => q.fonte==="oficial_fcc" || !!(q.exam_board||"").trim();
 const letters = ["A","B","C","D","E"] as const;
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 // Supabase Auth (login com Google): só aparece quando configurado na Vercel.
@@ -257,6 +277,7 @@ export default function Home() {
  const [apiStats,setApiStats] = useState<Stats|null>(null);
  const [subjectFilter,setSubjectFilter] = useState("all");
  const [nivelFilter,setNivelFilter] = useState<"all"|"medio"|"superior">("all"); // filtro de nível antes de iniciar a sessão
+ const [origemFilter,setOrigemFilter] = useState<"all"|"oficial"|"inedita"|"material">("all"); // origem: só oficiais / inéditas / meu material
  const [fileFilter,setFileFilter] = useState<string>("all"); // "all" ou id do arquivo importado
  const [started,setStarted] = useState(false);
  const [finished,setFinished] = useState(false);
@@ -617,7 +638,7 @@ export default function Home() {
    : pacote?.questoes.length ? pacote.questoes : [];
  // Fora do edital DPE-PB (Previdenciário): fora da experiência no preset
  // dpe-pb — dado intacto no banco, só não aparece/conta aqui
- const base: Question[] = useMemo(()=>baseBruta.filter(x=>!ehForaEditalDpe(x.subject)),
+ const base: Question[] = useMemo(()=>baseBruta.map(corrigirDisciplina).filter(x=>!ehForaEditalDpe(x.subject)),
    [baseBruta,presetAtual]); // eslint-disable-line
  // questões do arquivo escolhido (ou de todos), mantendo a ordem do PDF
  const byFile = useMemo(()=>fileFilter==="all" ? base : base.filter(x=>String(x.source_file_id??"")===fileFilter),[base,fileFilter]);
@@ -629,8 +650,10 @@ export default function Home() {
  };
  const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
  const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
- const pool = useMemo(()=>nivelFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>x.nivel===nivelFilter),[poolSemNivel,nivelFilter]);
- const nivelCounts = useMemo(()=>({all:poolSemNivel.length,medio:poolSemNivel.filter(x=>x.nivel==="medio").length,superior:poolSemNivel.filter(x=>x.nivel==="superior").length}),[poolSemNivel]);
+ const poolOrigem = useMemo(()=>poolIds || origemFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>origemFilter==="oficial" ? ehOficial(x) : origemFilter==="inedita" ? x.fonte==="inedita" : x.fonte==="material_john"),[poolSemNivel,origemFilter,poolIds]);
+ const origemCounts = useMemo(()=>({all:poolSemNivel.length,oficial:poolSemNivel.filter(ehOficial).length,inedita:poolSemNivel.filter(x=>x.fonte==="inedita").length,material:poolSemNivel.filter(x=>x.fonte==="material_john").length}),[poolSemNivel]);
+ const pool = useMemo(()=>nivelFilter==="all" ? poolOrigem : poolOrigem.filter(x=>x.nivel===nivelFilter),[poolOrigem,nivelFilter]);
+ const nivelCounts = useMemo(()=>({all:poolOrigem.length,medio:poolOrigem.filter(x=>x.nivel==="medio").length,superior:poolOrigem.filter(x=>x.nivel==="superior").length}),[poolOrigem]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
  const activePool: SessionQ[] = started ? sessionQuestions : pool.map(x=>({...x,displayLetters:[...letters]}));
  const q = activePool[index];
@@ -2374,6 +2397,9 @@ export default function Home() {
       </label>
       <label className="block text-sm font-medium text-slate-700">Nível
        <select value={nivelFilter} onChange={e=>{setNivelFilter(e.target.value as any);setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos ({fmtNum(nivelCounts.all)})</option><option value="medio">Médio ({fmtNum(nivelCounts.medio)})</option><option value="superior">Superior ({fmtNum(nivelCounts.superior)})</option></select>
+      </label>
+      <label className="block text-sm font-medium text-slate-700">Origem
+       <select value={origemFilter} onChange={e=>{setOrigemFilter(e.target.value as any);setIndex(0)}} aria-label="Filtrar por origem das questões" className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todas ({fmtNum(origemCounts.all)})</option><option value="oficial" disabled={origemCounts.oficial===0}>Só oficiais ({fmtNum(origemCounts.oficial)})</option><option value="inedita" disabled={origemCounts.inedita===0}>Só inéditas ({fmtNum(origemCounts.inedita)})</option><option value="material" disabled={origemCounts.material===0}>Meu material ({fmtNum(origemCounts.material)})</option></select>
       </label>
       <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5 shrink-0 accent-violet-600" checked={shuffleQuestions} onChange={e=>setShuffleQuestions(e.target.checked)} /> Embaralhar questões</label>
       <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700"><input type="checkbox" className="h-5 w-5 shrink-0 accent-violet-600" checked={shuffleAlternatives} onChange={e=>setShuffleAlternatives(e.target.checked)} /> Embaralhar alternativas</label>

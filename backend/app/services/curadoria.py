@@ -253,10 +253,36 @@ _LEIS_GRUPOS = [
 ]
 
 
+def disciplina_explicita(statement: str | None) -> str | None:
+    """Disciplina declarada no prefixo do enunciado ("Direito Constitucional
+    - Direitos fundamentais - ..."). É a fonte mais confiável: parte do
+    acervo foi gravada com subject de outra matéria e o filtro por
+    disciplina misturava Constitucional/Defensoria em Administrativo."""
+    st = (statement or "").strip()
+    for nome in sorted(EDITAL, key=len, reverse=True):
+        if st.startswith((nome + " - ", nome + " \u2013 ", nome + " \u2014 ")):
+            return nome
+    return None
+
+
+def corrigir_disciplina(subject, topic, statement):
+    """(subject, topic) corrigidos pelo prefixo explícito, sem tocar no
+    banco: quem lê aplica. Sem prefixo, devolve como veio."""
+    explicita = disciplina_explicita(statement)
+    if not explicita or explicita == subject:
+        return subject, topic
+    resto = (statement or "").strip()[len(explicita) + 3:]
+    topico = resto.split(" - ")[0].strip()
+    return explicita, (topico if topico and len(topico) <= 90 else topic)
+
+
 def classificar(subject: str | None, topic: str | None, statement: str | None) -> str:
     """Disciplina do edital para a questão; 'A classificar' se nada se encaixa.
     Ordem: grupo vulnerável no rótulo > lei de grupo vulnerável no enunciado >
     demais matérias pelo rótulo > demais matérias pelo enunciado."""
+    explicita = disciplina_explicita(statement)
+    if explicita:
+        return explicita
     partes = [limpar_rotulo(x) for x in (subject, topic) if x]
     partes = [x for x in partes if x]
     rotulo = _match(norm(" ".join(partes))) if partes else None

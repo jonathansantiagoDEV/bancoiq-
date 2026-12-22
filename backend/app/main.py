@@ -2188,7 +2188,18 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 def list_questions(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
-    linhas = metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all()
+    # disciplina filtra pela efetiva (prefixo explícito), não pelo subject
+    # gravado: tira do SQL e aplica depois da correção abaixo
+    _filtros_sql = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
+    linhas = metadados.aplicar_filtros(q, _filtros_sql).order_by(Question.id.asc()).all()
+    # Prefixo explícito do enunciado manda na disciplina (correção na
+    # leitura, sem reescrever o banco): filtro por disciplina fica puro.
+    for x in linhas:
+        x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
+    disc = (filtros or {}).get("disciplina") or ""
+    if disc:
+        alvo = curadoria.disciplina_canonica(disc)
+        linhas = [x for x in linhas if curadoria.disciplina_canonica(x.subject) == alvo]
     if cockpit_svc.preset_efetivo(db, aluno, preset) == "dpe-pb":
         linhas = [x for x in linhas if not curadoria.fora_do_edital_dpe(x.subject)]
     return linhas
@@ -2245,7 +2256,12 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
     _preset_sessao = cockpit_svc.preset_efetivo(db, dono_sessao, preset)
-    for _i, _st, _subj in metadados.aplicar_filtros(q, filtros).order_by(Question.id.asc()).all():
+    _disc_sessao = (filtros or {}).get("disciplina") or ""
+    _filtros_sql = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
+    for _i, _st, _subj in metadados.aplicar_filtros(q, _filtros_sql).order_by(Question.id.asc()).all():
+        _subj, _ = curadoria.corrigir_disciplina(_subj, "", _st)
+        if _disc_sessao and curadoria.disciplina_canonica(_subj) != curadoria.disciplina_canonica(_disc_sessao):
+            continue
         if _preset_sessao == "dpe-pb" and curadoria.fora_do_edital_dpe(_subj):
             continue
         _chave = banco_svc.chave_enunciado(_st)
@@ -2272,6 +2288,8 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     if not ids:
         return []
     por_id = {x.id: x for x in db.query(Question).filter(Question.id.in_(ids)).all()}
+    for x in por_id.values():
+        x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
     return [por_id[i] for i in ids if i in por_id]
 
 
