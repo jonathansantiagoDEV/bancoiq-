@@ -2493,3 +2493,25 @@ button.tesoura-alternativa{min-height:32px!important;min-width:32px!important;he
    da leitura: tudo em 36px, sem corte, claro e escuro. */
 .leitura-questao button{min-height:36px!important;min-width:36px!important}
 .leitura-questao select{min-height:36px!important}
+
+/* v17.22v (mengao, M-001): menu lateral em janela baixa — auditoria
+   22/12 em 959px de altura: itens apos Simulados abaixo da dobra sem
+   sinal claro de rolagem (barra fina 6px a 55% some no fundo claro;
+   compactacao so existia ate 760px). Correcao so visual: barra de
+   rolagem do menu mais visivel (8px, trilho sutil) e compactacao do
+   que nao e alvo (topo, rotulos de grupo, rodape) ate 1000px de
+   altura, mantendo todo item com alvo de 44px. Bolinha/Importar/
+   dados intocados. */
+.sidebar-rolagem{scrollbar-width:auto;scrollbar-color:rgba(124,58,237,.75) rgba(124,58,237,.10)}
+.sidebar-rolagem::-webkit-scrollbar{width:8px}
+.sidebar-rolagem::-webkit-scrollbar-thumb{background:rgba(124,58,237,.75);border-radius:999px}
+.sidebar-rolagem::-webkit-scrollbar-track{background:rgba(124,58,237,.10)}
+@media(min-width:1024px) and (max-height:1000px){
+  .sidebar-app>div:first-child{padding-top:10px;padding-bottom:6px}
+  .sidebar-app nav>div{margin-top:8px}
+  .sidebar-app nav>div:first-child{margin-top:2px}
+  .sidebar-app .menu-grupo{font-size:10px;padding-bottom:2px}
+  .sidebar-app .menu-item{min-height:44px;padding-top:6px;padding-bottom:6px}
+  .sidebar-app>div:last-child{padding:8px 12px}
+  .sidebar-app>div:last-child>button{min-height:44px;padding-top:6px;padding-bottom:6px}
+}

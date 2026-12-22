@@ -1586,7 +1586,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         <div className="hidden shrink-0 whitespace-nowrap text-[13px] text-slate-600 dark:text-slate-300 sm:block min-[1400px]:text-sm">
           {estado ? <>Sessão: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b>
           <span className="text-slate-500 dark:text-slate-400"> / {fmtHoras(metaAtual)}</span></>
-          : <>Hoje: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b></>}
+          : <span title="Tempo da sessão do cronômetro neste aparelho; não soma com o tempo em questões do Hoje">Neste aparelho: <b className="text-slate-900 dark:text-white">{fmtHoras(estudado)}</b></span>}
         </div>
         {config.focoAtivo && estado?.rodando && (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">
