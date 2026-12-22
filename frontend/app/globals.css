@@ -1430,8 +1430,9 @@ main.app-shell.em-prova .conteudo-interno{padding-bottom:24px;}
   input,select,textarea{font-size:16px;}
 }
 
-/* Tesoura continua visível após o gabarito (só não corta mais). */
-button.tesoura-alternativa:disabled{opacity:1!important;filter:none!important;cursor:not-allowed;}
+/* Tesoura só no hover/seleção (pedido do John, estilo QConcursos):
+   após o gabarito ela não volta a poluir todas as alternativas. */
+button.tesoura-alternativa:disabled{filter:none!important;cursor:not-allowed;}
 
 /* Hoje celular (print do John): a barra fixa do cronômetro duplicava a
    bolinha e empilhava sobre o menu inferior. No celular ela sai; a

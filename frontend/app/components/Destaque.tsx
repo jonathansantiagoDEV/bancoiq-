@@ -928,9 +928,9 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "h-11 px-3"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
+        className={`flex ${emFaixa ? "h-9 w-9 justify-center" : "h-9 w-9 justify-center"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
           aberto ? "bg-violet-600 text-white" : emFaixa ? "bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20" : "border border-violet-200 bg-white text-violet-800 hover:border-violet-300"}`}>
-        <MessageSquareText size={16} strokeWidth={1.75} />
+        <MessageSquareText size={15} strokeWidth={1.75} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
