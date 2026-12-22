@@ -413,7 +413,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       {formatoLegado && <p role="note" className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
         Este simulado começou no formato anterior ({questoes.length} questões
         {simulado.duracao_segundos ? <> em {tempoLegivel(simulado.duracao_segundos)}</> : ""}) e termina
-        como começou, sem perder respostas nem tempo. Os próximos já são no formato do edital:
+        como começou, sem perder respostas nem tempo. Os próximos já são no formato atual:
         60 questões (20 Gerais peso 1 + 40 Específicos peso 2) em 3 horas.</p>}
       <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className={`min-w-0 px-2 py-3 text-center sm:px-4 ${urgente ? "bg-red-600 text-white" : ""}`}>
@@ -579,9 +579,8 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       {historico.length === 0
         ? <div className="mt-2 border-y border-slate-200 py-3">
             <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">
-              Nenhum simulado entregue ainda. O primeiro vira seu termômetro — a meta de trabalho é
-              <b> 32 a 34 acertos nas 40 de Específicos</b> (só Específicos: até 68 pontos;
-              Gerais contam à parte, até 20 pontos — a meta não é a nota total).
+              Nenhum simulado entregue ainda. O primeiro vira seu termômetro:
+              compare os próximos com ele, bloco a bloco.
               Reserve 3 horas e comece quando puder terminar de uma vez.
             </p>
           </div>
