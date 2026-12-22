@@ -2537,3 +2537,29 @@ html.dark .sidebar-rodape{border-color:rgba(167,139,250,.18);background:rgba(23,
   .sidebar-app .menu-item{font-size:15px;padding-top:5px;padding-bottom:5px}
   .sidebar-app nav>div{margin-top:8px}
 }
+
+/* v17.22z (mengao ciclo 4, M-029 reprovado parcial): menu lateral
+   inteiro em janela baixa (959px). Conta: 18 itens x 44px = 792;
+   topo compacto 56 + rodape em uma linha 64 + respiros = ~920 < 959.
+   Rotulos de grupo somem so na altura baixa (aria-label do nav fica),
+   itens mantem alvo 44px; se ainda rolar, barra 8px visivel e
+   esmaecido no pe do nav indicam rolagem. Todo site/conta. */
+@media(min-width:1024px) and (max-height:1000px){
+  .sidebar-app>div:first-child{padding-top:8px;padding-bottom:4px}
+  .sidebar-app nav{padding-top:2px;padding-bottom:4px;
+    scrollbar-width:auto;
+    -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent);
+    mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent)}
+  .sidebar-app nav::-webkit-scrollbar{width:8px}
+  .sidebar-app nav>div{margin-top:4px}
+  .sidebar-app nav>div:first-child{margin-top:0}
+  .sidebar-app .menu-grupo{display:none}
+  .sidebar-app .menu-item{min-height:44px;height:44px;
+    padding-top:0;padding-bottom:0}
+  .sidebar-app .sidebar-rodape{display:flex;align-items:stretch;gap:8px;
+    margin:0 12px 10px;padding:8px}
+  .sidebar-app .sidebar-rodape .sidebar-tema{width:auto;flex:0 0 auto;
+    min-height:44px;padding-left:10px;padding-right:10px}
+  .sidebar-app .sidebar-rodape>div{flex:1 1 auto;min-width:0}
+  .sidebar-recolhida .sidebar-rodape{flex-direction:column}
+}
