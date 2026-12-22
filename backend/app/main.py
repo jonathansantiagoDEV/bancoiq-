@@ -2449,6 +2449,16 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
         if row:
             row.last_error = str(exc)[:500]; db.commit()
         raise HTTPException(502, "Não consegui baixar o texto oficial agora. Tente de novo em instantes.")
+    # Nunca troca uma copia boa por download cortado: se a nova vier
+    # muito menor que a guardada (e a guardada nao estava truncada),
+    # mantem a antiga e avisa. Grifos sao tabela separada, intocados.
+    if row and row.content and len(text) < len(row.content) * 0.8:
+        marker = entry.get("marker", "")
+        antiga_truncada = bool(marker and not lei_seca.marker_present(marker, row.content))
+        if not antiga_truncada:
+            row.last_error = "download novo menor que a copia guardada; mantida a copia anterior"
+            db.commit()
+            raise HTTPException(502, "A fonte oficial devolveu um texto menor que o guardado, entao mantive a copia completa atual. Tente de novo em instantes.")
     if not row:
         row = LegalText(owner_id=OWNER,
                         key=_CHAVE_CANONICA.get(entry["key"], entry["key"]))
