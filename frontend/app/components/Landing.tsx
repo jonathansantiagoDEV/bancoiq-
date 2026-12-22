@@ -83,7 +83,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-600"><GraduationCap size={18} strokeWidth={1.75} /></span>
         <span className="text-base font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
-        <span className="inline-flex max-w-full flex-wrap items-center rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso · seu edital"}{temData ? ` · prova em ${dataProvaTexto}` : " · monte seu edital"}</span>
+        <span className="inline-flex max-w-full flex-wrap items-center rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso · seu edital"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial)` : " · monte seu edital"}</span>
       </div>
       <nav aria-label="Acesso à conta" className="flex items-center gap-2">
         {logado
@@ -100,7 +100,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl outline-none items-center gap-12 px-4 pb-16 pt-10 sm:px-6 sm:pt-12 lg:grid-cols-[1.05fr_.95fr] lg:gap-16 lg:pb-20 lg:pt-14">
       <div className="min-w-0">
         <p className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200">
-          <Sparkles size={14} strokeWidth={1.75} /> Grátis, sem plano
+          <Sparkles size={14} strokeWidth={1.75} /> Grátis no acesso atual, sem plano
         </p>
         <h1 className="mt-6 max-w-[22ch] text-balance text-2xl font-extrabold leading-tight tracking-normal sm:text-[28px]">
           Seu estudo para qualquer concurso,{" "}<span className="bg-gradient-to-r from-violet-400 to-fuchsia-300 bg-clip-text text-transparent">um dia de cada vez</span>.

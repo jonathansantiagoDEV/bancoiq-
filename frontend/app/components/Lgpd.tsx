@@ -66,16 +66,18 @@ export function TextoLegal({ tipo }: { tipo: "termos" | "privacidade" }) {
       <p><b>Visitante:</b> sem conta, o progresso fica vinculado a um
         identificador aleatório deste navegador. Ao criar conta, você
         escolhe se esse progresso entra na conta.</p>
-      <p><b>Senha e sessão:</b> a senha é guardada só como hash com salt,
-        nunca em texto puro; o token de sessão fica no seu aparelho e no
-        servidor só como hash. Login com Google é validado no provedor;
-        não recebemos sua senha do Google.</p>
+      <p><b>Senha e sessão:</b> sua senha nunca fica guardada de um
+        jeito que dê para ler de volta — guardamos só uma versão
+        embaralhada dela. A chave que mantém você conectado fica no
+        seu aparelho e, no servidor, também só embaralhada. Login com
+        Google é confirmado pelo próprio Google; não recebemos sua
+        senha do Google.</p>
       <p><b>Importação e IA:</b> trechos do arquivo que você importa podem
         ser lidos por IA só para extrair as questões e comentários.
         Não envie documento pessoal ou sigiloso.</p>
       <p><b>Seus direitos (art. 18 da LGPD):</b> em Minha conta → Acesso
         → Seus dados você baixa uma cópia completa dos dados da sua
-        conta em JSON e pode excluir a conta com todos os dados
+        conta em um arquivo e pode excluir a conta com todos os dados
         pessoais dela. A exclusão não apaga o acervo base compartilhado
         nem dados de outras pessoas. Para corrigir nome/foto/concurso,
         use as telas da conta; para qualquer outro pedido, escreva
