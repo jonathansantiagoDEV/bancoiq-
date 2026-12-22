@@ -18,8 +18,9 @@ class QuestionOut(BaseModel):
     legal_basis: str = ""
     source_question_number: Optional[str] = None
     source_file_id: Optional[int] = None
-    # Metadados de prova (Fase 1) para o selo "FCC · ano · órgão · nível"
-    exam_board: str = "FCC"
+    # Metadados de prova para o selo "banca · ano · órgão · nível";
+    # banca vazia = não informada, nunca presumir FCC.
+    exam_board: str = ""
     year: Optional[int] = None
     orgao: str = ""
     cargo: str = ""

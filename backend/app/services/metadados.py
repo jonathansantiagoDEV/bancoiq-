@@ -363,7 +363,8 @@ def _contagens_disciplina(db: Session, owner, filtros: dict,
 
 
 def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
-               sempre: tuple = (), preset: str | None = None) -> list[dict]:
+               sempre: tuple = (), preset: str | None = None,
+               ids_disciplina: list | None = None) -> list[dict]:
     if dimensao == "disciplina":
         return _contagens_disciplina(db, owner, filtros, preset=preset)
     coluna = DIMENSOES[dimensao]
@@ -372,7 +373,19 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
         q = q.filter(Question.fonte == "oficial_fcc")
-    q = _sem_fora_do_edital(aplicar_filtros(q, filtros, ignorar=dimensao), preset)
+    if ids_disciplina is not None:
+        # S-006: filtro de disciplina vale pela EFETIVA (prefixo), igual
+        # à lista/total — filtrar pelo subject gravado fazia assunto/
+        # fonte/ano/banca somarem menos que o total do filtro. Os ids
+        # já vêm com o preset aplicado pela efetiva, então o corte
+        # fora-do-edital pelo subject não entra de novo aqui.
+        q = q.filter(Question.id.in_(ids_disciplina))
+        _sem_disc = {k: v for k, v in (filtros or {}).items()
+                     if k != "disciplina"}
+        q = aplicar_filtros(q, _sem_disc, ignorar=dimensao)
+    else:
+        q = _sem_fora_do_edital(
+            aplicar_filtros(q, filtros, ignorar=dimensao), preset)
     linhas = q.group_by(coluna).all()
     cont = {}
     for valor, n in linhas:
@@ -412,8 +425,23 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
         if _alvo and _efetiva != _alvo:
             continue
         ids.append(_i)
-    fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES, preset=preset)
-    anos = _contagens(db, owner, filtros, "ano", preset=preset)
+    # S-006: ids da disciplina efetiva p/ as contagens das outras
+    # dimensões. Sem outro filtro, são os próprios ids; com outro
+    # filtro, precisa do conjunto sem ele (cada dimensão ignora a si
+    # mesma), então uma varredura leve extra só nesse caso.
+    ids_disciplina = None
+    if _alvo and not _sem_disc:
+        ids_disciplina = ids
+    elif _alvo:
+        ids_disciplina = [
+            _i for _i, _subj, _st in base.order_by(Question.id).all()
+            if _disciplina_efetiva(_subj, _st) == _alvo
+            and not (preset == "dpe-pb"
+                     and curadoria.fora_do_edital_dpe(_alvo))]
+    fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES,
+                        preset=preset, ids_disciplina=ids_disciplina)
+    anos = _contagens(db, owner, filtros, "ano", preset=preset,
+                      ids_disciplina=ids_disciplina)
     por_fonte = {str(i["valor"]): i["questoes"] for i in fontes}
     oficiais = por_fonte.get("oficial_fcc", 0)
     oficiais_com_ano = sum(i["questoes"] for i in anos
@@ -434,11 +462,16 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
         "oficiais_fcc": oficiais,
         "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),
         "disciplinas": _itens_contagem(cont_disc),
-        "assuntos": _contagens(db, owner, filtros, "assunto", preset=preset)[:500],
-        "bancas": _contagens(db, owner, filtros, "banca", preset=preset),
+        "assuntos": _contagens(db, owner, filtros, "assunto", preset=preset,
+                           ids_disciplina=ids_disciplina)[:500],
+        "bancas": _contagens(db, owner, filtros, "banca", preset=preset,
+                           ids_disciplina=ids_disciplina),
         "anos": anos,
-        "orgaos": _contagens(db, owner, filtros, "orgao", preset=preset),
-        "cargos": _contagens(db, owner, filtros, "cargo", preset=preset),
-        "niveis": _contagens(db, owner, filtros, "nivel", sempre=NIVEIS, preset=preset),
+        "orgaos": _contagens(db, owner, filtros, "orgao", preset=preset,
+                           ids_disciplina=ids_disciplina),
+        "cargos": _contagens(db, owner, filtros, "cargo", preset=preset,
+                           ids_disciplina=ids_disciplina),
+        "niveis": _contagens(db, owner, filtros, "nivel", sempre=NIVEIS,
+                           preset=preset, ids_disciplina=ids_disciplina),
         "fontes": fontes,
     }

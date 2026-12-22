@@ -4,7 +4,7 @@ import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
 import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
-import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, materiasDoConcurso, gradeSemanaConta, concursoValido, type Concurso } from "../lib/concurso";
+import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, materiasDoConcurso, gradeSemanaConta, concursoValido, disciplinaEditalDpe, type Concurso } from "../lib/concurso";
 import { frenteCurtaErro, versoCurtoErro } from "../lib/cartaoErro";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
 
@@ -551,10 +551,16 @@ function Planejamento(p:Props & {dias:number}){
     localStorage.setItem(`bancoiq_proximo_bloco_${p.dono}`,payload); }catch{} },
     [disciplinaHoje,p.dono]);
   // Peso real do bloco: questoes e erros da disciplina no seu banco.
+  // No preset DPE-PB o bloco de vulneraveis tem nome longo e as
+  // questoes estao classificadas nos subtemas: casar pelo bloco do
+  // edital (disciplinaEditalDpe), senao o Planejamento contava 0.
+  // Demais contas: nome exato, como antes.
   const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
   const pesoDe = (d:string)=>{
     const cache = pesoCache.get(d); if(cache) return cache;
-    const qs = p.questions.filter(q=>q.subject===d);
+    const qs = ehDpe
+      ? p.questions.filter(q=>disciplinaEditalDpe(q.subject)===disciplinaEditalDpe(d))
+      : p.questions.filter(q=>q.subject===d);
     const errosIds = new Set(p.history?.error_ids??[]);
     const erros = qs.filter(q=>errosIds.has(q.id)).length;
     const pct = p.questions.length ? Math.round(qs.length/p.questions.length*100) : 0;

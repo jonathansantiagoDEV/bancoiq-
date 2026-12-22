@@ -40,7 +40,9 @@ class Question(Base):
     source_question_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     subject: Mapped[str] = mapped_column(String(120), default="Não classificada")
     topic: Mapped[str] = mapped_column(String(160), default="Não classificado")
-    exam_board: Mapped[str] = mapped_column(String(80), default="FCC")
+    # Banca só quando informada: site é p/ qualquer concurso, sem
+    # presumir FCC (vazio = não informado, nunca inventado).
+    exam_board: Mapped[str] = mapped_column(String(80), default="")
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Metadados de prova (Fase 1): vazio = não informado, nunca inventado.
     orgao: Mapped[str] = mapped_column(String(160), default="", index=True)
