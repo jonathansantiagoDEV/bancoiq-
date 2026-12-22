@@ -114,7 +114,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }}
             placeholder="Buscar assunto ou disciplina" aria-label="Buscar assunto ou disciplina"
-            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
+            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
           {busca && <button onClick={() => { setBusca(""); setLimite(30); }}
             className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
             <X size={16} strokeWidth={1.8} /> Limpar</button>}

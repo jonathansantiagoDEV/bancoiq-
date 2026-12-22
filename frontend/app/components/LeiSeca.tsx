@@ -874,7 +874,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { cancelouRetomadaRef.current = true; setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); else setFiltroAtivo(""); textRef.current?.scrollTo({ top: 0 }); }}
             placeholder="Buscar artigo ou trecho…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
-            className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
+            className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-500" />
           {busca && <button type="button" aria-label="Limpar busca" onClick={() => { cancelouRetomadaRef.current = true; setBusca(""); setFiltroAtivo(""); }}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>}
         </label>

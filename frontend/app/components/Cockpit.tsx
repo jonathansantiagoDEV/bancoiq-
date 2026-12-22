@@ -420,7 +420,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
                       {(item.acao.itens || []).map((g) => (
                         <li key={g.id} className="flex items-center gap-2 text-sm">
                           <Highlighter size={14} className="shrink-0 text-amber-500" />
-                          <span className={`min-w-0 flex-1 break-words ${feitos.has(g.id) ? "text-slate-400 line-through" : "text-slate-700"}`}>
+                          <span className={`min-w-0 flex-1 break-words ${feitos.has(g.id) ? "text-slate-500 line-through" : "text-slate-700"}`}>
                             {g.titulo || "Grifo"}
                           </span>
                           {!feitos.has(g.id) &&

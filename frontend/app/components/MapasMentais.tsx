@@ -227,7 +227,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       </button>
       <div className="flex items-center justify-end gap-1 border-t border-slate-100 px-2 py-1">
         <button onClick={() => baixar(m)} title="Baixar original" aria-label={`Baixar ${tituloMapa(m)}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-blue-700"><Download size={16} strokeWidth={1.75} /></button>
-        <button onClick={() => setConfirmarExcluir(m)} title="Excluir mapa" aria-label={`Excluir ${tituloMapa(m)}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={16} strokeWidth={1.75} /></button>
+        <button onClick={() => setConfirmarExcluir(m)} title="Excluir mapa" aria-label={`Excluir ${tituloMapa(m)}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={16} strokeWidth={1.75} /></button>
       </div>
     </div>
   );

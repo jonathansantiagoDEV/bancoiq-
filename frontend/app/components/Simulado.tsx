@@ -69,7 +69,7 @@ const hms = (s: number) => {
 const tempoLegivel = (s: number | null) => s === null ? "—"
   : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min`
   : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}s`;
-const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais FCC"
+const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais da banca"
   : f === "inedita" ? "inéditas" : f === "material_john" ? "do seu material" : "sem etiqueta";
 
 // Contexto órfão: questão importada de prova em bloco ("considere o texto
@@ -568,6 +568,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 text-[15px] font-bold text-white hover:bg-violet-700 sm:w-auto sm:min-w-[240px] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
         <Play size={18} strokeWidth={1.8} /> {busy ? "Montando sua prova…" : "Iniciar simulado"}</button>
       <p className="mt-2.5 text-[13px] font-semibold leading-5 text-slate-700">Reserve as 3 horas de uma vez.</p>
+      <p className="mt-1 text-[13px] leading-5 text-slate-500">Formato padrão atual do Editalize (60 questões em 3 horas). Confira no edital do seu concurso se o formato oficial é esse.</p>
     </div>
 
     <div className={card}>
