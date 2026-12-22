@@ -7,7 +7,10 @@ import { useEffect } from "react";
 // hashchange, quando o React ja tinha trocado a pagina - foto antiga
 // e nova iguais, efeito invisivel no aparelho dele. Agora a entrada
 // da pagina nova e animada direto (WAAPI), perceptivel em qualquer
-// navegador: fade + slide na direcao do menu + blur leve, 640ms.
+// navegador. v17.22q (John: "engessada, pesada"): leve de verdade -
+// 200ms, fade curto + deslize de 8px na direcao do menu, sem blur,
+// sem escala e sem sumir por completo; so opacity/transform, que o
+// navegador compoe sem repintar a pagina.
 // Nao intercepta clique nem muda rota. Sem efeito com
 // prefers-reduced-motion.
 const ORDEM = [
@@ -43,13 +46,12 @@ export default function TransicaoPaginas() {
       animacao = conteudo.animate(
         [
           {
-            opacity: 0,
-            transform: `translateX(${direcao * 56}px) translateY(18px) scale(.985)`,
-            filter: "blur(10px)",
+            opacity: 0.35,
+            transform: `translateX(${direcao * 8}px)`,
           },
-          { opacity: 1, transform: "none", filter: "blur(0)" },
+          { opacity: 1, transform: "none" },
         ],
-        { duration: 560, easing: "cubic-bezier(.22,1,.36,1)" },
+        { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" },
       );
     };
 
@@ -61,9 +63,7 @@ export default function TransicaoPaginas() {
       const direcao = iAntes >= 0 && iNova >= 0 && iNova < iAntes ? -1 : 1;
       anterior = nova;
       if (!document.querySelector("main.app-shell")) return;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => entrar(direcao)),
-      );
+      requestAnimationFrame(() => entrar(direcao));
     };
 
     // O menu usa history.pushState (nao dispara hashchange): observa
