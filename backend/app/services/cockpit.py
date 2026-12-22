@@ -131,23 +131,24 @@ def _owners(db, dono):
     return _banco.owners_visiveis(db, dono)
 INTERVALOS = revisao_svc.INTERVALOS
 
-# Disciplina do edital -> leis relacionadas no catálogo da lei seca.
-LEIS_POR_DISCIPLINA = {
-    "Legislação da Defensoria": ["cf88", "lc80-1994", "ec45-2004", "ec80-2014",
-                                  "cepb", "lc205-2024-pb", "lc58-2003-pb"],
-    "Conhecimentos Jurídicos e Institucionais": ["cf88", "lc80-1994"],
-    "Administração Pública Aplicada às Defensorias": ["lai", "lgpd", "l13460"],
-    "Administração Pública aplicada às Defensorias": ["lai", "lgpd", "l13460"],
-    "Direito do Consumidor": ["cdc"],
-    "Direito Constitucional": ["cf88-b"],
-    "Direito Administrativo": ["l14133", "l8429", "cf88-b"],
-    "Direitos Humanos": ["d678", "cf88-b"],
-    "Direito da Criança e do Adolescente": ["eca", "sinase"],
-    "Direito do Idoso": ["idoso", "pni"],
-    "Direito da Pessoa com Deficiência": ["epd", "l7853"],
-    "Direito da Mulher": ["mdp", "l12845"],
-    "Direito da Pessoa em Situação de Rua": ["d7053"],
+# Disciplina do edital -> leis relacionadas: DERIVADO do catálogo da lei
+# seca (fonte única). Lista fixa aqui já deixou lei nova de fora (9.784,
+# DUDH, PIDCP, Convenção PcD entraram no catálogo e não apareciam no
+# tópico). Lei nova no catálogo entra sozinha na disciplina dela.
+_LEIS_EXTRAS = {  # cruzadas, fora do grupo da disciplina no catálogo
+    "Direito Administrativo": ["cf88-b"],
+    "Direitos Humanos": ["cf88-b"],
 }
+LEIS_POR_DISCIPLINA: dict[str, list[str]] = {}
+for _grupo in lei_seca.CATALOG:
+    _chaves = LEIS_POR_DISCIPLINA.setdefault(_grupo["subject"], [])
+    for _lei in _grupo["topics"]:
+        if _lei["key"] not in _chaves:
+            _chaves.append(_lei["key"])
+for _disc, _extras in _LEIS_EXTRAS.items():
+    for _key in _extras:
+        if _key not in LEIS_POR_DISCIPLINA.setdefault(_disc, []):
+            LEIS_POR_DISCIPLINA[_disc].append(_key)
 
 # Matéria principal do cronograma semanal aceito por John (seg=0).
 CRONOGRAMA_SEMANA = {
@@ -387,9 +388,56 @@ def listar_topicos(db: Session, dono: str, agora=None, preset: str | None = None
     return {"topicos": lista, "disciplinas": disciplinas, "resumo": resumo}
 
 
-def _leis_da_disciplina(disciplina: str) -> list[dict]:
+# Apelidos p/ lei do tópico vir primeiro mesmo sem número no nome.
+_APELIDOS_LEI = {
+    "l9784": ("processo administrativo",), "l8429": ("improbidade",),
+    "l14133": ("licitac", "contratos administrativos"),
+    "mdp": ("maria da penha",), "eca": (" eca", "(eca", "crianca e do adolescente"),
+    "sinase": ("sinase",), "cdc": ("consumidor", "cdc"),
+    "lgpd": ("lgpd", "protecao de dados"), "lai": ("acesso a informacao", " lai"),
+    "l13460": ("usuario do servico publico", "ouvidoria"),
+    "epd": ("lbi", "estatuto da pessoa com deficiencia", "inclusao"),
+    "idoso": ("estatuto da pessoa idosa", "estatuto do idoso"),
+    "pni": ("politica nacional do idoso",),
+    "d7053": ("situacao de rua",), "l12845": ("violencia sexual",),
+    "d678": ("pacto de sao jose", "convencao americana"),
+    "dudh": ("declaracao universal",), "d592": ("pidcp", "direitos civis e politicos"),
+    "d6949": ("convencao sobre os direitos das pessoas com deficiencia",),
+    "lc80-1994": ("lei organica nacional da defensoria", "lc 80"),
+    "cf88": ("constituicao federal",), "cf88-b": ("constituicao federal",),
+}
+
+
+def _leis_da_disciplina(disciplina: str, topico: str = "") -> list[dict]:
+    # disciplina casa sem acento/caixa ("aplicada" x "Aplicada")
+    alvo = _sem_acento(disciplina)
+    chaves: list[str] = []
+    for disc, keys in LEIS_POR_DISCIPLINA.items():
+        if _sem_acento(disc) == alvo:
+            chaves = list(keys)
+            break
+    # Lei citada no nome do tópico ("Processo administrativo (Lei
+    # 9.784/1999)") vem primeiro — e entra mesmo se for de outro grupo
+    # do catálogo: tópico nunca fica sem a própria lei.
+    texto = _sem_acento(topico)
+    numeros = {n.replace(".", "") for n in
+               re.findall(r"\d{1,3}(?:\.\d{3})+(?:/\d{2,4})?|\d{3,5}/\d{2,4}", topico or "")}
+    numeros = {n.split("/")[0] for n in numeros}
+    citadas = []
+    for grupo in lei_seca.CATALOG:
+        for entrada in grupo["topics"]:
+            titulo = _sem_acento(entrada["title"])
+            nums_titulo = {n.replace(".", "").split("/")[0] for n in
+                           re.findall(r"\d{1,3}(?:\.\d{3})+(?:/\d{2,4})?|\d{3,5}/\d{2,4}",
+                                      entrada["title"])}
+            apelidos = _APELIDOS_LEI.get(entrada["key"], ())
+            if (numeros & nums_titulo) or any(a in texto for a in apelidos) or (
+                    len(texto) >= 12 and texto in titulo):
+                if entrada["key"] not in citadas:
+                    citadas.append(entrada["key"])
+    ordenadas = citadas + [k for k in chaves if k not in citadas]
     leis = []
-    for key in LEIS_POR_DISCIPLINA.get(disciplina, []):
+    for key in ordenadas:
         entrada = lei_seca.find_entry(key)
         if entrada:
             leis.append({"key": key, "titulo": entrada["title"]})
@@ -475,7 +523,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         **_topico_out(t, agora),
         "sessao_ids": sessao_ids,
         "erros_ids": erros_ids[:20],
-        "leis": _leis_da_disciplina(disciplina),
+        "leis": _leis_da_disciplina(disciplina, topico),
         "anotacoes": anotacoes,
         "mapas": mapas,
         "erros_recentes": erros_recentes,
