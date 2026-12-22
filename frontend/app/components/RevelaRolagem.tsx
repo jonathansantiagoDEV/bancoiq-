@@ -43,6 +43,8 @@ export default function RevelaRolagem() {
         // Fora: landing (ja tem reveal proprio), leitura da lei, modais,
         // cronometro/bolinha e qualquer coisa fixa ou grudada.
         if (el.closest(".landing, .lei-leitura, [role='dialog'], dialog")) return;
+        // Aninhado dentro de quem ja vai revelar: nao revela em dobro.
+        if (el.parentElement?.closest(".revela-rolagem")) return;
         if (el.className && typeof el.className === "string" &&
             /cronometro|bola-/.test(el.className)) return;
         const estilo = window.getComputedStyle(el);
@@ -65,6 +67,28 @@ export default function RevelaRolagem() {
       if (!agendado) agendado = window.setTimeout(varrer, 120);
     };
 
+    // Teclado: foco nunca cai em cartao ainda invisivel.
+    const aoFocar = (evento: FocusEvent) => {
+      const alvo = evento.target as HTMLElement | null;
+      const cartao = alvo?.closest?.(".revela-rolagem:not(.visivel)") as HTMLElement | null;
+      if (!cartao) return;
+      cartao.style.transitionDelay = "";
+      cartao.classList.add("visivel");
+      observador.unobserve(cartao);
+    };
+    document.addEventListener("focusin", aoFocar);
+
+    // Imprimir: cartão abaixo da dobra ainda invisível não pode sair
+    // em branco no papel/PDF — revela tudo antes de imprimir.
+    const aoImprimir = () => {
+      document.querySelectorAll<HTMLElement>(".revela-rolagem:not(.visivel)").forEach((el) => {
+        el.style.transitionDelay = "";
+        el.classList.add("visivel");
+        observador.unobserve(el);
+      });
+    };
+    window.addEventListener("beforeprint", aoImprimir);
+
     varrer();
     const mutacoes = new MutationObserver(agendar);
     mutacoes.observe(document.body, { childList: true, subtree: true });
@@ -72,6 +96,8 @@ export default function RevelaRolagem() {
     return () => {
       mutacoes.disconnect();
       observador.disconnect();
+      document.removeEventListener("focusin", aoFocar);
+      window.removeEventListener("beforeprint", aoImprimir);
       window.removeEventListener("hashchange", agendar);
       if (agendado) window.clearTimeout(agendado);
     };

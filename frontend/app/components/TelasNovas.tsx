@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
@@ -73,8 +73,16 @@ function Premium({children}:{children:React.ReactNode}){
   return <div className="tn-premium"><style>{TN_CSS}</style>{children}</div>;
 }
 function useLocal<T>(chave:string, inicial:T){
-  const [valor,setValor] = useState<T>(()=>{ try{ const v=typeof window!=="undefined"?localStorage.getItem(chave):null; return v?JSON.parse(v):inicial; }catch{ return inicial; } });
-  useEffect(()=>{ const ler=()=>{ try{ const v=localStorage.getItem(chave); setValor(v?JSON.parse(v):inicial); }catch{ setValor(inicial); } };
+  const formaOk=(v:any):boolean=>{
+    if(Array.isArray(inicial)) return Array.isArray(v);
+    if(inicial===null) return v===null||(typeof v==="object"&&!Array.isArray(v));
+    if(typeof inicial==="object") return !!v&&typeof v==="object"&&!Array.isArray(v);
+    if(typeof inicial==="number") return typeof v==="number"&&Number.isFinite(v);
+    return typeof v===typeof inicial; };
+  const lerSalvo=():T=>{ try{ const v=typeof window!=="undefined"?localStorage.getItem(chave):null;
+    if(!v) return inicial; const j=JSON.parse(v); return formaOk(j)?j:inicial; }catch{ return inicial; } };
+  const [valor,setValor] = useState<T>(lerSalvo);
+  useEffect(()=>{ const ler=()=>setValor(lerSalvo());
     ler();
     const aoMudar=(e:Event)=>{ const d=(e as CustomEvent).detail;
       if(e.type==="storage" && (e as StorageEvent).key!==chave) return;
@@ -90,28 +98,36 @@ function useLocal<T>(chave:string, inicial:T){
   return [valor,salvar] as const;
 }
 const plural = (n: number, sing: string, plur: string) => n === 1 ? sing : plur;
-const fmtNum = (n: number) => n.toLocaleString("pt-BR");
+/** Contagem vinda de API/local: inteiro >= 0, nunca NaN/negativo/fração. */
+const contagemOk = (v: unknown) => typeof v === "number" && Number.isFinite(v)
+  ? Math.max(0, Math.floor(v)) : 0;
+const fmtNum = (n: number) => contagemOk(n).toLocaleString("pt-BR");
 /** Percentual único em todas as telas: abaixo de 1% é sempre "<1%"
  *  (nunca "0,5%" num lugar e "1%" em outro para o mesmo valor);
  *  de 1% para cima, inteiro arredondado. */
 const fmtPct = (v: number) => !Number.isFinite(v) || v <= 0 ? "0%"
-  : v < 1 ? "<1%" : `${Math.round(v)}%`;
+  : v < 1 ? "<1%" : `${Math.min(100, Math.round(v))}%`;
 /** Só a primeira letra maiúscula (pt-BR: "17 de dezembro de 2026",
  *  nunca "17 de Dezembro De 2026" do capitalize palavra a palavra). */
 const maiusculaInicial = (v: string) => v ? v.charAt(0).toUpperCase() + v.slice(1) : v;
 const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-const nomeArquivoLimpo = (nome: string) => {
-  const semExt = (nome || "Arquivo importado").replace(/\.[a-z0-9]{2,5}$/i, "");
+const nomeArquivoLimpo = (nome: unknown) => {
+  const bruto = typeof nome === "string" || typeof nome === "number" ? String(nome).trim() : "";
+  const semExt = (bruto || "Arquivo importado").replace(/\.[a-z0-9]{2,5}$/i, "");
   const limpo = semExt
     .replace(/\b(gemini|chatgpt|generated|download|copy|copia|final|v\d+)\b/gi, " ")
     .replace(/\b[0-9a-f]{12,}\b/gi, " ")
     .replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : "Arquivo importado";
 };
-const rotuloAssunto = (v: string) =>
-  /não classificado|a classificar|sem classifica/i.test(v || "") ? "Assuntos a classificar" : v;
+const rotuloAssunto = (v: unknown) => {
+  const limpo = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  return !limpo || /não classificado|a classificar|sem classifica|sem assunto|sem disciplina/i.test(limpo)
+    ? "Assuntos a classificar" : limpo;
+};
 function Kpi({ rotulo, valor, dica }: { rotulo: string; valor: string | number | null; dica?: string }) {
   const vazio = valor === null || valor === undefined
+    || (typeof valor === "number" && !Number.isFinite(valor))
     || (typeof valor === "string" && /^(sem dados|sem respostas|sem registro|carregando)$/i.test(valor.trim()));
   const longo = typeof valor === "string" && valor.length > 7;
   return <div className={`${card} flex h-full flex-col justify-center gap-1 !p-4`}>
@@ -123,8 +139,20 @@ function Kpi({ rotulo, valor, dica }: { rotulo: string; valor: string | number |
 function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legenda }:
   { selecionado: string; onSelecionar: (iso: string) => void;
     contagens?: Record<string, number>; destaque?: string; legenda?: string }) {
-  const base = selecionado ? new Date(selecionado + "T12:00:00") : new Date();
+  const diaOk = (iso: string) => /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    && isoDia(new Date(iso + "T12:00:00")) === iso;
+  const selOk = selecionado && diaOk(selecionado) ? selecionado : "";
+  const base = selOk ? new Date(selOk + "T12:00:00") : new Date();
   const [cursor, setCursor] = useState(() => new Date(base.getFullYear(), base.getMonth(), 1));
+  // Dia selecionado fora do calendario (ex.: "Ver a mais antiga",
+  // tarefa de outro mes): o calendario acompanha, senao o dia some
+  // da vista e parece que nada foi selecionado.
+  useEffect(() => {
+    if (!selOk) return;
+    const d = new Date(selOk + "T12:00:00");
+    setCursor(c => c.getFullYear() === d.getFullYear() && c.getMonth() === d.getMonth()
+      ? c : new Date(d.getFullYear(), d.getMonth(), 1));
+  }, [selOk]);
   const ano = cursor.getFullYear(), mes = cursor.getMonth();
   const primeiro = new Date(ano, mes, 1).getDay(), totalDias = new Date(ano, mes + 1, 0).getDate();
   const hoje = isoDia(new Date());
@@ -133,26 +161,26 @@ function Calendario({ selecionado, onSelecionar, contagens = {}, destaque, legen
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 font-bold text-slate-900">
         <CalendarDays size={18} className="shrink-0 text-violet-700" />
-        <span>{maiusculaInicial(cursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }))}</span>
+        <span aria-live="polite">{maiusculaInicial(cursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }))}</span>
       </div>
       <div className="flex items-center gap-1">
-        <button onClick={() => mover(-1)} aria-label="Mês anterior" className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 text-slate-700 hover:bg-violet-50"><ChevronLeft size={16} /></button>
-        <button onClick={() => { const h = new Date(); setCursor(new Date(h.getFullYear(), h.getMonth(), 1)); onSelecionar(hoje); }}
+        <button type="button" onClick={() => mover(-1)} aria-label="Mês anterior" className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 text-slate-700 hover:bg-violet-50"><ChevronLeft size={16} /></button>
+        <button type="button" onClick={() => { const h = new Date(); setCursor(new Date(h.getFullYear(), h.getMonth(), 1)); onSelecionar(hoje); }}
           className="min-h-[44px] rounded-full border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">Hoje</button>
-        <button onClick={() => mover(1)} aria-label="Próximo mês" className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 text-slate-700 hover:bg-violet-50"><ChevronRight size={16} /></button>
+        <button type="button" onClick={() => mover(1)} aria-label="Próximo mês" className="grid h-11 w-11 place-items-center rounded-full border border-slate-300 text-slate-700 hover:bg-violet-50"><ChevronRight size={16} /></button>
       </div>
     </div>
     <div className="mt-3 grid grid-cols-7 gap-1 text-center text-xs">
-      {["D","S","T","Q","Q","S","S"].map((d,i) => <div key={i} className="py-1 font-bold text-slate-600">{d}</div>)}
+      {["D","S","T","Q","Q","S","S"].map((d,i) => <div key={i} aria-hidden="true" className="py-1 font-bold text-slate-600">{d}</div>)}
       {Array.from({ length: primeiro }).map((_,i) => <div key={`v${i}`} />)}
       {Array.from({ length: totalDias }).map((_,i) => {
         const iso = isoDia(new Date(ano, mes, i + 1));
-        const n = contagens[iso] ?? 0;
-        return <button key={iso} onClick={() => onSelecionar(iso)} aria-pressed={selecionado === iso}
-          aria-label={`${i+1} de ${cursor.toLocaleDateString("pt-BR",{month:"long"})}${n ? `, ${n} ${plural(n,"item","itens")}` : ""}${iso === destaque ? ", dia da prova" : ""}`}
-          className={`relative min-h-[44px] rounded-full py-1.5 font-medium transition ${selecionado === iso ? "bg-violet-700 font-bold text-white" : iso === hoje ? "bg-violet-100 font-bold text-violet-900" : iso === destaque ? "bg-red-100 font-bold text-red-800" : "text-slate-700 hover:bg-violet-50"}`}>
+        const n = contagemOk(contagens[iso]);
+        return <button type="button" key={iso} onClick={() => onSelecionar(iso)} aria-pressed={selOk === iso}
+          aria-label={`${i+1} de ${cursor.toLocaleDateString("pt-BR",{month:"long"})} de ${ano}${iso === hoje ? ", hoje" : ""}${n ? `, ${n} ${plural(n,"item","itens")}` : ""}${iso === destaque ? ", dia da prova" : ""}`}
+          className={`relative min-h-[44px] rounded-full py-1.5 font-medium transition ${selOk === iso ? "bg-violet-700 font-bold text-white" : iso === hoje ? "bg-violet-100 font-bold text-violet-900" : iso === destaque ? "bg-red-100 font-bold text-red-800" : "text-slate-700 hover:bg-violet-50"}`}>
           {i + 1}
-          {n > 0 && <span className={`absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${selecionado === iso ? "bg-white" : "bg-violet-600"}`} />}
+          {n > 0 && <span className={`absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${selOk === iso ? "bg-white" : "bg-violet-600"}`} />}
         </button>;
       })}
     </div>
@@ -165,11 +193,20 @@ export default function TelasNovas(p:Props){
   const [revisao,setRevisao] = useState<any>(null);
   const [simulados,setSimulados] = useState<any[]|null>(null);
   useEffect(()=>{
+    let vivo = true;
+    // Troca de conta/dono: nao mostra revisao/simulado da conta anterior
+    // nem aceita resposta atrasada dela sobrescrevendo a atual.
+    setRevisao(null); setSimulados(null);
     const h = p.authToken ? {Authorization:`Bearer ${p.authToken}`} : undefined;
-    fetch(p.urlComAluno(`${p.api}/revisao/hoje`),{headers:h}).then(r=>r.ok?r.json():null).then(setRevisao).catch(()=>{});
+    fetch(p.urlComAluno(`${p.api}/revisao/hoje`),{headers:h}).then(r=>r.ok?r.json():null)
+      .then(d=>{ if(vivo) setRevisao(d && typeof d==="object" && !Array.isArray(d) ? d : null); })
+      .catch(()=>{});
     fetch(p.urlComAluno(`${p.api}/simulados/historico`),{headers:h}).then(r=>r.ok?r.json():null)
-      .then(d=>setSimulados(d?.simulados??[])).catch(()=>setSimulados([]));
-  },[p.api,p.authToken]); // eslint-disable-line
+      .then(d=>{ if(vivo) setSimulados(Array.isArray(d?.simulados)
+        ? d.simulados.filter((x:any)=>x && typeof x==="object") : []); })
+      .catch(()=>{ if(vivo) setSimulados([]); });
+    return ()=>{ vivo=false; };
+  },[p.api,p.authToken,p.dono]); // eslint-disable-line
   // Fonte única Objetivos = Disciplinas: /cockpit/topicos, denominador
   // resumo.total_topicos e praticados resumo.total_topicos_praticados
   // (fallback: filtrar !a_classificar). Personalizado local NÃO entra
@@ -197,31 +234,34 @@ export default function TelasNovas(p:Props){
         const materias = !preset ? (p.concurso?.materias ?? []).filter(Boolean) : [];
         const disc = materias.length
           ? todasDisc.filter((d:any)=>materias.includes(d.disciplina)) : todasDisc;
-        setTopicosCockpit(materias.length ? {
-          total: disc.reduce((n:number,d:any)=>n+(d.topicos??0),0),
-          praticados: disc.reduce((n:number,d:any)=>n+(d.topicos_com_pratica??0),0),
-          disciplinas: disc,
-        } : {
-          total: typeof j?.resumo?.total_topicos==="number"
-            ? j.resumo.total_topicos : classif.length,
-          praticados: typeof j?.resumo?.total_topicos_praticados==="number"
-            ? j.resumo.total_topicos_praticados
-            : classif.filter(t=>(t.tentativas??0)>0).length,
-          disciplinas: disc,
-        });
+        const totalTop = materias.length
+          ? disc.reduce((n:number,d:any)=>n+contagemOk(d?.topicos),0)
+          : typeof j?.resumo?.total_topicos==="number"
+            ? contagemOk(j.resumo.total_topicos) : classif.length;
+        const praticTop = materias.length
+          ? disc.reduce((n:number,d:any)=>n+contagemOk(d?.topicos_com_pratica),0)
+          : typeof j?.resumo?.total_topicos_praticados==="number"
+            ? contagemOk(j.resumo.total_topicos_praticados)
+            : classif.filter(t=>contagemOk(t?.tentativas)>0).length;
+        setTopicosCockpit({ total: totalTop,
+          praticados: Math.min(totalTop, praticTop), disciplinas: disc });
         setTopicosErro(false);
       })
       .catch(()=>{ if(vivo) setTopicosErro(true); });
     return ()=>{ vivo=false; };
   },[p.tela,p.api,p.authToken,preset,(p.concurso?.materias??[]).join("|")]); // eslint-disable-line
   const dias = diasAteProva(p.concurso);
-  const tentativas = p.stats?.attempts ?? 0;
-  const acerto = tentativas ? Math.round((p.stats.correct/tentativas)*100) : null;
+  const tentativas = contagemOk(p.stats?.attempts);
+  const certas = Math.min(tentativas, contagemOk(p.stats?.correct));
+  const acerto = tentativas ? Math.round((certas/tentativas)*100) : null;
   // Sem resposta do cockpit ainda: null (carregando/erro), nunca um
   // numero local divergente piscando na tela.
   const topicos = topicosCockpit?.total ?? null;
   const topicosPraticados = topicosCockpit?.praticados ?? null;
-  const ultimoSimulado = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
+  const ultimoBruto = simulados?.find((s:any)=>s.status!=="em_andamento") ?? simulados?.[0];
+  const ultimoSimulado = ultimoBruto ? { ...ultimoBruto,
+    nota: typeof ultimoBruto.nota==="number" && Number.isFinite(ultimoBruto.nota)
+      ? Math.min(100, Math.max(0, ultimoBruto.nota)) : null } : ultimoBruto;
 
   if(p.tela==="objetivos") return <Premium><Objetivos {...p} dias={dias} tentativas={tentativas} acerto={acerto}
     topicos={topicos} topicosPraticados={topicosPraticados} topicosErro={topicosErro}
@@ -249,24 +289,26 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
   // porDisciplina vem de disciplinas[] da MESMA resposta do cockpit
   // (fonte única; fora-do-edital já filtrado no preset DPE-PB)
   const porDisciplina = useMemo(()=> (p.disciplinasCockpit ?? []).map((d:any)=>({
-      disciplina: rotuloAssunto(d.disciplina), total: d.questoes ?? 0,
-      respondidas: d.respondidas ?? 0, erros: d.erros ?? 0 }))
+      disciplina: rotuloAssunto(d?.disciplina), total: contagemOk(d?.questoes),
+      respondidas: contagemOk(d?.respondidas), erros: contagemOk(d?.erros) }))
     .sort((a,b)=>b.erros-a.erros||b.total-a.total),[p.disciplinasCockpit]);
   const revisarAgora = ()=>{ const ids=p.history?.error_ids??[];
     if(ids.length) p.revisarQuestoes(ids,"Revisão de hoje — seus erros"); else p.ir("revisoes"); };
   const [texto,setTexto] = useState("");
-  const cobertura = p.topicos && p.topicosPraticados!==null ? p.topicosPraticados/p.topicos*100 : 0;
+  const cobertura = p.topicos && p.topicosPraticados!==null ? Math.min(100,p.topicosPraticados/p.topicos*100) : 0;
   const coberturaTxt = fmtPct(cobertura);
   const R=54, C=2*Math.PI*R;
   const metricas:[string,string,string][] = [
-    ["Tentativas respondidas", String(p.tentativas), p.tentativas?"contando repetições":"comece pela fila de hoje"],
+    ["Tentativas respondidas", fmtNum(p.tentativas), p.tentativas?"contando repetições":"comece pela fila de hoje"],
     ["Taxa de acerto", p.acerto!==null?`${p.acerto}%`:"sem respostas", p.acerto!==null?"sobre as tentativas":"nasce da primeira questão"],
     ["Tópicos praticados",
       p.topicos===null || !p.topicos ? "—" : `${p.topicosPraticados??0}/${p.topicos}`,
       p.topicos===null ? (p.topicosErro?"não consegui conferir agora":"conferindo tópicos…")
         : p.topicos?"com questões respondidas":"acervo ainda sem tópicos classificados"],
-    ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`:p.ultimoSimulado?"em andamento":"nenhum",
-      p.ultimoSimulado?"nota ponderada da prova":"faça o primeiro para ter termômetro"],
+    ["Último simulado", p.ultimoSimulado?.nota!=null?`${p.ultimoSimulado.nota}/100`
+        :p.ultimoSimulado?(p.ultimoSimulado.status==="em_andamento"?"em andamento":"sem nota"):"nenhum",
+      p.ultimoSimulado?.nota!=null?"nota ponderada da prova"
+        :p.ultimoSimulado?"termine para gerar a nota":"faça o primeiro para ter termômetro"],
   ];
   const adicionar = ()=>{ const t=texto.trim(); if(!t) return;
     setExtras(x=>[...x,{id:Date.now(),texto:t,feito:false}]); setTexto(""); setNovoAberto(false); };
@@ -310,9 +352,9 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         </div>
         <div className="flex shrink-0 items-center gap-5">
           {p.concurso?.dataProva ? <div className="text-center">
-            <div className="text-[40px] font-bold leading-none tabular-nums text-slate-900">{p.dias}</div>
+            <div className="text-[40px] font-bold leading-none tabular-nums text-slate-900">{Math.max(0,p.dias)}</div>
             <div className="mt-1.5 text-xs font-semibold text-slate-500">
-              {p.dias===1?"dia até a prova":"dias até a prova"}</div>
+              {p.dias<0?"a prova já passou":p.dias===0?"prova hoje":p.dias===1?"dia até a prova":"dias até a prova"}</div>
           </div> : <div className="max-w-[180px] text-center">
             <div className="text-[22px] font-extrabold leading-tight text-slate-900">Sem data definida</div>
             <div className="mt-1.5 text-xs font-semibold leading-5 text-slate-500">configure a data da prova no seu concurso e a contagem aparece aqui</div>
@@ -382,7 +424,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         {objetivoExcluido && <p role="status" className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
           Objetivo excluído.
           <button onClick={()=>{setExtras(xs=>[...xs,objetivoExcluido]);setObjetivoExcluido(null);}}
-            className="font-bold text-violet-700 underline">Desfazer</button></p>}
+            className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Desfazer</button></p>}
       </div>
     </div>
     <div className="grid gap-3 lg:grid-cols-3">
@@ -405,14 +447,14 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
               <li key={d.disciplina}><div className="flex justify-between gap-2 text-xs">
                 <span className="min-w-0 break-words font-semibold text-slate-700">{d.disciplina}</span>
                 <span className="shrink-0 tabular-nums text-slate-500">{d.respondidas}/{d.total}</span></div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></li>)}</ul>
           : <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.concurso?.materias?.length && !p.concurso?.preset) ? "Nenhuma matéria do seu edital tem questões no acervo ainda. Importe um PDF ou abra Resolver." : "Acervo vazio. Importe um PDF ou abra Resolver."}</p>}
         <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${fmtNum(porDisciplina.reduce((n,d)=>n+d.total,0))} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} ${(p.concurso?.materias?.length && !p.concurso?.preset) ? "nas matérias do seu edital" : "no acervo"} · mesma fonte de Disciplinas.`}</p></div>
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
           {p.concurso?.dataProva ? <>
-          <li><b>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</b> até a prova.</li>
+          {p.dias<0 ? <li><b>A prova já passou.</b> Atualize a data no seu concurso para a contagem voltar.</li> : p.dias===0 ? <li><b>Prova hoje.</b> Revisão leve e descanso.</li> : <li><b>{semanasInteiras} {plural(semanasInteiras,"semana","semanas")}{diasResto?` e ${diasResto} ${plural(diasResto,"dia","dias")}`:""}</b> até a prova.</li>}
           </>
           : <li>Data da prova não definida.</li>}
           <li>Blocos curtos com descanso ajudam a manter a constância até lá.</li>
@@ -424,16 +466,19 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
 
 
 function Planejamento(p:Props & {dias:number}){
-  const [formato,setFormato] = useLocal<"ciclo"|"semana"|"dia">(`bancoiq_plano_formato_${p.dono}`,"ciclo");
+  const [formatoSalvo,setFormato] = useLocal<string>(`bancoiq_plano_formato_${p.dono}`,"ciclo");
+  const formato = formatoSalvo==="semana"||formatoSalvo==="dia" ? formatoSalvo : "ciclo";
   const [feitos,setFeitos] = useLocal<number[]>(`bancoiq_plano_feitos_${p.dono}`,[]);
   const [metas,setMetas] = useLocal(`bancoiq_plano_metas_${p.dono}`,{horas:0,dias:0,horasDia:0,questoes:0,reservarRevisoes:false,portuguesDiario:false});
   // Meta so existe se a pessoa definiu: nada de 18h/6 dias/200 questoes
   // presumidos p/ conta nova. Metas ja salvas (ex.: 18h em 6 dias) seguem
   // valendo, com horas/dia derivadas do que foi salvo.
-  const diasEstudo = Math.min(7,Math.max(0,Math.round((metas as any).dias ?? 0)));
-  const horasDia = Number((metas as any).horasDia) > 0 ? Number((metas as any).horasDia)
-    : diasEstudo>0 && Number((metas as any).horas)>0 ? Number((metas as any).horas)/diasEstudo : 0;
+  const numMeta = (v:unknown)=>{ const n=Number(v); return Number.isFinite(n)&&n>0?n:0; };
+  const diasEstudo = Math.min(7,Math.round(numMeta((metas as any).dias)));
+  const horasDia = Math.min(24, numMeta((metas as any).horasDia) || (diasEstudo>0 ? numMeta((metas as any).horas)/diasEstudo : 0));
   const metaHoras = diasEstudo*horasDia;
+  const fmtHoras = (h:number)=>String(Number(h.toFixed(2))).replace(".",",");
+  const metaQuestoes = Math.min(2000,Math.max(0,Math.round(Number(metas.questoes)||0)));
   // Cronograma só das matérias cadastradas nesta conta. Sem cadastro,
   // nada de cair nas disciplinas do acervo (era o cronograma igual
   // entre contas). Preset antigo salvo segue com as matérias dele.
@@ -444,16 +489,16 @@ function Planejamento(p:Props & {dias:number}){
   const hojeD = new Date(); const seg = new Date(hojeD); seg.setDate(hojeD.getDate()-((hojeD.getDay()+6)%7));
   const chaveSemana = isoDia(seg);
   const [logSessoes] = useLocal<Record<string,number>>(`bancoiq_sessoes_log_${p.dono}`,{});
-  const minutosSemana = Object.entries(logSessoes).filter(([d])=>d>=chaveSemana&&d<=isoDia(hojeD)).reduce((n,[,v])=>n+(Number(v)||0),0);
+  const minutosSemana = Object.entries(logSessoes).filter(([d])=>d>=chaveSemana&&d<=isoDia(hojeD)).reduce((n,[,v])=>n+contagemOk(v),0);
   const [baseSemana,setBaseSemana] = useLocal<{semana:string;tentativas:number}|null>(`bancoiq_plano_base_${p.dono}`,null);
   useEffect(()=>{ if(p.stats && (!baseSemana || baseSemana.semana!==chaveSemana))
     setBaseSemana({semana:chaveSemana,tentativas:p.stats.attempts??0}); },[p.stats,chaveSemana]); // eslint-disable-line
   // Fonte única: servidor conta pela data real (seg-dom Fortaleza),
   // igual Estatísticas. Base local só como reserva p/ servidor antigo.
-  const questoesSemana = typeof p.history?.tentativas_semana==="number"
-    ? p.history.tentativas_semana
+  const questoesSemana = typeof p.history?.tentativas_semana==="number" && Number.isFinite(p.history.tentativas_semana)
+    ? contagemOk(p.history.tentativas_semana)
     : baseSemana?.semana===chaveSemana && p.stats
-    ? Math.max(0,(p.stats.attempts??0)-baseSemana.tentativas) : 0;
+    ? Math.max(0,contagemOk(p.stats.attempts)-contagemOk(baseSemana.tentativas)) : 0;
   // Mesma sequência seg→dom da disciplinaDoDia da page (fonte única
   // ideal é a prop proximoBloco/disciplinaDoDia, ainda não passada).
   // Grade = semana real do cronograma oficial (principal de cada dia).
@@ -467,8 +512,10 @@ function Planejamento(p:Props & {dias:number}){
   const [gradeSalva,setGrade] = useLocal<string[]>(`bancoiq_plano_grade_${p.dono}`,gradePadrao);
   // Trocar de concurso não herda grade do edital anterior: se nenhuma
   // matéria salva pertence ao edital atual, usa a grade dele.
-  const grade = ehDpe ? gradeSalva
-    : (Array.isArray(gradeSalva) && gradeSalva.length===7 && materiasConta.length
+  const gradeOk = Array.isArray(gradeSalva) && gradeSalva.length===7
+    && gradeSalva.every(d=>typeof d==="string" && d.trim());
+  const grade = ehDpe ? (gradeOk ? gradeSalva : gradePadrao)
+    : (gradeOk && materiasConta.length
        && gradeSalva.every(d=>materiasConta.includes(d))) ? gradeSalva : gradePadrao;
   const diasSemana = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
   const hojeIdx = (hojeD.getDay()+6)%7;
@@ -518,7 +565,7 @@ function Planejamento(p:Props & {dias:number}){
     </div>;
   }
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}.</p></div>
+    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias<0?"A prova já passou":p.dias===0?"Prova hoje":p.dias===1?"Falta 1 dia para a prova":`Faltam ${p.dias} dias para a prova`}.</b> </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}.</p></div>
     <div className="grid gap-3 min-[900px]:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} type="button" aria-pressed={formato===id} onClick={()=>setFormato(id)}
         className={`!flex !flex-col !items-stretch !justify-start rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -531,7 +578,7 @@ function Planejamento(p:Props & {dias:number}){
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><div className="font-bold">Fila de blocos · tempo pelo peso da disciplina</div>
         <p className="mt-0.5 text-xs text-slate-500">Concluir avança a fila.</p></div>
-        <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
+        <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
         Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""}.
         {ehDpe ? <> Próximo bloco principal de <b>75 min</b>, dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).</>
@@ -553,7 +600,7 @@ function Planejamento(p:Props & {dias:number}){
         if(d===atualNome) return null; // atual ja esta no destaque acima (sem duplicar)
         const feito = feitosNomes.includes(d), ehAtual = d===atualNome;
         return <div key={d} className={`flex items-center gap-3 rounded-xl border p-3 transition hover:border-violet-300 ${ehAtual?"border-violet-500 bg-violet-50":"border-slate-200 bg-white"}`}>
-          <button aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`}
+          <button type="button" aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`} aria-pressed={feito}
             onClick={()=>alternarFeito(d)}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
@@ -561,7 +608,7 @@ function Planejamento(p:Props & {dias:number}){
           <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
           <button onClick={()=>estudar(d)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-violet-200 px-3.5 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
-      <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
+      <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
       <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {(ordemCiclo.reduce((n,d)=>n+pesoDe(d).minutos,0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
     </div>}
 
@@ -571,20 +618,20 @@ function Planejamento(p:Props & {dias:number}){
         <p className="mt-0.5 text-xs text-slate-500">Segunda a domingo, com dado real: horas do cronômetro e questões respondidas na semana.</p>
         <div className="mt-5 space-y-5">
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Horas de estudo</span>
-            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")}{metaHoras>0?` de ${metaHoras}h · ${barraTxt(minutosSemana,metaHoras*60)}`:" registradas · sem meta definida"}</b></div>
+            <b className="tabular-nums">{Math.floor(minutosSemana/60)}h{String(minutosSemana%60).padStart(2,"0")}{metaHoras>0?` de ${fmtHoras(metaHoras)}h · ${barraTxt(minutosSemana,metaHoras*60)}`:" registradas · sem meta definida"}</b></div>
             <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(minutosSemana,metaHoras*60)}%`,minWidth:metaHoras>0&&minutosSemana>0?6:0}}/></div>
             {minutosSemana===0&&<p className="mt-1.5 text-xs text-slate-500">Sem tempo registrado nesta semana — inicie o cronômetro na bolinha para contar.</p>}</div>
           <div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">Questões respondidas</span>
-            <b className="tabular-nums">{questoesSemana}{metas.questoes>0?` de ${metas.questoes} · ${barraTxt(questoesSemana,metas.questoes)}`:" respondidas · sem meta definida"}</b></div>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metas.questoes)}%`,minWidth:metas.questoes>0&&questoesSemana>0?6:0}}/></div>
+            <b className="tabular-nums">{questoesSemana}{metaQuestoes>0?` de ${metaQuestoes} · ${barraTxt(questoesSemana,metaQuestoes)}`:" respondidas · sem meta definida"}</b></div>
+            <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${barra(questoesSemana,metaQuestoes)}%`,minWidth:metaQuestoes>0&&questoesSemana>0?6:0}}/></div>
             <p className="mt-1.5 text-xs text-slate-500">Contagem real de segunda a domingo, a mesma das Estatísticas.</p></div>
           <p className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
             {(()=>{ const diasRestantes = 7-hojeIdx;
-              const faltaMin = metaHoras>0 ? Math.max(0,metaHoras*60-minutosSemana) : 0;
-              const faltaQ = metas.questoes>0 ? Math.max(0,metas.questoes-questoesSemana) : 0;
-              if(metaHoras===0&&metas.questoes===0) return "Sem meta definida ainda — escolha dias, horas por dia e questões ao lado, do seu tamanho.";
+              const faltaMin = metaHoras>0 ? Math.max(0,Math.round(metaHoras*60)-minutosSemana) : 0;
+              const faltaQ = metaQuestoes>0 ? Math.max(0,metaQuestoes-questoesSemana) : 0;
+              if(metaHoras===0&&metaQuestoes===0) return "Sem meta definida ainda — escolha dias, horas por dia e questões ao lado, do seu tamanho.";
               return faltaMin===0&&faltaQ===0 ? "Metas da semana fechadas. O resto é revisão e erro."
-                : <>Faltam {metaHoras>0&&<><b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b>{metas.questoes>0?" e ":""}</>}{metas.questoes>0&&<b>{faltaQ} {plural(faltaQ,"questão","questões")}</b>} em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {metaHoras>0&&<>{Math.ceil(faltaMin/diasRestantes)} min{metas.questoes>0?" e ":""}</>}{metas.questoes>0&&<>{Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")}</>} por dia.</>; })()}
+                : <>Faltam {metaHoras>0&&<><b>{Math.floor(faltaMin/60)}h{String(faltaMin%60).padStart(2,"0")}</b>{metaQuestoes>0?" e ":""}</>}{metaQuestoes>0&&<b>{faltaQ} {plural(faltaQ,"questão","questões")}</b>} em {diasRestantes} {plural(diasRestantes,"dia","dias")} (contando hoje): cerca de {metaHoras>0&&<>{Math.ceil(faltaMin/diasRestantes)} min{metaQuestoes>0?" e ":""}</>}{metaQuestoes>0&&<>{Math.ceil(faltaQ/diasRestantes)} {plural(Math.ceil(faltaQ/diasRestantes),"questão","questões")}</>} por dia.</>; })()}
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -606,11 +653,11 @@ function Planejamento(p:Props & {dias:number}){
                 setMetas(m=>({...m,horasDia:h,horas:diasEstudo*h}));}}
               className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
               <option value={0}>Sem meta definida</option>
-              {[0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8].map(h=><option key={h} value={h}>{String(h).replace(".",",")}h por dia</option>)}
+              {[...new Set([0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,horasDia].filter(h=>h>0))].sort((a,b)=>a-b).map(h=><option key={h} value={h}>{fmtHoras(h)}h por dia</option>)}
             </select></label>
-          <p className="mt-1.5 text-xs leading-5 text-slate-500">{metaHoras>0?<>Meta semanal = {horasDia}h por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{metaHoras}h</b>.</>:"Defina dias e horas por dia para ter meta semanal — nada vem presumido."}</p>
+          <p className="mt-1.5 text-xs leading-5 text-slate-500">{metaHoras>0?<>Meta semanal = {fmtHoras(horasDia)}h por dia × {diasEstudo} {plural(diasEstudo,"dia escolhido","dias escolhidos")} = <b>{fmtHoras(metaHoras)}h</b>.</>:"Defina dias e horas por dia para ter meta semanal — nada vem presumido."}</p>
           <label className="mt-3 block text-sm text-slate-600">Questões
-            <input type="number" inputMode="numeric" enterKeyHint="done" min={0} max={2000} step={10} value={metas.questoes||""} placeholder="Sem meta" onChange={e=>setMetas(m=>({...m,questoes:Number(e.target.value)||0}))}
+            <input type="number" inputMode="numeric" enterKeyHint="done" min={0} max={2000} step={10} value={metaQuestoes||""} placeholder="Sem meta" onChange={e=>setMetas(m=>({...m,questoes:Math.min(2000,Math.max(0,Math.round(Number(e.target.value)||0)))}))}
               className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5"/></label>
         </div>
         <div className={card}><div className="font-bold">Ajustes</div>
@@ -626,7 +673,7 @@ function Planejamento(p:Props & {dias:number}){
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><div className="font-bold">Grade por dia da semana</div>
         <p className="mt-0.5 text-xs text-slate-500">Troque a matéria de qualquer dia — fica salvo. Hoje está destacado.</p></div>
-        <button onClick={()=>setGrade(gradePadrao)} className="text-xs font-semibold text-violet-600 underline">Restaurar grade sugerida</button></div>
+        <button onClick={()=>setGrade(gradePadrao)} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-violet-600 underline">Restaurar grade sugerida</button></div>
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{diasSemana.map((dia,i)=>{
         const ehHoje = i===hojeIdx;
         const disc = grade[i] ?? gradePadrao[i];
@@ -637,7 +684,7 @@ function Planejamento(p:Props & {dias:number}){
           <div className="flex items-center justify-between gap-2"><span className="font-extrabold text-slate-900">{dia} · {dataCompleta(isoDiaGrade)}{numCron?` · dia ${numCron} do cronograma`:""}</span>
             {ehHoje&&<span className="shrink-0 whitespace-nowrap rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white">HOJE</span>}</div>
           <select value={disc} aria-label={`Matéria de ${dia}`}
-            onChange={e=>setGrade(g=>{const n=[...gradePadrao.map((x,j)=>g[j]??x)]; n[i]=e.target.value; return n;})}
+            onChange={e=>setGrade(()=>{const n=diasSemana.map((_,j)=>grade[j]??gradePadrao[j]??""); n[i]=e.target.value; return n;})}
             className="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
             {[...new Set(ehDpe?[...blocos,...gradePadrao,disc]:[...materiasConta,disc].filter(Boolean))].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
@@ -653,7 +700,7 @@ function Sessoes(p:Props & {acerto:number|null}){
   const [log,setLog] = useLocal<Record<string,number>>(`bancoiq_sessoes_log_${p.dono}`,{});
   const [timer,setTimer] = useState<{temSessao:boolean;rodando:boolean}|null>(null);
   const [minManual,setMinManual] = useState("");
-  const [msgSessao,setMsgSessao] = useState("");
+  const [msgSessao,setMsgSessao] = useState<{texto:string;erro:boolean}|null>(null);
   useEffect(()=>{
     const aoEstado=(e:Event)=>setTimer((e as CustomEvent).detail);
     window.addEventListener("bancoiq:timer-estado",aoEstado);
@@ -661,34 +708,49 @@ function Sessoes(p:Props & {acerto:number|null}){
     return ()=>window.removeEventListener("bancoiq:timer-estado",aoEstado);
   },[]);
   const hoje = isoDia(new Date());
+  const diaLogOk = (iso:string)=>/^\d{4}-\d{2}-\d{2}$/.test(iso)
+    && isoDia(new Date(iso+"T12:00:00"))===iso;
   const soma = (dias:number)=>{ const limite=new Date(); limite.setDate(limite.getDate()-(dias-1));
     const chave=isoDia(limite);
-    return Object.entries(log).filter(([d])=>d>=chave&&d<=hoje).reduce((n,[,v])=>n+(Number(v)||0),0); };
+    return Object.entries(log).filter(([d])=>diaLogOk(d)&&d>=chave&&d<=hoje)
+      .reduce((n,[,v])=>n+(typeof v==="number"&&Number.isFinite(v)?Math.max(0,v):0),0); };
   const fmt = (min:number)=>{ const m=Math.max(0,Math.round(min||0)); return `${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`; };
-  const distintas = p.history?.answered_ids?.length ?? 0;
-  const tentativas = p.stats?.attempts ?? 0;
+  // Arredonda o total em segundos antes de separar min/seg:
+  // 119,6s vira 2min00, nunca "1min60".
+  const fmtSeg = (seg:number)=>{ const s=Math.max(0,Math.round(seg||0));
+    return s>=3600?`${Math.floor(s/3600)}h${String(Math.floor(s%3600/60)).padStart(2,"0")}`
+      : s>=60?`${Math.floor(s/60)}min${String(s%60).padStart(2,"0")}`:`${s}s`; };
+  const distintas = new Set((Array.isArray(p.history?.answered_ids)?p.history.answered_ids:[])
+    .filter((id:any)=>Number.isInteger(id)&&id>0)).size;
+  const tentativas = contagemOk(p.stats?.attempts);
+  const certas = Math.min(tentativas, contagemOk(p.stats?.correct));
+  const minutosDia = (iso:string)=>{ const v=log[iso];
+    return typeof v==="number"&&Number.isFinite(v)?Math.max(0,v):0; };
   let seguidos = 0; const d = new Date();
-  if(!log[isoDia(d)]) d.setDate(d.getDate()-1); // hoje ainda sem registro nao quebra a sequencia
-  while(log[isoDia(d)]){ seguidos++; d.setDate(d.getDate()-1); }
+  if(!minutosDia(isoDia(d))) d.setDate(d.getDate()-1); // hoje ainda sem registro nao quebra a sequencia
+  while(minutosDia(isoDia(d))){ seguidos++; d.setDate(d.getDate()-1); }
   const registrarManual=(min:number)=>{
-    if(!Number.isFinite(min)||min<=0||min>600){ setMsgSessao("Informe minutos entre 1 e 600."); return; }
-    setLog(l=>({...l,[hoje]:(Number(l[hoje])||0)+Math.round(min)}));
-    setMinManual(""); setMsgSessao(`${Math.round(min)} min registrados hoje. O cronômetro também registra sozinho, minuto a minuto.`);
+    // Arredonda antes de validar: 0,4 min nao pode virar "0 min
+    // registrados" nem criar dia vazio no log.
+    const minutos = Math.round(min);
+    if(!Number.isFinite(minutos)||minutos<1||minutos>600){ setMsgSessao({texto:"Informe minutos entre 1 e 600.",erro:true}); return; }
+    setLog(l=>({...l,[hoje]:(typeof l[hoje]==="number"&&Number.isFinite(l[hoje])?Math.max(0,l[hoje]):0)+minutos}));
+    setMinManual(""); setMsgSessao({texto:`${minutos} min registrados hoje. O cronômetro também registra sozinho, minuto a minuto.`,erro:false});
   };
   const botaoTimer = timer?.rodando
     ? { rotulo:"Pausar cronômetro", acao:()=>window.dispatchEvent(new Event("bancoiq:pausar-timer")) }
     : timer?.temSessao
     ? { rotulo:"Retomar cronômetro", acao:()=>window.dispatchEvent(new Event("bancoiq:retomar-timer")) }
     : { rotulo:"Iniciar cronômetro", acao:()=>window.dispatchEvent(new Event("bancoiq:iniciar-timer")) };
-  const tem = Object.keys(log).length>0 || (p.stats?.attempts??0)>0;
-  const cartoesSessao: [string,string,string][] = [["Hoje",fmt(log[hoje]??0),(log[hoje]??0)?"registrado pelo cronômetro ou manual":"nada registrado hoje ainda"],
+  const tem = Object.keys(log).some(d=>diaLogOk(d)&&minutosDia(d)>0) || tentativas>0;
+  const cartoesSessao: [string,string,string][] = [["Hoje",fmt(minutosDia(hoje)),minutosDia(hoje)?"registrado pelo cronômetro ou manual":"nada registrado hoje ainda"],
         ["Últimos 7 dias",fmt(soma(7)),soma(7)?"tempo registrado":"sem tempo registrado na semana"],
         ["Últimos 30 dias",fmt(soma(30)),soma(30)?"tempo registrado":"sem tempo registrado no mês"],
         ["Dias seguidos",String(seguidos),seguidos?"com tempo registrado":"registre hoje para começar a sequência"],
-        ["Tentativas",String(tentativas),"respostas contando repetições"],
-        ["Questões distintas",`${distintas}/${p.questions.length}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
+        ["Tentativas",fmtNum(tentativas),"respostas contando repetições"],
+        ["Questões distintas",`${fmtNum(Math.min(distintas,p.questions.length))}/${fmtNum(p.questions.length)}`,p.questions.length?`${fmtPct(distintas/p.questions.length*100)} do acervo já visto`:"acervo vazio"],
         ["Taxa de acerto",p.acerto!==null?`${p.acerto}%`:"sem respostas",tentativas?"certas sobre as tentativas":"nasce da primeira questão"],
-        ["Tempo médio/questão",p.stats?.avg_seconds?(p.stats.avg_seconds>=60?`${Math.floor(p.stats.avg_seconds/60)}min${String(Math.round(p.stats.avg_seconds%60)).padStart(2,"0")}`:`${Math.round(p.stats.avg_seconds)}s`):"sem registro","média das tentativas cronometradas"]];
+        ["Tempo médio/questão",typeof p.stats?.avg_seconds==="number"&&Number.isFinite(p.stats.avg_seconds)&&p.stats.avg_seconds>0?fmtSeg(p.stats.avg_seconds):"sem registro","média das tentativas cronometradas"]];
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className={titulo}>Sessões de estudo</h2><p className={sub}>Seu tempo e suas questões.</p></div>
@@ -707,7 +769,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Registrar</button>
       <span className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
         Estudou fora do cronômetro? Registre aqui. Com o cronômetro, o tempo entra sozinho.</span>
-      {msgSessao && <p role="status" className="w-full text-sm font-medium text-emerald-800">{msgSessao}</p>}
+      {msgSessao && <p role={msgSessao.erro?"alert":"status"} className={`w-full text-sm font-medium ${msgSessao.erro?"text-red-700":"text-emerald-800"}`}>{msgSessao.texto}</p>}
     </form>
     {!tem ? <div className={`${card} mx-auto flex max-w-xl flex-col items-center px-6 py-7 text-center`}>
       <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={18}/></span>
@@ -723,14 +785,14 @@ function Sessoes(p:Props & {acerto:number|null}){
     </div>
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Pie title="Tentativas certas e erradas" unidade="tentativas" empty="Responda questões para o gráfico nascer com dado real."
-        data={tentativas?[{label:"Certas",value:p.stats.correct??0,color:OK_COLOR},{label:"Erradas",value:Math.max(0,tentativas-(p.stats.correct??0)),color:ERR_COLOR}]:[]}/>
+        data={tentativas?[{label:"Certas",value:certas,color:OK_COLOR},{label:"Erradas",value:tentativas-certas,color:ERR_COLOR}]:[]}/>
       <Pie title="Questões distintas do acervo" unidade="questões" empty="Sem questões no acervo ainda."
         data={p.questions.length?[{label:"Já vistas",value:Math.min(p.questions.length,distintas),color:"#7c3aed"},{label:"Ainda não vistas",value:Math.max(0,p.questions.length-distintas),color:"#ddd6fe"}]:[]}/>
     </div>
     <div className={card}>
       <div className="font-bold text-slate-900">Minutos por dia · últimos 7 dias</div>
       {(() => { const dias7 = Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()-(6-i)); return d; });
-        const vals = dias7.map(d=>log[isoDia(d)]??0); const max = Math.max(...vals,180);
+        const vals = dias7.map(d=>Math.round(minutosDia(isoDia(d)))); const max = Math.max(...vals,180);
         return <>{vals.every(v=>!v) && <p className="mt-2 text-sm text-slate-600">Sem tempo nesta semana.</p>}
           <p className="sr-only">{dias7.map((d,i)=>`${d.toLocaleDateString("pt-BR")}: ${vals[i]} minutos`).join("; ")}</p>
           <div aria-hidden="true" className="mt-4 flex h-28 items-end gap-2">{dias7.map((d,i)=>
@@ -746,17 +808,31 @@ function Sessoes(p:Props & {acerto:number|null}){
 type Tarefa = { id:number; texto:string; feita:boolean; data:string };
 function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?:Concurso|null}){
   const [tarefasBrutas,setTarefas] = useLocal<Tarefa[]>(`bancoiq_mural_${dono}`,[]);
-  const tarefas = tarefasBrutas.filter(t=>!/^TESTE AUDITORIA/i.test(t.texto));
+  // Data so vale como dia real do calendario: tarefa legada/corrompida
+  // com "2027-13-40" exibia "Invalid Date" nas proximas abertas e
+  // nunca aparecia em dia nenhum. Filtro so de exibicao: nada e
+  // apagado do aparelho. Texto vazio tambem nao vira linha em branco.
+  const diaTarefaOk = (iso:unknown)=>typeof iso==="string"
+    && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    && isoDia(new Date(iso+"T12:00:00"))===iso;
+  const tarefas = tarefasBrutas.filter(t=>!!t&&typeof t.texto==="string"&&!!t.texto.trim()&&diaTarefaOk(t.data)&&!/^TESTE AUDITORIA/i.test(t.texto));
   const [nova,setNova] = useState(""); const [busca,setBusca] = useState("");
   const [diaSel,setDiaSel] = useState(()=>isoDia(new Date()));
   const contagens = tarefas.reduce<Record<string,number>>((m,t)=>{ m[t.data]=(m[t.data]??0)+1; return m; },{});
   const buscando = busca.trim().length>0;
+  // Busca sem acento dos dois lados, igual a Estante: "revisao" acha
+  // "revisão". Resultado em ordem de data, com a data na linha.
+  const semAcentoMural = (v:string)=>v.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
   const visiveis = tarefas.filter(t=>buscando
-    ? t.texto.toLowerCase().includes(busca.trim().toLowerCase())
-    : t.data===diaSel);
+    ? semAcentoMural(t.texto).includes(semAcentoMural(busca))
+    : t.data===diaSel)
+    .sort((a,b)=>buscando ? a.data.localeCompare(b.data) : 0);
   const [excluida,setExcluida] = useState<Tarefa|null>(null);
   const hojeIso = isoDia(new Date());
-  const atrasadas = tarefas.filter(t=>!t.feita&&t.data<hojeIso);
+  // Ordena por data: "Ver a mais antiga" precisa da menor data,
+  // nao da primeira da lista (que e a adicionada por ultimo).
+  const atrasadas = tarefas.filter(t=>!t.feita&&t.data<hojeIso).sort((a,b)=>a.data.localeCompare(b.data));
   const proximas = tarefas.filter(t=>!t.feita&&t.data>=hojeIso).length;
   const adicionar = ()=>{ if(!nova.trim()) return;
     setTarefas(t=>[{id:Date.now(),texto:nova.trim(),feita:false,data:diaSel},...t]); setNova(""); };
@@ -774,7 +850,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
       <button onClick={()=>setDiaSel(atrasadas[0].data)} className="rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">Ver a mais antiga</button></div>}
     {excluida && <p role="status" className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
       Tarefa excluída. <button onClick={()=>{setTarefas(ts=>[excluida,...ts]);setExcluida(null);}}
-        className="font-bold text-violet-700 underline">Desfazer</button></p>}
+        className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Desfazer</button></p>}
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <div className={card}>
         <div className="flex flex-wrap gap-2">
@@ -798,11 +874,12 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
           </div>}</div>
         : <div className="mt-4 space-y-2">{visiveis.map(t=>
           <div key={t.id} className="flex items-center gap-3 rounded-2xl border border-slate-100 p-3">
-            <button aria-label={t.feita?"Reabrir tarefa":"Concluir tarefa"} aria-pressed={t.feita}
+            <button aria-label={`${t.feita?"Reabrir":"Concluir"} tarefa: ${t.texto}`} aria-pressed={!!t.feita}
               onClick={()=>setTarefas(ts=>ts.map(x=>x.id===t.id?{...x,feita:!x.feita}:x))}
               className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${t.feita?"bg-emerald-500 text-white":"border border-slate-300 text-transparent"}`}><Check size={16}/></button>
-            <span className={`min-w-0 flex-1 break-words text-sm ${t.feita?"text-slate-400 line-through":"font-medium"}`}>{t.texto}</span>
-            <button aria-label="Excluir tarefa" onClick={()=>{setExcluida(t);setTarefas(ts=>ts.filter(x=>x.id!==t.id));}}
+            <span className={`min-w-0 flex-1 break-words text-sm ${t.feita?"text-slate-400 line-through":"font-medium"}`}>{t.texto}
+              {buscando && <span className="mt-0.5 block text-xs font-semibold text-violet-700">{new Date(t.data+"T12:00:00").toLocaleDateString("pt-BR")}</span>}</span>
+            <button aria-label={`Excluir tarefa: ${t.texto}`} onClick={()=>{setExcluida(t);setTarefas(ts=>ts.filter(x=>x.id!==t.id));}}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={16}/></button>
           </div>)}</div>}
       </div>
@@ -829,16 +906,17 @@ function Estante(p:Props){
   const porDisciplina = [...p.questions.reduce((m,q)=>{ const d=rotuloAssunto(q.subject);
       const x=m.get(d)??{disciplina:d,total:0,vistas:0}; x.total++; if(resp.has(q.id)) x.vistas++;
       m.set(d,x); return m; },new Map<string,{disciplina:string;total:number;vistas:number}>()).values()]
-    .sort((a,b)=>b.total-a.total);
+    .sort((a,b)=>b.total-a.total || a.disciplina.localeCompare(b.disciplina,"pt-BR"));
   const estudar = (d:string)=>{ if(p.estudarDisciplina) p.estudarDisciplina(d); else p.ir("resolver"); };
+  const semAcento = (v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
   const disciplinasVisiveis = porDisciplina.filter(d=>
-    !buscaDisc.trim() || d.disciplina.toLowerCase().includes(buscaDisc.trim().toLowerCase()));
+    !buscaDisc.trim() || semAcento(d.disciplina).includes(semAcento(buscaDisc)));
   return <div className="space-y-4">
     <div><h2 className={titulo}>Estante</h2><p className={sub}>Lei seca, mapas e arquivos importados{p.authToken?"":" (visitante: acervo deste aparelho)"}.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <button onClick={p.abrirLei} className={`${card} text-left transition hover:bg-violet-50`}>
         <BookOpen className="text-violet-600" size={18}/><div className="mt-3 font-bold">Lei seca do edital</div>
-        <p className="mt-1 text-sm text-slate-500">CF, LC 80/1994, CDC, ECA, LBI e as demais leis, com marcador e filtro por artigo.</p></button>
+        <p className="mt-1 text-sm text-slate-500">As leis do seu edital, com marcador e filtro por artigo.</p></button>
       <button onClick={p.abrirMapas} className={`${card} text-left transition hover:bg-violet-50`}>
         <Layers className="text-violet-600" size={18}/><div className="mt-3 font-bold">Mapas mentais</div>
         <p className="mt-1 text-sm text-slate-500">Seus mapas salvos para revisar.</p></button>
@@ -863,10 +941,10 @@ function Estante(p:Props){
         : <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{disciplinasVisiveis.map(d=>
         <li key={d.disciplina} className="rounded-xl border border-slate-200 p-3">
           <div className="break-words text-sm font-bold leading-snug text-slate-900">{d.disciplina}</div>
-          <div className="mt-1 text-xs text-slate-500">{d.vistas} de {d.total} {plural(d.total,"questão vista","questões vistas")}</div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.vistas/d.total*100:0}%`,minWidth:d.vistas>0?5:0}}/></div>
-          <button onClick={()=>estudar(d.disciplina)} className="mt-2.5 inline-flex min-h-[44px] items-center rounded-full border border-violet-200 px-3.5 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar esta disciplina</button>
+          <div className="mt-1 text-xs text-slate-500">{fmtNum(d.vistas)} de {fmtNum(d.total)} {plural(d.total,"questão","questões")} {d.vistas===1?"vista":"vistas"}</div>
+          <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?Math.min(100,d.vistas/d.total*100):0}%`,minWidth:d.vistas>0?5:0}}/></div>
+          <button onClick={()=>estudar(d.disciplina)} aria-label={`Estudar ${d.disciplina}`} className="mt-2.5 inline-flex min-h-[44px] items-center rounded-full border border-violet-200 px-3.5 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar esta disciplina</button>
         </li>)}</ul>}
     </div>}
     {porDisciplina.length===0 && <div className={card}>
@@ -877,13 +955,16 @@ function Estante(p:Props){
       {p.sources.length===0 ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-4">
         <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">Nenhum arquivo importado ainda.</p>
         <button onClick={p.importar} className="flex shrink-0 items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800"><Upload size={16}/> Adicionar PDF</button></div>
-      : <div className="mt-3 divide-y divide-slate-100">{p.sources.map((s:any)=>
-        <div key={s.id} className="flex items-center gap-3 py-3">
+      : <div className="mt-3 divide-y divide-slate-100">{p.sources.map((s:any,i:number)=>{
+        const qtd = Number.isFinite(Number(s.questions)) ? Math.max(0,Math.round(Number(s.questions))) : 0;
+        const criada = s.created_at ? new Date(s.created_at) : null;
+        const dataOk = criada && !Number.isNaN(criada.getTime()) ? criada.toLocaleDateString("pt-BR") : "";
+        return <div key={s.id ?? i} className="flex items-center gap-3 py-3">
           <FileText size={18} className="shrink-0 text-violet-600"/>
-          <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold" title={s.original_name}>{nomeArquivoLimpo(s.original_name)}</div>
-          <div className="text-xs text-slate-500">{s.questions} {plural(s.questions,"questão","questões")}{s.created_at?` · ${new Date(s.created_at).toLocaleDateString("pt-BR")}`:""}</div></div>
-          <button onClick={p.importar} className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-violet-50">Ver em Importar</button>
-        </div>)}</div>}
+          <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold" title={typeof s.original_name==="string"||typeof s.original_name==="number"?String(s.original_name):undefined}>{nomeArquivoLimpo(s.original_name)}</div>
+          <div className="text-xs text-slate-500">{fmtNum(qtd)} {plural(qtd,"questão","questões")}{dataOk?` · ${dataOk}`:""}</div></div>
+          <button onClick={p.importar} aria-label={`Ver ${nomeArquivoLimpo(s.original_name)} em Importar`} className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-violet-50">Ver em Importar</button>
+        </div>; })}</div>}
     </div>
   </div>;
 }
@@ -891,14 +972,27 @@ function Estante(p:Props){
 function TextoFormatado({texto}:{texto:string}){
   // formatação básica e segura: **negrito** *itálico* __sublinhado__
   // ==marca-texto== e [cor:violeta]texto[/cor]; sem HTML do usuário.
-  const partes = texto.split(/(\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__|==[^=]+==|\[cor:(?:violeta|vermelho|verde|azul)\][^[]+\[\/cor\])/g);
+  // Aninhado funciona (**a *b* c**); conteúdo começando/terminando com
+  // espaço não é formatação — "2 * 3 * 4" e "a == b == c" ficam literais.
+  const partes = texto.split(/(\*\*[\s\S]+?\*\*|\*[^*]+?\*|__[\s\S]+?__|==[\s\S]+?==|\[cor:(?:violeta|vermelho|verde|azul)\][\s\S]+?\[\/cor\])/g);
+  const dentro = (parte:string,n:number) => {
+    const conteudo = parte.slice(n,-n);
+    return conteudo && conteudo === conteudo.trim() ? conteudo : null;
+  };
   return <>{partes.map((parte,i)=>{
-    if(parte.startsWith("**")) return <strong key={i}>{parte.slice(2,-2)}</strong>;
-    if(parte.startsWith("*")) return <em key={i}>{parte.slice(1,-1)}</em>;
-    if(parte.startsWith("__")) return <u key={i}>{parte.slice(2,-2)}</u>;
-    if(parte.startsWith("==")) return <mark key={i} className="rounded bg-amber-200 px-0.5 text-inherit">{parte.slice(2,-2)}</mark>;
+    let conteudo: string | null;
+    if(parte.startsWith("**") && (conteudo = dentro(parte,2)))
+      return <strong key={i}><TextoFormatado texto={conteudo}/></strong>;
+    if(parte.startsWith("*") && (conteudo = dentro(parte,1)))
+      return <em key={i}><TextoFormatado texto={conteudo}/></em>;
+    if(parte.startsWith("__") && (conteudo = dentro(parte,2)))
+      return <u key={i}><TextoFormatado texto={conteudo}/></u>;
+    if(parte.startsWith("==") && (conteudo = dentro(parte,2)))
+      return <mark key={i} className="rounded bg-amber-200 px-0.5 text-slate-900"><TextoFormatado texto={conteudo}/></mark>;
     const m = parte.match(/^\[cor:(violeta|vermelho|verde|azul)\]([\s\S]+)\[\/cor\]$/);
-    if(m) return <span key={i} style={{color:{violeta:"#a78bfa",vermelho:"#f87171",verde:"#34d399",azul:"#60a5fa"}[m[1]]}}>{m[2]}</span>;
+    // Tons 700: o cartão é claro (branco/verde-claro); os tons 400
+    // anteriores ficavam abaixo de 3:1 de contraste.
+    if(m) return <span key={i} style={{color:{violeta:"#7c3aed",vermelho:"#dc2626",verde:"#047857",azul:"#2563eb"}[m[1]]}}><TextoFormatado texto={m[2]}/></span>;
     return <span key={i}>{parte}</span>; })}</>;
 }
 type CardManual = { id:string; frente:string; verso:string; disciplina:string; origem:string; tipo?:string; tags?:string; questaoId?:number };
@@ -906,18 +1000,39 @@ function Flashcards(p:Props){
   const erros = useMemo(()=>{ const ids=new Set(p.history?.error_ids??[]);
     return p.questions.filter(q=>ids.has(q.id) && q.correct_option); },[p.questions,p.history]);
   const [manuaisBrutos,setManuais] = useLocal<CardManual[]>(`bancoiq_flash_manuais_${p.dono}`,[]);
-  const manuais = manuaisBrutos.filter(c=>!/^TESTE AUDITORIA/i.test(c.frente));
+  const manuais = manuaisBrutos.filter(c=>!!c&&typeof c.id==="string"&&typeof c.frente==="string"&&typeof c.verso==="string"&&!/^TESTE AUDITORIA/i.test(c.frente));
   useEffect(()=>{ // retroativo: sessão de IA já respondida vira flashcards
     const n = converterHistoricoIa();
-    if(n) try{ setManuais(JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]")); }catch{}
+    if(n) try{ const j=JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]"); if(Array.isArray(j)) setManuais(j); }catch{}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   useEffect(()=>{ // cards criados do marcador da lei seca entram no baralho
     try{ const pend = JSON.parse(localStorage.getItem("bancoiq_flash_pendentes")||"[]");
       if(Array.isArray(pend)&&pend.length){
-        setManuais(m=>[...m,...pend.filter((x:any)=>x&&x.frente&&x.verso)]);
+        // Pendente sem id/texto sumia do baralho (filtro de manuais exige
+        // id/frente/verso texto) mas a mensagem dizia que entrou, e a
+        // chave era apagada: normaliza, deduplica e conta só o que entrou.
+        const chavePend=(f:string,v:string)=>`${f} ${v}`.normalize("NFD")
+          .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+        const jaTem=new Set(manuaisBrutos.filter(c=>!!c&&typeof c.frente==="string"&&typeof c.verso==="string")
+          .map(c=>chavePend(c.frente,c.verso)));
+        const novosPend:CardManual[]=[];
+        pend.forEach((x:any,i:number)=>{
+          if(!x||typeof x.frente!=="string"||typeof x.verso!=="string") return;
+          const frente=x.frente.trim(), verso=x.verso.trim();
+          if(!frente||!verso) return;
+          const k=chavePend(frente,verso);
+          if(jaTem.has(k)) return; jaTem.add(k);
+          novosPend.push({id:typeof x.id==="string"&&x.id?x.id:`lei-${Date.now()}-${i}`,
+            frente,verso,
+            disciplina:typeof x.disciplina==="string"&&x.disciplina.trim()?x.disciplina.trim():"Lei seca",
+            origem:typeof x.origem==="string"&&x.origem.trim()?x.origem.trim():"Da lei seca",
+            tipo:typeof x.tipo==="string"?x.tipo:undefined,
+            tags:typeof x.tags==="string"?x.tags:undefined}); });
+        if(novosPend.length) setManuais(m=>[...m,...novosPend]);
         localStorage.removeItem("bancoiq_flash_pendentes");
-        setMsg(`${pend.length} ${plural(pend.length,"cartão vindo","cartões vindos")} da lei seca ${pend.length===1?"entrou":"entraram"} no baralho.`);
+        if(novosPend.length)
+          setMsg(`${novosPend.length} ${plural(novosPend.length,"cartão vindo","cartões vindos")} da lei seca ${novosPend.length===1?"entrou":"entraram"} no baralho.`);
       } }catch{}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
@@ -925,6 +1040,19 @@ function Flashcards(p:Props){
   const [estudando,setEstudando] = useState(false);
   const [form,setForm] = useState<""|"manual"|"ia"|"importar">("");
   const [frente,setFrente] = useState(""); const [verso,setVerso] = useState("");
+  // Ultimo campo focado: clicar na barra de formatacao tira o foco do
+  // textarea no computador, entao activeElement nao diz onde aplicar.
+  const campoFlashRef = useRef<"frente"|"verso">("frente");
+  const aplicarNoFlash = (antes:string,depois:string)=>{
+    const alvo = campoFlashRef.current;
+    const el = document.getElementById(`flash-${alvo}`) as HTMLTextAreaElement|null;
+    const valor = alvo==="verso" ? verso : frente;
+    const ini = el?.selectionStart ?? valor.length, fim = el?.selectionEnd ?? valor.length;
+    const sel = valor.slice(ini,fim) || "texto";
+    const novo = valor.slice(0,ini)+antes+sel+depois+valor.slice(fim);
+    if(alvo==="verso") setVerso(novo); else setFrente(novo);
+    requestAnimationFrame(()=>{ el?.focus();
+      el?.setSelectionRange(ini+antes.length, ini+antes.length+sel.length); }); };
   const [disciplina,setDisciplina] = useState("");
   const [tipo,setTipo] = useState("prazo");
   const [editando,setEditando] = useState<string|null>(null);
@@ -936,6 +1064,7 @@ function Flashcards(p:Props){
   const [leiIa,setLeiIa] = useState("cf88"); const [artigoIa,setArtigoIa] = useState("");
   const [qtdIa,setQtdIa] = useState(5); const [gerando,setGerando] = useState(false);
   const [msg,setMsg] = useState("");
+  const [msgEditor,setMsgEditor] = useState("");
   const [confirmandoExcluir,setConfirmandoExcluir] = useState<string|null>(null);
   const [cardExcluido,setCardExcluido] = useState<CardManual|null>(null);
   const [expandido,setExpandido] = useState<string|null>(null);
@@ -956,10 +1085,34 @@ function Flashcards(p:Props){
   const [ocultos,setOcultos] = useLocal<string[]>(`bancoiq_flash_ocultos_${p.dono}`,[]);
   const [mostrarVersoPreview,setMostrarVersoPreview] = useState(false);
   useEffect(()=>{ setMostrarVersoPreview(false); },[form,editando]);
-  const [agenda,setAgenda] = useLocal<Record<string,{etapa:number;vence:string;intervalo?:number;facilidade?:number}>>(
+  const [agendaBruta,setAgenda] = useLocal<Record<string,{etapa:number;vence:string;intervalo?:number;facilidade?:number}>>(
     `bancoiq_flash_agenda_${p.dono}`,{});
+  // Agenda legada/corrompida: vence ausente/inválido derrubava a lista
+  // (vence.split) e o cartão nunca entrava na fila (nem vencido nem
+  // novo); intervalo/facilidade NaN viravam botão "NaN dias". Só vale
+  // entrada com dia real; o resto conta como novo e a próxima resposta
+  // regrava a entrada. Nada é apagado do aparelho.
+  const agenda = useMemo(()=>{
+    const limpa:Record<string,{etapa:number;vence:string;intervalo?:number;facilidade?:number}>={};
+    for(const [id,ag] of Object.entries(agendaBruta||{})){
+      if(!ag||typeof ag.vence!=="string") continue;
+      const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ag.vence);
+      if(!m) continue;
+      const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));
+      if(d.getFullYear()!==Number(m[1])||d.getMonth()!==Number(m[2])-1||d.getDate()!==Number(m[3])) continue;
+      limpa[id]={vence:ag.vence,
+        etapa:typeof ag.etapa==="number"&&Number.isFinite(ag.etapa)
+          ?Math.min(3,Math.max(0,Math.floor(ag.etapa))):0,
+        intervalo:typeof ag.intervalo==="number"&&Number.isFinite(ag.intervalo)&&ag.intervalo>0
+          ?Math.min(180,Math.round(ag.intervalo)):undefined,
+        facilidade:typeof ag.facilidade==="number"&&Number.isFinite(ag.facilidade)
+          ?Math.min(2.8,Math.max(1.3,ag.facilidade)):undefined};
+    }
+    return limpa;
+  },[agendaBruta]);
   const [fila,setFila] = useState<string[]>([]);
   const [totalSessao,setTotalSessao] = useState(0);
+  const [revisoesSessao,setRevisoesSessao] = useState(0);
   const hoje = isoDia(new Date());
   const baralho = useMemo(()=>{
     const deErros = erros.map(q=>{
@@ -989,9 +1142,12 @@ function Flashcards(p:Props){
   },[erros,manuais,agenda,ocultos]);
   const vencidos = baralho.filter(c=>agenda[c.id] && agenda[c.id].vence<=hoje).length;
   const novos = baralho.filter(c=>!agenda[c.id]).length;
-  const cardAtual = (estudando && fila.length
-    ? baralho.find(c=>c.id===fila[0]) : undefined) ?? baralho[idx % Math.max(1,baralho.length)];
-  useEffect(()=>{ if(estudando&&baralho.length===0) setEstudando(false); },[estudando,baralho.length]);
+  // Estudando, o cartão atual é só o da fila: sem fallback arbitrário,
+  // senão editar/excluir o cartão da vez faz a nota cair em outro cartão.
+  const cardAtual = estudando
+    ? (fila.length ? baralho.find(c=>c.id===fila[0]) : undefined)
+    : baralho[idx % Math.max(1,baralho.length)];
+  useEffect(()=>{ if(estudando&&(baralho.length===0||fila.length===0)) setEstudando(false); },[estudando,baralho.length,fila.length]);
   // Procedimento igual ao Anki: fila do dia (vencidos + novos),
   // mostrar resposta, 4 notas com o intervalo em cada botão.
   // Errei volta em 10 min (reaparece nesta sessão); Difícil/Bom/Fácil
@@ -1021,10 +1177,11 @@ function Flashcards(p:Props){
         : "Nenhum cartão para estudar agora.");
       return;
     }
-    setFila(ids); setTotalSessao(ids.length);
+    setFila(ids); setTotalSessao(ids.length); setRevisoesSessao(0);
     setEstudando(true); setIdx(0); setVirado(false); setMsg("");
   };
   const responder = (nota:1|2|3|4)=>{ if(!cardAtual) return;
+    setRevisoesSessao(r=>r+1);
     const iv = intervalos(cardAtual.id);
     const dias = [iv.errei,iv.dificil,iv.bom,iv.facil][nota-1];
     const facilidade = Math.min(2.8, Math.max(1.3,
@@ -1039,54 +1196,80 @@ function Flashcards(p:Props){
       // Errei: volta em 10 min, reaparece nesta mesma sessão.
       const pos = Math.min(3,resto.length);
       setFila([...resto.slice(0,pos),cardAtual.id,...resto.slice(pos)]);
-      setMsg("Errei: esse cartão volta em 10 min, ainda nesta sessão.");
+      setMsg(resto.length
+        ? "Errei: esse cartão volta ainda nesta sessão, depois dos próximos cartões."
+        : "Errei: só restou esse cartão, ele aparece de novo agora para fixar.");
       return;
     }
     setFila(resto);
     if(!resto.length){
       setEstudando(false);
-      setMsg(`Sessão concluída: ${totalSessao} ${plural(totalSessao,"cartão revisado","cartões revisados")}.`);
+      const total = revisoesSessao+1;
+      setMsg(`Sessão concluída: ${total} ${plural(total,"revisão feita","revisões feitas")}.`);
     } else {
       setMsg(`Volta em ${rotuloIntervalo(dias)}. Restam ${resto.length} na fila.`);
     } };
   useEffect(()=>{ // teclado igual ao Anki: espaço mostra, 1-4 avalia
     if(!estudando) return;
     const aoTeclar=(e:KeyboardEvent)=>{
+      // Ctrl/Alt/Meta + tecla é do navegador/sistema, não nota do cartão.
+      if(e.ctrlKey||e.altKey||e.metaKey) return;
+      // Segurar a tecla (auto-repeat) não avalia vários cartões seguidos.
+      if(e.repeat) return;
       const alvo = e.target as HTMLElement|null;
-      if(alvo && /INPUT|TEXTAREA|SELECT/.test(alvo.tagName)) return;
-      if(!virado && (e.key===" "||e.key==="Enter")){ e.preventDefault(); setVirado(true); }
+      if(alvo && (/INPUT|TEXTAREA|SELECT/.test(alvo.tagName)||alvo.isContentEditable)) return;
+      // Editor aberto (modal) ou confirmando exclusao: tecla nao avalia
+      // o cartao atras — 1-4 com foco num botao do editor avancava a fila.
+      if(form || confirmandoExcluir) return;
+      if(alvo && alvo.closest("[role='dialog'],dialog")) return;
+      // Enter/espaço num botão/link focado é dele (Voltar, Editar, menu):
+      // o atalho só vale fora de controle, senão sequestra o clique.
+      if(!virado && (e.key===" "||e.key==="Enter")){
+        if(alvo && alvo.closest("button,a,[role='button']")) return;
+        e.preventDefault(); setVirado(true); }
       else if(virado && ["1","2","3","4"].includes(e.key)) responder(Number(e.key) as 1|2|3|4);
     };
     window.addEventListener("keydown",aoTeclar);
     return ()=>window.removeEventListener("keydown",aoTeclar);
   });
   const criarManual = ()=>{ if(!frente.trim()||!verso.trim()) return;
+    const chave=(f:string,v:string)=>`${f} ${v}`.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    if(baralho.some(c=>c.id!==editando && chave(c.frente,c.verso)===chave(frente,verso))){
+      setMsgEditor("Esse card já está no baralho — nada duplicado. Mude a frente ou o verso para salvar outro.");
+      return; }
+    setMsgEditor("");
     if(editando && !editando.startsWith("erro-")){
       setManuais(ms=>ms.map(m=>m.id===editando?{...m,frente:frente.trim(),verso:verso.trim(),
         disciplina:disciplina.trim()||"Meus cards",tipo,tags:tags.trim()}:m));
       setMsg("Card atualizado.");
     } else {
-      if(editando) setOcultos(o=>[...o,editando]);
+      if(editando){ setOcultos(o=>[...o,editando]);
+        // O id antigo sai do baralho: sai também da fila da sessão.
+        setFila(f=>f.filter(id=>id!==editando)); setVirado(false); }
       setManuais(ms=>[...ms,{id:`manual-${Date.now()}`,frente:frente.trim(),
         verso:verso.trim(),disciplina:disciplina.trim()||"Meus cards",
         origem:editando?"Editado por mim":"Criado por mim",tipo,tags:tags.trim()}]);
-      setMsg("Card criado e já no baralho.");
+      setMsg("Card criado e já no baralho."); setMsgEditor("Card criado e já no baralho.");
     }
     setFrente(""); setVerso(""); setEditando(null);
     if(!criarOutro || editando){ setDisciplina(""); setTags(""); setForm(""); } };
   const editarCard = (c:CardManual)=>{ setEditando(c.id); setFrente(c.frente);
     setVerso(c.verso); setDisciplina(c.disciplina); setTipo(c.tipo||"conceito"); setTags(c.tags||""); setAbaEditor("um");
-    setForm("manual"); rolarParaTopo({top:0,behavior:"smooth"}); };
+    campoFlashRef.current="frente"; setMsgEditor(""); setForm("manual"); rolarParaTopo({top:0,behavior:"smooth"}); };
   const baixar = (nome:string, texto:string)=>{
     const url = URL.createObjectURL(new Blob([texto],{type:"text/plain;charset=utf-8"}));
     const a = document.createElement("a"); a.href=url; a.download=nome; a.click();
     window.setTimeout(()=>URL.revokeObjectURL(url), 4000); };
   const exportar = ()=>{ baixar("meus-flashcards.txt",
-      manuais.map(m=>`${m.frente.replace(/\n/g," ")}; ${m.verso.replace(/\n/g," ")}`).join("\n"));
+      // ";" na frente quebraria a reimportacao (so o primeiro separa) e
+      // tab em qualquer campo faria a linha cair no ramo Anki ao reimportar.
+      baralho.map(m=>`${m.frente.replace(/[\t\r\n]+/g," ").replace(/;/g,",")}; ${m.verso.replace(/[\t\r\n]+/g," ")}`).join("\n"));
     setMsg("Cards exportados em meus-flashcards.txt."); };
   const exportarAnki = ()=>{ baixar("meus-flashcards-anki.txt",
       "#separator:tab\n#html:false\n#tags column:3\n" +
-      manuais.map(m=>[m.frente,m.verso,(m.tags||"").replace(/,/g," ")].join("\t").replace(/\n/g," ")).join("\n"));
+      // Tab/quebra dentro do campo quebraria as colunas no Anki.
+      baralho.map(m=>[m.frente,m.verso,((m as CardManual).tags||"").replace(/,/g," ")]
+        .map(c=>c.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"));
     setMsg("Arquivo do Anki exportado: importe no Anki em Arquivo > Importar."); };
   const imprimir = ()=>{
     const w = window.open("","_blank"); if(!w){ setMsg("O navegador bloqueou a janela de impressão."); return; }
@@ -1102,14 +1285,30 @@ function Flashcards(p:Props){
     w.document.close(); w.focus(); w.print(); };
   const importarTexto = (texto:string)=>{
     const novos:CardManual[] = texto.split("\n").map(l=>l.trim()).filter(Boolean)
-       .filter(l=>!l.startsWith("#"))
-      .map((l,i)=>{ const [f,v,tg] = l.split(/\t|;/).map(x=>x?.trim());
+       .filter(l=>!/^#(separator|html|tags column|columns|notetype|deck|guid column)\b/i.test(l))
+      .map((l,i)=>{ // Verso de lei tem ";" no meio: só o primeiro separa.
+        // Com tab (formato Anki) são 3 colunas: frente, verso, tags.
+        let f="",v="",tg="";
+        if(l.includes("\t")){ const partes=l.split("\t").map(x=>x.trim());
+          f=partes[0]||""; v=partes[1]||""; tg=partes.slice(2).join(" "); }
+        else { const corte=l.indexOf(";");
+          if(corte>=0){ f=l.slice(0,corte).trim(); v=l.slice(corte+1).trim(); } }
         return f&&v ? {id:`imp-${Date.now()}-${i}`,frente:f,verso:v,
-          disciplina:"Importados",origem:"Importado",tags:tg||""} : null; })
+          disciplina:"Importados",origem:"Importado",tags:tg} : null; })
       .filter(Boolean) as CardManual[];
     if(!novos.length){ setMsg("Não achei cards no arquivo. Use uma linha por card: frente; verso."); return; }
-    setManuais(ms=>[...ms,...novos]); setForm("");
-    setMsg(`${novos.length} ${plural(novos.length,"card importado","cards importados")}.`); };
+    // Importar o mesmo arquivo de novo nao duplica: frente+verso iguais
+    // aos que ja existem (ou repetidos no arquivo) ficam de fora.
+    // Mesma normalização do criar manual (sem acento/pontuação): o export
+    // troca ";" da frente por "," e reimportar não pode duplicar por isso.
+    const chaveCard=(c:CardManual)=>`${c.frente} ${c.verso}`.normalize("NFD")
+      .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const jaTem=new Set(baralho.map(chaveCard));
+    const unicos=novos.filter(c=>{ const k=chaveCard(c);
+      if(jaTem.has(k)) return false; jaTem.add(k); return true; });
+    if(!unicos.length){ setMsg("Esses cards já estavam nos seus flashcards — nada duplicado."); return; }
+    setManuais(ms=>[...ms,...unicos]); setForm("");
+    setMsg(`${unicos.length} ${plural(unicos.length,"card importado","cards importados")}.`); };
   const criarComIa = async ()=>{
     setGerando(true); setMsg("");
     try{
@@ -1126,7 +1325,7 @@ function Flashcards(p:Props){
         answer:q.answer||q.correct_option||q.gabarito||"",
         explanation:q.explanation||q.comentario||"", artigo:q.artigo||`art. ${artigoIa.trim()}` })),
         { lei:nomeLei, labels:[`art. ${artigoIa.trim()}`], fonte:"banco" });
-      try{ setManuais(JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]")); }catch{}
+      try{ const j=JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${p.dono}`)||"[]"); if(Array.isArray(j)) setManuais(j); }catch{}
       setForm("");
       setMsg(novos?`${novos} ${plural(novos,"card criado","cards criados")} do artigo ${artigoIa}, sem duplicar os que já existiam.`
         :"Essas questões já estavam nos seus flashcards — nada duplicado.");
@@ -1164,6 +1363,7 @@ function Flashcards(p:Props){
           <button onClick={()=>{setForm("");setEditando(null);}} aria-label="Fechar editor"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={17}/></button>
         </div>
+        {msgEditor && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">{msgEditor}</p>}
         <div className="mt-4 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_180px]">
           <label className="block min-w-0 text-sm font-semibold text-slate-700">Tópico
             <input autoFocus value={disciplina} onChange={e=>setDisciplina(e.target.value)} maxLength={80}
@@ -1208,13 +1408,23 @@ function Flashcards(p:Props){
         </form>
         : abaEditor==="omissao" && !editando ? <form className="mt-4 space-y-2.5" onSubmit={e=>{
             e.preventDefault();
-            const m = omissaoTexto.match(/\{\{(.+?)\}\}/);
-            if(!m){ setMsg("Marque a parte omitida com {{chaves}}."); return; }
-            const frenteCloze = omissaoTexto.replace(/\{\{.+?\}\}/,"[ … ]");
+            // Todas as omissões somem da frente (o exemplo tem duas:
+            // só a primeira sumir vazava a segunda resposta entre chaves).
+            const omissoes = [...omissaoTexto.matchAll(/\{\{(.+?)\}\}/g)]
+              .filter(m=>m[1].trim());
+            if(!omissoes.length){
+              setMsgEditor("Marque a parte omitida com {{chaves}} e texto dentro."); return; }
+            const frenteCloze = omissaoTexto.replace(/\{\{.+?\}\}/g,"[ … ]").trim();
+            const versoCloze = omissaoTexto.replace(/\{\{|\}\}/g,"").trim();
+            const chaveCloze=(f:string,v:string)=>`${f} ${v}`.normalize("NFD")
+              .replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+            if(baralho.some(c=>chaveCloze(c.frente,c.verso)===chaveCloze(frenteCloze,versoCloze))){
+              setMsgEditor("Esse card já está no baralho — nada duplicado."); return; }
             setManuais(ms=>[...ms,{id:`cloze-${Date.now()}`,frente:frenteCloze,
-              verso:omissaoTexto.replace(/\{\{|\}\}/g,""),
+              verso:versoCloze,
               disciplina:disciplina.trim()||"Meus cards",origem:"Omissão",tipo,tags:tags.trim()}]);
             setOmissaoTexto(""); setMsg("Card de omissão criado.");
+            setMsgEditor("Card de omissão criado e já no baralho.");
             if(!criarOutro) setForm(""); }}>
           <p className="text-sm leading-6 text-slate-600">Escreva a frase e marque com <b>{"{{chaves}}"}</b> a parte que some na frente e aparece no verso.</p>
           <textarea autoFocus value={omissaoTexto} onChange={e=>setOmissaoTexto(e.target.value)} rows={4} maxLength={700}
@@ -1236,41 +1446,30 @@ function Flashcards(p:Props){
             {([["B","**","**","Negrito"],["I","*","*","Itálico"],["U","__","__","Sublinhado"],
                ["Marca","==","==","Marca-texto"]] as const).map(([rotulo,antes,depois,nome])=>
               <button key={nome} type="button" aria-label={nome} title={`${nome} no texto selecionado da frente ou do verso`}
-                onClick={()=>{
-                  const alvo = document.activeElement?.id==="flash-verso" ? "verso" : "frente";
-                  const el = document.getElementById(`flash-${alvo}`) as HTMLTextAreaElement|null;
-                  const valor = alvo==="verso" ? verso : frente;
-                  const ini = el?.selectionStart ?? valor.length, fim = el?.selectionEnd ?? valor.length;
-                  const sel = valor.slice(ini,fim) || "texto";
-                  const novo = valor.slice(0,ini)+antes+sel+depois+valor.slice(fim);
-                  if(alvo==="verso") setVerso(novo); else setFrente(novo); }}
+                onMouseDown={e=>e.preventDefault()}
+                onClick={()=>aplicarNoFlash(antes,depois)}
                 className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-bold text-slate-700 hover:bg-violet-50">
                 {rotulo}</button>)}
             {(["violeta","vermelho","verde","azul"] as const).map(cor=>
               <button key={cor} type="button" title={`Cor ${cor} no texto selecionado`}
                 aria-label={`Aplicar cor ${cor}`}
-                onClick={()=>{
-                  const alvo = document.activeElement?.id==="flash-verso" ? "verso" : "frente";
-                  const el = document.getElementById(`flash-${alvo}`) as HTMLTextAreaElement|null;
-                  const valor = alvo==="verso" ? verso : frente;
-                  const ini = el?.selectionStart ?? valor.length, fim = el?.selectionEnd ?? valor.length;
-                  const sel = valor.slice(ini,fim) || "texto";
-                  const novo = valor.slice(0,ini)+`[cor:${cor}]${sel}[/cor]`+valor.slice(fim);
-                  if(alvo==="verso") setVerso(novo); else setFrente(novo); }}
+                onMouseDown={e=>e.preventDefault()}
+                onClick={()=>aplicarNoFlash(`[cor:${cor}]`,"[/cor]")}
                 className="h-11 w-11 rounded-full border-2 border-black/10"
                 style={{background:{violeta:"#8b5cf6",vermelho:"#ef4444",verde:"#10b981",azul:"#3b82f6"}[cor]}}/>)}
             <span className="ml-1 text-xs text-slate-500">selecione o texto e toque no formato</span>
           </div>
           <label className="block text-sm font-semibold text-slate-700">Frente
-            <textarea id="flash-frente" value={frente} onChange={e=>setFrente(e.target.value)} rows={3} maxLength={600}
+            <textarea id="flash-frente" value={frente} onFocus={()=>{campoFlashRef.current="frente";}} onChange={e=>setFrente(e.target.value)} rows={3} maxLength={600}
               placeholder="Ex.: Prazo da LAI para responder pedido de informação?"
               className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
           <div className="flex justify-center">
-            <button type="button" onClick={()=>{const f=frente;setFrente(verso);setVerso(f);}}
+            <button type="button" onClick={()=>{const f=frente;setFrente(verso);setVerso(f);
+                campoFlashRef.current=campoFlashRef.current==="verso"?"frente":"verso";}}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-violet-50">
               <ArrowUpDown size={14} className="shrink-0"/> Trocar frente e verso</button></div>
           <label className="block text-sm font-semibold text-slate-700">Verso
-            <textarea id="flash-verso" value={verso} onChange={e=>setVerso(e.target.value)} rows={3} maxLength={900}
+            <textarea id="flash-verso" value={verso} onFocus={()=>{campoFlashRef.current="verso";}} onChange={e=>setVerso(e.target.value)} rows={3} maxLength={900}
               placeholder="Ex.: 20 dias, prorrogáveis por 10 com justificativa expressa — Lei 12.527/2011, art. 11, §2º"
               className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal"/></label>
           <label className="block text-sm font-semibold text-slate-700">Tags
@@ -1326,7 +1525,7 @@ function Flashcards(p:Props){
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
             Prazo, artigo ou exceção. Frente e verso.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            <button onClick={()=>{setAbaEditor("um");setForm("manual");}}
+            <button onClick={()=>{setAbaEditor("um");campoFlashRef.current="frente"; setMsgEditor(""); setForm("manual");}}
               className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">
               <Plus size={16}/> Criar primeiro card</button>
             <button onClick={()=>setForm("importar")}
@@ -1340,15 +1539,19 @@ function Flashcards(p:Props){
       ? <div className="mx-auto w-full max-w-2xl">
           <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-600">
             <span>Restam {fila.length} na fila · {fila.filter(id=>!agenda[id]).length} novos · {fila.filter(id=>agenda[id] && agenda[id].vence<=hoje).length} vencidos</span>
-            <button onClick={()=>setEstudando(false)} className="font-bold text-violet-700 underline">Voltar ao baralho</button></div>
-          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
+            <button onClick={()=>setEstudando(false)} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Voltar ao baralho</button></div>
+          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar"
+            aria-label="Progresso da sessão de flashcards"
+            aria-valuemin={0} aria-valuemax={totalSessao||fila.length}
+            aria-valuenow={Math.max(0,(totalSessao||fila.length)-fila.length+1)}>
             <div className="h-full rounded-full bg-violet-600 transition-all"
               style={{width:`${totalSessao?Math.round(Math.min(100,(totalSessao-fila.length+1)/totalSessao*100)):0}%`}}/></div>
           <div className="flash-3d">
           <button onClick={()=>{ if(!virado) setVirado(true); }}
-            aria-label={virado?"Resposta do card":"Mostrar a resposta do card"} aria-pressed={virado}
+            aria-pressed={virado}
             className={`flash-3d-inner block w-full text-left ${virado?"virado":""}`}>
-            <span className="flash-face block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
+            <span className="sr-only">{virado?"Resposta do card: ":"Frente do card, toque para mostrar a resposta: "}</span>
+            <span aria-hidden={virado} className="flash-face block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-violet-200 bg-white p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-violet-700">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-800">FRENTE · {cardAtual.origem}</span>
@@ -1358,7 +1561,7 @@ function Flashcards(p:Props){
               <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-violet-700">
                 <RotateCcw size={16}/> Pense na resposta, depois toque em Mostrar resposta</span>
             </span>
-            <span className="flash-face flash-face-verso block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
+            <span aria-hidden={!virado} className="flash-face flash-face-verso block max-h-[70dvh] overflow-y-auto rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-md sm:p-6">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-xs font-bold uppercase tracking-wider text-emerald-800">{cardAtual.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">VERSO · GABARITO</span>
@@ -1413,13 +1616,13 @@ function Flashcards(p:Props){
                 <div className="kpi-valor">{v}</div><div className="kpi-rotulo">{r}</div></div>)}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={()=>{setAbaEditor("um");setForm("manual");}}
+            <button onClick={()=>{setAbaEditor("um");campoFlashRef.current="frente"; setMsgEditor(""); setForm("manual");}}
               className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
               <Plus size={16}/> Novo card</button>
             <button onClick={()=>setForm("importar")}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
               <Upload size={16}/> Importar</button>
-            {manuais.length>0 && <>
+            {baralho.length>0 && <>
               <button onClick={exportar}
                 className="rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
                 Exportar</button>
@@ -1439,7 +1642,7 @@ function Flashcards(p:Props){
           </div>
           {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).length===0
             ? <p className="rounded-2xl bg-white px-4 py-5 text-center text-sm text-slate-600 shadow-sm">
-                Nenhum card neste baralho. <button onClick={()=>setFiltroBaralho("todos")} className="font-bold text-violet-700 underline">Ver todos os baralhos</button></p>
+                Nenhum card neste baralho. <button onClick={()=>setFiltroBaralho("todos")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Ver todos os baralhos</button></p>
             : <>
           <ul className="grid items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {baralho.filter(c=>filtroBaralho==="todos"||c.disciplina===filtroBaralho).slice(0,60).map(c=><li key={c.id}
@@ -1477,7 +1680,11 @@ function Flashcards(p:Props){
 
 function Vespera(p:Props & {dias:number}){
   const [semanas,setSemanas] = useLocal<number>(`bancoiq_vespera_semanas_${p.dono}`,2);
-  const abreEm = semanas*7; const temData = !!p.concurso?.dataProva; const aberta = temData && p.dias<=abreEm;
+  const semanasOk = [1,2,3,4].includes(semanas) ? semanas : 2;
+  const abreEm = semanasOk*7; const temData = !!p.concurso?.dataProva;
+  // Prova ja passada nao e reta final: dias negativos nao abrem a lista.
+  const passou = temData && p.dias<0;
+  const aberta = temData && !passou && p.dias<=abreEm;
   const erros = p.history?.error_ids?.length ?? 0;
   const errosPorDisciplina = (()=>{ const ids=new Set(p.history?.error_ids??[]);
     const m=new Map<string,number>();
@@ -1491,15 +1698,16 @@ function Vespera(p:Props & {dias:number}){
         <div className="flex flex-wrap items-center gap-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Flag size={18}/></span>
           <div className="min-w-0 flex-1 basis-64">
-            <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
+            <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":passou?"A prova já passou":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">
               {!temData ? "Configure a data da prova no seu concurso: a lista de véspera abre nas semanas finais e, até lá, só acumula seus erros, grifos e revisões vencidas."
+              : passou ? `A data prevista (${dataProvaBR(p.concurso ?? null)}) ficou para trás. Atualize a data no seu concurso para a próxima prova; seus erros seguem aqui para revisar.`
               : aberta ? "Chegou a hora de revisar só o que você erra e os números secos. Nada de matéria nova."
-              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova prevista em ${dataProvaBR(p.concurso ?? null)} (previsão, sem confirmação oficial da banca). A lista abre ${semanas} ${plural(semanas,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
+              : `${p.dias===1?"Falta 1 dia":`Faltam ${p.dias} dias`} para a prova prevista em ${dataProvaBR(p.concurso ?? null)} (previsão, sem confirmação oficial da banca). A lista abre ${semanasOk} ${plural(semanasOk,"semana","semanas")} antes, montada dos seus erros, grifos e revisões vencidas — até lá, ela só acumula.`}</p>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-          {[["Erros registrados",String(erros)],["Dias até a prova",temData?String(p.dias):"—"],["Abre faltando",`${abreEm} ${plural(abreEm,"dia","dias")}`]].map(([r,v])=>
+          {[["Erros registrados",String(erros)],["Dias até a prova",temData&&!passou?String(Math.max(0,p.dias)):"—"],["Abre faltando",passou?"—":`${abreEm} ${plural(abreEm,"dia","dias")}`]].map(([r,v])=>
             <div key={r} className="min-w-0 rounded-xl bg-violet-50 p-2.5 sm:p-3"><div className="break-normal text-[10px] font-semibold uppercase leading-4 tracking-normal text-violet-700 sm:text-[11px] sm:tracking-wider">{r}</div><div className="mt-1 text-xl font-extrabold text-slate-900">{v}</div></div>)}
         </div>
         {errosPorDisciplina.length>0 && <div className="mt-4">
@@ -1519,18 +1727,18 @@ function Vespera(p:Props & {dias:number}){
         {erros>0
           ? <button onClick={()=>p.revisarQuestoes(p.history!.error_ids,"Revisão de véspera — seus erros")}
               className="mt-4 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
-              {aberta?"Revisar meus erros agora":`Pré-visualizar meus ${erros} ${plural(erros,"erro","erros")}`}</button>
-          : <p className="mt-4 text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — a lista de véspera nasce dos seus erros. <button onClick={()=>p.ir("resolver")} className="font-bold text-violet-700 underline">Resolver questões</button> para alimentá-la.</p>}
+              {aberta||passou?"Revisar meus erros agora":`Pré-visualizar meus ${erros} ${plural(erros,"erro","erros")}`}</button>
+          : <p className="mt-4 text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — a lista de véspera nasce dos seus erros. <button onClick={()=>p.ir("resolver")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Resolver questões</button> para alimentá-la.</p>}
       </div>
       <div className={card}>
         <div className="font-bold text-slate-900">Quando abrir</div>
         <label className="mt-3 block text-sm text-slate-600">Semanas antes da prova
-          <select value={semanas} onChange={e=>setSemanas(Number(e.target.value))}
+          <select value={semanasOk} onChange={e=>setSemanas(Number(e.target.value))}
             className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2.5">
             {[1,2,3,4].map(n=><option key={n} value={n}>{n} {plural(n,"semana","semanas")} antes</option>)}</select></label>
         <p className="mt-3 text-xs leading-5 text-slate-500">Reta final: erro e prazo seco.</p>
         <div className="mt-4 border-t border-slate-100 pt-3">
-          <div className="text-sm font-bold text-slate-900">Enquanto não abre</div>
+          <div className="text-sm font-bold text-slate-900">{aberta||passou?"Continue fixando":"Enquanto não abre"}</div>
           <div className="mt-2 grid gap-1.5">
             <button onClick={()=>p.ir("flashcards")} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Fixar prazos nos flashcards</button>
             <button onClick={p.abrirLei} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Grifar artigos na lei seca</button>
@@ -1545,38 +1753,50 @@ function Vespera(p:Props & {dias:number}){
 function Revisoes(p:Props & {revisao:any}){
   const r = p.revisao;
   const [diaSel,setDiaSel] = useState(()=>isoDia(new Date()));
-  const vencidas = r?.vencidas ?? 0;
+  const hojeIso = isoDia(new Date());
+  // Contagem da API normalizada: negativa/fracionaria/texto nao vira
+  // "-2 vencidas" nem "1.5 na fila" na tela.
+  const contagem = (v:any)=>{ const n=Number(v);
+    return Number.isFinite(n) ? Math.max(0,Math.trunc(n)) : 0; };
+  const vencidas = contagem(r?.vencidas);
+  const totalFila = contagem(r?.total_fila ?? r?.total ?? r?.na_fila);
   const proximaBruta = (r?.proxima ?? r?.proxima_data) ? String(r.proxima ?? r.proxima_data).slice(0,10) : null;
-  // Vencida manda: "próxima" nunca contradiz vencida com "nada agendado".
-  const proximaIso = vencidas>0 ? isoDia(new Date())
-    : proximaBruta && proximaBruta>isoDia(new Date()) ? proximaBruta : null;
-  const idsVencidas: number[] = ((Array.isArray(r?.questoes) && r.questoes.length
+  // Data so vale se for dia real do calendario (2027-13-40 exibiria
+  // "Invalid Date"); hoje ou passada e revisao devida, nao "nada
+  // agendado" — vencida manda e proxima de hoje tambem.
+  const proximaValida = !!proximaBruta && /^\d{4}-\d{2}-\d{2}$/.test(proximaBruta)
+    && isoDia(new Date(proximaBruta+"T12:00:00"))===proximaBruta;
+  const proximaHoje = proximaValida && proximaBruta! <= hojeIso;
+  const proximaIso = vencidas>0 || proximaHoje ? hojeIso
+    : proximaValida ? proximaBruta : null;
+  const idsVencidas: number[] = [...new Set(((Array.isArray(r?.questoes) && r.questoes.length
       ? r.questoes.map((q:any)=>q?.id)
       : r?.ids ?? r?.question_ids ?? r?.vencidas_ids ?? []) as any[])
-    .filter((x:any)=>Number.isFinite(Number(x))).map(Number);
+    .map((x:any)=>typeof x==="number"||(typeof x==="string"&&x.trim()!=="")?Number(x):NaN)
+    .filter((x:number)=>Number.isInteger(x) && x>0))];
   const revisarAgora = ()=>{ if(idsVencidas.length)
       p.revisarQuestoes(idsVencidas,"Revisões vencidas de hoje"); else p.ir("erros"); };
   const contagens: Record<string,number> = {};
-  if (vencidas>0) contagens[isoDia(new Date())] = vencidas;
+  if (vencidas>0) contagens[hojeIso] = vencidas;
   else if (proximaIso) contagens[proximaIso] = 1;
   return <div className="space-y-4">
     <div><h2 className={titulo}>Revisões</h2><p className={sub}>Questões erradas voltam em 1, 3, 7 e 15 dias.</p></div>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Kpi rotulo="Vencidas hoje" valor={r?String(r.vencidas??0):"carregando"} dica={r?((r.vencidas??0)>0?"revisar hoje é o que fixa":"nada vencido agora"):"buscando sua fila…"}/>
-      <Kpi rotulo="Na fila" valor={r?String(r.total_fila??r.total??r.na_fila??0):"carregando"} dica="questões na repetição espaçada"/>
+      <Kpi rotulo="Vencidas hoje" valor={r?String(vencidas):"carregando"} dica={r?(vencidas>0||proximaHoje?"revisar hoje é o que fixa":"nada vencido agora"):"buscando sua fila…"}/>
+      <Kpi rotulo="Na fila" valor={r?String(totalFila):"carregando"} dica="questões na repetição espaçada"/>
       <Kpi rotulo="Erros registrados" valor={String(p.history?.error_ids?.length??0)} dica={(p.history?.error_ids?.length??0)?"alimentam a fila e a véspera":"aparece quando você errar a primeira questão"}/>
-      <Kpi rotulo="Próxima revisão" valor={vencidas>0?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
-        dica={vencidas>0?"comece pela fila de hoje abaixo"
+      <Kpi rotulo="Próxima revisão" valor={proximaIso===hojeIso?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
+        dica={proximaIso===hojeIso?"comece pela fila de hoje abaixo"
           : r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
     </div>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <div className={card}>
         <div className="flex items-center gap-2 font-bold"><Flame size={18} className="shrink-0 text-violet-600"/> Fila de hoje</div>
-        {(r?.vencidas??0)>0
-          ? <><p className="mt-3 text-sm leading-6 text-slate-600">{(r?.vencidas??0)===1?"Sua revisão vencida está pronta: comece por ela, antes de matéria nova.":"Suas vencidas estão prontas: comece por elas, antes de matéria nova."}</p>
+        {vencidas>0 || proximaHoje
+          ? <><p className="mt-3 text-sm leading-6 text-slate-600">{vencidas>1?"Suas vencidas estão prontas: comece por elas, antes de matéria nova.":"Sua revisão de hoje está pronta: comece por ela, antes de matéria nova."}</p>
             <button onClick={revisarAgora} className="mt-4 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700"><RotateCcw size={16}/> Revisar agora</button></>
-          : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{(r.total_fila??0)>0?<> — {r.total_fila} {plural(r.total_fila,"questão","questões")} na fila{proximaIso?<>, próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Responda questões da matéria do dia: o que você errar entra aqui sozinho.</>:"Carregando sua fila de revisão…"}</p>}
-        {(r?.vencidas??0)===0 && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
+          : <p className="mt-3 text-sm leading-6 text-slate-600">{r?<>Nenhuma revisão vencida agora{totalFila>0?<> — {totalFila} {plural(totalFila,"questão","questões")} na fila{proximaIso && proximaIso!==hojeIso?<>, próxima em <b>{new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR")}</b></>:""}</>:""}. Responda questões da matéria do dia: o que você errar entra aqui sozinho.</>:"Carregando sua fila de revisão…"}</p>}
+        {vencidas===0 && !proximaHoje && <button onClick={()=>p.ir("erros")} className="mt-4 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ListChecks size={16}/> Quadro de erros</button>}
         <div className="mt-5 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center" role="group" aria-label="Intervalos da repetição espaçada">
           {[["1 dia","errou, volta"],["3 dias","acertou"],["7 dias","fixando"],["15 dias","quase lá"]].map(([d,t])=>
             <div key={d} className="px-1 py-1">
@@ -1611,20 +1831,28 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
     void tick;
     const m = lerMetricasIa(dono);
     let cards: CardManual[] = [], agenda: Record<string, { etapa: number; vence: string }> = {};
-    try { cards = JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${dono}`) || "[]"); } catch {}
-    try { agenda = JSON.parse(localStorage.getItem(`bancoiq_flash_agenda_${dono}`) || "{}"); } catch {}
-    const cardsIa = cards.filter(c => c.id.startsWith("ia-"));
+    try { const j = JSON.parse(localStorage.getItem(`bancoiq_flash_manuais_${dono}`) || "[]");
+      if (Array.isArray(j)) cards = j; } catch {}
+    try { const j = JSON.parse(localStorage.getItem(`bancoiq_flash_agenda_${dono}`) || "{}");
+      if (j && typeof j === "object" && !Array.isArray(j)) agenda = j; } catch {}
+    // Id repetido no aparelho nao conta duas vezes; vencimento so vale
+    // se for dia real (vazio/invalido contava como vencido na comparacao).
+    const cardsIa = [...new Map(cards.filter(c => !!c && typeof c.id === "string" && c.id.startsWith("ia-"))
+      .map(c => [c.id, c] as const)).values()];
     const hoje = isoDia(new Date());
-    const vencidos = cardsIa.filter(c => agenda[c.id] && agenda[c.id].vence <= hoje).length;
+    const vencidos = cardsIa.filter(c => { const v = agenda[c.id]?.vence;
+      return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
+        && isoDia(new Date(v+"T12:00:00")) === v && v <= hoje; }).length;
     const respostas = Object.values(m.respostas);
     const acertos = respostas.filter(r => r.correta).length;
     const porLei = new Map<string, { lei: string; geradas: number; resp: number; acertos: number }>();
-    Object.values(m.geradas).forEach(g => {
-      const x = porLei.get(g.lei) || { lei: g.lei, geradas: 0, resp: 0, acertos: 0 };
-      x.geradas++; porLei.set(g.lei, x); });
-    respostas.forEach(r => {
-      const x = porLei.get(r.lei) || { lei: r.lei, geradas: 0, resp: 0, acertos: 0 };
-      x.resp++; if (r.correta) x.acertos++; porLei.set(r.lei, x); });
+    const nomeLei = (v:any) => typeof v === "string" && v.trim() ? v.trim() : "Lei sem nome";
+    Object.values(m.geradas).forEach(g => { const lei = nomeLei(g?.lei);
+      const x = porLei.get(lei) || { lei, geradas: 0, resp: 0, acertos: 0 };
+      x.geradas++; porLei.set(lei, x); });
+    respostas.forEach(r => { const lei = nomeLei(r?.lei);
+      const x = porLei.get(lei) || { lei, geradas: 0, resp: 0, acertos: 0 };
+      x.resp++; if (r.correta) x.acertos++; porLei.set(lei, x); });
     const seteDias = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(); d.setDate(d.getDate() - (6 - i));
       const iso = isoDia(d);
@@ -1682,7 +1910,7 @@ export function DashboardIa({ dono, irFlashcards }: { dono: string; irFlashcards
                 <span className="min-w-0 break-words font-medium text-slate-700">{l.lei}</span>
                 <b className="tabular-nums">{p === null ? "sem respostas" : `${p}%`}
                   <span className="text-xs font-normal text-slate-600"> · {l.acertos}/{l.resp} respondidas · {l.geradas} geradas</span></b></div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+              <div aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
                 <div className={`h-full rounded-full ${p === null ? "bg-slate-200" : p < 50 ? "bg-red-500" : p < 70 ? "bg-amber-500" : "bg-emerald-500"}`}
                   style={{ width: `${p ?? 0}%` }}/></div>
             </div>; })}</div>

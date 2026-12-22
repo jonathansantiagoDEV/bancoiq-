@@ -12,7 +12,12 @@ type Law = { key: string; title: string; url: string | null; fetched_at: string;
 type QuestaoGerada = { id?: string; statement: string; options: Record<string, string>; answer: string; explanation: string; artigo: string };
 type SessaoGerada = { id: string; labels: string[]; questions: QuestaoGerada[]; fonte?: "banco" | "ia" | "mista" };
 
-const fmt = (iso: string | null) => iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+const fmt = (iso: string | null) => { if (!iso || typeof iso !== "string") return "";
+  const d = new Date(iso + (iso.endsWith("Z") ? "" : "Z"));
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); };
+// Busca sem acento dos dois lados: "constituicao" acha "Constituição".
+const semAcento = (v: string) => (v || "").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const isHead = (l: string) => /^(art\.|artigo|cap[íi]tulo|t[íi]tulo|se[çc][ãa]o|livro|subse[çc][ãa]o|disposi[çc][õo]es)/i.test(l);
 const fmtMilhar = (n: number) => n.toLocaleString("pt-BR");
 // Nome cru do banco (snake_case, inglês) não vai para a tela.
@@ -51,12 +56,51 @@ const chaveEstadoLei = () => { try {
   return `bancoiq_lei_estado_v1_${dono}`;
 } catch { return "bancoiq_lei_estado_v1_visitante"; } };
 type EstadoLeiSalvo = { key: string; busca?: string; filtroAtivo?: string;
-  arts?: string; ocorrencia?: number; scroll?: number;
+  arts?: string; ocorrencia?: number; scroll?: number; linha?: number;
   sessao?: SessaoGerada | null; qAtual?: number;
   respostasGeradas?: Record<number, string>; savedAt?: number };
+// Estado salvo com forma errada (legado/corrompido) nao derruba a
+// tela: texto so se for texto, numero so finito >=0, sessao so com
+// questoes completas e respostas dentro dela. Nada e apagado do
+// aparelho aqui; o invalido so nao entra na tela.
+const questaoGeradaOk = (q: any): q is QuestaoGerada => !!q
+  && typeof q.statement === "string" && q.statement.trim() !== ""
+  && q.options && typeof q.options === "object" && !Array.isArray(q.options)
+  && typeof q.answer === "string" && typeof q.options[q.answer] === "string"
+  && Object.values(q.options).every((o: any) => typeof o === "string");
+const sessaoGeradaOk = (s: any): SessaoGerada | null => {
+  if (!s || typeof s.id !== "string" || !s.id || !Array.isArray(s.questions)) return null;
+  const questions = s.questions.filter(questaoGeradaOk).map((q: any) => ({
+    ...(typeof q.id === "string" ? { id: q.id } : {}),
+    statement: q.statement, options: q.options, answer: q.answer,
+    explanation: typeof q.explanation === "string" ? q.explanation : "",
+    artigo: typeof q.artigo === "string" ? q.artigo : "" }));
+  if (!questions.length) return null;
+  return { id: s.id, questions,
+    labels: Array.isArray(s.labels) ? s.labels.filter((l: any) => typeof l === "string") : [],
+    ...(s.fonte === "banco" || s.fonte === "ia" || s.fonte === "mista" ? { fonte: s.fonte } : {}) };
+};
 const lerEstadoLei = (): EstadoLeiSalvo | null => { try {
   const v = JSON.parse(localStorage.getItem(chaveEstadoLei()) || "null");
-  return v && typeof v.key === "string" && v.key ? v : null; } catch { return null; } };
+  if (!v || typeof v.key !== "string" || !v.key) return null;
+  const texto = (x: any) => typeof x === "string" ? x : undefined;
+  const numero = (x: any) => Number.isFinite(Number(x)) && x !== null && x !== ""
+    ? Math.max(0, Math.trunc(Number(x))) : undefined;
+  const sessao = sessaoGeradaOk(v.sessao);
+  const respostas: Record<number, string> = {};
+  if (sessao && v.respostasGeradas && typeof v.respostasGeradas === "object")
+    Object.entries(v.respostasGeradas).forEach(([i, letra]) => {
+      const idx = Number(i);
+      if (Number.isInteger(idx) && idx >= 0 && idx < sessao.questions.length
+        && typeof letra === "string" && sessao.questions[idx].options[letra])
+        respostas[idx] = letra; });
+  return { key: v.key, busca: texto(v.busca), filtroAtivo: texto(v.filtroAtivo),
+    arts: texto(v.arts), ocorrencia: numero(v.ocorrencia),
+    scroll: numero(v.scroll), linha: numero(v.linha), sessao,
+    qAtual: sessao ? Math.min(numero(v.qAtual) ?? 0, sessao.questions.length) : 0,
+    respostasGeradas: respostas,
+    savedAt: Number.isFinite(Number(v.savedAt)) ? Number(v.savedAt) : undefined };
+  } catch { return null; } };
 // cf88-b (lista Direito Constitucional) e cf88 (lei aberta) sao a
 // mesma lei: sem canonizar, salvar a rolagem comparava cf88-b com
 // cf88, nunca casava e a posicao ficava 0 ao reabrir pela lista.
@@ -104,6 +148,17 @@ const cabecalhoAuth = (): Record<string, string> => {
   try { const t = localStorage.getItem("bancoiq_token") || "";
         return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; }
 };
+// Copia guardada so entra com texto e titulo de verdade; data/url/
+// aviso com forma errada viram vazio, nao "Invalid Date" nem quebra.
+const leiGuardadaOk = (v: any, key = ""): Law | null => v
+  && typeof v.text === "string" && v.text.trim() !== ""
+  && typeof v.title === "string" && v.title.trim() !== ""
+  ? { key: typeof v.key === "string" && v.key ? v.key : key,
+      title: v.title, text: v.text,
+      url: typeof v.url === "string" && v.url ? v.url : null,
+      fetched_at: typeof v.fetched_at === "string" ? v.fetched_at : "",
+      warning: typeof v.warning === "string" ? v.warning : "" }
+  : null;
 const lerCacheLei = (key: string): { law: Law | null; vencido: boolean } => {
   try {
     // geração antiga (sem validação): migra já limpa e purga a chave velha
@@ -111,16 +166,16 @@ const lerCacheLei = (key: string): { law: Law | null; vencido: boolean } => {
     if (antiga) {
       localStorage.removeItem(`bancoiq_lei_cache_${key}`);
       if (!localStorage.getItem(CHAVE_CACHE_LEI(key))) {
-        const velha = JSON.parse(antiga) as Law | null;
-        if (velha?.text) {
+        const velha = leiGuardadaOk(JSON.parse(antiga), key);
+        if (velha) {
           const limpo = { ...velha, text: limparHistoricoLocal(velha.text) };
           try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(limpo)); } catch {}
           return { law: limpo, vencido: true };
         }
       }
     }
-    const cache = JSON.parse(localStorage.getItem(CHAVE_CACHE_LEI(key)) || "null") as Law | null;
-    if (!cache?.text) return { law: null, vencido: false };
+    const cache = leiGuardadaOk(JSON.parse(localStorage.getItem(CHAVE_CACHE_LEI(key)) || "null"), key);
+    if (!cache) return { law: null, vencido: false };
     if (!textoComHistorico(cache.text)) return { law: cache, vencido: false };
     const limpo = { ...cache, text: limparHistoricoLocal(cache.text) };
     try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(limpo)); } catch {}
@@ -186,16 +241,22 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const textRef = useRef<HTMLDivElement>(null);
   const leituraRef = useRef<HTMLDivElement>(null);
   const [menuLei, setMenuLei] = useState(false);
+  const menuLeiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const menuQtdBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [telaInteira, setTelaInteira] = useState(false);
   useEffect(() => { const f = () => setTelaInteira(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f); }, []);
-  useEffect(() => { if (!telaInteira) return;
+  // Menu aberto manda no Escape: fecha só o menu (efeito abaixo),
+  // sem sair da tela cheia junto.
+  useEffect(() => { if (!telaInteira || menuLei || menuQtd) return;
     const f = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) setTelaInteira(false); };
     document.addEventListener("keydown", f);
-    return () => document.removeEventListener("keydown", f); }, [telaInteira]);
+    return () => document.removeEventListener("keydown", f); }, [telaInteira, menuLei, menuQtd]);
   useEffect(() => { if (!menuLei && !menuQtd) return;
-    const f = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenuLei(false); setMenuQtd(""); } };
+    const f = (e: KeyboardEvent) => { if (e.key !== "Escape") return;
+      const alvo = menuLei ? menuLeiBtnRef.current : menuQtdBtnRefs.current[menuQtd];
+      setMenuLei(false); setMenuQtd(""); alvo?.focus(); };
     document.addEventListener("keydown", f);
     return () => document.removeEventListener("keydown", f); }, [menuLei, menuQtd]);
   const alternarTelaInteira = async () => {
@@ -211,9 +272,23 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   // scrollTop dela volta a 0 — salvar do DOM apagava a posição.
   const ultimoScrollRef = useRef(0);
   const usuarioMexeuScrollRef = useRef(false);
+  // Navegacao explicita (buscar, limpar, ir ao trecho) cancela a
+  // retomada: sem isso o efeito de restaurar, que depende de
+  // shown.length, puxava a caixa de volta a linha salva por ate 5s
+  // depois de ele digitar na busca (que rola ao topo).
+  const linhaSalvaRef = useRef(0);
+  const restaurouScrollRef = useRef(false);
+  const cancelouRetomadaRef = useRef(false);
   const restaurouLeiRef = useRef(false);
   const pedidoLeiRef = useRef(0);
+  // Gerar/banco/atualizar de uma lei nao pode cair na tela de outra:
+  // trocar de lei ou voltar a lista invalida a operacao em andamento.
+  const operacaoLeiRef = useRef(0);
+  const pdfLeiRef = useRef(0);
+  const invalidarOperacaoLei = () => { operacaoLeiRef.current++;
+    setGerando(false); setAtualizandoLei(false); pdfLeiRef.current++; setPdfBusy(false); };
   const rolarAteLinha = useCallback((linha: number, destaqueId?: string) => {
+    cancelouRetomadaRef.current = true;
     // A lei tem milhares de parágrafos: o elemento pode demorar a entrar
     // no DOM. Retenta por até ~6s em vez de desistir no topo (busca
     // global abria a CF no art. 1º sem ir ao trecho).
@@ -253,8 +328,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     if (law && law.key === sup[1]) {
       setBusca(""); setFiltroAtivo("");
       if (linhaAncora) rolarAteLinha(Number(linhaAncora[1]), h.id);
-      else setTimeout(() => document.querySelector(`[data-anotacao-id="${h.id}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+      else { cancelouRetomadaRef.current = true;
+        setTimeout(() => document.querySelector(`[data-anotacao-id="${h.id}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80); }
     } else if (linhaAncora) { pendenteRef.current = Number(linhaAncora[1]); openLaw(sup[1]); }
     else openLaw(sup[1]);
   };
@@ -272,7 +348,22 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     try {
       const r = await fetch(`${api}/lei-seca`);
       if (!r.ok) throw new Error();
-      setCatalog(await r.json()); setCatalogErro("");
+      const j = await r.json();
+      // Catalogo com forma errada nao derruba a lista: so grupo com
+      // topicos de verdade entra; resto vira erro com Tentar de novo.
+      if (!Array.isArray(j)) throw new Error();
+      const grupos: Group[] = j.filter((g: any) => g && Array.isArray(g.topics))
+        .map((g: any) => ({ group: typeof g.group === "string" ? g.group : "",
+          subject: typeof g.subject === "string" && g.subject ? g.subject : "Normas",
+          topics: g.topics.filter((t: any) => t && typeof t.key === "string" && t.key
+            && typeof t.title === "string" && t.title.trim() !== "")
+            .map((t: any) => ({ key: t.key, title: t.title,
+              url: typeof t.url === "string" && t.url ? t.url : null,
+              note: typeof t.note === "string" ? t.note : "",
+              downloaded: !!t.downloaded,
+              fetched_at: typeof t.fetched_at === "string" ? t.fetched_at : null })) }))
+        .filter(g => g.topics.length > 0);
+      setCatalog(grupos); setCatalogErro("");
     } catch { setCatalogErro("Não consegui carregar o catálogo de leis agora. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
   }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
@@ -326,6 +417,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     finally { window.clearTimeout(teto); window.clearInterval(relogio); if (!silencioso && vigente()) setLoading(null); }
   };
   const openLaw = (key: string, manter = false) => {
+    invalidarOperacaoLei();
     // Reabrir a MESMA lei pela lista retoma onde parou (rolagem/busca
     // salvas); lei diferente começa do topo, sem herdar nada. Pedido
     // com linha-âncora (busca/link interno) manda mais que a retomada.
@@ -336,12 +428,14 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       if (salvo && chaveCanonicaLei(salvo.key) === chaveCanonicaLei(key)) { manter = true;
         scrollSalvoRef.current = salvo.scroll || 0;
         ultimoScrollRef.current = salvo.scroll || 0;
-        usuarioMexeuScrollRef.current = false;
+        linhaSalvaRef.current = salvo.linha || 0;
+        restaurouScrollRef.current = false;
+        usuarioMexeuScrollRef.current = false; cancelouRetomadaRef.current = false;
         setBusca(salvo.busca || ""); setFiltroAtivo(salvo.filtroAtivo || "");
         setArts(salvo.arts || ""); setOcorrencia(salvo.ocorrencia || 0); }
     }
     // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
-    if (!manter) { scrollSalvoRef.current = 0; ultimoScrollRef.current = 0; usuarioMexeuScrollRef.current = false;
+    if (!manter) { scrollSalvoRef.current = 0; ultimoScrollRef.current = 0; linhaSalvaRef.current = 0; restaurouScrollRef.current = false; usuarioMexeuScrollRef.current = false; cancelouRetomadaRef.current = false;
       // grava a escolha ja no clique: sair antes de carregar nao volta a lei anterior
       gravarEstadoLei({ key, busca: "", filtroAtivo: "", arts: "", ocorrencia: 0,
         scroll: 0, sessao: null, qAtual: 0, respostasGeradas: {} }); }
@@ -378,7 +472,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       setRespostasGeradas(salvo.respostasGeradas || {}); setComentarioLiberado(Object.fromEntries(Object.keys(salvo.respostasGeradas || {}).map(k=>[k,true]))); }
     scrollSalvoRef.current = salvo.scroll || 0;
     ultimoScrollRef.current = salvo.scroll || 0;
-    usuarioMexeuScrollRef.current = false;
+    linhaSalvaRef.current = salvo.linha || 0;
+    restaurouScrollRef.current = false;
+    usuarioMexeuScrollRef.current = false; cancelouRetomadaRef.current = false;
     openLaw(salvo.key, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -410,9 +506,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const term = buscaArtigos ? "" : busca.trim();
   const shown = useMemo(() => {
     const base = filtro ? filtro.entries.map(e => [e.index, lines[e.index], e.header] as const) : lines.map((l, i) => [i, l, undefined] as const);
-    const t = term.toLowerCase();
+    const t = semAcento(term);
     if (!t) return base;
-    return base.filter(([, l]) => l.toLowerCase().includes(t)).slice(0, 400);
+    return base.filter(([, l]) => semAcento(l).includes(t)).slice(0, 400);
   }, [lines, term, filtro]);
   const primeiraBuscaRef = useRef(true);
   useEffect(() => { // não zera a ocorrência restaurada na abertura
@@ -426,8 +522,19 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     if (!caixa || !law?.key) return;
     let pendente = 0;
     const salvarScroll = () => { const salvo = lerEstadoLei();
-      if (salvo && chaveCanonicaLei(salvo.key) === chaveCanonicaLei(law.key))
-        gravarEstadoLei({ key: law.key, scroll: ultimoScrollRef.current }); };
+      if (!salvo || chaveCanonicaLei(salvo.key) !== chaveCanonicaLei(law.key)) return;
+      const topo = caixa.isConnected ? caixa.scrollTop : ultimoScrollRef.current;
+      if (caixa.isConnected) ultimoScrollRef.current = topo;
+      // Ancora por linha: scrollTop sozinho se perde se a caixa
+      // remontar/clamp; a linha visivel sobrevive a qualquer altura.
+      let linha = linhaSalvaRef.current;
+      if (caixa.isConnected && topo > 20) {
+        const els = caixa.querySelectorAll<HTMLElement>('[id^="ln-"]');
+        for (const el of els) { if (el.offsetTop >= topo - 4) {
+          linha = Number(el.id.slice(3)) || linha; break; } }
+        linhaSalvaRef.current = linha;
+      }
+      gravarEstadoLei({ key: law.key, scroll: topo, linha }); };
     const aoRolar = () => { if (!caixa.isConnected) return;
       ultimoScrollRef.current = caixa.scrollTop; if (pendente) return;
       pendente = window.setTimeout(() => { pendente = 0; salvarScroll(); }, 150); };
@@ -446,64 +553,100 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   }, [law?.key, sessao]);
   useEffect(() => {
     const alvo = scrollSalvoRef.current;
-    if (!law?.key || !alvo || alvo < 20) return;
-    const tentativas = [0, 200, 600, 1300, 2400, 4000].map(ms =>
+    const linha = linhaSalvaRef.current;
+    if (!law?.key || ((!alvo || alvo < 20) && !linha)) return;
+    const tentativas = [0, 150, 400, 900, 1800, 3200, 5000].map(ms =>
       window.setTimeout(() => {
-        if (usuarioMexeuScrollRef.current) return;
+        // Wheel da automacao/usuario ANTES de restaurar nao cancela:
+        // so para de insistir depois que ja retomou e ele mexeu.
+        if (cancelouRetomadaRef.current) return;
+        if (restaurouScrollRef.current && usuarioMexeuScrollRef.current) return;
         const caixa = textRef.current;
-        if (caixa && Math.abs(caixa.scrollTop - alvo) > 4)
-          caixa.scrollTo({ top: alvo, behavior: "instant" as ScrollBehavior });
+        if (!caixa) return;
+        const el = linha ? document.getElementById(`ln-${linha}`) : null;
+        const destino = el && caixa.contains(el)
+          ? Math.max(0, (el as HTMLElement).offsetTop - 12) : alvo;
+        if (destino > 20 && Math.abs(caixa.scrollTop - destino) > 4)
+          caixa.scrollTo({ top: destino, behavior: "instant" as ScrollBehavior });
+        if (destino > 20 && Math.abs(caixa.scrollTop - destino) <= 8)
+          restaurouScrollRef.current = true;
       }, ms));
     return () => tentativas.forEach(t => window.clearTimeout(t));
-  }, [law?.key, shown.length, filtroAtivo, sessao]);
+  }, [law, shown.length, filtroAtivo, sessao]);
+  // Ocorrencia restaurada pode passar do total atual (lei atualizada/
+  // busca menor): exibicao e navegacao partem do limite real.
+  const ocorrenciaOk = shown.length
+    ? Math.min(Math.max(0, Math.trunc(ocorrencia) || 0), shown.length - 1) : 0;
   const irOcorrencia = (delta: number) => {
     if (!shown.length) return;
-    const n = ((ocorrencia + delta) % shown.length + shown.length) % shown.length;
+    cancelouRetomadaRef.current = true;
+    const n = ((ocorrenciaOk + delta) % shown.length + shown.length) % shown.length;
     setOcorrencia(n);
     document.getElementById(`ln-${shown[n][0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const atualizarLeiOficial = async () => {
     if (!law || atualizandoLei) return;
     const key = law.key; const scroll = textRef.current?.scrollTop || 0;
+    const operacao = ++operacaoLeiRef.current;
+    const vigente = () => operacaoLeiRef.current === operacao;
     setAtualizandoLei(true); setAtualizacaoLeiMsg("");
     try {
       const r = await fetch(`${api}/lei-seca/${key}/refresh`, { method: "POST", headers: cabecalhoAuth() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.text) throw new Error(j?.detail || "Não consegui atualizar agora.");
+      // Trocou de lei no meio: guarda a copia, mas nao reabre a antiga.
+      try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
+      if (!vigente()) return;
+      // Atualizar troca o objeto da lei e reagendaria a retomada, puxando
+      // de volta a linha salva; aqui manda a posicao atual (scroll abaixo).
+      cancelouRetomadaRef.current = true;
       setLaw(j); try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
       loadCatalog();
       const artigos = (j.text.match(/^Art\.?\s*\d+/gim) || []).length;
       setAtualizacaoLeiMsg(`Lei atualizada da fonte oficial em ${fmt(j.fetched_at)} · texto completo recarregado${artigos ? ` · ${fmtMilhar(artigos)} artigos` : ""}. Seus grifos foram mantidos.`);
       requestAnimationFrame(() => { if (textRef.current) textRef.current.scrollTop = scroll; });
-    } catch (e) { setAtualizacaoLeiMsg(limpaCopy((e as Error).message) || "Não consegui atualizar agora. A cópia atual foi mantida."); }
-    finally { setAtualizandoLei(false); }
+    } catch (e) { if (vigente()) setAtualizacaoLeiMsg(limpaCopy((e as Error).message) || "Não consegui atualizar agora. A cópia atual foi mantida."); }
+    finally { if (vigente()) setAtualizandoLei(false); }
   };
   const gerarPdf = async (opts: { articles?: string; term?: string }) => {
     if (!law) return;
+    const pdf = ++pdfLeiRef.current;
+    const vigente = () => pdfLeiRef.current === pdf;
     setPdfBusy(true); setPdfMsg("");
     try {
+      const baixado = typeof law.fetched_at === "string" && law.fetched_at
+        ? law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z")
+        : new Date().toISOString();
       const { warnings } = await saveLawPdf({ title: law.title, text: law.text, url: law.url || undefined,
-        fetchedAt: law.fetched_at + (law.fetched_at.endsWith("Z") ? "" : "Z"), ...opts });
-      setPdfMsg(warnings.join(" · "));
-    } catch (e: any) { setPdfMsg("Não consegui gerar o PDF: " + (e?.message || e)); }
-    setPdfBusy(false);
+        fetchedAt: baixado, ...opts });
+      if (vigente()) setPdfMsg(warnings.join(" · "));
+    } catch (e: any) { if (vigente()) setPdfMsg("Não consegui gerar o PDF: " + (e?.message || e)); }
+    if (vigente()) setPdfBusy(false);
   };
   // artigos para gerar questões: caixinhas marcadas, ou o filtro/busca de artigos ativo
   const selecaoGeracao = arts.trim() || filtroAtivo.trim() || (buscaArtigos ? busca.trim() : "");
   const pdfBuscaVazia = !!term && shown.length === 0;
   // Botão nunca morto: sem artigo selecionado, clicar leva à busca com dica visível.
   const pedirArtigo = (acao: string) => {
+    cancelouRetomadaRef.current = true;
     setDicaLei(`${acao}: digite o artigo ou trecho na busca abaixo (ex.: 5,11 ou 37 §6) ou marque as caixinhas dos artigos — aí clique de novo.`);
     buscaLeiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     window.setTimeout(() => buscaLeiRef.current?.focus({ preventScroll: true }), 250);
   };
   const gerarQuestoes = async (completar = false, novo = false, qtdOverride?: number) => {
     if (!law || !selecaoGeracao) return;
+    if (!cabecalhoAuth().Authorization) {
+      setBancoSemQuestao(false);
+      setGerarMsg("Gerar por IA pede conta grátis. Entre ou crie sua conta e tente de novo — a lei e as inéditas seguem abertas para visitante.");
+      return;
+    }
     const pedir = completar && faltamGeradas > 0 ? faltamGeradas : (qtdOverride ?? qtdGeradas);
+    const operacao = ++operacaoLeiRef.current;
+    const vigente = () => operacaoLeiRef.current === operacao;
     setGerando(true); setGerarMsg(""); setGerandoSeg(0); setGeradasChegaram(0);
     const inicio = Date.now();
     const relogio = window.setInterval(
-      () => setGerandoSeg(Math.floor((Date.now() - inicio) / 1000)), 250);
+      () => { if (vigente()) setGerandoSeg(Math.floor((Date.now() - inicio) / 1000)); }, 250);
     const base: QuestaoGerada[] = completar && sessao ? sessao.questions : [];
     let recebidas: QuestaoGerada[] = [];
     try {
@@ -521,10 +664,14 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       let resto = "";
       let fim: any = null;
       const tratar = (linha: string) => {
-        if (!linha.trim()) return;
+        if (!linha.trim() || !vigente()) return;
         const ev = JSON.parse(linha);
         if (ev.tipo === "questao") {
-          recebidas = [...recebidas, ev.question];
+          // Questao incompleta do stream nao entra nem quebra a sessao.
+          if (!questaoGeradaOk(ev.question)) return;
+          recebidas = [...recebidas, { ...ev.question,
+            explanation: typeof ev.question.explanation === "string" ? ev.question.explanation : "",
+            artigo: typeof ev.question.artigo === "string" ? ev.question.artigo : "" }];
           setGeradasChegaram(recebidas.length);
           setSessao(prev => ({
             id: completar && prev ? prev.id : `${law.key}-${inicio}`,
@@ -545,25 +692,32 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         partes.forEach(tratar);
       }
       if (resto.trim()) tratar(resto);
+      if (!vigente()) return;
       if (!recebidas.length) throw new Error("A IA não devolveu questões desta vez. Tente de novo.");
-      if (fim?.labels?.length) setSessao(prev => prev ? { ...prev, labels: fim.labels } : prev);
+      if (Array.isArray(fim?.labels) && fim.labels.length)
+        setSessao(prev => prev ? { ...prev,
+          labels: fim.labels.filter((l: any) => typeof l === "string") } : prev);
       const entregues = fim?.entregues ?? recebidas.length;
       setFaltamGeradas(Math.max(0, pedir - entregues));
       const avisos = [fim?.aviso || "", fim?.cache ? "Questões da última geração desta seleção (cache). Toque em Gerar novas para outras." : "",
         fim?.missing?.length ? `Não encontrei: ${fim.missing.join(", ")}` : ""].filter(Boolean);
       setGerarMsg(avisos.join(" · "));
     } catch (e: any) {
-      if (!recebidas.length) setSessao(completar ? sessao : null);
-      setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
+      if (vigente()) {
+        if (!recebidas.length) setSessao(completar ? sessao : null);
+        setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
+      }
     }
     window.clearInterval(relogio);
-    setGerando(false);
+    if (vigente()) setGerando(false);
   };
   // Banco do Spider: pré-geradas e etiquetadas por artigo, instantâneo.
   // Só entrega questão do artigo/trecho selecionado; se faltar, avisa e
   // oferece completar por IA (nunca questão de outro artigo disfarçada).
   const buscarBanco = async (novas = false, qtdOverride?: number) => {
     if (!law || !selecaoGeracao) return;
+    const operacao = ++operacaoLeiRef.current;
+    const vigente = () => operacaoLeiRef.current === operacao;
     setGerando(true); setGerarMsg(""); setBancoSemQuestao(false);
     try {
       const excluir = novas && sessao ? sessao.questions.map(q => q.id).filter(Boolean) : [];
@@ -571,21 +725,29 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdOverride ?? qtdGeradas, excluir_ids: excluir }) });
       const j = await r.json().catch(() => ({}));
+      if (!vigente()) return;
       if (!r.ok) throw new Error(j.detail || "Falha ao buscar no banco");
-      if (!j.questions?.length) {
+      const questoesBanco: QuestaoGerada[] = (Array.isArray(j.questions) ? j.questions : [])
+        .filter(questaoGeradaOk).map((q: any) => ({ ...q,
+          explanation: typeof q.explanation === "string" ? q.explanation : "",
+          artigo: typeof q.artigo === "string" ? q.artigo : "" }));
+      if (!questoesBanco.length) {
         setSessao(null); setFaltamGeradas(qtdOverride ?? qtdGeradas); setBancoSemQuestao(true);
         setGerarMsg(j.aviso || "O banco de inéditas ainda não tem questão desta seleção.");
         return;
       }
-      setSessao({ id: `${law.key}-banco-${Date.now()}`, labels: j.labels || [],
-        questions: j.questions, fonte: "banco" });
+      setSessao({ id: `${law.key}-banco-${Date.now()}`,
+        labels: Array.isArray(j.labels) ? j.labels.filter((l: any) => typeof l === "string") : [],
+        questions: questoesBanco, fonte: "banco" });
       setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({}); setCortadasGeradas({}); setComentarioLiberado({});
-      setFaltamGeradas(Math.max(0, j.faltam ?? ((qtdOverride ?? qtdGeradas) - j.questions.length)));
+      setFaltamGeradas(Math.max(0, Number.isFinite(Number(j.faltam)) && j.faltam !== null
+        ? Math.trunc(Number(j.faltam))
+        : (qtdOverride ?? qtdGeradas) - questoesBanco.length));
       setGerarMsg(j.aviso || "");
     } catch (e: any) {
-      setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
+      if (vigente()) setGerarMsg(e instanceof TypeError ? "Não foi possível conectar ao servidor. Tente de novo." : (e?.message || String(e)));
     }
-    setGerando(false);
+    if (vigente()) setGerando(false);
   };
   // rótulo de cada linha que começa um artigo ("5", "5-A", "ADCT 3"), para as caixinhas de seleção
   const artLabel = useMemo(() => {
@@ -611,6 +773,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const alvo = articleLineIndexes(lines, busca.trim());
     const i = alvo.entries[0]?.index;
     if (i === undefined) { setDicaLei(`Não encontrei "${busca.trim()}" neste texto. Confira o número do artigo ou busque por uma palavra do trecho.`); return; }
+    cancelouRetomadaRef.current = true;
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const coresLinha = usarCoresPorLinha(law ? `lei:${law.key}:` : "");
@@ -619,9 +782,16 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
 
   if (law || err) return <div className={card}>
     <div className="relative flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
-    <button onClick={() => { if (law) gravarEstadoLei({ key: law.key,
-        scroll: ultimoScrollRef.current, busca, filtroAtivo, arts, ocorrencia });
-      setLaw(null); setErr(null); setSessao(null); }}
+    <button onClick={() => { if (law) { const caixa = textRef.current;
+        const topo = caixa?.isConnected ? caixa.scrollTop : ultimoScrollRef.current;
+        let linha = linhaSalvaRef.current;
+        if (caixa?.isConnected && topo > 20) {
+          const els = caixa.querySelectorAll<HTMLElement>('[id^="ln-"]');
+          for (const el of els) { if (el.offsetTop >= topo - 4) {
+            linha = Number(el.id.slice(3)) || linha; break; } } }
+        gravarEstadoLei({ key: law.key, scroll: topo, linha,
+          busca, filtroAtivo, arts, ocorrencia }); }
+      invalidarOperacaoLei(); setLaw(null); setErr(null); setSessao(null); }}
       className="order-1 flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:px-4"><ChevronLeft size={16} strokeWidth={1.75} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
     {law && <div className="order-3 flex w-full flex-wrap items-center gap-2 text-[13px] sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-end">
         <button type="button" disabled={pdfBuscaVazia} onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
@@ -629,7 +799,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           aria-label="PDF dos artigos selecionados ou da lei toda"
           className="flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white/10 px-4 font-semibold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"><FileDown size={16} strokeWidth={1.75} className="shrink-0" /> PDF</button>
         {!buscaArtigos && term && <>
-          <span className="order-first w-full font-semibold text-violet-200 sm:order-none sm:w-auto">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrencia + 1)} de ${fmtMilhar(shown.length)}`}</span>
+          <span className="order-first w-full font-semibold text-violet-200 sm:order-none sm:w-auto">{shown.length >= 400 ? "400+ trechos" : `${fmtMilhar(shown.length)} ${shown.length===1?'trecho':'trechos'}`}{shown.length > 0 && ` · ${fmtMilhar(ocorrenciaOk + 1)} de ${fmtMilhar(shown.length)}`}</span>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(-1)} aria-label="Trecho anterior"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40">↑</button>
           <button type="button" disabled={!shown.length} onClick={() => irOcorrencia(1)} aria-label="Próximo trecho"
@@ -638,24 +808,24 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] shrink-0 rounded-xl px-2 text-xs font-semibold text-violet-100 transition hover:bg-white/10">desmarcar</button>}
         {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-white/10 ring-1 ring-white/20"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
-          <span key={tipo} className="relative flex-1 sm:flex-none">
-            <button type="button" aria-haspopup="menu" aria-expanded={menuQtd === tipo}
-              onClick={() => { if (gerando) { setDicaLei("Já estou criando as questões… aguarde terminar."); return; } setMenuQtd(menuQtd === tipo ? "" : tipo); }}
+          <span key={tipo} className="relative flex-1 sm:flex-none" onBlur={e => { if (menuQtd === tipo && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenuQtd(""); }}>
+            <button type="button" ref={el => { menuQtdBtnRefs.current[tipo] = el; }} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
+              onClick={() => { if (gerando) { setDicaLei("Já estou criando as questões… aguarde terminar."); return; } setMenuLei(false); setMenuQtd(menuQtd === tipo ? "" : tipo); }}
               title={selecaoGeracao ? titulo : `${rotulo}: clique, escolha a quantidade e depois o artigo/trecho`}
               aria-label={titulo}
               className={`relative flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl ${cor} px-4 text-[13px] font-bold text-white shadow-sm transition hover:brightness-125`}>{!selecaoGeracao && <span aria-hidden title="Selecione um artigo" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />}
               {tipo === "banco" ? <Library size={16} strokeWidth={1.75} /> : <Sparkles size={16} strokeWidth={1.75} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={16} strokeWidth={1.75} /></button>
-            {menuQtd === tipo && <span role="menu" aria-label="Quantidade de questões" className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-2xl bg-[#261847] p-1.5 shadow-lg ring-1 ring-violet-400/30 sm:left-0 sm:right-auto">
+            {menuQtd === tipo && <><div aria-hidden onClick={() => setMenuQtd("")} className="fixed inset-0 z-30 cursor-default" /><span role="menu" aria-label="Quantidade de questões" className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-2xl bg-[#261847] p-1.5 shadow-lg ring-1 ring-violet-400/30 sm:left-0 sm:right-auto">
               {[5, 10, 20].map(n => <button key={n} type="button" role="menuitemradio" aria-checked={qtdGeradas === n} aria-label={`${n} questões`} title={`${n} questões`}
-                onClick={() => { setQtdGeradas(n); setMenuQtd(""); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
+                onClick={() => { setQtdGeradas(n); setMenuQtd(""); menuQtdBtnRefs.current[tipo]?.focus(); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
                 className={`h-11 min-w-[44px] rounded-xl px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-violet-100 hover:bg-white/10"}`}>{n}</button>)}
-            </span>}
+            </span></>}
           </span>))}
       </div>}
     {law && <div className="order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-3 sm:ml-0">
       <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
       <div className="z-30 flex shrink-0 items-center"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>
-      <button type="button" onClick={() => { setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
+      <button type="button" onClick={() => { cancelouRetomadaRef.current = true; setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={16} strokeWidth={1.75} /></button>
     </div>}
     </div>
@@ -667,52 +837,52 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       <p className="mt-1 text-justify text-[13px] leading-5 text-violet-800">Na primeira vez (ou se o servidor estava dormindo) pode levar cerca de 1 minuto. Depois fica guardada neste aparelho e abre na hora.</p>
       {!law && <div className="mt-3 space-y-2" aria-hidden>{[0,1,2,3].map(i => <div key={i} className="h-4 animate-pulse rounded-lg bg-violet-100" style={{ width: `${92 - i * 9}%` }}/>)}</div>}
     </div>}
-    {err && !loading && err.msg && <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900">{err.msg}</div>}
-    {law?.warning && <div className="mt-4 break-words rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[13px] leading-5 text-amber-900">{limpaCopy(law.warning)}</div>}
+    {err && !loading && err.msg && <div role="alert" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900">{err.msg}</div>}
+    {law?.warning && <div role="status" className="mt-4 break-words rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[13px] leading-5 text-amber-900">{limpaCopy(law.warning)}</div>}
     {law?.key === "eca" && !/Art\. 267\s*\.\s*Revogam-se/.test(law.text) && <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-justify text-[15px] font-semibold leading-[1.65] text-red-900">Esta cópia do ECA está incompleta: não chegou ao art. 267. Feche e abra de novo para conferir na fonte oficial; não estude por esta cópia cortada.</div>}
     {law && <>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs leading-5 text-slate-500">
-        <span>Baixado em {fmt(law.fetched_at)}</span>
+        <span>{fmt(law.fetched_at) ? `Baixado em ${fmt(law.fetched_at)}` : "Cópia guardada neste aparelho"}</span>
         {law.url && <a href={law.url} target="_blank" rel="noreferrer" aria-label="Abrir o texto no site oficial" className="flex min-h-[44px] items-center gap-1 font-semibold text-violet-700 hover:underline"><ExternalLink size={16} strokeWidth={1.75} /> Site oficial</a>}
         <button type="button" onClick={atualizarLeiOficial} disabled={atualizandoLei} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 font-bold text-violet-700 transition hover:bg-violet-50 disabled:cursor-wait disabled:opacity-60" title="Baixar de novo o texto completo do site oficial, sem apagar grifos" aria-label="Atualizar lei da fonte oficial"><RefreshCw size={16} strokeWidth={1.75} className={atualizandoLei ? "animate-spin" : ""} /> {atualizandoLei ? "Atualizando…" : "Atualizar lei"}</button><span className="flex min-h-[44px] items-center text-slate-500">Conferência automática a cada 7 dias</span>
       </div>
       {atualizacaoLeiMsg && <p role="status" className="mt-1 break-words text-[13px] font-semibold leading-5 text-emerald-700">{atualizacaoLeiMsg}</p>}
-      <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
+      <form onSubmit={e => { e.preventDefault(); cancelouRetomadaRef.current = true; if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-2 flex flex-nowrap items-center gap-2">
         <label className="acervo-controle flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">
           <Search size={18} strokeWidth={1.75} className="shrink-0 text-slate-400" />
-          <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); else setFiltroAtivo(""); textRef.current?.scrollTo({ top: 0 }); }}
+          <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { cancelouRetomadaRef.current = true; setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); else setFiltroAtivo(""); textRef.current?.scrollTo({ top: 0 }); }}
             placeholder="Buscar artigo ou trecho…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
-          {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
+          {busca && <button type="button" aria-label="Limpar busca" onClick={() => { cancelouRetomadaRef.current = true; setBusca(""); setFiltroAtivo(""); }}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>}
         </label>
-        <div className="relative shrink-0">
-          <button type="button" aria-haspopup="menu" aria-expanded={menuLei} aria-label="Opções da lei: fonte e PDF"
-            title="Opções: tamanho da fonte e PDF" onClick={() => setMenuLei(v => !v)}
+        <div className="relative shrink-0" onBlur={e => { if (menuLei && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenuLei(false); }}>
+          <button type="button" ref={menuLeiBtnRef} aria-haspopup="menu" aria-expanded={menuLei} aria-label="Opções da lei: fonte e PDF"
+            title="Opções: tamanho da fonte e PDF" onClick={() => { setMenuQtd(""); setMenuLei(v => !v); }}
             className="acervo-controle grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100">
             <Menu size={18} strokeWidth={1.75} />
           </button>
           {menuLei && <>
-            <button type="button" aria-hidden tabIndex={-1} onClick={() => setMenuLei(false)} className="fixed inset-0 z-30 cursor-default" />
+            <div aria-hidden onClick={() => setMenuLei(false)} className="fixed inset-0 z-30 cursor-default" />
             <div role="menu" aria-label="Opções da lei" className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-24px)] rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
               <div role="group" className="flex items-center gap-1 px-2" aria-label="Tamanho da letra">
                 <span className="min-w-0 flex-1 text-sm font-semibold text-slate-600">Fonte</span>
-                <button type="button" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
+                <button type="button" role="menuitem" aria-label="Diminuir a letra" disabled={zoom <= 100} onClick={() => mudarZoom(zoom - 10)}
                   className="grid h-11 w-11 place-items-center rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A−</button>
                 <span aria-live="polite" className="w-10 text-center text-xs font-bold text-slate-500"><span className="sr-only">Fonte em </span>{zoom}%</span>
-                <button type="button" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
+                <button type="button" role="menuitem" aria-label="Aumentar a letra" disabled={zoom >= 220} onClick={() => mudarZoom(zoom + 10)}
                   className="grid h-11 w-11 place-items-center rounded-xl text-base font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30">A+</button>
               </div>
               <div aria-hidden className="my-1.5 h-px bg-slate-100" />
               {(buscaArtigos || term || arts.trim()) && <button type="button" role="menuitem" disabled={pdfBusy || pdfBuscaVazia}
-                onClick={() => { setMenuLei(false); setDicaLei(""); buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({ articles: arts }); }}
+                onClick={() => { setMenuLei(false); menuLeiBtnRef.current?.focus(); setDicaLei(""); buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({ articles: arts }); }}
                 className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                 <FileDown size={16} strokeWidth={1.75} className="shrink-0" /> PDF da seleção{buscaArtigos ? ` (${busca.trim()})` : term ? ` (trechos com “${term}”)` : ` (${fmtMilhar(selected.size)} marcados)`}
               </button>}
               <button type="button" role="menuitem" disabled={pdfBusy}
-                onClick={() => { setMenuLei(false); gerarPdf({}); }}
+                onClick={() => { setMenuLei(false); menuLeiBtnRef.current?.focus(); gerarPdf({}); }}
                 className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                 <FileDown size={16} strokeWidth={1.75} className="shrink-0" /> PDF da lei toda
               </button>
@@ -721,7 +891,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </div>
       </form>
       {gerando && <p className="mt-3 text-[13px] font-semibold leading-5 text-violet-700" role="status">Criando questões padrão FCC só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
-      {gerarMsg && !sessao && <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold leading-5 text-amber-700">
+      {gerarMsg && !sessao && <p role="status" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold leading-5 text-amber-700">
         <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
         {bancoSemQuestao && <button type="button" disabled={gerando} onClick={() => gerarQuestoes(false)}
           className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">
@@ -735,7 +905,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           const alvo = shown.find(([i]) => { const a = artLabel.get(i); return a && a.label.replace(/\D/g, "") === num; });
           return <button key={rotulo} type="button" disabled={!alvo}
             title={alvo ? `Ir para ${rotulo}` : rotulo}
-            onClick={() => { if (!alvo) return; const el = document.getElementById(`ln-${alvo[0]}`); const caixa = textRef.current;
+            onClick={() => { if (!alvo) return; cancelouRetomadaRef.current = true; const el = document.getElementById(`ln-${alvo[0]}`); const caixa = textRef.current;
               if (el && caixa) caixa.scrollTo({ top: (el as HTMLElement).offsetTop - 12, behavior: "smooth" }); }}
             className="lei-chip min-h-[44px] rounded-xl px-3 text-[13px] font-semibold transition disabled:cursor-default">{rotulo}</button>;
         })}
@@ -843,7 +1013,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         {shown.length === 0 && <div role="status" className="py-8 text-center">
           <p className="text-[15px] font-semibold text-slate-700">Nenhum trecho encontrado{term ? <> para “{term}”</> : ""} nesta lei.</p>
           <p className="mt-1 text-[15px] leading-[1.65] text-slate-500">Confira a grafia ou limpe a busca para ver o texto todo.</p>
-          <button type="button" onClick={() => { setBusca(""); setFiltroAtivo(""); }}
+          <button type="button" onClick={() => { cancelouRetomadaRef.current = true; setBusca(""); setFiltroAtivo(""); }}
             className="mt-4 min-h-[44px] rounded-xl bg-violet-600 px-4 text-sm font-bold text-white transition hover:bg-violet-700">Limpar busca</button>
         </div>}
         {shown.map(([i, l, header]) => { const a = artLabel.get(i); return <div key={i}>
@@ -871,12 +1041,12 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-slate-900"><Scale size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Lei seca oficial</div>
     <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
     {catalogErro && catalog === null
-      ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{catalogErro}</span><button onClick={loadCatalog} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>
-      : catalog === null ? <p className="mt-4 text-[15px] font-medium text-slate-500">Carregando catálogo de leis…</p>
+      ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{catalogErro}</span><button type="button" onClick={loadCatalog} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>
+      : catalog === null ? <p role="status" className="mt-4 text-[15px] font-medium text-slate-500">Carregando catálogo de leis…</p>
       : catalog.length === 0 ? <p className="mt-4 text-[15px] leading-[1.65] text-slate-500">Nenhuma norma no catálogo ainda.</p> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-2 mt-6 break-words text-xs font-bold uppercase tracking-wider text-violet-600">{nomeExibicao(g.group)}</div>}
-        <button onClick={() => setOpen(isOpen ? null : g.subject)} className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-left text-[15px] font-semibold text-slate-800 transition hover:bg-slate-50">{isOpen ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />}<span className="min-w-0 flex-1 break-words">{nomeExibicao(g.subject)}</span><span className="shrink-0 text-xs font-normal text-slate-500">{fmtMilhar(g.topics.length)} {g.topics.length===1?'norma':'normas'}</span></button>
+        <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.subject)} className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-left text-[15px] font-semibold text-slate-800 transition hover:bg-slate-50">{isOpen ? <ChevronDown aria-hidden size={16} strokeWidth={1.75} /> : <ChevronRight aria-hidden size={16} strokeWidth={1.75} />}<span className="min-w-0 flex-1 break-words">{nomeExibicao(g.subject)}</span><span className="shrink-0 text-xs font-normal text-slate-500">{fmtMilhar(g.topics.length)} {g.topics.length===1?'norma':'normas'}</span></button>
         {isOpen && <div className="ml-2 mt-2 divide-y divide-slate-100 border-l border-slate-100 pl-2 sm:ml-4 sm:pl-3">{g.topics.map(t => !t.downloaded && !t.url
           ? <div key={t.key} className="flex min-h-[44px] w-full flex-wrap items-center gap-3 rounded-xl px-3 py-2 text-left">
               <span className="min-w-0 flex-1"><span className="block break-words text-[15px] leading-5 text-slate-500">{nomeExibicao(t.title)}</span>
@@ -885,7 +1055,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               <button type="button" onClick={() => openLaw(t.key)} aria-label={`Informar link oficial de ${nomeExibicao(t.title)}`}
                 className="min-h-[44px] shrink-0 rounded-xl border border-slate-200 px-3 text-[13px] font-bold text-slate-700 transition hover:bg-slate-50">Informar link oficial</button>
             </div>
-          : <button key={t.key} onClick={() => openLaw(t.key)} className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block break-words text-[15px] leading-5 text-slate-800">{nomeExibicao(t.title)}</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">{t.downloaded ? `Baixada em ${fmt(t.fetched_at)}` : "Será baixada ao abrir"}</span></span><ChevronRight size={16} strokeWidth={1.75} className="text-slate-400" /></button>)}</div>}
+          : <button type="button" key={t.key} onClick={() => openLaw(t.key)} className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-slate-50"><span className="min-w-0 flex-1"><span className="block break-words text-[15px] leading-5 text-slate-800">{nomeExibicao(t.title)}</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">{t.downloaded ? (fmt(t.fetched_at) ? `Baixada em ${fmt(t.fetched_at)}` : "Baixada neste aparelho") : "Será baixada ao abrir"}</span></span><ChevronRight aria-hidden size={16} strokeWidth={1.75} className="text-slate-400" /></button>)}</div>}
       </div>; }); })()}</div>}
   </div>;
 }
