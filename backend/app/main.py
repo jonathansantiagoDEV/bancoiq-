@@ -147,7 +147,17 @@ def _manutencao_boot():
     except Exception:
         logging.exception("Falha ao aplicar comentários oficiais")
 
-app = FastAPI(title="Editalize API", version="0.2.0")
+# S-003: documentação interativa desligada por padrão — /docs, /redoc e
+# /openapi.json públicos expunham o mapa completo das rotas sem login.
+# Só liga com BANCOIQ_DOCS=1 explícito (dev local); produção não define.
+_DOCS = os.environ.get("BANCOIQ_DOCS") == "1"
+app = FastAPI(
+    title="Editalize API",
+    version="0.2.0",
+    docs_url="/docs" if _DOCS else None,
+    redoc_url="/redoc" if _DOCS else None,
+    openapi_url="/openapi.json" if _DOCS else None,
+)
 
 # API de agentes spider x mengão (v17.16e): tabelas novas aditivas,
 # chave só como hash; sem AGENT_KEY_* no ambiente responde 401.
