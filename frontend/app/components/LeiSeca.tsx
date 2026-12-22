@@ -199,6 +199,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   };
   const pendenteRef = useRef<number | null>(null);
   const scrollSalvoRef = useRef(0);
+  // Última rolagem conhecida: ao sair, a caixa já desmontou e o
+  // scrollTop dela volta a 0 — salvar do DOM apagava a posição.
+  const ultimoScrollRef = useRef(0);
   const usuarioMexeuScrollRef = useRef(false);
   const restaurouLeiRef = useRef(false);
   const pedidoLeiRef = useRef(0);
@@ -322,12 +325,13 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       const salvo = lerEstadoLei();
       if (salvo && salvo.key === key) { manter = true;
         scrollSalvoRef.current = salvo.scroll || 0;
+        ultimoScrollRef.current = salvo.scroll || 0;
         usuarioMexeuScrollRef.current = false;
         setBusca(salvo.busca || ""); setFiltroAtivo(salvo.filtroAtivo || "");
         setArts(salvo.arts || ""); setOcorrencia(salvo.ocorrencia || 0); }
     }
     // cópia guardada aparece na hora; a versão do servidor substitui ao chegar
-    if (!manter) { scrollSalvoRef.current = 0; usuarioMexeuScrollRef.current = false;
+    if (!manter) { scrollSalvoRef.current = 0; ultimoScrollRef.current = 0; usuarioMexeuScrollRef.current = false;
       // grava a escolha ja no clique: sair antes de carregar nao volta a lei anterior
       gravarEstadoLei({ key, busca: "", filtroAtivo: "", arts: "", ocorrencia: 0,
         scroll: 0, sessao: null, qAtual: 0, respostasGeradas: {} }); }
@@ -363,6 +367,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     if (salvo.sessao) { setSessao(salvo.sessao); setQAtual(salvo.qAtual || 0);
       setRespostasGeradas(salvo.respostasGeradas || {}); setComentarioLiberado(Object.fromEntries(Object.keys(salvo.respostasGeradas || {}).map(k=>[k,true]))); }
     scrollSalvoRef.current = salvo.scroll || 0;
+    ultimoScrollRef.current = salvo.scroll || 0;
     usuarioMexeuScrollRef.current = false;
     openLaw(salvo.key, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,8 +415,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const caixa = textRef.current;
     if (!caixa || !law?.key) return;
     let pendente = 0;
-    const salvarScroll = () => { if (lerEstadoLei()?.key === law.key) gravarEstadoLei({ key: law.key, scroll: caixa.scrollTop }); };
-    const aoRolar = () => { if (pendente) return;
+    const salvarScroll = () => { if (lerEstadoLei()?.key === law.key) gravarEstadoLei({ key: law.key, scroll: ultimoScrollRef.current }); };
+    const aoRolar = () => { ultimoScrollRef.current = caixa.scrollTop; if (pendente) return;
       pendente = window.setTimeout(() => { pendente = 0; salvarScroll(); }, 150); };
     const aoMexer = () => { usuarioMexeuScrollRef.current = true; };
     caixa.addEventListener("scroll", aoRolar, { passive: true });
