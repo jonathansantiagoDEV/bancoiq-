@@ -1884,17 +1884,26 @@ export default function Home() {
       </div>}
 
       {contaSecao==="configuracoes" && <div className="mt-5 space-y-4">
-       <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Conector para IA">
+       <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Integração com IAs">
         <div className="flex items-start gap-3">
          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><Bot size={18}/></span>
          <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-           <h4 className="text-base font-extrabold text-slate-900">Conector para IA</h4>
-           <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">Em preparação</span>
-          </div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">Ligue qualquer IA compatível à sua conta do Editalize: ela consulta seu edital, suas questões e seu progresso, sem você copiar e colar.</p>
+          <h4 className="text-base font-extrabold text-slate-900">Integração com IAs</h4>
+          <p className="mt-1 text-sm leading-6 text-slate-600">Suas IAs ligadas à sua conta do Editalize: edital, questões e progresso, sem copiar e colar.</p>
          </div>
         </div>
+        <ul className="mt-4 space-y-2">
+         <li className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+          <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><Bot size={16}/></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Spider Concurseiro</span><span className="block text-xs leading-5 text-slate-600">Seu agente atuando no Editalize com você: corrige, publica e confere.</span></span>
+          <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">Atuando</span>
+         </li>
+         <li className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
+          <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700"><Bot size={16}/></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Outras IAs · conector MCP</span><span className="block text-xs leading-5 text-slate-600">Qualquer IA compatível, com a chave da sua conta.</span></span>
+          <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">Em preparação</span>
+         </li>
+        </ul>
         <ol className="mt-4 space-y-2 text-sm leading-6 text-slate-700">
          <li><strong>1.</strong> Gere a chave da sua conta aqui.</li>
          <li><strong>2.</strong> Cole o endereço do conector e a chave na sua IA.</li>
@@ -2040,7 +2049,7 @@ export default function Home() {
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
-    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid w-11 shrink-0 place-items-center self-stretch rounded-2xl bg-blue-600 text-white transition hover:bg-blue-700"><Settings size={18} strokeWidth={1.9} className="transition-transform duration-300 group-hover:rotate-45 group-active:rotate-90"/></button>
+    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid w-11 shrink-0 place-items-center self-stretch rounded-2xl bg-gradient-to-b from-blue-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ring-1 ring-white/20 transition hover:from-blue-400 hover:to-blue-600"><Settings size={18} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
     </div>
    </div>
   </aside>
@@ -2056,7 +2065,7 @@ export default function Home() {
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
      <div className="flex min-h-[44px] shrink-0 items-center overflow-hidden rounded-full bg-blue-600 text-white">
       <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] items-center gap-1.5 py-2.5 pl-2.5 pr-1 text-[13px] font-semibold transition hover:bg-blue-700 sm:pl-3.5"><CircleUserRound size={16} className="shrink-0"/><span className="max-w-[24vw] truncate sm:max-w-[38vw]">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
-      <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid h-11 w-10 shrink-0 place-items-center border-l border-white/25 transition hover:bg-blue-700"><Settings size={17} strokeWidth={1.9} className="transition-transform duration-300 group-hover:rotate-45 group-active:rotate-90"/></button>
+      <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid h-11 w-10 shrink-0 place-items-center border-l border-white/25 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition hover:bg-white/20"><Settings size={17} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
      </div>
     </div>
    </div>
