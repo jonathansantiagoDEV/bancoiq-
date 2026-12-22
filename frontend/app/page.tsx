@@ -282,29 +282,6 @@ export default function Home() {
  const [lastImport,setLastImport] = useState<any>(null);
  const [uploadResults,setUploadResults] = useState<any[]>([]); // confirmação do último envio (sucesso ou duplicado)
  const [uploading,setUploading] = useState(false);
- const [impTipo,setImpTipo] = useState<""|"oficial_fcc"|"inedita"|"material_john">("");
- const [impNivel,setImpNivel] = useState<""|"medio"|"superior">("");
- const [impBanca,setImpBanca] = useState("");
- const [impAno,setImpAno] = useState("");
- const [impOrgao,setImpOrgao] = useState("");
- const [impCargo,setImpCargo] = useState("");
- const [rascunhoImportar,setRascunhoImportar] = useState(false);
- useEffect(()=>{ try{
-   const bruto = localStorage.getItem("bancoiq_importar_etiqueta_rascunho");
-   if(!bruto) return;
-   const r = JSON.parse(bruto);
-   if(r && (r.tipo||r.nivel||r.banca||r.ano||r.orgao||r.cargo)){
-     setImpTipo(r.tipo||""); setImpNivel(r.nivel||""); setImpBanca(r.banca||"");
-     setImpAno(r.ano||""); setImpOrgao(r.orgao||""); setImpCargo(r.cargo||"");
-     setRascunhoImportar(true);
-   }
- }catch{} },[]);
- useEffect(()=>{ try{
-   if(impTipo||impNivel||impBanca||impAno||impOrgao||impCargo)
-     localStorage.setItem("bancoiq_importar_etiqueta_rascunho", JSON.stringify({tipo:impTipo,nivel:impNivel,banca:impBanca,ano:impAno,orgao:impOrgao,cargo:impCargo}));
-   else localStorage.removeItem("bancoiq_importar_etiqueta_rascunho");
- }catch{} },[impTipo,impNivel,impBanca,impAno,impOrgao,impCargo]);
- const limparEtiquetaImportar = () => { setImpTipo(""); setImpNivel(""); setImpBanca(""); setImpAno(""); setImpOrgao(""); setImpCargo(""); try{ localStorage.removeItem("bancoiq_importar_etiqueta_rascunho"); }catch{} setRascunhoImportar(false); };
  const [busyId,setBusyId] = useState<number|null>(null);
  const [confirmDel,setConfirmDel] = useState<{id:number; kind:"file"|"noanswer"}|null>(null);
  const [poolIds,setPoolIds] = useState<number[]|null>(null);
@@ -419,6 +396,38 @@ export default function Home() {
  const [offlineMsg,setOfflineMsg] = useState("");
  const sincronizandoRef = useRef(false);
  const donoOffline = usuario ? `user:${usuario.id}` : `aluno:${alunoId()}`;
+ // Rascunho da etiqueta de Importar é POR DONO: órgão/cargo/banca de
+ // uma conta não pré-preenchem a importação de outra no mesmo aparelho
+ // (a chave antiga sem dono não é mais lida nem apagada).
+ const [impTipo,setImpTipo] = useState<""|"oficial_fcc"|"inedita"|"material_john">("");
+ const [impNivel,setImpNivel] = useState<""|"medio"|"superior">("");
+ const [impBanca,setImpBanca] = useState("");
+ const [impAno,setImpAno] = useState("");
+ const [impOrgao,setImpOrgao] = useState("");
+ const [impCargo,setImpCargo] = useState("");
+ const [rascunhoImportar,setRascunhoImportar] = useState(false);
+ const etiquetaTrocaRef = useRef("");
+ useEffect(()=>{ etiquetaTrocaRef.current = donoOffline; try{
+   const bruto = localStorage.getItem(`bancoiq_importar_etiqueta_rascunho_${donoOffline}`);
+   const r = bruto ? JSON.parse(bruto) : null;
+   const tem = !!(r && (r.tipo||r.nivel||r.banca||r.ano||r.orgao||r.cargo));
+   setImpTipo(tem && ["oficial_fcc","inedita","material_john"].includes(r.tipo) ? r.tipo : "");
+   setImpNivel(tem && ["medio","superior"].includes(r.nivel) ? r.nivel : "");
+   setImpBanca(tem && typeof r.banca==="string" ? r.banca : "");
+   setImpAno(tem && typeof r.ano==="string" ? r.ano : "");
+   setImpOrgao(tem && typeof r.orgao==="string" ? r.orgao : "");
+   setImpCargo(tem && typeof r.cargo==="string" ? r.cargo : "");
+   setRascunhoImportar(tem);
+ }catch{ setImpTipo(""); setImpNivel(""); setImpBanca(""); setImpAno(""); setImpOrgao(""); setImpCargo(""); setRascunhoImportar(false); } },[donoOffline]);
+ useEffect(()=>{ try{
+   // Na troca de dono, os campos ainda são do dono anterior neste
+   // commit: não gravar por cima do rascunho do dono novo.
+   if(etiquetaTrocaRef.current===donoOffline){ etiquetaTrocaRef.current=""; return; }
+   if(impTipo||impNivel||impBanca||impAno||impOrgao||impCargo)
+     localStorage.setItem(`bancoiq_importar_etiqueta_rascunho_${donoOffline}`, JSON.stringify({tipo:impTipo,nivel:impNivel,banca:impBanca,ano:impAno,orgao:impOrgao,cargo:impCargo}));
+   else localStorage.removeItem(`bancoiq_importar_etiqueta_rascunho_${donoOffline}`);
+ }catch{} },[impTipo,impNivel,impBanca,impAno,impOrgao,impCargo,donoOffline]);
+ const limparEtiquetaImportar = () => { setImpTipo(""); setImpNivel(""); setImpBanca(""); setImpAno(""); setImpOrgao(""); setImpCargo(""); try{ localStorage.removeItem(`bancoiq_importar_etiqueta_rascunho_${donoOffline}`); }catch{} setRascunhoImportar(false); };
  // Cronograma persistente: conta sincroniza com o backend (qualquer
  // aparelho, login nunca reseta); visitante fica local e migra ao logar.
  const sincronizarCronograma = useCallback(async(datas?:string[])=>{
