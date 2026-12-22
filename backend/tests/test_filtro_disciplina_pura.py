@@ -23,3 +23,14 @@ if __name__ == "__main__":
     test_prefixo_defensoria()
     test_sem_prefixo_nao_mexe()
     print("PASS test_filtro_disciplina_pura")
+
+def test_descontaminar_trt17():
+    from app.services.curadoria import descontaminar_enunciado, limpar_alternativa
+    st = (", Tipo 001): alternativa D. Questão oficial de prova anterior; confira o "
+          "fundamento no tema 'Gramática' da disciplina Português. QUESTÃO 18 - "
+          "Administrativo - Servidores públicos - Lei 8.112/1990 A Lei no 8.112/1990 estabelece:")
+    out = descontaminar_enunciado(st, "Servidores públicos - Lei 8.112/1990")
+    assert out.startswith("A Lei no 8.112/1990"), out
+    assert "alternativa D" not in out and "Português" not in out
+    assert limpar_alternativa("à - a - à 4 TRT17-Conhec.Básicos3") == "à - a - à"
+    print("PASS descontaminar")

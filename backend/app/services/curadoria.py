@@ -323,8 +323,39 @@ _VAZOU_GABARITO = re.compile(
     r"(?:alternativa|gabarito|resposta(?:\s+correta)?)\s*[:\-–—]?\s*\(?[A-E]\)?\b.*$"
     r"|\s*coment[aá]rio\s*[:\-–—].*$", re.IGNORECASE | re.DOTALL)
 
+_CONTAMINADO = re.compile(r"Tipo 001\): alternativa [A-E]\.", re.IGNORECASE)
+_RODAPE_TRT = re.compile(r"\s+\d*\s*TRT\d+-.*$", re.IGNORECASE | re.DOTALL)
+
+
+def descontaminar_enunciado(statement: str | None, topic: str | None = None) -> str:
+    """Remove vazamento de gabarito/comentário da questão anterior grudado
+    no início do enunciado (TRT17: ", Tipo 001): alternativa X. Questão
+    oficial... QUESTÃO 18 - Administrativo - Servidores... <enunciado>").
+    Mantém só o enunciado real, a partir do tópico declarado."""
+    st = (statement or "").strip()
+    if not _CONTAMINADO.search(st):
+        return st
+    marca = st.find("QUESTÃO ")
+    if marca < 0:
+        return st
+    if topic:
+        top = st.find(topic, marca)
+        if top > marca:
+            return st[top + len(topic):].strip()
+    resto = re.sub(r"^QUESTÃO \d+ - [^-]+ - [^-]+ ", "", st[marca:])
+    return resto.strip()
+
+
+def limpar_alternativa(texto: str | None) -> str:
+    """Tira rodapé de caderno grudado no fim da alternativa
+    ("à - a - à 4 TRT17-Conhec.Básicos3" -> "à - a - à")."""
+    return _RODAPE_TRT.sub("", (texto or "").strip()).strip()
+
+
 def limpar_campo(texto: str | None, comentario: bool = False) -> str:
     t = re.sub(r"\s+", " ", texto or "").strip()
+    if not comentario:
+        t = limpar_alternativa(descontaminar_enunciado(t))
     if not comentario:
         m = _VAZOU_GABARITO.search(t)
         if m and m.start() >= 15:

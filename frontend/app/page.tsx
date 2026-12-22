@@ -49,7 +49,20 @@ const demo: Question[] = [
 // disciplina misturava Constitucional/Defensoria no Administrativo. O
 // prefixo explícito manda: corrige na leitura, sem apagar nem reescrever dado.
 const DISCIPLINAS_PREFIXO = ["Administração Pública Aplicada às Defensorias","Conhecimentos Jurídicos e Institucionais","Direito da Pessoa em Situação de Rua","Direito da Criança e do Adolescente","Direito da Pessoa com Deficiência","Legislação da Defensoria","Direito Administrativo","Direito Constitucional","Direito do Consumidor","Direitos Humanos","Língua Portuguesa","Direito do Idoso","Direito da Mulher"];
-const corrigirDisciplina = (q:Question):Question => {
+const descontaminar = (q:Question):Question => {
+  let st=(q.statement||"").trim();
+  // vazamento TRT17: ", Tipo 001): alternativa X... QUESTÃO N - Disc - Tópico <enunciado>"
+  if(/Tipo 001\): alternativa [A-E]\./.test(st)){
+    const marca=st.indexOf("QUESTÃO ");
+    const top=q.topic ? st.indexOf(q.topic,marca) : -1;
+    if(marca>=0 && top>marca) st=st.slice(top+q.topic.length).trim();
+    else if(marca>=0) st=st.slice(marca).replace(/^QUESTÃO \d+ - [^-]+ - [^-]+ /, "").trim();
+  }
+  const limpaOpt=(v:string)=> (v||"").replace(/\s+\d*\s*TRT\d+-.*$/,"").trim();
+  return {...q,statement:st,option_a:limpaOpt(q.option_a),option_b:limpaOpt(q.option_b),option_c:limpaOpt(q.option_c),option_d:limpaOpt(q.option_d),option_e:limpaOpt(q.option_e)};
+};
+const corrigirDisciplina = (q0:Question):Question => {
+  const q=descontaminar(q0);
   const st=(q.statement||"").trim();
   for(const d of DISCIPLINAS_PREFIXO){
     if(st.startsWith(d+" - ") || st.startsWith(d+" – ") || st.startsWith(d+" — ")){

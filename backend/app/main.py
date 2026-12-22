@@ -2195,6 +2195,9 @@ def list_questions(filtros: dict = Depends(filtros_prova), preset: str = Query("
     # Prefixo explícito do enunciado manda na disciplina (correção na
     # leitura, sem reescrever o banco): filtro por disciplina fica puro.
     for x in linhas:
+        x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
+        for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
+            setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
         x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
     disc = (filtros or {}).get("disciplina") or ""
     if disc:
@@ -2289,6 +2292,9 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
         return []
     por_id = {x.id: x for x in db.query(Question).filter(Question.id.in_(ids)).all()}
     for x in por_id.values():
+        x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
+        for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
+            setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
         x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
     return [por_id[i] for i in ids if i in por_id]
 
