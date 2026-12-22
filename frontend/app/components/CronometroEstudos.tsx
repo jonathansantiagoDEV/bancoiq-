@@ -1532,7 +1532,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
            transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
       {recolherEfetivo && barraRecolhida &&
         <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex items-center gap-3 px-3 py-0 lg:gap-5 lg:px-5 min-[1400px]:gap-6 min-[1400px]:px-6">
+      <div className="flex h-full items-center gap-3 px-3 py-2 lg:gap-5 lg:px-5 min-[1400px]:gap-6 min-[1400px]:px-6">
         <div className="min-w-0">
           <div className="sr-only">
             Para estudar
