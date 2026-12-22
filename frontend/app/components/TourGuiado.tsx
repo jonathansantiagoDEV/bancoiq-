@@ -82,7 +82,10 @@ export default function TourGuiado({ aberto, fechar, irPara }: {
   }, [passo]);
 
   useEffect(() => { if (aberto) { setPasso(0);
-    try { telaAnteriorRef.current = localStorage.getItem("bancoiq_ultima_tela"); } catch {}
+    try { const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+      const dono = localStorage.getItem("bancoiq_token") && u?.id ? `user:${u.id}`
+        : `aluno:${localStorage.getItem("bancoiq_aluno") || "visitante"}`;
+      telaAnteriorRef.current = localStorage.getItem(`bancoiq_ultima_tela_${dono}`); } catch {}
   } }, [aberto]);
 
   useEffect(() => {

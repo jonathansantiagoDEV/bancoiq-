@@ -25,6 +25,7 @@ const COM_DONO = new Set([
   "bancoiq_timer_onde_parei", "bancoiq_proximo_bloco", "bancoiq_concurso",
   "bancoiq_cronograma_feitos", "bancoiq_cronograma_parciais",
   "bancoiq_sessao_questoes", "bancoiq_lei_estado_v1",
+  "bancoiq_ultima_tela", "bancoiq_acervo_aba",
   "bancoiq_ia_metricas",
 ]);
 

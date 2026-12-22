@@ -203,9 +203,19 @@ const TELA_POR_ROTA: Record<string,View> = Object.fromEntries(
   Object.entries(ROTA_POR_TELA).map(([tela,rota])=>[rota,tela as View]));
 const rotaDoHash = () => { try{ return window.location.hash.replace(/^#\/?/,"").split(/[/?]/)[0].toLowerCase(); }catch{ return ""; } };
 /* Persistência de onde ele estava (F5 não volta ao início):
-   hash manda; sem hash, a última tela guardada neste aparelho. */
+   hash manda; sem hash, a última tela guardada neste aparelho.
+   Última tela e aba do Acervo são POR DONO: conta nova neste
+   aparelho não abre na tela/aba de quem usou antes, nem sobe
+   isso para a conta dela na sincronização. A chave antiga sem
+   dono não é mais lida nem apagada. */
+const donoGuardado = (): string => { try{
+  const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+  return localStorage.getItem("bancoiq_token") && u?.id ? `user:${u.id}` : `aluno:${alunoId()}`;
+}catch{ return `aluno:${alunoId()}`; } };
+const chaveUltimaTela = (dono: string) => `bancoiq_ultima_tela_${dono}`;
+const chaveAcervoAba = (dono: string) => `bancoiq_acervo_aba_${dono}`;
 const telaGuardada = (): View | null => { try{
-  const t = localStorage.getItem("bancoiq_ultima_tela") || "";
+  const t = localStorage.getItem(chaveUltimaTela(donoGuardado())) || "";
   return (Object.keys(ROTA_POR_TELA) as View[]).includes(t as View) ? t as View : null;
 }catch{ return null; } };
 const telaInicial = (): View => TELA_POR_ROTA[rotaDoHash()] || telaGuardada() || "painel";
@@ -290,7 +300,7 @@ export default function Home() {
  const [reviewMode,setReviewMode] = useState(false);
  const [showComment,setShowComment] = useState(true);
  const [acervoTab,setAcervoTab] = useState<"arquivos"|"mapas"|"lei">(()=>{ try{
-  const t=localStorage.getItem("bancoiq_acervo_aba"); return t==="mapas"||t==="lei" ? t : "arquivos"; }catch{ return "arquivos"; } });
+  const t=localStorage.getItem(chaveAcervoAba(donoGuardado())); return t==="mapas"||t==="lei" ? t : "arquivos"; }catch{ return "arquivos"; } });
  const [leiAbertaTitulo,setLeiAbertaTitulo] = useState<string|null>(null);
  const [statsAt,setStatsAt] = useState<Date|null>(null);
  // Login sem piscar: a conta guardada neste aparelho já nasce no
@@ -878,11 +888,18 @@ export default function Home() {
    return ()=>tentativas.forEach(t=>window.clearTimeout(t));
    // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
- // Última tela/aba guardadas: F5 sem hash (PWA, link limpo) volta nela.
+ // Troca de dono no mesmo aparelho: a aba do Acervo volta a ser a
+ // do dono atual, não a de quem estava usando antes.
+ useEffect(()=>{ try{
+   const t=localStorage.getItem(chaveAcervoAba(donoOffline));
+   setAcervoTab(t==="mapas"||t==="lei" ? t : "arquivos");
+ }catch{} },[donoOffline]);
+ // Última tela/aba guardadas por dono: F5 sem hash (PWA, link
+ // limpo) volta nela, sem vazar para a próxima conta do aparelho.
  useEffect(()=>{ if(!mostrarLanding){ try{
-   localStorage.setItem("bancoiq_ultima_tela",view);
-   localStorage.setItem("bancoiq_acervo_aba",acervoTab);
- }catch{} } },[view,acervoTab,mostrarLanding]);
+   localStorage.setItem(chaveUltimaTela(donoOffline),view);
+   localStorage.setItem(chaveAcervoAba(donoOffline),acervoTab);
+ }catch{} } },[view,acervoTab,mostrarLanding,donoOffline]);
  // Concurso da conta: o salvo no servidor manda. Conta nova escolhe
  // o próprio concurso (DPE-PB é só preset). Contas criadas antes de
  // 21/12/2026 nasceram no preset DPE-PB: preserva esse estado e salva,
@@ -1349,7 +1366,7 @@ export default function Home() {
  const sair = async () => {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
-     localStorage.removeItem("bancoiq_ultima_tela"); }catch{} // sessão fica guardada por dono, sem vazar p/ próxima conta
+     if(usuario?.id) localStorage.removeItem(chaveUltimaTela(`user:${usuario.id}`)); }catch{} // sessão/aba ficam guardadas por dono, sem vazar p/ próxima conta
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setConcurso(null); setConcursoResolvidoPara(null); onboardingAbertoRef.current=false; setConcursoAberto(false);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
