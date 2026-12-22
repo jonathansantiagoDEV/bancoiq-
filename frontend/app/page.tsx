@@ -1768,7 +1768,7 @@ export default function Home() {
   </div>);
  const modalConta = (
   <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
-   <div role="dialog" aria-modal="true" aria-label="Minha conta" className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-2xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label={!usuario&&contaSecao==="configuracoes"?"Configurações: entre ou crie sua conta":"Minha conta"} className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-2xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <>
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="relative mb-2 text-center">
@@ -1776,6 +1776,7 @@ export default function Home() {
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Qualquer concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
+     {contaSecao==="configuracoes" && <p role="status" className="mx-auto mt-3 max-w-sm rounded-xl bg-violet-50 px-3.5 py-2.5 text-left text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">As configurações do site e o conector para IA ficam dentro da sua conta. Entre ou crie uma conta grátis para abrir essa tela.</p>}
      </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={18}/></button>
