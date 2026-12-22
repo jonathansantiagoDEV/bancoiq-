@@ -269,6 +269,18 @@ def corrigir_disciplina(subject, topic, statement):
     """(subject, topic) corrigidos pelo prefixo explícito, sem tocar no
     banco: quem lê aplica. Sem prefixo, devolve como veio."""
     explicita = disciplina_explicita(statement)
+    if not explicita:
+        # S-008: prefixo explicito fora do edital tambem manda na
+        # leitura — sem isso, questao "Direito Previdenciario - ..."
+        # gravada com subject de outra materia aparecia/contava como
+        # essa materia na experiencia DPE-PB. So leitura: classificar()
+        # e o dado gravado nao mudam.
+        st = (statement or "").strip()
+        for nome in ("Direito Previdenciário", "Direito Previdenciario"):
+            if st.startswith((nome + " - ", nome + " \u2013 ",
+                              nome + " \u2014 ")):
+                explicita = "Direito Previdenciário"
+                break
     if not explicita or explicita == subject:
         return subject, topic
     resto = (statement or "").strip()[len(explicita) + 3:]

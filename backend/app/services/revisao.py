@@ -118,11 +118,15 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
               .all())
     vencidas, proximas = [], []
     for linha, q in linhas:
-        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(q.subject):
+        # S-009: disciplina efetiva (prefixo explicito manda), igual as
+        # outras telas — subject gravado contaminado nao decide a fila.
+        subj_ef, top_ef = curadoria.corrigir_disciplina(
+            q.subject, q.topic, q.statement)
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subj_ef):
             continue  # fora do edital DPE-PB: fora da fila exibida, dado intacto
         item = {
-            "id": q.id, "subject": curadoria.disciplina_canonica(q.subject),
-            "topic": curadoria.topico_canonico(q.subject, q.topic),
+            "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
+            "topic": curadoria.topico_canonico(subj_ef, top_ef),
             "statement": q.statement,
             "etapa": linha.etapa,
             "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
@@ -169,8 +173,12 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     assuntos: dict[tuple[str, str], dict] = {}
     disciplinas: dict[str, dict] = {}
     for tentativa, questao in q.all():
-        chave = (curadoria.disciplina_canonica(questao.subject),
-                 curadoria.topico_canonico(questao.subject, questao.topic))
+        # S-009: agrupar pela disciplina efetiva (prefixo explicito),
+        # senao questao contaminada conta na materia errada.
+        subj_ef, top_ef = curadoria.corrigir_disciplina(
+            questao.subject, questao.topic, questao.statement)
+        chave = (curadoria.disciplina_canonica(subj_ef),
+                 curadoria.topico_canonico(subj_ef, top_ef))
         a = assuntos.setdefault(chave, {"subject": chave[0], "topic": chave[1],
                                         "attempts": 0, "correct": 0, "wrong": 0,
                                         "last_at": None, "question_ids": set()})

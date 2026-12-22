@@ -70,14 +70,21 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
                  Question.needs_review.isnot(True), Question.arquivada.isnot(True),
                  Question.correct_option.isnot(None)))
-    if disciplina:
-        q = q.filter(Question.subject == disciplina)
     if nivel:
         q = q.filter(Question.nivel == nivel)
     linhas = q.order_by(Question.id.asc()).all()
+    # S-009: filtro de disciplina e corte fora-do-edital pela disciplina
+    # EFETIVA (prefixo explicito), igual as outras telas — o subject
+    # gravado contaminado nao decide o pacote.
+    from . import curadoria as _cur
+    if disciplina:
+        alvo = _cur.disciplina_canonica(disciplina)
+        linhas = [x for x in linhas
+                  if _cur.disciplina_canonica(_cur.corrigir_disciplina(
+                      x.subject, x.topic, x.statement)[0]) == alvo]
     if preset == "dpe-pb":
-        from . import curadoria as _cur
-        linhas = [x for x in linhas if not _cur.fora_do_edital_dpe(x.subject)]
+        linhas = [x for x in linhas if not _cur.fora_do_edital_dpe(
+            _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0])]
     questoes = [_questao_dict(x) for x in linhas]
     tamanho = len(json.dumps(questoes, ensure_ascii=False).encode("utf-8"))
     if len(questoes) > MAX_QUESTOES_PACOTE or tamanho > MAX_BYTES_PACOTE:

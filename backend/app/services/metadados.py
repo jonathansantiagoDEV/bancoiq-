@@ -429,15 +429,18 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     # dimensões. Sem outro filtro, são os próprios ids; com outro
     # filtro, precisa do conjunto sem ele (cada dimensão ignora a si
     # mesma), então uma varredura leve extra só nesse caso.
+    # S-008: sem filtro de disciplina, o corte fora-do-edital do
+    # preset tambem vale pela efetiva nas outras dimensoes (antes so
+    # pelo subject gravado: questao no total sumia de assunto/fonte).
     ids_disciplina = None
-    if _alvo and not _sem_disc:
+    if (_alvo or preset == "dpe-pb") and not _sem_disc:
         ids_disciplina = ids
-    elif _alvo:
+    elif _alvo or preset == "dpe-pb":
         ids_disciplina = [
             _i for _i, _subj, _st in base.order_by(Question.id).all()
-            if _disciplina_efetiva(_subj, _st) == _alvo
-            and not (preset == "dpe-pb"
-                     and curadoria.fora_do_edital_dpe(_alvo))]
+            if (not _alvo or _disciplina_efetiva(_subj, _st) == _alvo)
+            and not (preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
+                _disciplina_efetiva(_subj, _st)))]
     fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES,
                         preset=preset, ids_disciplina=ids_disciplina)
     anos = _contagens(db, owner, filtros, "ano", preset=preset,
