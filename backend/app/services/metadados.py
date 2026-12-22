@@ -327,12 +327,29 @@ def _disciplina_efetiva(subject, statement) -> str:
     return curadoria.disciplina_canonica(efetiva)
 
 
+def _prefixo_enunciado():
+    """Só o começo do enunciado, cortado no SQL: a disciplina efetiva
+    depende apenas do prefixo explícito ("Nome - ...", nome mais longo
+    do edital tem 45 letras). Trazer o statement inteiro de todo o
+    acervo a cada faceta era o peso da contagem (S-004). ltrim mantém
+    o comportamento do strip() da leitura com espaços à esquerda."""
+    return func.substr(func.ltrim(func.coalesce(Question.statement, "")),
+                       1, 200)
+
+
+def _itens_contagem(cont: dict) -> list[dict]:
+    itens = [{"valor": v, "questoes": n} for v, n in cont.items()]
+    # opções com questões primeiro (mais numerosas), vazias por último
+    itens.sort(key=lambda i: (i["valor"] == "", -i["questoes"], str(i["valor"])))
+    return itens
+
+
 def _contagens_disciplina(db: Session, owner, filtros: dict,
                           preset: str | None = None) -> list[dict]:
     # Contagem por disciplina efetiva, refletindo os OUTROS filtros:
     # agrupar pelo subject gravado fazia o contador divergir da lista
     # filtrada (Constitucional 264 no contador x 293 na lista).
-    q = (db.query(Question.subject, Question.statement)
+    q = (db.query(Question.subject, _prefixo_enunciado())
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
                  Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     q = aplicar_filtros(q, filtros, ignorar="disciplina")
@@ -342,9 +359,7 @@ def _contagens_disciplina(db: Session, owner, filtros: dict,
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(chave):
             continue
         cont[chave] = cont.get(chave, 0) + 1
-    itens = [{"valor": v, "questoes": n} for v, n in cont.items()]
-    itens.sort(key=lambda i: (i["valor"] == "", -i["questoes"], str(i["valor"])))
-    return itens
+    return _itens_contagem(cont)
 
 
 def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
@@ -381,17 +396,20 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     """Contagens por filtro + total e ids do filtro atual (para a UI mostrar
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
-    base = (db.query(Question.id, Question.subject, Question.statement)
+    base = (db.query(Question.id, Question.subject, _prefixo_enunciado())
             .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     # disciplina filtra pela efetiva (prefixo), fora do SQL, igual à lista
     _sem_disc = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
     _alvo = curadoria.disciplina_canonica(str(filtros["disciplina"])) if (filtros or {}).get("disciplina") else ""
     ids = []
+    cont_disc: dict[str, int] = {}
     for _i, _subj, _st in aplicar_filtros(base, _sem_disc).order_by(Question.id).all():
         _efetiva = _disciplina_efetiva(_subj, _st)
-        if _alvo and _efetiva != _alvo:
-            continue
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(_efetiva):
+            continue
+        # contagem por disciplina reflete os OUTROS filtros (sem ela)
+        cont_disc[_efetiva] = cont_disc.get(_efetiva, 0) + 1
+        if _alvo and _efetiva != _alvo:
             continue
         ids.append(_i)
     fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES, preset=preset)
@@ -415,7 +433,7 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
         },
         "oficiais_fcc": oficiais,
         "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),
-        "disciplinas": _contagens(db, owner, filtros, "disciplina", preset=preset),
+        "disciplinas": _itens_contagem(cont_disc),
         "assuntos": _contagens(db, owner, filtros, "assunto", preset=preset)[:500],
         "bancas": _contagens(db, owner, filtros, "banca", preset=preset),
         "anos": anos,
