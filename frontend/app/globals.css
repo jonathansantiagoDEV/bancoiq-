@@ -2380,3 +2380,32 @@ html.dark .lei-expandir{background-color:var(--superficie-2);
 @media print{
   .revela-rolagem{opacity:1;transform:none;transition:none}
 }
+
+/* Transicao premium entre paginas dos topicos do menu (pedido do
+   John): View Transitions com crossfade + slide curto + blur leve,
+   direcao pela ordem do menu; fallback WAAPI no componente.
+   Sem efeito com prefers-reduced-motion ou impressao. */
+html[data-transicao="tras"]{--vt-x:-26px}
+html[data-transicao="frente"]{--vt-x:26px}
+::view-transition-old(root){
+  animation:vt-sai .30s cubic-bezier(.4,0,.2,1) both}
+::view-transition-new(root){
+  animation:vt-entra .44s cubic-bezier(.22,1,.36,1) both}
+@keyframes vt-sai{
+  from{opacity:1;transform:none;filter:blur(0)}
+  to{opacity:0;transform:translateX(calc(var(--vt-x,26px) * -1)) scale(.996);filter:blur(5px)}}
+@keyframes vt-entra{
+  from{opacity:0;transform:translateX(var(--vt-x,26px)) translateY(10px) scale(.996);filter:blur(6px)}
+  to{opacity:1;transform:none;filter:blur(0)}}
+/* Item do menu acompanha com transicao suave de estado. */
+.menu-item{transition:background-color .25s ease,color .25s ease,
+  transform .18s ease,box-shadow .25s ease}
+.menu-item:active{transform:scale(.98)}
+@media (prefers-reduced-motion: reduce){
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+  .menu-item{transition:none}
+  .menu-item:active{transform:none}
+}
+@media print{
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}
