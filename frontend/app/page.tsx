@@ -2108,10 +2108,18 @@ export default function Home() {
           {estudouHoje===null && <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
            <button onClick={()=>setEstudouHoje("sim")}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50">Sim, estudei</button>
-           <button onClick={()=>{registrarNaoEstudou(cron.data); setEstudouHoje("nao"); setSessaoMsg(`Registrado: não estudou neste dia, sem culpa. A matéria não foi marcada como concluída e vai para o próximo dia, sem dobrar a carga.`);}}
+           <button onClick={()=>{registrarNaoEstudou(cron.data); setEstudouHoje("nao"); setSessaoMsg(`Registrado: não estudou. A matéria foi colocada para amanhã e o próximo bloco já aparece abaixo, sem dobrar a carga. Se foi clique acidental, use Desfazer.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Não estudei</button>
           </div>}
-          {estudouHoje==="nao" && <p role="status" className="mt-2 text-sm leading-6 text-slate-700">Dia registrado como <b>não estudou</b>. A matéria fica para o próximo dia, sem concluir e sem dobrar. <button onClick={()=>{removerNaoEstudou(cron.data); setEstudouHoje(null); setSessaoMsg("");}} className="inline-flex min-h-[44px] items-center font-bold text-blue-700 underline underline-offset-4">Corrigir</button></p>}
+          {estudouHoje==="nao" && (()=>{ const amanha=new Date(isoLocal()+"T12:00:00"); amanha.setDate(amanha.getDate()+1);
+            const amanhaBR=`${String(amanha.getDate()).padStart(2,"0")}/${String(amanha.getMonth()+1).padStart(2,"0")}/${amanha.getFullYear()}`;
+            const materiaEmpurrada=cron.disciplinaPrincipal || cron.principal.split(" — ")[0];
+            return <div role="status" className="mt-2">
+             <p className="text-sm leading-6 text-slate-700">Registrado: <b>não estudou</b>. <b>{materiaEmpurrada}</b> foi colocada para <b>amanhã ({amanhaBR})</b>, sem concluir e sem dobrar a carga.</p>
+             <p className="mt-1 text-sm leading-6 text-slate-700">O <b>próximo bloco</b> já está logo abaixo, para amanhã: <b>{cron.principal}</b></p>
+             <button onClick={()=>{removerNaoEstudou(cron.data); setEstudouHoje(null); setSessaoMsg("Registro desfeito. O bloco voltou para hoje, do jeito que estava.");}}
+               className="mt-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-blue-700 bg-white px-4 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-50"><RotateCcw size={16}/> Desfazer — foi clique acidental</button>
+            </div>; })()}
           {estudouHoje==="sim" && <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
            <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} do cronograma concluído. Cronograma avançado, sem dobrar. Cronômetro e blocos zerados para o dia novo.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-3 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Concluir este dia</button>
@@ -2121,13 +2129,14 @@ export default function Home() {
              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 sm:col-span-1">Pular para hoje{disciplinaHoje?` · ${disciplinaHoje}`:""}</button>}
           </div>}
          </div>; })()}
-       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">
+       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <><h3 className="mt-4 text-sm font-extrabold text-slate-900">{estudouHoje==="nao" ? (()=>{ const a=new Date(isoLocal()+"T12:00:00"); a.setDate(a.getDate()+1); return `Próximo bloco · amanhã ${String(a.getDate()).padStart(2,"0")}/${String(a.getMonth()+1).padStart(2,"0")}`; })() : "Blocos do dia"}</h3>
+       <div className="mt-2 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">
         <div className="col-span-2 rounded-xl border border-slate-200/80 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
         <div className="rounded-xl border border-slate-200/80 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
         <div className="rounded-xl border border-slate-200/80 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
         <div className="rounded-xl border border-slate-200/80 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
-       </div>}
+       </div></>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")}/>
