@@ -2484,3 +2484,12 @@ html.dark .sidebar-app .menu-item.ativo:hover{background-color:rgba(139,92,246,.
    encostada a esquerda (6px + 32px = 38px < 44px da letra),
    sem sobrepor em tema claro nem escuro. */
 button.tesoura-alternativa{min-height:32px!important;min-width:32px!important;height:32px;width:32px}
+
+/* v17.22s: controles da leitura da questao so icone, proporcionais
+   (print do John: Incluir alternativas/Velocidade enormes e
+   cortados; pedido: so icone evidenciando a funcao, com tooltip).
+   Causa do tamanho: alvo minimo global de 44px esticava botoes e
+   o select dentro das pilulas de 36px. Excecao escopada no grupo
+   da leitura: tudo em 36px, sem corte, claro e escuro. */
+.leitura-questao button{min-height:36px!important;min-width:36px!important}
+.leitura-questao select{min-height:36px!important}

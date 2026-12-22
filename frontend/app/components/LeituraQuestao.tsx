@@ -4,7 +4,7 @@
 // Nada de autoplay. Se o servidor falhar, aviso honesto — nunca usa a
 // voz do aparelho.
 import { useEffect, useRef, useState } from "react";
-import { Volume2, Pause, Play, Square, Loader2 } from "lucide-react";
+import { Volume2, Pause, Play, Square, Loader2, ListChecks, Gauge } from "lucide-react";
 
 type Alternativa = { letra: string; texto: string };
 type Estado = "parado" | "carregando" | "tocando" | "pausado";
@@ -111,7 +111,7 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
     : "Ouvir questão";
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Leitura em áudio da questão">
+    <div className="leitura-questao flex flex-wrap items-center gap-1.5" role="group" aria-label="Leitura em áudio da questão">
       <button type="button" onClick={ouvir} disabled={estado === "carregando"}
         aria-label={rotulo}
         className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-violet-300 bg-violet-50 text-violet-900 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100 dark:hover:bg-violet-900" title={rotulo}>
@@ -126,17 +126,20 @@ export default function LeituraQuestao({ api, questaoId, enunciado, alternativas
           <Square size={15} strokeWidth={1.8}/>
         </button>
       )}
-      <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 px-2.5 text-xs text-slate-700">
-        <input type="checkbox" checked={comAlternativas}
-          onChange={e => { setComAlternativas(e.target.checked); parar(); }}
-          className="h-4 w-4 flex-none accent-violet-600"/>
-        Incluir alternativas
-      </label>
-      <label className="flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-200 px-2.5 text-xs text-slate-700">
-        Velocidade
-        <select aria-label="Velocidade da leitura" value={velocidade}
+      <button type="button" aria-pressed={comAlternativas}
+        aria-label="Incluir alternativas na leitura"
+        title={comAlternativas ? "Lendo com as alternativas — toque para ler só o enunciado" : "Incluir alternativas na leitura"}
+        onClick={() => { setComAlternativas(!comAlternativas); parar(); }}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border transition ${comAlternativas
+          ? "border-violet-600 bg-violet-600 text-white hover:bg-violet-700 dark:border-violet-500 dark:bg-violet-600"
+          : "border-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-violet-950 dark:hover:text-violet-100"}`}>
+        <ListChecks size={17} strokeWidth={1.8}/>
+      </button>
+      <label title="Velocidade da leitura" className="flex h-9 items-center gap-1 rounded-full border border-slate-200 px-2 text-slate-600 dark:border-slate-600 dark:text-slate-300">
+        <Gauge size={16} strokeWidth={1.8} aria-hidden className="shrink-0"/>
+        <select aria-label="Velocidade da leitura" title="Velocidade da leitura" value={velocidade}
           onChange={e => mudarVelocidade(Number(e.target.value))}
-          className="min-h-[36px] bg-transparent font-semibold text-slate-800">
+          className="h-9 min-h-[36px] w-auto bg-transparent px-0.5 py-0 text-xs font-semibold text-slate-800 dark:text-slate-100">
           <option value={0.75}>0,75×</option>
           <option value={1}>1×</option>
           <option value={1.25}>1,25×</option>
