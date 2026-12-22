@@ -2409,3 +2409,34 @@ html[data-transicao="frente"]{--vt-x:26px}
 @media print{
   ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
+
+/* v17.21m: Lei seca no celular quebrando (print do John em tela
+   cheia: texto cortado na direita e barra de selecao saindo da
+   tela). Causas: (1) a caixa de leitura nao tinha largura travada
+   na viewport em fullscreen, entao o respiro direito sumia e a
+   linha encostava/cortava na borda; (2) a regra global de alvo
+   44px forcava cada botao da barra de cores (aria-label) a 44px
+   de largura, estourando a barra para fora da tela. Correcao so
+   visual: leitura sempre dentro da viewport com respiro simetrico,
+   botao expandir sem cobrir a primeira linha em tela cheia, e a
+   barra do marcador no tamanho da spec do John, cabendo no
+   celular. Grifo, selecao, bolinha e funcoes intocados. */
+.lei-leitura{width:100%;max-width:100%;box-sizing:border-box}
+.lei-leitura>div{max-width:100%;box-sizing:border-box}
+.lei-leitura:fullscreen{width:100dvw;max-width:100dvw;height:100dvh;
+  max-height:100dvh;margin:0;border:0;border-radius:0}
+.lei-leitura:fullscreen>div,.lei-leitura-tela-inteira>div{
+  width:100%;max-width:100dvw}
+.lei-leitura:fullscreen>div>div,.lei-leitura-tela-inteira>div>div{
+  padding-top:64px}
+@media(max-width:639px){
+  .lei-leitura>div>div{padding-inline:18px}
+  .lei-leitura p{overflow-wrap:break-word}
+}
+[data-marcador-ui][role="toolbar"]{max-width:calc(100dvw - 16px)}
+[data-marcador-ui][role="toolbar"] button{
+  min-width:0!important;min-height:0!important}
+@media(max-width:639px){
+  [data-marcador-ui][role="toolbar"]{gap:2px!important;
+    padding:4px 6px!important}
+}
