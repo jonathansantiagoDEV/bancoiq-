@@ -146,6 +146,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const [faltamGeradas, setFaltamGeradas] = useState(0);
   const [gerarMsg, setGerarMsg] = useState("");
   const [dicaLei, setDicaLei] = useState("");
+  const [atualizandoLei, setAtualizandoLei] = useState(false);
+  const [atualizacaoLeiMsg, setAtualizacaoLeiMsg] = useState("");
   const buscaLeiRef = useRef<HTMLInputElement>(null);
   const [bancoSemQuestao, setBancoSemQuestao] = useState(false);
   const [sessao, setSessao] = useState<SessaoGerada | null>(null);
@@ -432,6 +434,22 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     setOcorrencia(n);
     document.getElementById(`ln-${shown[n][0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
+  const atualizarLeiOficial = async () => {
+    if (!law || atualizandoLei) return;
+    const key = law.key; const scroll = textRef.current?.scrollTop || 0;
+    setAtualizandoLei(true); setAtualizacaoLeiMsg("");
+    try {
+      const r = await fetch(`${api}/lei-seca/${key}/refresh`, { method: "POST", headers: cabecalhoAuth() });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.text) throw new Error(j?.detail || "Não consegui atualizar agora.");
+      setLaw(j); try { localStorage.setItem(CHAVE_CACHE_LEI(key), JSON.stringify(j)); } catch {}
+      loadCatalog();
+      const artigos = (j.text.match(/^Art\.?\s*\d+/gim) || []).length;
+      setAtualizacaoLeiMsg(`Lei atualizada da fonte oficial em ${fmt(j.fetched_at)} · texto completo recarregado${artigos ? ` · ${fmtMilhar(artigos)} artigos` : ""}. Seus grifos foram mantidos.`);
+      requestAnimationFrame(() => { if (textRef.current) textRef.current.scrollTop = scroll; });
+    } catch (e) { setAtualizacaoLeiMsg(limpaCopy((e as Error).message) || "Não consegui atualizar agora. A cópia atual foi mantida."); }
+    finally { setAtualizandoLei(false); }
+  };
   const gerarPdf = async (opts: { articles?: string; term?: string }) => {
     if (!law) return;
     setPdfBusy(true); setPdfMsg("");
@@ -627,8 +645,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs leading-5 text-slate-500">
         <span>Baixado em {fmt(law.fetched_at)}</span>
         {law.url && <a href={law.url} target="_blank" rel="noreferrer" aria-label="Abrir o texto no site oficial" className="flex min-h-[44px] items-center gap-1 font-semibold text-violet-700 hover:underline"><ExternalLink size={16} strokeWidth={1.75} /> Site oficial</a>}
-        <span className="flex min-h-[44px] items-center gap-1 font-semibold text-slate-600"><RefreshCw size={16} strokeWidth={1.75} /> Conferência na fonte a cada 7 dias</span>
+        <button type="button" onClick={atualizarLeiOficial} disabled={atualizandoLei} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 font-bold text-violet-700 transition hover:bg-violet-50 disabled:cursor-wait disabled:opacity-60" title="Baixar de novo o texto completo do site oficial, sem apagar grifos" aria-label="Atualizar lei da fonte oficial"><RefreshCw size={16} strokeWidth={1.75} className={atualizandoLei ? "animate-spin" : ""} /> {atualizandoLei ? "Atualizando…" : "Atualizar lei"}</button><span className="flex min-h-[44px] items-center text-slate-500">Conferência automática a cada 7 dias</span>
       </div>
+      {atualizacaoLeiMsg && <p role="status" className="mt-1 break-words text-[13px] font-semibold leading-5 text-emerald-700">{atualizacaoLeiMsg}</p>}
       <form onSubmit={e => { e.preventDefault(); if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
         className="mt-2 flex flex-nowrap items-center gap-2">
         <label className="acervo-controle flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">

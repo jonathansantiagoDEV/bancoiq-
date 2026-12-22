@@ -21,21 +21,21 @@ def L(key, title, url=None, note=""):
 CATALOG = [
     {"group": "Conhecimentos Gerais", "subject": "Legislação da Defensoria", "topics": [
         {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Edital cobra arts. 5º, 37 e 134; o texto integral serve também para Direito Constitucional e ADCT."), "marker": "Art. 250"},
-        L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"),
-        L("ec45-2004", "Emenda Constitucional nº 45/2004", f"{P}/constituicao/emendas/emc/emc45.htm"),
-        L("ec80-2014", "Emenda Constitucional nº 80/2014", f"{P}/constituicao/emendas/emc/emc80.htm"),
+        {**L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"), "marker": "Art. 149. Revogam"},
+        {**L("ec45-2004", "Emenda Constitucional nº 45/2004", f"{P}/constituicao/emendas/emc/emc45.htm"), "marker": "Art. 10"},
+        {**L("ec80-2014", "Emenda Constitucional nº 80/2014", f"{P}/constituicao/emendas/emc/emc80.htm"), "marker": "Art. 3"},
         {**L("cepb", "Constituição do Estado da Paraíba (dispositivos sobre a DPE-PB)", "https://www.al.pb.leg.br/wp-content/uploads/2023/10/constituicao_estadual.pdf", "Fonte oficial ALPB, texto atualizado até a EC nº 53/2023; Defensoria nos arts. 140 a 146."), "marker": "Art. 286. A Universidade Estadual da Paraíba"},
         {**L("lc205-2024-pb", "Lei Complementar nº 205/2024 (Paraíba)", "https://sapl.al.pb.leg.br/media/sapl/public/materialegislativa/2024/125551/125551_texto_integral.pdf", "Fonte oficial ALPB/SAPL: autógrafo do PLC nº 33/2024, texto integral até o art. 143."), "marker": "Art. 143. Esta Lei Complementar entra em vigor"},
         {**L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", "https://portal-antigo.tce.pb.gov.br/gestao/plano-de-cargos-1/ESTATUTODOSERVIDORatualizadoatLC190_2024.pdf", "Fonte oficial TCE-PB, atualizada até a LC nº 190/2024; texto integral até o art. 196."), "marker": "Art. 196 - Ficam revogadas"},
     ]},
     {"group": "Conhecimentos Gerais", "subject": "Conhecimentos Jurídicos e Institucionais", "topics": [
         {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Base institucional do edital; o mesmo texto integral da Legislação da Defensoria."), "marker": "Art. 250"},
-        L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"),
+        {**L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"), "marker": "Art. 149. Revogam"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Administração Pública Aplicada às Defensorias", "topics": [
         {**L("lai", "Lei nº 12.527/2011 – Lei de Acesso à Informação", f"{P}/_ato2011-2014/2011/lei/l12527.htm"), "marker": "Art. 47"},
         {**L("lgpd", "Lei nº 13.709/2018 – LGPD", f"{P}/_ato2015-2018/2018/lei/l13709.htm"), "marker": "Art. 65"},
-        L("l13460", "Lei nº 13.460/2017 – Direitos do usuário do serviço público", f"{P}/_ato2015-2018/2017/lei/l13460.htm"),
+        {**L("l13460", "Lei nº 13.460/2017 – Direitos do usuário do serviço público", f"{P}/_ato2015-2018/2017/lei/l13460.htm"), "marker": "Art. 25"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito do Consumidor", "topics": [
         {**L("cdc", "Lei nº 8.078/1990 – Código de Defesa do Consumidor", f"{P}/leis/l8078compilado.htm"), "marker": "Art. 119"},
@@ -45,30 +45,35 @@ CATALOG = [
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Administrativo", "topics": [
         {**L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/l14133.htm"), "marker": "Art. 194"},
-        L("l8429", "Lei nº 8.429/1992 – Improbidade Administrativa", f"{P}/leis/l8429.htm"),
+        {**L("l8429", "Lei nº 8.429/1992 – Improbidade Administrativa", f"{P}/leis/l8429.htm"), "marker": "Art. 25. Ficam revogadas"},
         {**L("l9784", "Lei nº 9.784/1999 – Processo Administrativo Federal (texto integral até o art. 70)", f"{P}/leis/l9784.htm", "Anulação e revogação no art. 53."), "marker": "Art. 70. Esta Lei entra em vigor"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direitos Humanos", "topics": [
-        L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"),
+        {**L("dudh", "Declaração Universal dos Direitos Humanos (ONU, 1948)", "https://www.pge.sp.gov.br/centrodeestudos/bibliotecavirtual/doc14/2decla.htm", "Fonte oficial: Procuradoria Geral do Estado de São Paulo; texto integral até o Artigo XXX."), "marker": "Artigo XXX"},
+
+        {**L("d592", "Decreto nº 592/1992 – Pacto Internacional sobre Direitos Civis e Políticos (PIDCP)", f"{P}/decreto/1990-1994/d0592.htm"), "marker": "ARTIGO 53"},
+
+        {**L("d678", "Decreto nº 678/1992 – Convenção Americana de Direitos Humanos (Pacto de São José)", f"{P}/decreto/d0678.htm"), "marker": "declaração interpretativa sobre os artigos 43 e 48"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Criança e do Adolescente", "topics": [
         {**L("eca", "Lei nº 8.069/1990 – ECA (texto integral até o art. 267)", f"{P}/leis/l8069.htm"), "marker": "Art. 267. Revogam-se"},
-        L("sinase", "Lei nº 12.594/2012 – SINASE", f"{P}/_ato2011-2014/2012/lei/l12594.htm"),
+        {**L("sinase", "Lei nº 12.594/2012 – SINASE", f"{P}/_ato2011-2014/2012/lei/l12594.htm"), "marker": "Art. 90"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito do Idoso", "topics": [
-        L("pni", "Lei nº 8.842/1994 – Política Nacional do Idoso", f"{P}/leis/l8842.htm"),
+        {**L("pni", "Lei nº 8.842/1994 – Política Nacional do Idoso", f"{P}/leis/l8842.htm"), "marker": "Art. 22. Revogam-se"},
         {**L("idoso", "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa", f"{P}/leis/2003/l10.741.htm"), "marker": "Art. 118"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Pessoa com Deficiência", "topics": [
-        L("l7853", "Lei nº 7.853/1989 – Apoio às pessoas com deficiência", f"{P}/leis/l7853.htm"),
+        {**L("d6949", "Decreto nº 6.949/2009 – Convenção sobre os Direitos das Pessoas com Deficiência e Protocolo Facultativo", f"{P}/_ato2007-2010/2009/decreto/d6949.htm"), "marker": "Artigo 18"},
+        {**L("l7853", "Lei nº 7.853/1989 – Apoio às pessoas com deficiência", f"{P}/leis/l7853.htm"), "marker": "Art. 20. Revogam-se"},
         {**L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência (LBI)", f"{P}/_ato2015-2018/2015/lei/l13146.htm"), "marker": "Art. 127"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Mulher", "topics": [
         {**L("mdp", "Lei nº 11.340/2006 – Lei Maria da Penha", f"{P}/_ato2004-2006/2006/lei/l11340.htm"), "marker": "Art. 46"},
-        L("l12845", "Lei nº 12.845/2013 – Atendimento a vítimas de violência sexual", f"{P}/_ato2011-2014/2013/lei/l12845.htm"),
+        {**L("l12845", "Lei nº 12.845/2013 – Atendimento a vítimas de violência sexual", f"{P}/_ato2011-2014/2013/lei/l12845.htm"), "marker": "Art. 4"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Pessoa em Situação de Rua", "topics": [
-        L("d7053", "Decreto nº 7.053/2009 – Política Nacional para a População em Situação de Rua", f"{P}/_ato2007-2010/2009/decreto/d7053.htm"),
+        {**L("d7053", "Decreto nº 7.053/2009 – Política Nacional para a População em Situação de Rua", f"{P}/_ato2007-2010/2009/decreto/d7053.htm"), "marker": "Art. 16"},
     ]},
 ]
 
@@ -79,7 +84,7 @@ def find_entry(key: str):
                 return t
     return None
 
-ALLOWED_HOSTS = ("planalto.gov.br", "presidencia.gov.br", "al.pb.gov.br", "al.pb.leg.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "enfam.jus.br", "senado.leg.br", "camara.leg.br", "normas.leg.br", "congressonacional.leg.br")
+ALLOWED_HOSTS = ("planalto.gov.br", "presidencia.gov.br", "al.pb.gov.br", "al.pb.leg.br", "pb.gov.br", "defensoria.pb.def.br", "stf.jus.br", "enfam.jus.br", "senado.leg.br", "camara.leg.br", "normas.leg.br", "congressonacional.leg.br", "sp.gov.br")
 
 # Fontes reserva oficiais quando a principal volta incompleta (o Planalto
 # já cortou a CF no art. 24 vindo do servidor). STF publica a CF integral
