@@ -57,12 +57,20 @@ type EstadoLeiSalvo = { key: string; busca?: string; filtroAtivo?: string;
 const lerEstadoLei = (): EstadoLeiSalvo | null => { try {
   const v = JSON.parse(localStorage.getItem(chaveEstadoLei()) || "null");
   return v && typeof v.key === "string" && v.key ? v : null; } catch { return null; } };
+// cf88-b (lista Direito Constitucional) e cf88 (lei aberta) sao a
+// mesma lei: sem canonizar, salvar a rolagem comparava cf88-b com
+// cf88, nunca casava e a posicao ficava 0 ao reabrir pela lista.
+const chaveCanonicaLei = (k: string) => k === "cf88-b" ? "cf88" : k;
 const gravarEstadoLei = (patch: Partial<EstadoLeiSalvo>) => { try {
   const atual = lerEstadoLei() || ({} as EstadoLeiSalvo);
+  const patchCanonico = patch.key
+    ? { ...patch, key: chaveCanonicaLei(patch.key) } : patch;
   // Trocou de lei: nunca herda scroll/busca/sessao da lei anterior.
-  const base = !patch.key || atual.key === patch.key ? atual : ({} as EstadoLeiSalvo);
+  const base = !patchCanonico.key
+    || chaveCanonicaLei(atual.key || "") === patchCanonico.key
+    ? atual : ({} as EstadoLeiSalvo);
   localStorage.setItem(chaveEstadoLei(),
-    JSON.stringify({ ...base, ...patch, savedAt: Date.now() })); } catch {} };
+    JSON.stringify({ ...base, ...patchCanonico, savedAt: Date.now() })); } catch {} };
 
 /* Cache local vencido: cópia guardada antes da correção do tachado
    repetia redações históricas (LGPD art. 5º, VIII 4x) até clicar em
@@ -325,8 +333,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       const salvo = lerEstadoLei();
       // cf88-b (Direito Constitucional) e cf88 são a mesma lei: a
       // chave salva é a canônica cf88, a da lista pode ser cf88-b.
-      const canonica = (k: string) => k === "cf88-b" ? "cf88" : k;
-      if (salvo && canonica(salvo.key) === canonica(key)) { manter = true;
+      if (salvo && chaveCanonicaLei(salvo.key) === chaveCanonicaLei(key)) { manter = true;
         scrollSalvoRef.current = salvo.scroll || 0;
         ultimoScrollRef.current = salvo.scroll || 0;
         usuarioMexeuScrollRef.current = false;
@@ -418,8 +425,11 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     const caixa = textRef.current;
     if (!caixa || !law?.key) return;
     let pendente = 0;
-    const salvarScroll = () => { if (lerEstadoLei()?.key === law.key) gravarEstadoLei({ key: law.key, scroll: ultimoScrollRef.current }); };
-    const aoRolar = () => { ultimoScrollRef.current = caixa.scrollTop; if (pendente) return;
+    const salvarScroll = () => { const salvo = lerEstadoLei();
+      if (salvo && chaveCanonicaLei(salvo.key) === chaveCanonicaLei(law.key))
+        gravarEstadoLei({ key: law.key, scroll: ultimoScrollRef.current }); };
+    const aoRolar = () => { if (!caixa.isConnected) return;
+      ultimoScrollRef.current = caixa.scrollTop; if (pendente) return;
       pendente = window.setTimeout(() => { pendente = 0; salvarScroll(); }, 150); };
     const aoMexer = () => { usuarioMexeuScrollRef.current = true; };
     caixa.addEventListener("scroll", aoRolar, { passive: true });
@@ -609,7 +619,9 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
 
   if (law || err) return <div className={card}>
     <div className="relative flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
-    <button onClick={() => { setLaw(null); setErr(null); setSessao(null);
+    <button onClick={() => { if (law) gravarEstadoLei({ key: law.key,
+        scroll: ultimoScrollRef.current, busca, filtroAtivo, arts, ocorrencia });
+      setLaw(null); setErr(null); setSessao(null);
       // Voltar à lista não apaga onde parou: reabrir a mesma lei retoma. }}
       className="order-1 flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:px-4"><ChevronLeft size={16} strokeWidth={1.75} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
     {law && <div className="order-3 flex w-full flex-wrap items-center gap-2 text-[13px] sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-end">
