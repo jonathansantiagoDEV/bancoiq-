@@ -56,7 +56,10 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
         if criado is not None and _sem_tz(criado) < datetime(2026, 12, 21, 3, 0):
             return "dpe-pb"  # legado: nasceu no preset, preserva
         return ""
-    return ""
+    # Visitante (sem conta): preset só quando ele mesmo pede
+    # explicitamente na tela; sem pedido, genérico — nada nasce
+    # com matéria padrão. Conta nova logada segue bloqueada acima.
+    return pedido if pedido == "dpe-pb" else ""
 
 
 def _concurso_da_conta(db, dono: str) -> dict:

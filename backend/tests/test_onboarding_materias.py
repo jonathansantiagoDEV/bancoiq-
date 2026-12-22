@@ -31,7 +31,9 @@ def test_materias_da_propria_conta():
     dono = f"user:{u.id}"
     assert cockpit._materias_da_conta(db, dono) == ["Informática"]
     assert cockpit.hoje(db, dono, disciplina_do_dia="Informática")["disciplina_do_dia"] == "Informática"
-    assert cockpit.hoje(db, dono, disciplina_do_dia="Direitos Humanos")["disciplina_do_dia"] == ""
+    # matéria fora do cadastro nunca vira matéria do dia: cai para a
+    # grade das matérias da própria conta (Informática), não p/ DH
+    assert cockpit.hoje(db, dono, disciplina_do_dia="Direitos Humanos")["disciplina_do_dia"] == "Informática"
 
 if __name__ == "__main__":
     test_sem_materias_sem_materia_do_dia()

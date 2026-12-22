@@ -98,7 +98,7 @@ def test_espaco_depois_da_virgula_nao_quebra_busca():
     for busca in ("98,101,103,112", "98, 101, 103, 112",
                   "98 , 101 , 103 , 112", "2º–6º, 98, 101, 103, 112"):
         trecho, rotulos, faltantes = questoes_geradas.extract_selected(texto, busca)
-        assert faltantes == ([f"art. {n}" for n in range(2, 7)]
+        assert faltantes == ([f"art. {n}º" for n in range(2, 7)]
                              if busca.startswith("2") else []), (busca, faltantes)
         for n in (98, 101, 103, 112):
             assert f"Art. {n}." in trecho, (busca, n)

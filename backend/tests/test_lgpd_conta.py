@@ -81,6 +81,7 @@ db.commit()
 token_ana, _ = auth_svc.criar_sessao(db, ana)
 token_bia, _ = auth_svc.criar_sessao(db, bia)
 token_google, _ = auth_svc.criar_sessao(db, google)
+bia_id = bia.id
 db.close()
 
 H_ANA = {"Authorization": f"Bearer {token_ana}"}
@@ -133,9 +134,9 @@ db = SessionLocal()
 assert db.query(User).filter_by(email="ana@exemplo.com").first() is None
 assert db.query(User).filter_by(email="bia@exemplo.com").first() is not None
 donos_q = {q.owner_id for q in db.query(Question).all()}
-assert donos_q == {"local-dev", f"user:{bia.id}"}, donos_q
+assert donos_q == {"local-dev", f"user:{bia_id}"}, donos_q
 assert db.query(Attempt).filter_by(
-    owner_id=f"user:{bia.id}").count() == 1  # tentativa da Bia na base
+    owner_id=f"user:{bia_id}").count() == 1  # tentativa da Bia na base
 assert db.query(Attempt).count() == 1
 assert db.query(Simulado).count() == 0
 assert db.query(SourceFile).count() == 0
