@@ -374,13 +374,23 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       sessao, qAtual, respostasGeradas });
   }, [law?.key, busca, filtroAtivo, arts, ocorrencia, sessao, qAtual, respostasGeradas]);
   const lines = useMemo(() => law ? reflow(law.text) : [], [law]);
-  const filtro = useMemo(() => filtroAtivo.trim() ? articleLineIndexes(lines, filtroAtivo) : null, [lines, filtroAtivo]);
   // UM campo tudo-em-um: "5, 37" / "5-10" = artigos; "5 XXIII" / "5 caput" / "37 §6" = trechos; resto = texto
+  // Busca AO VIVO (pedido do John): digitou, já aparece — sem Enter.
+  // Token incompleto no fim ("37 §", "5,", "5-") não apaga o resultado
+  // anterior: vale o que já dá para entender enquanto ele digita.
   const buscaArtigos = useMemo(() => {
-    const b = busca.trim(); if (!b) return null;
+    const b = busca.trim().replace(/[\s,;\-–—§]+$/, ""); if (!b) return null;
     const sel = parseTrechos(b);
     return sel.keys.length && sel.invalid.length === 0 ? sel : null;
   }, [busca]);
+  // Artigo/trecho digitado filtra na hora; filtroAtivo (Enter/restaurado)
+  // só manda quando o campo não tem uma busca de artigo válida.
+  const filtro = useMemo(() => {
+    // Digitando texto, a busca vale na lei toda (filtro antigo não prende).
+    const alvo = buscaArtigos ? busca.trim().replace(/[\s,;\-–—§]+$/, "")
+      : busca.trim() ? "" : filtroAtivo.trim();
+    return alvo ? articleLineIndexes(lines, alvo) : null;
+  }, [lines, filtroAtivo, buscaArtigos, busca]);
   const temPartes = !!buscaArtigos?.keys.some(k => k.partes?.length);
   const term = buscaArtigos ? "" : busca.trim();
   const shown = useMemo(() => {
@@ -652,7 +662,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         className="mt-2 flex flex-nowrap items-center gap-2">
         <label className="acervo-controle flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">
           <Search size={18} strokeWidth={1.75} className="shrink-0 text-slate-400" />
-          <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); }}
+          <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); else setFiltroAtivo(""); textRef.current?.scrollTo({ top: 0 }); }}
             placeholder="Buscar artigo ou trecho…"
             aria-label="Buscar na lei: texto, artigos ou trechos (caput, inciso, parágrafo)"
             className="w-full bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-400" />
