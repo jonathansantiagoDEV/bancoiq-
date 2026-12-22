@@ -371,6 +371,13 @@ export default function Home() {
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [prefsAparencia,setPrefsAparencia] = useState<PrefsAparencia>(PREFS_APARENCIA_PADRAO);
  const [contaSecao,setContaSecao] = useState<"perfil"|"acesso"|"armazenamento"|"aparencia"|"configuracoes">("perfil");
+ // Conector MCP (v17.21p): chaves da conta p/ outras IAs. A chave completa
+ // só aparece na resposta da geração; aqui guardamos só p/ copiar na hora.
+ const [mcpChaves,setMcpChaves] = useState<any[]>([]);
+ const [mcpNovaChave,setMcpNovaChave] = useState("");
+ const [mcpNome,setMcpNome] = useState("Minha IA");
+ const [mcpMsg,setMcpMsg] = useState("");
+ const [mcpGerando,setMcpGerando] = useState(false);
  const [usoArmazenamento,setUsoArmazenamento] = useState<{uso:number|null;quota:number|null;local:number}|null>(null);
  const mudarPrefsAparencia = (p:Partial<PrefsAparencia>) => setPrefsAparencia(atual=>{
    const novo={...atual,...p}; aplicarPrefsAparencia(novo); return novo; });
@@ -646,6 +653,24 @@ export default function Home() {
    }catch{ marcarErroRede("ativarBase","Sem conexão para adicionar o acervo base. Confira a internet e toque em Tentar de novo — nada foi apagado."); }
    finally{ setAtivandoBase(false); } };
  const authHeaders = useCallback((token=authToken):Record<string,string> => token ? {Authorization:`Bearer ${token}`} : {},[authToken]);
+ const carregarMcpChaves = useCallback(async()=>{ if(!authToken) return;
+   try{ const r=await fetch(`${API}/mcp/chaves`,{headers:{Authorization:`Bearer ${authToken}`}});
+     if(r.ok){ const d=await r.json(); setMcpChaves(Array.isArray(d?.chaves)?d.chaves:[]); } }catch{} },[authToken]);
+ useEffect(()=>{ if(authModal && contaSecao==="configuracoes") carregarMcpChaves(); },[authModal,contaSecao,carregarMcpChaves]);
+ const gerarMcpChave = async()=>{ if(mcpGerando || !authToken) return; setMcpGerando(true); setMcpMsg("");
+   try{ const r=await fetch(`${API}/mcp/chaves`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${authToken}`},body:JSON.stringify({nome:mcpNome.trim()||"Minha IA"})});
+     const d=await r.json().catch(()=>null);
+     if(r.ok && d?.chave){ setMcpNovaChave(d.chave); setMcpMsg("Chave gerada. Copie agora: ela não aparece de novo."); carregarMcpChaves(); }
+     else setMcpMsg(d?.detail || "Não consegui gerar a chave agora. Tente de novo.");
+   }catch{ setMcpMsg("Sem conexão para gerar a chave. Confira a internet e tente de novo."); }
+   finally{ setMcpGerando(false); } };
+ const revogarMcpChave = async(id:number)=>{ if(!authToken) return;
+   try{ const r=await fetch(`${API}/mcp/chaves/${id}`,{method:"DELETE",headers:{Authorization:`Bearer ${authToken}`}});
+     if(r.ok){ setMcpMsg("Chave revogada. A IA que usava ela perdeu o acesso na hora."); carregarMcpChaves(); }
+     else setMcpMsg("Não consegui revogar agora. Tente de novo.");
+   }catch{ setMcpMsg("Sem conexão para revogar. Tente de novo."); } };
+ const copiarTexto = async(texto:string,rotulo:string)=>{ try{ await navigator.clipboard.writeText(texto); setMcpMsg(`${rotulo} copiado.`); }
+   catch{ setMcpMsg("Não consegui copiar automaticamente. Selecione o texto e copie."); } };
  const loadStats = useCallback(async(forcar=false)=>{ const d=await buscarCache(`st:${authToken||"v"}:${presetAtual}`,comAluno(`${API}/stats${presetAtual?`?preset=${encodeURIComponent(presetAtual)}`:""}`),authHeaders(),15000,forcar);
    if(d){ setApiStats(d); setStatsAt(new Date()); limparErroRede("estatisticas"); }
    else marcarErroRede("estatisticas","Não consegui carregar suas estatísticas — números zerados ou parados aqui são falha de conexão, não perda de progresso."); },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual]);
@@ -1901,7 +1926,7 @@ export default function Home() {
          <li className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
           <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700"><Bot size={16}/></span>
           <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Outras IAs · conector MCP</span><span className="block text-xs leading-5 text-slate-600">Qualquer IA compatível, com a chave da sua conta.</span></span>
-          <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">Em preparação</span>
+          <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold text-white">Ativo</span>
          </li>
         </ul>
         <ol className="mt-4 space-y-2 text-sm leading-6 text-slate-700">
@@ -1909,8 +1934,35 @@ export default function Home() {
          <li><strong>2.</strong> Cole o endereço do conector e a chave na sua IA.</li>
          <li><strong>3.</strong> Peça para ela montar treino, revisar erros e ler sua lei seca.</li>
         </ol>
-        <button type="button" disabled aria-disabled="true" className="mt-4 min-h-[44px] w-full rounded-full bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 sm:w-auto">Gerar chave — em breve</button>
-        <p className="mt-2 text-xs leading-5 text-slate-500">A chave será só sua, revogável a qualquer momento. Nada é ligado sem você gerar.</p>
+        <div className="mt-4 rounded-xl border border-slate-200 p-3">
+         <label className="block text-xs font-bold text-slate-600" htmlFor="mcp-endereco">Endereço do conector (cole na sua IA)</label>
+         <div className="mt-1 flex items-center gap-2">
+          <input id="mcp-endereco" readOnly value={`${API}/mcp`} onFocus={e=>e.target.select()} className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700"/>
+          <button type="button" onClick={()=>copiarTexto(`${API}/mcp`,"Endereço")} className="min-h-[44px] shrink-0 rounded-full border border-violet-300 px-3 text-xs font-bold text-violet-700">Copiar</button>
+         </div>
+         <label className="mt-3 block text-xs font-bold text-slate-600" htmlFor="mcp-nome">Nome da IA</label>
+         <div className="mt-1 flex items-center gap-2">
+          <input id="mcp-nome" value={mcpNome} onChange={e=>setMcpNome(e.target.value)} maxLength={80} className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 text-sm text-slate-800"/>
+          <button type="button" onClick={gerarMcpChave} disabled={mcpGerando} className="min-h-[44px] shrink-0 rounded-full bg-violet-600 px-4 text-sm font-bold text-white disabled:opacity-50">{mcpGerando?"Gerando…":"Gerar chave"}</button>
+         </div>
+         {mcpNovaChave && <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-2.5">
+          <p className="text-xs font-bold text-amber-800">Sua chave — copie agora, ela não aparece de novo:</p>
+          <div className="mt-1 flex items-center gap-2">
+           <input readOnly value={mcpNovaChave} onFocus={e=>e.target.select()} aria-label="Chave do conector MCP" className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 text-xs text-slate-800"/>
+           <button type="button" onClick={()=>copiarTexto(mcpNovaChave,"Chave")} className="min-h-[44px] shrink-0 rounded-full bg-amber-600 px-3 text-xs font-bold text-white">Copiar</button>
+          </div>
+          <p className="mt-1 text-[11px] leading-4 text-amber-700">Na sua IA, use o cabeçalho Authorization: Bearer com essa chave. Não compartilhe: quem tem a chave lê seu edital, progresso e questões.</p>
+         </div>}
+         {mcpMsg && <p role="status" className="mt-2 text-xs leading-5 text-slate-600">{mcpMsg}</p>}
+         {mcpChaves.length>0 && <ul className="mt-3 space-y-2">
+          {mcpChaves.map((k:any)=><li key={k.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-slate-800">{k.nome} <span className="font-normal text-slate-500">edt_{k.prefixo}.…</span></span>
+           <span className="block text-[11px] text-slate-500">{k.revogada?"Revogada":k.ultimo_uso_em?`Último uso ${new Date(k.ultimo_uso_em).toLocaleString("pt-BR")}`:"Ainda não usada"}</span></span>
+           {!k.revogada && <button type="button" onClick={()=>revogarMcpChave(k.id)} className="min-h-[44px] shrink-0 rounded-full border border-rose-300 px-3 text-xs font-bold text-rose-700">Revogar</button>}
+          </li>)}
+         </ul>}
+        </div>
+        <p className="mt-2 text-xs leading-5 text-slate-500">A chave é só sua, revogável a qualquer momento, e a IA só lê — não responde questão nem altera nada na sua conta. Nada é ligado sem você gerar.</p>
        </section>
 
        <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Configurações do site">

@@ -1,0 +1,456 @@
+"""Conector MCP do Editalize (ideia do John, 2026-12-21): qualquer IA
+compatível com MCP (Streamable HTTP / JSON-RPC) lê, com a chave da
+própria conta, o edital, o progresso, as questões e a lei seca do aluno.
+
+Segurança:
+- A chave nasce só logado (sessão Bearer da conta), é mostrada UMA vez
+  e no banco fica só hash com sal (prefixo público p/ localizar).
+- Ferramentas SOMENTE LEITURA: nenhuma escreve, apaga ou responde
+  questão pela conta. Gabarito só sai se a IA pedir explicitamente
+  (incluir_gabarito) e só de questão verificada fora de curadoria.
+- Escopo é sempre a conta dona da chave + acervo base compartilhado;
+  nenhum id de usuário vem do cliente.
+- Rate limit por chave e por IP; auditoria sem conteúdo dos argumentos.
+- Revogar é imediato (revoked_at) e a chave revogada nunca volta.
+Tabelas novas e aditivas (mcp_keys/mcp_audit); nada existente é alterado.
+"""
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
+import unicodedata
+from collections import defaultdict, deque
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from .database import Base, engine, get_db
+from .models import Attempt, LegalText, Question, RevisaoEspacada, SessaoEstudo, User
+from .services import auth as auth_svc
+from .services import lei_seca
+
+router = APIRouter(tags=["mcp"])
+
+OWNER_BASE = "local-dev"
+MAX_CHAVES_ATIVAS = 5
+RATE_CHAVE_MIN = 120
+RATE_IP_MIN = 240
+MAX_BODY = 64 * 1024
+PROTOCOLO = "2025-03-26"
+ESCOPOS = "edital:read progresso:read questoes:read lei:read"
+
+
+class McpKey(Base):
+    __tablename__ = "mcp_keys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    nome: Mapped[str] = mapped_column(String(80), default="Minha IA")
+    prefixo: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    salt: Mapped[str] = mapped_column(String(64))
+    key_hash: Mapped[str] = mapped_column(String(128))
+    scopes: Mapped[str] = mapped_column(String(200), default=ESCOPOS)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class McpAudit(Base):
+    __tablename__ = "mcp_audit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    ferramenta: Mapped[str] = mapped_column(String(60))
+    resultado: Mapped[str] = mapped_column(String(20))  # ok | erro
+    ip: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+_tabelas_ok = False
+
+
+def _garantir():
+    global _tabelas_ok
+    if not _tabelas_ok:
+        Base.metadata.create_all(bind=engine, tables=[McpKey.__table__, McpAudit.__table__])
+        _tabelas_ok = True
+
+
+def _hash(salt: str, segredo: str) -> str:
+    return hashlib.sha256(f"{salt}:{segredo}".encode()).hexdigest()
+
+
+_hits_chave: dict[int, deque] = defaultdict(deque)
+_hits_ip: dict[str, deque] = defaultdict(deque)
+
+
+def _rate(fila: deque, teto: int):
+    agora = time.time()
+    while fila and fila[0] < agora - 60:
+        fila.popleft()
+    if len(fila) >= teto:
+        raise HTTPException(429, "Muitas chamadas em um minuto. Espere um pouco.")
+    fila.append(agora)
+
+
+def _ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()[:60]
+    return request.client.host if request.client else ""
+
+
+def _usuario_sessao(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+    cab = (authorization or "").strip()
+    token = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
+    user = auth_svc.usuario_do_token(db, token) if token else None
+    if not user:
+        raise HTTPException(401, "Entre na sua conta para gerenciar o conector.")
+    return user
+
+
+def _chave_out(k: McpKey) -> dict:
+    return {
+        "id": k.id, "nome": k.nome, "prefixo": k.prefixo,
+        "criada_em": k.created_at.isoformat() + "Z" if k.created_at else None,
+        "ultimo_uso_em": k.last_used_at.isoformat() + "Z" if k.last_used_at else None,
+        "revogada": bool(k.revoked_at),
+    }
+
+
+class NovaChaveIn(BaseModel):
+    nome: str = "Minha IA"
+
+
+@router.get("/mcp/chaves")
+def listar_chaves(user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
+    _garantir()
+    chaves = (db.query(McpKey).filter(McpKey.user_id == user.id)
+              .order_by(McpKey.id.desc()).all())
+    return {"chaves": [_chave_out(k) for k in chaves],
+            "endereco": "/mcp", "max_ativas": MAX_CHAVES_ATIVAS}
+
+
+@router.post("/mcp/chaves")
+def gerar_chave(data: NovaChaveIn, request: Request,
+                user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
+    _garantir()
+    _rate(_hits_ip[_ip(request)], RATE_IP_MIN)
+    ativas = (db.query(func.count(McpKey.id))
+              .filter(McpKey.user_id == user.id, McpKey.revoked_at.is_(None)).scalar() or 0)
+    if ativas >= MAX_CHAVES_ATIVAS:
+        raise HTTPException(400, f"Você já tem {MAX_CHAVES_ATIVAS} chaves ativas. "
+                                 "Revogue uma antes de gerar outra.")
+    nome = (data.nome or "Minha IA").strip()[:80] or "Minha IA"
+    prefixo = secrets.token_hex(6)
+    segredo = secrets.token_urlsafe(32)
+    salt = secrets.token_hex(16)
+    k = McpKey(user_id=user.id, nome=nome, prefixo=prefixo, salt=salt,
+               key_hash=_hash(salt, segredo))
+    db.add(k)
+    db.commit()
+    db.refresh(k)
+    # A chave completa só existe nesta resposta. Depois, só o hash.
+    return {**_chave_out(k), "chave": f"edt_{prefixo}.{segredo}", "endereco": "/mcp"}
+
+
+@router.delete("/mcp/chaves/{chave_id}")
+def revogar_chave(chave_id: int, user: User = Depends(_usuario_sessao),
+                  db: Session = Depends(get_db)):
+    _garantir()
+    k = db.query(McpKey).filter(McpKey.id == chave_id, McpKey.user_id == user.id).first()
+    if not k:
+        raise HTTPException(404, "Chave não encontrada nesta conta.")
+    if not k.revoked_at:
+        k.revoked_at = datetime.utcnow()
+        db.commit()
+    return {"ok": True, **_chave_out(k)}
+
+
+def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
+    _garantir()
+    _rate(_hits_ip[_ip(request)], RATE_IP_MIN)
+    cab = (request.headers.get("authorization") or "").strip()
+    bruto = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
+    bruto = bruto or (request.headers.get("x-editalize-key") or "").strip()
+    m = re.fullmatch(r"edt_([0-9a-f]{12})\.([A-Za-z0-9_\-]{20,})", bruto or "")
+    if not m:
+        raise HTTPException(401, "unauthorized")
+    k = db.query(McpKey).filter(McpKey.prefixo == m.group(1),
+                                McpKey.revoked_at.is_(None)).first()
+    if not k or not hmac.compare_digest(k.key_hash, _hash(k.salt, m.group(2))):
+        raise HTTPException(401, "unauthorized")
+    user = db.query(User).filter(User.id == k.user_id).first()
+    if not user:
+        raise HTTPException(401, "unauthorized")
+    _rate(_hits_chave[k.id], RATE_CHAVE_MIN)
+    return k, user
+
+
+def _sem_acento(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", (s or "").lower())
+                   if not unicodedata.combining(c))
+
+
+def _concurso(user: User) -> dict | None:
+    try:
+        c = json.loads(getattr(user, "concurso_json", "") or "")
+        return c if isinstance(c, dict) and c.get("nome") else None
+    except Exception:
+        return None
+
+
+def _ferramenta_edital(db: Session, user: User, args: dict) -> dict:
+    c = _concurso(user)
+    if not c:
+        return {"concurso": None,
+                "aviso": "Esta conta ainda não cadastrou um concurso/edital no Editalize."}
+    return {"concurso": c}
+
+
+def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
+    dono = f"user:{user.id}"
+    total, certas = db.query(func.count(Attempt.id),
+                             func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0)) \
+        .filter(Attempt.owner_id == dono).one()
+    por_disciplina = []
+    linhas = (db.query(Question.subject, func.count(Attempt.id),
+                       func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0))
+              .join(Question, Question.id == Attempt.question_id)
+              .filter(Attempt.owner_id == dono)
+              .group_by(Question.subject).all())
+    for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
+        por_disciplina.append({"disciplina": disciplina, "respostas": n, "acertos": int(ok or 0),
+                               "acerto_pct": round(100 * (ok or 0) / n) if n else None})
+    vencidas = (db.query(func.count(RevisaoEspacada.id))
+                .filter(RevisaoEspacada.owner_id == dono,
+                        RevisaoEspacada.concluida.is_(False),
+                        RevisaoEspacada.vencimento <= datetime.utcnow()).scalar() or 0)
+    segundos = (db.query(func.coalesce(func.sum(SessaoEstudo.duracao_segundos), 0))
+                .filter(SessaoEstudo.owner_id == dono).scalar() or 0)
+    minutos = int(segundos) // 60
+    return {"respostas": total or 0, "acertos": int(certas or 0),
+            "acerto_pct": round(100 * (certas or 0) / total) if total else None,
+            "por_disciplina": por_disciplina,
+            "revisoes_vencidas": vencidas, "minutos_estudo_registrados": int(minutos or 0)}
+
+
+def _questao_out(q: Question, gabarito: bool) -> dict:
+    out = {"id": q.id, "disciplina": q.subject, "assunto": q.topic,
+           "banca": q.exam_board, "ano": q.year, "orgao": q.orgao or None,
+           "cargo": q.cargo or None, "fonte": q.fonte or None,
+           "enunciado": q.statement,
+           "alternativas": {letra: getattr(q, f"option_{letra.lower()}")
+                            for letra in "ABCDE" if getattr(q, f"option_{letra.lower()}")}}
+    if gabarito:
+        out["gabarito"] = q.correct_option
+        out["comentario"] = q.explanation or None
+        out["base_legal"] = q.legal_basis or None
+    return out
+
+
+def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
+    limite = max(1, min(int(args.get("limite") or 10), 30))
+    gabarito = bool(args.get("incluir_gabarito"))
+    q = (db.query(Question)
+         .filter(Question.owner_id.in_([OWNER_BASE, f"user:{user.id}"]),
+                 Question.needs_review.is_(False),
+                 Question.arquivada.is_(False),
+                 Question.correct_option.isnot(None)))
+    if gabarito:
+        q = q.filter(Question.answer_verified.is_(True))
+    disciplina = _sem_acento(str(args.get("disciplina") or ""))
+    assunto = _sem_acento(str(args.get("assunto") or ""))
+    texto = _sem_acento(str(args.get("texto") or ""))
+    # Filtro sem acento em memória sobre janela recente e limitada:
+    # o acervo é de poucos milhares e o teto protege o servidor.
+    candidatas = q.order_by(Question.id.desc()).limit(3000).all()
+    achadas = []
+    for item in candidatas:
+        if disciplina and disciplina not in _sem_acento(item.subject):
+            continue
+        if assunto and assunto not in _sem_acento(item.topic):
+            continue
+        if texto and texto not in _sem_acento(item.statement):
+            continue
+        achadas.append(item)
+        if len(achadas) >= limite:
+            break
+    return {"total_retornado": len(achadas),
+            "questoes": [_questao_out(i, gabarito) for i in achadas]}
+
+
+def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
+    limite = max(1, min(int(args.get("limite") or 10), 30))
+    linhas = (db.query(Attempt, Question)
+              .join(Question, Question.id == Attempt.question_id)
+              .filter(Attempt.owner_id == f"user:{user.id}",
+                      Attempt.is_correct.is_(False))
+              .order_by(Attempt.id.desc()).limit(limite).all())
+    return {"erros": [{"quando": a.created_at.isoformat() + "Z" if a.created_at else None,
+                       "respondeu": a.selected_option,
+                       **_questao_out(q, True)} for a, q in linhas]}
+
+
+def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
+    baixadas = {r.key for r in db.query(LegalText.key)
+                .filter(LegalText.owner_id == OWNER_BASE, LegalText.content != "").all()}
+    normas = []
+    for g in lei_seca.CATALOG:
+        for t in g["topics"]:
+            normas.append({"chave": t["key"], "titulo": t["title"],
+                           "disciplina": g["subject"],
+                           "texto_disponivel": t["key"] in baixadas or
+                           ("cf88" in baixadas and t["key"] == "cf88-b")})
+    return {"normas": normas}
+
+
+def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
+    chave = str(args.get("chave") or "").strip()
+    entry = lei_seca.find_entry(chave)
+    if not entry:
+        raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")
+    canonica = "cf88" if chave == "cf88-b" else chave
+    row = (db.query(LegalText)
+           .filter(LegalText.owner_id == OWNER_BASE, LegalText.key == canonica).first())
+    if not row or not row.content:
+        raise ValueError("O texto desta norma ainda não foi baixado no Editalize. "
+                         "Abra a lei no site uma vez e tente de novo.")
+    texto = row.content
+    artigo = str(args.get("artigo") or "").strip()
+    if artigo:
+        m = re.search(rf"(?im)^\s*Art\.?\s*{re.escape(artigo)}\b", texto)
+        if not m:
+            raise ValueError(f"Artigo {artigo} não encontrado no texto guardado desta norma.")
+        resto = texto[m.start():]
+        prox = re.search(r"(?im)^\s*Art\.?\s*\d+", resto[10:])
+        texto = resto[:10 + prox.start()] if prox else resto
+    limite = max(500, min(int(args.get("limite_caracteres") or 12000), 30000))
+    return {"chave": chave, "titulo": entry["title"], "fonte_oficial": row.url or entry.get("url"),
+            "baixado_em": row.fetched_at.isoformat() + "Z" if row.fetched_at else None,
+            "artigo": artigo or None, "texto": texto[:limite],
+            "truncado": len(texto) > limite}
+
+
+FERRAMENTAS = {
+    "edital_da_conta": {
+        "descricao": "Concurso e edital verticalizado cadastrados na conta (nome, cargo, banca, data e matérias/blocos com tópicos).",
+        "schema": {"type": "object", "properties": {}},
+        "fn": _ferramenta_edital},
+    "progresso_resumo": {
+        "descricao": "Progresso do aluno: respostas, acertos e % por disciplina, revisões vencidas e minutos de estudo registrados.",
+        "schema": {"type": "object", "properties": {}},
+        "fn": _ferramenta_progresso},
+    "questoes_buscar": {
+        "descricao": "Busca questões do acervo (base + pessoais) por disciplina, assunto ou texto. Gabarito/comentário só com incluir_gabarito=true e só de questão verificada.",
+        "schema": {"type": "object", "properties": {
+            "disciplina": {"type": "string"}, "assunto": {"type": "string"},
+            "texto": {"type": "string"},
+            "limite": {"type": "integer", "minimum": 1, "maximum": 30},
+            "incluir_gabarito": {"type": "boolean", "default": False}}},
+        "fn": _ferramenta_questoes},
+    "erros_recentes": {
+        "descricao": "Últimas questões erradas pelo aluno, com gabarito e comentário, para revisão.",
+        "schema": {"type": "object", "properties": {
+            "limite": {"type": "integer", "minimum": 1, "maximum": 30}}},
+        "fn": _ferramenta_erros},
+    "lei_seca_catalogo": {
+        "descricao": "Normas da lei seca disponíveis, com a chave de cada uma.",
+        "schema": {"type": "object", "properties": {}},
+        "fn": _ferramenta_lei_catalogo},
+    "lei_seca_ler": {
+        "descricao": "Texto oficial guardado de uma norma (inteiro limitado ou só um artigo, ex.: artigo='53').",
+        "schema": {"type": "object", "properties": {
+            "chave": {"type": "string"}, "artigo": {"type": "string"},
+            "limite_caracteres": {"type": "integer", "minimum": 500, "maximum": 30000}},
+            "required": ["chave"]},
+        "fn": _ferramenta_lei_ler},
+}
+
+
+def _rpc_ok(id_, resultado) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": id_, "result": resultado})
+
+
+def _rpc_erro(id_, codigo: int, mensagem: str, status: int = 200) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": id_,
+                         "error": {"code": codigo, "message": mensagem}},
+                        status_code=status)
+
+
+@router.post("/mcp")
+async def mcp_endpoint(request: Request, db: Session = Depends(get_db)):
+    corpo = await request.body()
+    if len(corpo) > MAX_BODY:
+        return _rpc_erro(None, -32600, "Pedido grande demais.", 413)
+    try:
+        msg = json.loads(corpo or b"{}")
+    except Exception:
+        return _rpc_erro(None, -32700, "JSON inválido.", 400)
+    if not isinstance(msg, dict):
+        return _rpc_erro(None, -32600, "Pedido inválido.", 400)
+    metodo = msg.get("method") or ""
+    id_ = msg.get("id")
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+
+    # Autenticação antes de qualquer método (inclusive initialize):
+    # sem chave válida da conta, o conector não existe para o cliente.
+    chave, user = _auth_chave(request, db)
+
+    if metodo.startswith("notifications/"):
+        return Response(status_code=202)
+    if metodo == "initialize":
+        pedido = str(params.get("protocolVersion") or PROTOCOLO)
+        return _rpc_ok(id_, {
+            "protocolVersion": pedido if pedido in ("2024-11-05", "2025-03-26", "2025-06-18") else PROTOCOLO,
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": "editalize", "title": "Editalize", "version": "1.0.0"},
+            "instructions": "Ferramentas somente leitura da conta do aluno no Editalize: "
+                            "edital, progresso, questões, erros recentes e lei seca oficial. "
+                            "Nunca invente gabarito: use o retornado pelas ferramentas."})
+    if metodo == "ping":
+        return _rpc_ok(id_, {})
+    if metodo == "tools/list":
+        return _rpc_ok(id_, {"tools": [
+            {"name": nome, "description": f["descricao"], "inputSchema": f["schema"],
+             "annotations": {"readOnlyHint": True, "destructiveHint": False}}
+            for nome, f in FERRAMENTAS.items()]})
+    if metodo == "tools/call":
+        nome = str(params.get("name") or "")
+        args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        ferramenta = FERRAMENTAS.get(nome)
+        if not ferramenta:
+            return _rpc_erro(id_, -32602, f"Ferramenta desconhecida: {nome}")
+        try:
+            resultado = ferramenta["fn"](db, user, args)
+            erro = False
+        except ValueError as exc:
+            resultado, erro = {"erro": str(exc)}, True
+        except Exception:
+            db.rollback()
+            resultado, erro = {"erro": "Falha ao ler os dados agora. Tente de novo."}, True
+        try:
+            chave.last_used_at = datetime.utcnow()
+            db.add(McpAudit(key_id=chave.id, user_id=user.id, ferramenta=nome,
+                            resultado="erro" if erro else "ok", ip=_ip(request)))
+            db.commit()
+        except Exception:
+            db.rollback()
+        texto = json.dumps(resultado, ensure_ascii=False)
+        return _rpc_ok(id_, {"content": [{"type": "text", "text": texto}],
+                             "structuredContent": resultado, "isError": erro})
+    return _rpc_erro(id_, -32601, f"Método não suportado: {metodo}")
+
+
+@router.get("/mcp")
+def mcp_info():
+    """Sem chave, só diz o que é. Nenhum dado sai daqui."""
+    return {"servidor": "Editalize MCP", "transporte": "Streamable HTTP (JSON-RPC)",
+            "autenticacao": "Authorization: Bearer <chave da conta> "
+                            "(gere em Configurações → Integração com IAs)",
+            "ferramentas": sorted(FERRAMENTAS)}

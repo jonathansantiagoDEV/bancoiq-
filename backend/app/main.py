@@ -158,6 +158,11 @@ app.include_router(_agents_router)
 from .lgpd import router as _lgpd_router
 app.include_router(_lgpd_router)
 
+# Conector MCP (v17.21p): chave da conta + ferramentas somente leitura
+# (edital/progresso/questões/lei seca) para qualquer IA compatível.
+from .mcp_connector import router as _mcp_router
+app.include_router(_mcp_router)
+
 # Sobe a manutenção sem travar a abertura (BANCOIQ_BOOT_SYNC=1 força síncrono, p/ testes)
 if os.environ.get("BANCOIQ_BOOT_SYNC") == "1":
     _manutencao_boot()
