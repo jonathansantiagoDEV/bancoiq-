@@ -2365,3 +2365,18 @@ main.app-shell>.conteudo-app::-webkit-scrollbar{
   color:var(--texto)}
 html.dark .lei-expandir{background-color:var(--superficie-2);
   color:var(--texto)}
+
+/* Reveal suave ao rolar para baixo (pedido do John): cards/secoes
+   abaixo da dobra surgem com fade + subida curta, uma vez so.
+   A classe so entra via JS em elemento ainda fora da vista, entao
+   nada do que ja esta na tela some; sem JS, tudo visivel. */
+.revela-rolagem{opacity:0;transform:translateY(18px) scale(.995);
+  transition:opacity .65s ease,transform .65s cubic-bezier(.22,1,.36,1);
+  will-change:opacity,transform}
+.revela-rolagem.visivel{opacity:1;transform:none;will-change:auto}
+@media (prefers-reduced-motion: reduce){
+  .revela-rolagem{opacity:1;transform:none;transition:none}
+}
+@media print{
+  .revela-rolagem{opacity:1;transform:none;transition:none}
+}
