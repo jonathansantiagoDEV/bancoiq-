@@ -2440,3 +2440,16 @@ html[data-transicao="frente"]{--vt-x:26px}
   [data-marcador-ui][role="toolbar"]{gap:2px!important;
     padding:4px 6px!important}
 }
+
+/* v17.22h: Lei seca sem palavra quebrada no meio (auditoria 22/12:
+   "jurisdicio nal", "Consti tuicao", "admi nistrativa" no art. 134
+   da CF). Causa: hyphens:auto no texto justificado quebrava a
+   palavra na margem. Correcao: hifenizacao manual na leitura da
+   lei (justificado mantido, palavra inteira sempre desce).
+   Seletor "Disciplina para estudar" da barra inferior: fonte
+   menor para a lista aberta (nomes longos) nao vazar da tela.
+   Bolinha, grifo e funcoes intocados. */
+.lei-leitura p,.lei-leitura li{hyphens:manual!important;
+  -webkit-hyphens:manual!important;overflow-wrap:break-word}
+select[aria-label="Disciplina para estudar"]{font-size:13px;
+  max-width:min(230px,52vw);text-overflow:ellipsis}

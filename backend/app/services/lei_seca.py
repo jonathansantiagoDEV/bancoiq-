@@ -239,6 +239,28 @@ _NOVO_PARAGRAFO_RE = re.compile(
     r"SUBSE[ÇC][ÃA]O\s|LIVRO\s|PARTE\s|ATO DAS DISPOSI|PRE[ÂA]MBULO)", re.I)
 
 
+# Palavras que a extracao do PDF oficial (CF/STF) parte com espaco no
+# meio ("jurisdicio nal", "Consti tuicao", "admi nistrativa" no
+# art. 134, auditoria 22/12). Junta so pares conhecidos/curados --
+# nunca heuristica generica, para nao colar palavra legitima.
+_PALAVRAS_QUEBRADAS = [
+    (r"jurisdicio nal", "jurisdicional"),
+    (r"Consti tui\u00e7\u00e3o", "Constitui\u00e7\u00e3o"),
+    (r"consti tui\u00e7\u00e3o", "constitui\u00e7\u00e3o"),
+    (r"admi nistrativ", "administrativ"),
+    (r"funcio nal", "funcional"),
+    (r"or\u00e7ament\u00e1 ria", "or\u00e7ament\u00e1ria"),
+    (r"Defen soria", "Defensoria"),
+    (r"defen soria", "defensoria"),
+]
+
+def juntar_palavras_quebradas(texto: str) -> str:
+    """Corrige palavra partida com espaco na extracao da fonte oficial."""
+    out = texto or ""
+    for padrao, junta in _PALAVRAS_QUEBRADAS:
+        out = re.sub(padrao, junta, out)
+    return out
+
 def reflow_text(raw: str) -> str:
     """Junta linhas quebradas no meio da frase em parágrafos lógicos.
 
@@ -266,7 +288,7 @@ def reflow_text(raw: str) -> str:
             cur += " " + l
     if cur:
         out.append(cur)
-    return "\n".join(out)
+    return juntar_palavras_quebradas("\n".join(out))
 
 
 def texto_fragmentado(content: str) -> bool:

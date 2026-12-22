@@ -2461,7 +2461,8 @@ _CHAVE_CANONICA = {"cf88-b": "cf88"}
 def _sanitizar_texto_lei(texto: str) -> str:
     """Remove caracteres de controle (ex.: \x07/\x08 nos titulos da CF)
     apenas na resposta/exibicao; o banco nao e alterado."""
-    return "".join(c for c in (texto or "") if c in "\n\t" or ord(c) >= 32 and ord(c) != 127)
+    limpo = "".join(c for c in (texto or "") if c in "\n\t" or ord(c) >= 32 and ord(c) != 127)
+    return lei_seca.juntar_palavras_quebradas(limpo)
 
 def _legal_row(db: Session, key: str):
     return db.query(LegalText).filter_by(
