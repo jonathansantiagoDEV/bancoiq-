@@ -192,9 +192,12 @@ function useApi(api: string, authToken: string) {
 }
 
 // ------------------------------------------------------------------ Hoje
-export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaGenerica = "", materiasEdital = [] }: {
+export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaGenerica = "", materiasEdital = [], metaLocalMin = 0 }: {
   api: string; authToken: string; acoes: AcoesCockpit;
   presetDpe?: boolean; disciplinaGenerica?: string; materiasEdital?: string[];
+  // Meta diária gravada no concurso deste aparelho: a fila usa ela quando
+  // o servidor ainda não tem a meta (visitante), sem inventar meta nova.
+  metaLocalMin?: number;
 }) {
   const chamar = useApi(api, authToken);
   const [dados, setDados] = useState<any>(null);
@@ -285,7 +288,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       dica: ind.revisoes_hoje ? (ind.revisoes_hoje === 1 ? "vencida esperando" : "vencidas esperando") : "nada vencido agora" },
     { rotulo: "Tempo em questões (7 dias)",
       valor: fmtDuracao(ind.minutos_semana || 0),
-      dica: ind.minutos_semana ? "na última semana" : "sem tempo registrado ainda" },
+      dica: ind.minutos_semana ? "questões/sessões registradas" : "sem tempo registrado ainda" },
     { rotulo: "Questões hoje", valor: ind.questoes_hoje ?? 0,
       dica: ind.questoes_hoje ? "respondidas hoje" : "nenhuma ainda hoje" },
     { rotulo: "Acerto em questões",
@@ -308,7 +311,8 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const materiaDoDia = presetDpe
     ? (blocoCronograma || (dados.disciplina_do_dia as string | undefined))
     : (disciplinaGenerica || undefined);
-  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos : null;
+  const metaMin = dados.meta_minutos > 0 ? dados.meta_minutos
+    : (metaLocalMin > 0 ? Math.round(metaLocalMin) : null);
   const somaItens = itens.reduce((n, i) => n + (Number(i.minutos) || 0), 0);
   // A soma exibida é a dos blocos listados (não um total solto do
   // backend que não fecha com a lista).
@@ -366,7 +370,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
       </div> : null}
       <p className="mt-2 text-xs leading-5 text-slate-500">
         {itens.length
-          ? <>{itens.length} {plural(itens.length,"bloco","blocos")}
+          ? <>{itens.length} {plural(itens.length,"bloco","blocos")} do plano de hoje
               {!metaMin
                 ? <> · sem meta definida.</>
                 : faltamFila > 0

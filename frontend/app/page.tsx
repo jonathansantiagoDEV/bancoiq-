@@ -2324,9 +2324,9 @@ export default function Home() {
         </div>
         <div className="flex gap-4 text-center sm:gap-5" role="group" aria-label="Tempo de estudo registrado">
          <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(hojeMin)}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">hoje</div></div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">cronômetro hoje</div></div>
          <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(semanaMin)}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">total · últimos 7 dias</div></div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">cronômetro · 7 dias</div></div>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
          {!timerSessao || timerSessao.faseIdx>=FASES_MIN.length
@@ -2340,7 +2340,7 @@ export default function Home() {
        </div>
        <details className="mt-3 border-t border-slate-200/80 px-1 py-1">
          <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
-         <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Hoje</b> é o tempo já estudado; <b>total · últimos 7 dias</b> soma a semana. A fila do dia é o plano dentro da sua meta — fila e estudado <b>não somam</b>. Sessão em ciclos de 50 min + 10 de descanso.</p>
+         <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Cronômetro</b> é só a sessão encerrada neste aparelho. <b>Tempo em questões</b> (cartão abaixo) vem das questões/sessões registradas — são fontes diferentes, <b>não somam</b>. <b>Blocos do dia</b> é o cronograma; <b>Fila do dia</b> é o plano de revisões e pontos fracos dentro da sua meta. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
@@ -2384,7 +2384,7 @@ export default function Home() {
        </div></>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
-    <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")}/>
+    <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")} metaLocalMin={concurso?.horasDia && concurso.horasDia > 0 ? concurso.horasDia * 60 : 0}/>
     {offlineCard}
     <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
