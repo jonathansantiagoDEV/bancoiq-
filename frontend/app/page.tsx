@@ -1295,8 +1295,17 @@ export default function Home() {
    setPaused(false);
    const used = LIMIT-seconds;
    setSelected(letter); setPhase("comment"); setShowComment(true); setAnswersMap(m=>({...m,[q.id]:letter}));
-   const ok = !!q.correct_option && letter===q.correct_option;
+   const ok = !!q.correct_option && letter===(q.correct_option||"").trim().toUpperCase();
    setAttempts(a=>[...a.filter(x=>x.id!==q.id),{id:q.id,correct:ok,subject:q.subject,statement:q.statement,selected:letter,correctOption:q.correct_option,elapsed:Math.max(0,used),fonte:q.fonte,exam_board:q.exam_board,year:q.year,orgao:q.orgao,nivel:q.nivel}]);
+   // Dashboard na hora: acerto/erro entra no Confirmar, sem esperar cache/servidor.
+   const jaContava = attempts.some(x=>x.id===q.id);
+   if(!jaContava){
+     setApiStats(st=>st?{...st,attempts:st.attempts+1,correct:st.correct+(ok?1:0),wrong:st.wrong+(ok?0:1),
+       by_subject:(()=>{const bs=st.by_subject.map(b=>({...b}));const b=bs.find(b=>b.subject===q.subject);
+         if(b){b.total++;if(ok)b.correct++;else b.wrong++;}else bs.push({subject:q.subject,total:1,correct:ok?1:0,wrong:ok?0:1});return bs;})()}:st);
+     setHistory(h=>h?{answered_ids:h.answered_ids.includes(q.id)?h.answered_ids:[...h.answered_ids,q.id],
+       error_ids:ok?h.error_ids.filter(id=>id!==q.id):(h.error_ids.includes(q.id)?h.error_ids:[...h.error_ids,q.id])}:h);
+   }
    setRevisaoMsg("");
    if(!isDemo){
      const itemFila: RespostaFila = { client_id:novoClientId(), dono:donoOffline, question_id:q.id,
@@ -1311,7 +1320,7 @@ export default function Home() {
      else fetch(comAluno(`${API}/attempts`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},
        body:JSON.stringify({question_id:q.id,selected_option:letter,elapsed_seconds:used,client_id:itemFila.client_id,respondido_em:itemFila.respondido_em})})
        .then(async r=>{ if(!r.ok) throw new Error(`HTTP ${r.status}`);
-         const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats();loadHistory(); })
+         const d=await r.json().catch(()=>null); if(d?.revisao?.mensagem) setRevisaoMsg(d.revisao.mensagem); loadStats(true);loadHistory(true); })
        .catch(()=>{ guardarNaFila().catch(()=>{}); }); // caiu a rede: fila, sem perder a resposta
    }
    // Sem troca automática: comentário nasce embaixo das alternativas,
@@ -2435,7 +2444,7 @@ export default function Home() {
      <div className="mt-6 flex flex-wrap gap-3">{attempts.some(a=>!a.correct)&&<button onClick={()=>redoQuestions(attempts.filter(a=>!a.correct).map(a=>a.id),"Revisar erros da sessão")} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">Revisar erros</button>}<button onClick={startSession} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Refazer sessão</button><button onClick={voltarMaterias} className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeft size={16}/> Voltar às matérias</button></div>
     </div>}
     {loaded && started && !finished && q && <>
-    <div className="sticky top-0 z-30 flex items-center gap-3 bg-[#f4f1fa] px-1 py-2 dark:bg-[#0d0a18] lg:top-[62px]">
+    <div className="relative z-10 flex items-center gap-3 px-1 py-2">
      <button onClick={requestVoltarMaterias} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 active:bg-slate-100"><ArrowLeft size={16}/> <span className="hidden sm:inline">Voltar às matérias</span><span className="sm:hidden">Voltar</span></button>
      <div className="min-w-0 flex-1"><div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-500"><h2 className="truncate text-[13px] font-bold text-slate-700">{reviewMode?"Revisão da questão":`Questão ${index+1} de ${activePool.length}`}</h2><span className="shrink-0 tabular-nums">{session.total?`${plural(session.total,"respondida","respondidas")} · ${pct(session.correct,session.total)}% de acerto`:"nenhuma respondida ainda"}</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label={`Progresso na sessão: questão ${index+1} de ${activePool.length}`} aria-valuenow={activePool.length?Math.round((index+1)/activePool.length*100):0} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-blue-600 transition-all" style={{width:`${activePool.length?(index+1)/activePool.length*100:0}%`}}/></div></div>
      {(usandoOffline || !online) && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900" role="status">Offline — respostas serão sincronizadas{pendentesOffline?` (${plural(pendentesOffline,"pendente","pendentes")})`:""}</span>}
