@@ -1800,7 +1800,9 @@ export default function Home() {
         ...(horas>0?{horasDia:Math.min(24,horas)}:{}),
         // Preset só continua em conta antiga que já o tinha salvo;
         // conta nova nunca ganha preset/matéria padrão.
-        ...(concurso?.preset?{preset:concurso.preset}:{})}).catch(e=>window.alert(e instanceof Error?e.message:"Não consegui salvar seu concurso agora."));}}>
+        ...(concurso?.preset?{preset:concurso.preset}:{}),
+        // S-001: salvar manual nao apaga o edital verticalizado ja mapeado.
+        ...(concurso?.blocos?.length?{blocos:concurso.blocos}:{})}).catch(e=>window.alert(e instanceof Error?e.message:"Não consegui salvar seu concurso agora."));}}>
      <label className="block text-sm font-semibold text-slate-700">Nome/órgão do seu concurso
       <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="grid grid-cols-2 gap-3">

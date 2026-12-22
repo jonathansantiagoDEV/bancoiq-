@@ -581,7 +581,7 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
         import json as _json
         c = data.concurso or {}
         materias = list(dict.fromkeys(
-            str(m).strip()[:80] for m in (c.get("materias") or [])
+            str(m).strip()[:160] for m in (c.get("materias") or [])
             if str(m).strip()))[:30]
         try:
             horas = float(c.get("horasDia") or 0)
@@ -606,16 +606,16 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             materias_bloco = []
             for mat in (bloco.get("materias") or [])[:40]:
                 if isinstance(mat, dict):
-                    nome_mat = str(mat.get("nome") or "").strip()[:80]
+                    nome_mat = str(mat.get("nome") or "").strip()[:160]
                     topicos = list(dict.fromkeys(
                         str(t).strip()[:160] for t in (mat.get("topicos") or [])
                         if str(t).strip()))[:200]
                 else:
-                    nome_mat, topicos = str(mat).strip()[:80], []
+                    nome_mat, topicos = str(mat).strip()[:160], []
                 if nome_mat and nome_mat not in [m["nome"] for m in materias_bloco]:
                     materias_bloco.append({"nome": nome_mat, "topicos": topicos})
             if materias_bloco:
-                blocos.append({"nome": str(bloco.get("nome") or "Edital").strip()[:80] or "Edital",
+                blocos.append({"nome": str(bloco.get("nome") or "Edital").strip()[:160] or "Edital",
                                "materias": materias_bloco})
         if blocos:
             materias = list(dict.fromkeys(
