@@ -2454,3 +2454,33 @@ html[data-transicao="frente"]{--vt-x:26px}
   -webkit-hyphens:manual!important;overflow-wrap:break-word}
 select[aria-label="Disciplina para estudar"]{font-size:13px;
   max-width:min(230px,52vw);text-overflow:ellipsis}
+
+/* v17.22r: hover do menu lateral visivel de verdade (print do John
+   22/12: passar o mouse nao fazia nada). Causa: regra antiga
+   v17.14p forcava background transparent !important no hover do
+   item nao ativo, anulando o hover leve da v17.18h. Correcao so
+   no menu lateral: fundo violeta claro + texto/icone violeta no
+   claro, fundo violeta mais forte + branco no escuro, transicao
+   curta de 150ms (sem deslize/escala, nada pesado). Item ativo
+   segue o mais forte, hover nao finge segundo ativo. Bolinha,
+   Importar e funcoes intocados. */
+.sidebar-app .menu-item{transition:background-color .15s ease,color .15s ease!important}
+.sidebar-app .menu-item:not(.ativo):hover{background-color:rgba(124,58,237,.12)!important;color:#5b21b6!important}
+.sidebar-app .menu-item:not(.ativo):hover svg{color:#7c3aed}
+.sidebar-app .menu-item.ativo:hover{background-color:rgba(124,58,237,.22)!important;color:#4c1d95!important}
+html.dark .sidebar-app .menu-item:not(.ativo):hover{background-color:rgba(139,92,246,.22)!important;color:#ffffff!important}
+html.dark .sidebar-app .menu-item:not(.ativo):hover svg{color:#c4b5fd}
+html.dark .sidebar-app .menu-item.ativo:hover{background-color:rgba(139,92,246,.34)!important;color:#ffffff!important}
+@media (prefers-reduced-motion: reduce){
+  .sidebar-app .menu-item{transition:none!important}
+}
+
+/* v17.22r (2): tesoura proporcional, sem sobrepor a alternativa
+   (print do John: circulo enorme por cima da letra). Causa: o
+   botao era h-8 w-8 (32px), mas as regras globais de alvo minimo
+   (button[aria-pressed] e button min-height/min-width 44px)
+   esticavam o circulo para 44px, invadindo a letra que comeca
+   aos 44px do card. Excecao escopada: tesoura fixa em 32px,
+   encostada a esquerda (6px + 32px = 38px < 44px da letra),
+   sem sobrepor em tema claro nem escuro. */
+button.tesoura-alternativa{min-height:32px!important;min-width:32px!important;height:32px;width:32px}
