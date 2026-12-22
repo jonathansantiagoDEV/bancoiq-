@@ -621,8 +621,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     <div className="relative flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-[#1c1132] via-[#261847] to-[#1c1132] p-2 shadow-sm ring-1 ring-violet-400/20">
     <button onClick={() => { if (law) gravarEstadoLei({ key: law.key,
         scroll: ultimoScrollRef.current, busca, filtroAtivo, arts, ocorrencia });
-      setLaw(null); setErr(null); setSessao(null);
-      // Voltar à lista não apaga onde parou: reabrir a mesma lei retoma. }}
+      setLaw(null); setErr(null); setSessao(null); }}
       className="order-1 flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20 sm:px-4"><ChevronLeft size={16} strokeWidth={1.75} /> Voltar<span className="hidden sm:inline">&nbsp;à lista</span></button>
     {law && <div className="order-3 flex w-full flex-wrap items-center gap-2 text-[13px] sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-end">
         <button type="button" disabled={pdfBuscaVazia} onClick={() => { if (pdfBusy) { setDicaLei("Gerando o PDF… aguarde um instante."); return; } setDicaLei(""); arts.trim() && !buscaArtigos && !term ? gerarPdf({ articles: arts }) : buscaArtigos ? gerarPdf({ articles: busca.trim() }) : term ? gerarPdf({ term }) : gerarPdf({}); }}
