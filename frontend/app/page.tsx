@@ -1799,7 +1799,6 @@ export default function Home() {
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Qualquer concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
-     {contaSecao==="configuracoes" && <p role="status" className="mx-auto mt-3 max-w-sm rounded-xl bg-violet-50 px-3.5 py-2.5 text-left text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">As configurações do site e o conector para IA ficam dentro da sua conta. Entre ou crie uma conta grátis para abrir essa tela.</p>}
      </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
      <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={18}/></button>
@@ -2075,6 +2074,7 @@ export default function Home() {
     </div> : <>
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
      <h2 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h2>
+     {contaSecao==="configuracoes" && <p role="status" className="mt-4 rounded-xl bg-violet-50 px-3.5 py-2.5 text-left text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">As configurações do site e o conector para IA ficam dentro da sua conta. Entre ou crie uma conta grátis para abrir essa tela.</p>}
      
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
