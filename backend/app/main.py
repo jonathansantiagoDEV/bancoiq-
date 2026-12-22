@@ -2108,18 +2108,23 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 def stats(preset: str = Query("", max_length=20),
           aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
-    # só conta tentativas corrigíveis (is_correct não nulo)
-    rows = (db.query(Question.subject, func.count(Attempt.id), func.sum(cast(Attempt.is_correct, Integer)))
+    # só conta tentativas corrigíveis (is_correct não nulo), pela
+    # disciplina efetiva (prefixo explícito do enunciado manda sobre o
+    # subject gravado), igual à lista de Questões e a Disciplinas —
+    # agrupar pelo subject fazia Estatísticas divergir das outras telas
+    rows = (db.query(Question.subject, Question.topic, Question.statement,
+                     Attempt.is_correct)
             .join(Attempt, Attempt.question_id == Question.id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
-            .group_by(Question.subject).all())
+            .all())
     # apelidos antigos da mesma disciplina somam juntos ("Português" +
     # "Língua Portuguesa"), como nas outras telas
     agrupado: dict[str, list[int]] = {}
-    for r in rows:
-        chave = curadoria.disciplina_canonica(r[0])
+    for subject, topic, statement, is_correct in rows:
+        efetiva, _ = curadoria.corrigir_disciplina(subject, topic, statement)
+        chave = curadoria.disciplina_canonica(efetiva)
         atual = agrupado.setdefault(chave, [0, 0])
-        atual[0] += r[1]; atual[1] += int(r[2] or 0)
+        atual[0] += 1; atual[1] += 1 if is_correct else 0
     preset = cockpit_svc.preset_efetivo(db, aluno, preset)
     # listagem por disciplina esconde fora-do-edital no DPE-PB; os
     # totais gerais abaixo NÃO zeram sem decisão do dono (reportado)
@@ -2146,6 +2151,9 @@ def errors(preset: str = Query("", max_length=20),
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
     for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
+        # disciplina efetiva (prefixo explícito manda), igual às outras
+        # telas: erro de questão contaminada não cai no caderno errado
+        subject, topic = curadoria.corrigir_disciplina(subject, topic, statement)
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subject):
             continue
         subject = curadoria.disciplina_canonica(subject)

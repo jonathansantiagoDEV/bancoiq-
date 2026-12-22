@@ -38,3 +38,25 @@ def test_prefixo_conta_na_disciplina_certa():
 if __name__ == "__main__":
     test_prefixo_conta_na_disciplina_certa()
     print("PASS test_contagem_disciplina_efetiva")
+
+
+def test_stats_e_erros_pela_disciplina_efetiva():
+    # (subject gravado, topic, statement, acertou) como /stats e /errors
+    rows = [
+        ("Direito Administrativo", "Atos",
+         "Direito Constitucional - Direitos fundamentais - texto", True),
+        ("Direito Administrativo", "Atos", "Ato administrativo...", False),
+        ("Português", "Interpretação", "Interpretação de texto...", True),
+    ]
+    agrupado = {}
+    for subject, topic, statement, ok in rows:
+        efetiva, _ = corrigir_disciplina(subject, topic, statement)
+        chave = disciplina_canonica(efetiva)
+        atual = agrupado.setdefault(chave, [0, 0])
+        atual[0] += 1
+        atual[1] += 1 if ok else 0
+    assert agrupado == {
+        "Direito Constitucional": [1, 1],
+        "Direito Administrativo": [1, 0],
+        "Língua Portuguesa": [1, 1],
+    }
