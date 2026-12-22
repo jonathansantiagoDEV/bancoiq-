@@ -320,8 +320,37 @@ def _sem_fora_do_edital(query, preset: str | None):
     return query
 
 
+def _disciplina_efetiva(subject, statement) -> str:
+    """Disciplina que a tela de Questões mostra: prefixo explícito do
+    enunciado manda sobre o subject gravado (correção na leitura)."""
+    efetiva, _ = curadoria.corrigir_disciplina(subject, "", statement)
+    return curadoria.disciplina_canonica(efetiva)
+
+
+def _contagens_disciplina(db: Session, owner, filtros: dict,
+                          preset: str | None = None) -> list[dict]:
+    # Contagem por disciplina efetiva, refletindo os OUTROS filtros:
+    # agrupar pelo subject gravado fazia o contador divergir da lista
+    # filtrada (Constitucional 264 no contador x 293 na lista).
+    q = (db.query(Question.subject, Question.statement)
+         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
+                 Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+    q = aplicar_filtros(q, filtros, ignorar="disciplina")
+    cont: dict[str, int] = {}
+    for subject, statement in q.all():
+        chave = _disciplina_efetiva(subject, statement)
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(chave):
+            continue
+        cont[chave] = cont.get(chave, 0) + 1
+    itens = [{"valor": v, "questoes": n} for v, n in cont.items()]
+    itens.sort(key=lambda i: (i["valor"] == "", -i["questoes"], str(i["valor"])))
+    return itens
+
+
 def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
                sempre: tuple = (), preset: str | None = None) -> list[dict]:
+    if dimensao == "disciplina":
+        return _contagens_disciplina(db, owner, filtros, preset=preset)
     coluna = DIMENSOES[dimensao]
     q = (db.query(coluna, func.count(Question.id))
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
@@ -352,9 +381,19 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     """Contagens por filtro + total e ids do filtro atual (para a UI mostrar
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
-    base = (db.query(Question.id)
+    base = (db.query(Question.id, Question.subject, Question.statement)
             .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
-    ids = [i for (i,) in _sem_fora_do_edital(aplicar_filtros(base, filtros), preset).order_by(Question.id).all()]
+    # disciplina filtra pela efetiva (prefixo), fora do SQL, igual à lista
+    _sem_disc = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
+    _alvo = curadoria.disciplina_canonica(str(filtros["disciplina"])) if (filtros or {}).get("disciplina") else ""
+    ids = []
+    for _i, _subj, _st in aplicar_filtros(base, _sem_disc).order_by(Question.id).all():
+        _efetiva = _disciplina_efetiva(_subj, _st)
+        if _alvo and _efetiva != _alvo:
+            continue
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(_efetiva):
+            continue
+        ids.append(_i)
     fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES, preset=preset)
     anos = _contagens(db, owner, filtros, "ano", preset=preset)
     por_fonte = {str(i["valor"]): i["questoes"] for i in fontes}

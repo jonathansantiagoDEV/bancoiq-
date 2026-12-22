@@ -207,13 +207,20 @@ def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None =
     """Agrega por (disciplina, tópico): questões do acervo, tentativas do
     aluno, fila de revisão e última prática."""
     preset = preset_efetivo(db, dono, preset)
-    questoes = (db.query(Question.id, Question.subject, Question.topic)
+    questoes = (db.query(Question.id, Question.subject, Question.topic,
+                         Question.statement)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
                         Question.needs_review.isnot(True),
                         Question.arquivada.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
-    for qid, disciplina, topico in questoes:
+    for qid, disciplina, topico, enunciado in questoes:
+        # disciplina efetiva (prefixo explícito manda), igual à tela de
+        # Questões: sem isto Disciplinas contava 264 e Questões 293 em
+        # Constitucional, porque parte do acervo tem subject de outra
+        # matéria gravado (correção na leitura, banco intocado)
+        disciplina, topico = curadoria.corrigir_disciplina(
+            disciplina, topico, enunciado)
         # disciplina/tópico canônicos: apelido antigo ("Português") e
         # "Não classificado"/tópico=disciplina não viram tópicos à parte
         disciplina = disciplina if isinstance(disciplina, str) else ""

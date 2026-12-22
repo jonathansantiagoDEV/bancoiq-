@@ -2381,8 +2381,14 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
 @app.get("/disciplinas")
 def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
-    cont = dict(db.query(Question.subject, func.count(Question.id)).filter(
-        Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.subject).all())
+    # disciplina efetiva (prefixo explícito), igual a Questões/Disciplinas:
+    # contar pelo subject gravado divergia das outras telas
+    cont: dict[str, int] = {}
+    for _subj, _st in db.query(Question.subject, Question.statement).filter(
+            Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).all():
+        _efetiva, _ = curadoria.corrigir_disciplina(_subj, "", _st)
+        _chave = curadoria.disciplina_canonica(_efetiva)
+        cont[_chave] = cont.get(_chave, 0) + 1
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]
