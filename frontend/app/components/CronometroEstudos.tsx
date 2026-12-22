@@ -1671,7 +1671,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         style={{ right: 12, bottom: reservaInferior + 12 }}>
         <span className="min-w-0 flex-1">{aviso}</span>
         <button type="button" aria-label="Fechar aviso" onClick={() => setAviso("")}
-          className="grid h-9 w-9 min-h-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          className="grid h-11 w-11 min-h-11 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <X size={16}/>
         </button>
       </div>

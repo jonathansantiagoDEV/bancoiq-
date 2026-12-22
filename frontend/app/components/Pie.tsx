@@ -58,6 +58,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
     if (!total || v <= 0) return "0%";
     const pct = v / total * 100;
     if (pct < 0.5) return "<1%";
+    if (pct > 99.5 && v < total) return ">99%";
     if (pct < 10) return `${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
     return `${Math.round(pct)}%`;
   };

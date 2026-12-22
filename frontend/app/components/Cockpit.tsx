@@ -149,7 +149,7 @@ export function ScoreAnel({ score, status, tamanho = 64 }: {
     : status === "bom" ? "#7c3aed" : status === "forte" ? "#10b981" : "#cbd5e1";
   // Em anel pequeno, "SEM DADOS" não cabe dentro do círculo: mostra só o traço
   // (o chip de status ao lado já diz "Sem dados"). Nada fica cortado.
-  const rotulo = score === null ? (tamanho >= 64 ? "sem dados" : "") : "pontos";
+  const rotulo = score === null ? (tamanho >= 64 ? "sem dados" : "") : (tamanho >= 64 ? "pontos" : "pts");
   return (
     <div className="relative shrink-0" style={{ width: tamanho, height: tamanho }}
          role="img" aria-label={score === null ? "Pontuação sem dados" : `Pontuação ${score} de 100`}>

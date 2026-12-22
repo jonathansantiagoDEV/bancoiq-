@@ -214,7 +214,7 @@ export function TelaEditalVerticalizado({ concurso, irImportar, onManual }: Prop
           </div>
           {mat.topicos.length
             ? <ol className="mt-2 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                {mat.topicos.map((t, i) => <li key={t} className="flex min-w-0 items-start gap-2 text-sm leading-6 text-slate-700"><span className="mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-slate-100 px-1 text-[11px] font-bold tabular-nums text-slate-600">{i + 1}</span><span className="min-w-0 break-words">{t}</span></li>)}</ol>
+                {mat.topicos.map((t, i) => <li key={t} className="flex min-w-0 items-start gap-2 text-sm leading-6 text-slate-700"><span className="mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-slate-100 px-1 text-[11px] font-bold tabular-nums text-slate-600">{i + 1}</span><span className="min-w-0 break-words">{t.replace(/^\s*\d+(?:\.\d+)*\.?\s*[-–—:]?\s+/, "")}</span></li>)}</ol>
             : <p className="mt-1 text-sm text-slate-500">Sem tópicos mapeados nesta matéria.</p>}
         </div>)}
       </div>

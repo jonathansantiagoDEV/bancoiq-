@@ -928,7 +928,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex ${emFaixa ? "h-9 w-9 justify-center" : "h-9 w-9 justify-center"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
+        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "h-11 w-11 justify-center"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
           aberto ? "bg-violet-600 text-white" : emFaixa ? "bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20" : "border border-violet-200 bg-white text-violet-800 hover:border-violet-300"}`}>
         <MessageSquareText size={15} strokeWidth={1.75} />
       </button>
@@ -1175,7 +1175,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
           background: c.fundo, border: `2px solid ${c.borda}` }} />;
       if (h.tipo === "nota") return <button key={h.id} type="button" {...comum}
         title={h.texto} aria-label={`Nota: ${h.texto}`}
-        className="absolute grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white shadow-md"
+        className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white shadow-md"
         style={{ ...comum.style, background: c.solido }}>
         <StickyNote size={16} strokeWidth={1.75} /></button>;
       if (h.tipo === "balao") return <div key={h.id} {...comum} title={h.texto}
