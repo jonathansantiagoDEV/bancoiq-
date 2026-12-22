@@ -7,7 +7,7 @@ import { useEffect } from "react";
 // hashchange, quando o React ja tinha trocado a pagina - foto antiga
 // e nova iguais, efeito invisivel no aparelho dele. Agora a entrada
 // da pagina nova e animada direto (WAAPI), perceptivel em qualquer
-// navegador: fade + slide na direcao do menu + blur leve, 560ms.
+// navegador: fade + slide na direcao do menu + blur leve, 640ms.
 // Nao intercepta clique nem muda rota. Sem efeito com
 // prefers-reduced-motion.
 const ORDEM = [
@@ -44,8 +44,8 @@ export default function TransicaoPaginas() {
         [
           {
             opacity: 0,
-            transform: `translateX(${direcao * 42}px) translateY(14px) scale(.99)`,
-            filter: "blur(8px)",
+            transform: `translateX(${direcao * 56}px) translateY(18px) scale(.985)`,
+            filter: "blur(10px)",
           },
           { opacity: 1, transform: "none", filter: "blur(0)" },
         ],
@@ -66,8 +66,28 @@ export default function TransicaoPaginas() {
       );
     };
 
+    // O menu usa history.pushState (nao dispara hashchange): observa
+    // pushState/replaceState preservando o comportamento original.
+    const pushOriginal = window.history.pushState.bind(window.history);
+    const replaceOriginal = window.history.replaceState.bind(window.history);
+    window.history.pushState = (...args: Parameters<History["pushState"]>) => {
+      pushOriginal(...args);
+      aoTrocar();
+    };
+    window.history.replaceState = (
+      ...args: Parameters<History["replaceState"]>
+    ) => {
+      replaceOriginal(...args);
+      aoTrocar();
+    };
     window.addEventListener("hashchange", aoTrocar);
-    return () => window.removeEventListener("hashchange", aoTrocar);
+    window.addEventListener("popstate", aoTrocar);
+    return () => {
+      window.history.pushState = pushOriginal;
+      window.history.replaceState = replaceOriginal;
+      window.removeEventListener("hashchange", aoTrocar);
+      window.removeEventListener("popstate", aoTrocar);
+    };
   }, []);
 
   return null;
