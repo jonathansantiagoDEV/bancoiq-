@@ -1007,7 +1007,13 @@ function Flashcards(p:Props){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   useEffect(()=>{ // cards criados do marcador da lei seca entram no baralho
-    try{ const pend = JSON.parse(localStorage.getItem("bancoiq_flash_pendentes")||"[]");
+    // A chave antiga não tem dono: só o visitante do aparelho (aluno:)
+    // consome ela. Conta logada só consome pendente com o dono dela —
+    // senão cartão de uma conta entrava no baralho de outra no mesmo
+    // aparelho. A chave antiga fica intacta para a conta (nada apagado).
+    const chavePendentes = p.dono.startsWith("aluno:")
+      ? "bancoiq_flash_pendentes" : `bancoiq_flash_pendentes_${p.dono}`;
+    try{ const pend = JSON.parse(localStorage.getItem(chavePendentes)||"[]");
       if(Array.isArray(pend)&&pend.length){
         // Pendente sem id/texto sumia do baralho (filtro de manuais exige
         // id/frente/verso texto) mas a mensagem dizia que entrou, e a
@@ -1030,7 +1036,7 @@ function Flashcards(p:Props){
             tipo:typeof x.tipo==="string"?x.tipo:undefined,
             tags:typeof x.tags==="string"?x.tags:undefined}); });
         if(novosPend.length) setManuais(m=>[...m,...novosPend]);
-        localStorage.removeItem("bancoiq_flash_pendentes");
+        localStorage.removeItem(chavePendentes);
         if(novosPend.length)
           setMsg(`${novosPend.length} ${plural(novosPend.length,"cartão vindo","cartões vindos")} da lei seca ${novosPend.length===1?"entrou":"entraram"} no baralho.`);
       } }catch{}
