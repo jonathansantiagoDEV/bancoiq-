@@ -561,7 +561,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-600">
         <li>Sem correção e sem pausa.</li>
         <li>Em branco conta como erro.</li>
-        <li>Prioriza <b>oficiais da banca</b> e não respondidas.</li>
+        <li>Prioriza{" "}<b>oficiais da banca</b>{" "}e não respondidas.</li>
         <li>Erros vão para a revisão. Com conta, seu progresso acompanha você.</li>
       </ul>
       <button onClick={iniciar} disabled={busy}
