@@ -1062,7 +1062,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     <PainelDestaques titulo="Todos os meus destaques" onIr={irAoDestaque}/>
     {catalogErro && catalog === null
       ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{catalogErro}</span><button type="button" onClick={loadCatalog} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>
-      : catalog === null ? <p role="status" className="mt-4 text-[15px] font-medium text-slate-500">Carregando catálogo de leis…</p>
+      : catalog === null ? <div role="status" aria-label="carregando catálogo de leis" className="mt-4"><p className="text-[15px] font-medium text-slate-500">Carregando catálogo de leis…</p><div className="mt-3 space-y-2" aria-hidden="true">{[0,1,2].map(i=><div key={i} className="h-11 animate-pulse rounded-2xl bg-slate-100"/>)}</div></div>
       : catalog.length === 0 ? <p className="mt-4 text-[15px] leading-[1.65] text-slate-500">Nenhuma norma no catálogo ainda.</p> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-2 mt-6 break-words text-xs font-bold uppercase tracking-wider text-violet-600">{nomeExibicao(g.group)}</div>}

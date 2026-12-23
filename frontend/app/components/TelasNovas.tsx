@@ -1535,7 +1535,7 @@ function Flashcards(p:Props){
           className="min-h-[44px] rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
       </div></div>}
     {baralho.length===0 && !estudando && p.history===null
-      ? <div role="status" className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm"><div className="text-lg font-extrabold text-slate-900">Carregando seus flashcards…</div><p className="mt-2 text-sm text-slate-600">Buscando os cards dos seus erros e os salvos neste aparelho/conta.</p></div>
+      ? <div role="status" aria-label="carregando flashcards" className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm"><div className="text-lg font-extrabold text-slate-900">Carregando seus flashcards…</div><p className="mt-2 text-sm text-slate-600">Buscando os cards dos seus erros e os salvos neste aparelho/conta.</p><div className="mx-auto mt-4 max-w-sm space-y-2" aria-hidden="true">{[0,1].map(i=><div key={i} className="h-3.5 animate-pulse rounded bg-slate-200"/>)}</div></div>
       : baralho.length===0 && !estudando
       ? <div className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-3xl bg-violet-100 text-violet-700">
@@ -1806,7 +1806,10 @@ function Revisoes(p:Props & {revisao:any}){
       <Kpi rotulo="Erros registrados" valor={String(p.history?.error_ids?.length??0)} dica={(p.history?.error_ids?.length??0)?"alimentam a fila e a véspera":"aparece quando você errar a primeira questão"}/>
       <Kpi rotulo="Próxima revisão" valor={proximaIso===hojeIso?"Hoje":proximaIso?new Date(proximaIso+"T12:00:00").toLocaleDateString("pt-BR"):null}
         dica={proximaIso===hojeIso?"comece pela fila de hoje abaixo"
-          : r?"Nada agendado: errou, entra na fila.":"Carregando a fila de revisão…"}/>
+          : proximaIso?`${totalFila} ${plural(totalFila,"questão","questões")} na fila, a próxima vence nesse dia`
+          : !r?"Carregando a fila de revisão…"
+          : totalFila>0?`${totalFila} ${plural(totalFila,"questão","questões")} na fila, sem data marcada ainda`
+          :"Nada agendado: errou, entra na fila."}/>
     </div>
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_340px]">
       <div className={card}>

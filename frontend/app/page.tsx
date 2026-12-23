@@ -2463,7 +2463,7 @@ export default function Home() {
 
    {view==="resolver" && <>
     {demoBannerCompacto}
-    {!loaded && <div className={card}>Carregando questões…</div>}
+    {!loaded && <div className={card} role="status" aria-label="carregando questões"><p className="text-sm font-medium text-slate-600">Carregando questões…</p><div className="mt-3 space-y-2" aria-hidden="true">{[0,1,2].map(i=><div key={i} className="h-3.5 animate-pulse rounded bg-slate-200"/>)}</div></div>}
     {loaded && !started && <div className={`${card} w-full`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
      <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
