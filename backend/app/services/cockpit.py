@@ -28,6 +28,20 @@ from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
 
+def _horas_dia_num(concurso: dict) -> float | None:
+    """horasDia da conta como numero sao (0 < h <= 24) ou None.
+
+    S-066: valor invalido/infinito gravado no concurso_json
+    derrubava o Hoje (float sem try na semente da grade e
+    Overflow no meta). Invalido vira "sem meta", nunca 500.
+    """
+    try:
+        horas = float((concurso or {}).get("horasDia") or 0)
+    except (TypeError, ValueError):
+        return None
+    return horas if 0 < horas <= 24 else None
+
+
 def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
     """Preset da exibição: explícito do cliente ou salvo na conta.
     Qualquer concurso é o padrão: conta nova sem concurso é genérica.
@@ -783,9 +797,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             # pelo concurso/horas dela. Sem cadastro, continua vazio.
             partes = [str(concurso_conta.get(k) or "") for k in
                       ("nome", "cargo", "banca", "dataProva")]
-            horas = concurso_conta.get("horasDia")
+            horas = _horas_dia_num(concurso_conta)
             if horas:
-                partes.append(str(int(horas)) if float(horas).is_integer()
+                partes.append(str(int(horas)) if horas.is_integer()
                               else str(horas))
             semente = "|".join(x for x in partes if x)
             h = 0
@@ -794,10 +808,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             grade = [materias_conta[(h % len(materias_conta) + i) % len(materias_conta)]
                      for i in range(7)]
             disciplina_dia = grade[agora_local.weekday()]
-    try:
-        meta_minutos = int(round(float(concurso_conta.get("horasDia") or 0) * 60)) or None
-    except (TypeError, ValueError):
-        meta_minutos = None
+    _horas_meta = _horas_dia_num(concurso_conta)
+    meta_minutos = int(round(_horas_meta * 60)) if _horas_meta else None
     candidatos = [o for o in outs.values()
                   if o["disciplina"] == disciplina_dia]
     if candidatos:

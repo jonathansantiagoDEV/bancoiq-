@@ -720,8 +720,12 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
     if data.concurso is not None:
         import json as _json
         c = data.concurso or {}
+        # S-067: interior do dict e livre; conteiner nao-lista vira
+        # vazio (400 amigavel/ignorado), nunca 500 nem letra a letra.
+        def _lista(v):
+            return v if isinstance(v, list) else []
         materias = list(dict.fromkeys(
-            str(m).strip()[:160] for m in (c.get("materias") or [])
+            str(m).strip()[:160] for m in _lista(c.get("materias"))
             if str(m).strip()))[:30]
         try:
             horas = float(c.get("horasDia") or 0)
@@ -740,15 +744,15 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
         # tópicos, só o que a pessoa revisou/confirmou. Matérias do
         # cronograma derivam daqui quando os blocos vêm preenchidos.
         blocos = []
-        for bloco in (c.get("blocos") or [])[:20]:
+        for bloco in _lista(c.get("blocos"))[:20]:
             if not isinstance(bloco, dict):
                 continue
             materias_bloco = []
-            for mat in (bloco.get("materias") or [])[:40]:
+            for mat in _lista(bloco.get("materias"))[:40]:
                 if isinstance(mat, dict):
                     nome_mat = str(mat.get("nome") or "").strip()[:160]
                     topicos = list(dict.fromkeys(
-                        str(t).strip()[:160] for t in (mat.get("topicos") or [])
+                        str(t).strip()[:160] for t in _lista(mat.get("topicos"))
                         if str(t).strip()))[:200]
                 else:
                     nome_mat, topicos = str(mat).strip()[:160], []

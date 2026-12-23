@@ -469,6 +469,9 @@ async def mcp_endpoint(request: Request, db: Session = Depends(get_db)):
     # sem chave válida da conta, o conector não existe para o cliente.
     chave, user = _auth_chave(request, db)
 
+    # S-068: method nao-string era 500 no startswith.
+    if not isinstance(metodo, str):
+        return _rpc_erro(id_, -32600, "Pedido inválido.", 400)
     if metodo.startswith("notifications/"):
         return Response(status_code=202)
     if metodo == "initialize":

@@ -62,16 +62,21 @@ def _limpar_nome(s) -> str:
 
 
 def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
+    # S-069: IA fora do schema (lista/conteiner errado) nao vira 500;
+    # mapa vazio cai no RuntimeError amigavel de mapear().
+    bruto = bruto if isinstance(bruto, dict) else {}
+    def _lista(v):
+        return v if isinstance(v, list) else []
     fonte = _norm(texto)
     avisos: list[str] = []
     blocos_out: list[dict] = []
     vistos_materia: set[str] = set()
-    for bloco in (bruto or {}).get("blocos") or []:
+    for bloco in _lista(bruto.get("blocos")):
         if not isinstance(bloco, dict):
             continue
         nome_bloco = _limpar_nome(bloco.get("nome")) or "Edital"
         materias_out = []
-        for mat in bloco.get("materias") or []:
+        for mat in _lista(bloco.get("materias")):
             if not isinstance(mat, dict):
                 continue
             nome = _limpar_nome(mat.get("nome"))
@@ -81,7 +86,7 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
                 avisos.append(f"Matéria descartada por não conferir no edital: {nome}")
                 continue
             topicos, vistos_topico = [], set()
-            for top in mat.get("topicos") or []:
+            for top in _lista(mat.get("topicos")):
                 if isinstance(top, dict):
                     tnome, ttrecho = _limpar_nome(top.get("nome")), top.get("trecho") or ""
                 else:
@@ -101,7 +106,7 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
                 break
         if materias_out:
             blocos_out.append({"nome": nome_bloco, "materias": materias_out})
-    conc = (bruto or {}).get("concurso") or {}
+    conc = bruto.get("concurso") if isinstance(bruto.get("concurso"), dict) else {}
     # Nome/cargo/banca também só valem se estiverem escritos no edital.
     def _campo(v, limite):
         v = _limpar_nome(v)[:limite]
