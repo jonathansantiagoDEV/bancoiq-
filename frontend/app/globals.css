@@ -2597,3 +2597,44 @@ html.dark aside.sidebar-app.sidebar-hover{background:rgba(20,16,33,.98)!importan
 /* rodape recolhido: tema/avatar/engrenagem 44x44 alinhados (Jon 23/12) */
 .sidebar-app.sidebar-recolhida .sidebar-rodape{align-items:center}
 .sidebar-app.sidebar-recolhida .sidebar-rodape .sidebar-tema{width:44px;height:44px;margin:0}
+
+
+/* M-030 (mengao ciclo 15): menu nasce na largura salva, sem flash.
+   O script do layout marca a preferencia antes da pintura; estas
+   regras valem so ate a hidratacao (page marca sidebarPronto).
+   Depois disso quem manda e o estado React (hover/manual/3s). */
+@media(min-width:1024px){
+  html[data-sidebar-recolhida]:not([data-sidebar-pronto]) .sidebar-app,
+  html[data-sidebar-recolhida]:not([data-sidebar-pronto]) .conteudo-app{transition:none!important}
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) aside.sidebar-app{width:72px!important}
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) main.app-shell>.conteudo-app{padding-left:72px!important}
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) aside.sidebar-app .menu-nome,
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) aside.sidebar-app .menu-grupo,
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) aside.sidebar-app .sidebar-texto,
+  html[data-sidebar-recolhida="1"]:not([data-sidebar-pronto]) aside.sidebar-app .sidebar-extra{display:none!important}
+  html[data-sidebar-recolhida="0"]:not([data-sidebar-pronto]) aside.sidebar-app{width:272px!important}
+  html[data-sidebar-recolhida="0"]:not([data-sidebar-pronto]) main.app-shell>.conteudo-app{padding-left:272px!important}
+}
+/* Rodape do menu (Jon 23/12 10:35): tema e engrenagem mesmo
+   tamanho 44x44; tema com cor visivel no claro, engrenagem na
+   cor estabelecida do botao do menu (azul solido). */
+.sidebar-rodape .sidebar-tema{height:44px;color:#92400e;background:#fef3c7}
+.sidebar-rodape .sidebar-tema:hover{background:#fde68a;color:#78350f}
+html.dark .sidebar-rodape .sidebar-tema{color:#fde68a;background:rgba(245,158,11,.18)}
+html.dark .sidebar-rodape .sidebar-tema:hover{background:rgba(245,158,11,.28);color:#fef3c7}
+.sidebar-rodape .sidebar-engrenagem{width:44px;height:44px;flex:none}
+
+
+/* Lei seca expandida com relogio (Jon 23/12 10:36): fullscreen
+   da raiz mantem barra do cronometro e bolinha livre na tela;
+   some so a navegacao. Leitura fixa na viewport, respiro embaixo
+   p/ a barra nao cobrir a ultima linha de forma fixa. */
+html[data-lei-tela-inteira="1"] aside.sidebar-app,
+html[data-lei-tela-inteira="1"] header,
+html[data-lei-tela-inteira="1"] .menu-inferior{display:none!important}
+html[data-lei-tela-inteira="1"] .lei-leitura{position:fixed;inset:0;z-index:35;
+  width:100dvw;max-width:100dvw;height:100dvh;max-height:100dvh;
+  margin:0;border:0;border-radius:0}
+html[data-lei-tela-inteira="1"] .lei-leitura>div{height:100dvh!important;
+  max-height:100dvh!important;padding-bottom:104px;box-sizing:border-box}
+html[data-lei-tela-inteira="1"] .barra-rodape{z-index:45!important;transition-property:transform,left,right,background-color,border-color!important}

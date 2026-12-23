@@ -265,6 +265,14 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   useEffect(() => { const f = () => setTelaInteira(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f); }, []);
+  // Relogio transita junto (Jon 23/12 10:36): a tela inteira e da
+  // raiz do site, nao so do bloco da lei, entao barra do cronometro
+  // e bolinha livre continuam visiveis/acessiveis na leitura.
+  useEffect(() => {
+    if (telaInteira) document.documentElement.dataset.leiTelaInteira = "1";
+    else delete document.documentElement.dataset.leiTelaInteira;
+    return () => { delete document.documentElement.dataset.leiTelaInteira; };
+  }, [telaInteira]);
   // Menu aberto manda no Escape: fecha só o menu (efeito abaixo),
   // sem sair da tela cheia junto.
   useEffect(() => { if (!telaInteira || menuLei || menuQtd) return;
@@ -281,7 +289,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (telaInteira) setTelaInteira(false);
-      else await leituraRef.current?.requestFullscreen();
+      else await document.documentElement.requestFullscreen();
     } catch { setTelaInteira(v => !v); }
   };
   const pendenteRef = useRef<number | null>(null);

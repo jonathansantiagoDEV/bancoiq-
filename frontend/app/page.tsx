@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeftOpen, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -471,6 +471,9 @@ export default function Home() {
  const alternarSidebar = () => { cancelarRecolherSidebar(); setSidebarHover(false);
    setSidebarRecolhida(v=>{ gravarPrefDono("bancoiq_sidebar_recolhida", v?"0":"1"); return !v; }); };
  const sidebarVisualRecolhida = sidebarRecolhida && !sidebarHover;
+ // M-030: apos hidratar, o estado React assume a largura do menu;
+ // a marca pre-pintura do layout sai sem animar a troca.
+ useEffect(()=>{ document.documentElement.dataset.sidebarPronto="1"; },[]);
  const [bancoStatus,setBancoStatus] = useState<{base_ativada:boolean;questoes_pessoais:number;questoes_base:number;total:number}|null>(null);
  const [ativandoBase,setAtivandoBase] = useState(false);
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
@@ -2262,7 +2265,7 @@ export default function Home() {
      aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
      title={sidebarRecolhida?"Expandir menu":"Encurtar menu (só ícones)"}
      className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
-     {sidebarRecolhida?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
+     <PanelLeft size={18}/>
     </button>
    </div>
    <nav aria-label="Menu principal" className="sidebar-rolagem min-h-0 flex-1 overflow-y-auto px-3 pb-3">
@@ -2292,7 +2295,7 @@ export default function Home() {
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
-    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className={`group grid w-11 shrink-0 place-items-center rounded-2xl ${sidebarVisualRecolhida?"h-11":"self-stretch"} bg-gradient-to-b from-blue-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ring-1 ring-white/20 transition hover:from-blue-400 hover:to-blue-600`}><Settings size={18} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
+    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="sidebar-engrenagem group grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-600 text-white transition hover:bg-blue-700"><Settings size={18} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
     </div>
    </div>
   </aside>
