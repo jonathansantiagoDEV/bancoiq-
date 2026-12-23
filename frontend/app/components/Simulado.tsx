@@ -113,6 +113,9 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
   const [pendentes, setPendentes] = useState<Record<number, string | null>>({});
   const [cortadasSim, setCortadasSim] = useState<Record<number, string[]>>({});
   const entregandoRef = useRef(false);
+  /* Respostas cuja gravação falhou (ordem -> mudança): não fingem
+     confirmadas e a entrega manual tenta de novo antes (F-G11). */
+  const naoSalvasRef = useRef(new Map<number, { resposta?: string | null; marcada_revisar?: boolean }>());
   const onEntregueRef = useRef(onEntregue);
   onEntregueRef.current = onEntregue;
 
@@ -158,9 +161,15 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     if (!emProva || !simulado?.prazo_em) return;
     const prazo = parseDataServidor(simulado.prazo_em);
     const teto = Math.min(simulado.duracao_segundos || DURACAO_MAX_SEGUNDOS, DURACAO_LEGADO_MAX_SEGUNDOS);
-    if (typeof simulado.restante_segundos === "number")
-      setRestante(Math.max(0, Math.min(teto, simulado.restante_segundos)));
-    const tick = () => setRestante(Math.max(0, Math.min(teto, Math.round((prazo - Date.now()) / 1000))));
+    /* Âncora no restante que o SERVIDOR mandou + relógio monotônico:
+       relógio do aparelho adiantado/atrasado não zera nem estica a
+       prova (F-G12). Sem restante do servidor, cai no prazo. */
+    const baseSeg = typeof simulado.restante_segundos === "number"
+      ? Math.max(0, Math.min(teto, simulado.restante_segundos))
+      : Math.max(0, Math.min(teto, Math.round((prazo - Date.now()) / 1000)));
+    const ancora = performance.now();
+    const tick = () => setRestante(Math.max(0,
+      Math.round(baseSeg - (performance.now() - ancora) / 1000)));
     tick();
     const t = window.setInterval(tick, 1000);
     return () => window.clearInterval(t);
@@ -171,6 +180,21 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
     entregandoRef.current = true;
     setBusy(true); setConfirmEntregar(false);
     try {
+      /* Entrega manual com resposta não salva: tenta gravar de novo
+         antes; se continuar falhando, NÃO entrega fingindo que
+         salvou (F-G11). No automático o prazo do servidor manda. */
+      if (!automatico && naoSalvasRef.current.size) {
+        for (const [ordem, mudanca] of [...naoSalvasRef.current]) {
+          const rSalva = await fetchComTimeout(
+            url(`/simulados/${simulado.id}/questoes/${ordem}`), {
+              method: "PUT", headers: { "Content-Type": "application/json", ...headers() },
+              body: JSON.stringify(mudanca),
+            }, 15000).catch(() => null);
+          if (rSalva?.ok) naoSalvasRef.current.delete(ordem);
+        }
+        if (naoSalvasRef.current.size)
+          throw new Error("Ainda há resposta não salva no servidor. Confira a conexão e toque em Entregar de novo — nada foi entregue.");
+      }
       const r = await fetchComTimeout(url(`/simulados/${simulado.id}/entregar`),
         { method: "POST", headers: headers() });
       const data = await r.json().catch(() => ({}));
@@ -179,14 +203,18 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       loadHistorico(); onEntregueRef.current?.();
       rolarParaTopo({ top: 0 });
     } catch (e) {
-      if (!automatico) setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
+      if (automatico) {
+        setErro("O tempo acabou e a entrega automática falhou. Tentando de novo em instantes — não feche a tela.");
+        window.setTimeout(() => { void entregarRef.current(true); }, 8000);
+      } else setErro(e instanceof Error ? e.message : "Não foi possível entregar.");
     } finally { setBusy(false); entregandoRef.current = false; }
   }, [simulado, url, headers, loadHistorico]);
+  const entregarRef = useRef(entregar);
+  entregarRef.current = entregar;
 
   // Entrega automática ao zerar o tempo.
   useEffect(() => {
-    if (emProva && restante === 0 && simulado?.prazo_em
-        && Date.now() >= parseDataServidor(simulado.prazo_em)) entregar(true);
+    if (emProva && restante === 0 && simulado?.prazo_em) entregar(true);
   }, [emProva, restante, simulado?.prazo_em, entregar]);
 
   const iniciar = async () => {
@@ -199,7 +227,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       }, 60000);
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
-      setSimulado(data); setIdx(0); setVerErros(false); setPendentes({}); setCortadasSim({});
+      setSimulado(data); setIdx(0); setVerErros(false); setPendentes({}); setCortadasSim({}); naoSalvasRef.current.clear();
       rolarParaTopo({ top: 0 });
     } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível montar o simulado."); }
     finally { setBusy(false); }
@@ -207,6 +235,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
 
   const salvar = async (questao: Questao, mudanca: { resposta?: string | null; marcada_revisar?: boolean }) => {
     if (!simulado || !emProva) return;
+    const anterior = { resposta: questao.resposta, marcada_revisar: questao.marcada_revisar };
     setSimulado(s => s ? { ...s, questoes: (s.questoes || []).map(x =>
       x.ordem === questao.ordem ? { ...x, ...mudanca } : x) } : s);
     try {
@@ -216,7 +245,20 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       }, 15000);
       if (r.status === 409) { entregar(true); return; } // tempo acabou no servidor
       if (!r.ok) throw new Error();
-    } catch { setErro("Uma resposta ainda não foi confirmada. Ela continua marcada aqui — confira a conexão antes de entregar."); }
+      naoSalvasRef.current.delete(questao.ordem);
+    } catch {
+      /* Não salvou: volta ao valor anterior (botão deixa de dizer
+         "confirmada", mapa volta a em branco) e fica pendente para
+         a entrega tentar de novo (F-G11). Só reverte se ninguém
+         mudou a questão depois desta tentativa. */
+      naoSalvasRef.current.set(questao.ordem, mudanca);
+      setSimulado(s => s ? { ...s, questoes: (s.questoes || []).map(x =>
+        x.ordem === questao.ordem
+          && (mudanca.resposta === undefined || x.resposta === mudanca.resposta)
+          && (mudanca.marcada_revisar === undefined || x.marcada_revisar === mudanca.marcada_revisar)
+          ? { ...x, ...anterior } : x) } : s);
+      setErro("Uma resposta ainda não foi salva no servidor. Ela NÃO está confirmada — confira a conexão e confirme de novo antes de entregar.");
+    }
   };
 
   const abandonar = async () => {
@@ -227,7 +269,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       // 404 = já não existe (abandonado/entregue em outra aba): libera igual.
       if (!r.ok && r.status !== 404) throw new Error();
       // Volta à tela inicial do simulado e libera a sidebar no pai.
-      setSimulado(null); setIdx(0); setRestante(0); setPendentes({}); setCortadasSim({});
+      setSimulado(null); setIdx(0); setRestante(0); setPendentes({}); setCortadasSim({}); naoSalvasRef.current.clear();
       setConfirmAbandonar(false); setConfirmEntregar(false);
       setMapaAberto(false); setVerErros(false); setErro("");
       loadHistorico();

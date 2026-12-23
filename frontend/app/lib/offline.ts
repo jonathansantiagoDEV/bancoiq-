@@ -168,3 +168,11 @@ export async function marcarRecusadas(
   }));
 }
 
+
+/* Exclusão LGPD: apaga pacote e fila offline SÓ deste dono neste
+   aparelho (outras contas/visitante ficam). */
+export async function apagarOfflineDoDono(dono: string): Promise<void> {
+  await apagarPacote(dono).catch(() => {});
+  const fila = await listarFila(dono).catch(() => []);
+  if (fila.length) await removerDaFila(fila.map((f) => f.client_id)).catch(() => {});
+}

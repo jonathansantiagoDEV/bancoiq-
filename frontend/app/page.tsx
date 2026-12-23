@@ -840,12 +840,20 @@ export default function Home() {
        if(u0 && u0.id){ setAuthToken(token); setUsuario(u0); setAuthChecked(true); } }catch{}
      fetch(`${API}/auth/eu`,{headers:{Authorization:`Bearer ${token}`}})
        .then(async r=>{
-         if(r.status===401 || r.status===403){ try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); }catch{} return; }
+         /* Login/logout mais novo manda: resposta desta validação
+            antiga não restaura conta anterior nem desloga a atual
+            (F-G16). */
+         if(tokenGuardado()!==token) return;
+         if(r.status===401 || r.status===403){ try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); }catch{}
+           setAuthToken(""); setUsuario(null); return; }
          if(!r.ok) throw new TypeError("servidor indisponível");
-         const u=await r.json(); setAuthToken(token); setUsuario(u);
+         const u=await r.json();
+         if(tokenGuardado()!==token) return;
+         setAuthToken(token); setUsuario(u);
          try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
          if(u.tema==="claro"||u.tema==="escuro"||u.tema==="automatico"){ setTemaState(u.tema); aplicarTema(u.tema); } })
        .catch(()=>{ // sem internet: mantém a conta guardada neste aparelho
+         if(tokenGuardado()!==token) return;
          try{ const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null");
            if(u && u.id){ setAuthToken(token); setUsuario(u); } }catch{} })
        .finally(()=>setAuthChecked(true));
@@ -1141,12 +1149,12 @@ export default function Home() {
        // Rodando grava em blocos de 30s; pausado/concluído credita a
        // cauda inteira, senão o resto (<30s) some do log e do servidor.
        if(delta >= 30000 || (delta > 0 && (!estado.rodando || estado.faseIdx>=FASES_MIN.length))){
-         const log = lerLog(); const hoje = diaISO();
-         log[hoje] = Math.round(((log[hoje]||0) + delta/60000)*10)/10;
-         try{ localStorage.setItem(chaveLog,JSON.stringify(log)); }catch{}
+         /* Quem credita minutos no log é SÓ o cronômetro
+            (creditarEstudo, com resto): aqui somar de novo creditava
+            o mesmo tempo 2x (F-G13). Aqui fica o registro p/ backend
+            e o KPI relê o log quando o cronômetro credita. */
          reg = { iniciadoEm:estado.iniciadoEm, gravadoMs:estudado };
-         setLogSessoes(log);
-         try{ window.dispatchEvent(new Event("bancoiq:sessoes-atualizadas")); }catch{}
+         setLogSessoes(lerLog());
        }
        try{ localStorage.setItem(chaveReg,JSON.stringify(reg)); }catch{}
        if(estado.faseIdx>=FASES_MIN.length && reg.gravadoMs>0 && !(reg as any).enviado){
@@ -1179,8 +1187,11 @@ export default function Home() {
          : "Sessão salva neste aparelho. A sincronização de sessões ainda não está ativa no servidor.");
      }catch{ setSessaoMsg("Sessão salva neste aparelho (sem conexão para sincronizar)."); }
    };
+   const aoCreditar = () => setLogSessoes(lerLog());
+   window.addEventListener("bancoiq:sessoes-log",aoCreditar);
    tick(); const t = window.setInterval(tick,1000);
-   return ()=>window.clearInterval(t);
+   return ()=>{ window.clearInterval(t);
+     window.removeEventListener("bancoiq:sessoes-log",aoCreditar); };
  },[donoOffline,authToken,authHeaders,proximoBloco?.disciplina]);
  useEffect(()=>{ const k=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); setBuscaAberta(true); } };
    window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
@@ -1209,10 +1220,15 @@ export default function Home() {
 
  // Sessão de questões sobrevive ao F5: guarda a sessão em andamento
  // neste aparelho (mesmo dono) e restaura na mesma questão.
- const sessaoRestauradaRef = useRef(false);
+ const sessaoRestauradaRef = useRef("");
  useEffect(()=>{
-   if(!authChecked || sessaoRestauradaRef.current) return;
-   sessaoRestauradaRef.current = true;
+   if(!authChecked || sessaoRestauradaRef.current===donoOffline) return;
+   const donoAnterior = sessaoRestauradaRef.current;
+   sessaoRestauradaRef.current = donoOffline;
+   /* Logout (conta -> visitante) não restaura sessão do visitante
+      por cima: só a primeira carga e a entrada em conta restauram.
+      A sessão salva de cada dono continua guardada na chave dele. */
+   if(donoAnterior && !donoOffline.startsWith("user:")) return;
    try{
      const bruto = JSON.parse(localStorage.getItem(`bancoiq_sessao_questoes_${donoOffline}`)||"null");
      const donoCompativel = bruto?.dono===donoOffline; // sessão é só do dono: conta nova não herda a do aparelho
@@ -1233,16 +1249,17 @@ export default function Home() {
      setStarted(true); setFinished(false);
    }catch{}
    // eslint-disable-next-line react-hooks/exhaustive-deps
- },[authChecked]);
+ },[authChecked,donoOffline]);
  useEffect(()=>{
    try{
-     if(started && !finished && sessionQuestions.length){
+     if(started && !finished && sessionQuestions.length
+        && sessaoRestauradaRef.current===donoOffline){
        localStorage.setItem(`bancoiq_sessao_questoes_${donoOffline}`, JSON.stringify({
          dono:donoOffline, savedAt:Date.now(), sessionQuestions, index,
          answersMap, attempts, subjectFilter, selected, marcada, cortadas, phase, seconds, paused,
          elapsedSegundos: sessionStartedAt ? Math.max(0,Math.round((Date.now()-sessionStartedAt)/1000)) : 0,
          reviewMode, poolTitle, sessionStartedAt }));
-     } else if(sessaoRestauradaRef.current && finished){
+     } else if(sessaoRestauradaRef.current===donoOffline && finished){
        // só apaga ao concluir/encerrar de verdade; nunca por ainda
        // não ter restaurado (era isso que comia a sessão no login)
        localStorage.removeItem(`bancoiq_sessao_questoes_${donoOffline}`);
@@ -1410,8 +1427,17 @@ export default function Home() {
    setTemaState(pref); aplicarTema(pref);
    if(authToken) fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({tema:pref})}).catch(()=>{});
  };
+ /* Sessão de questões/histórico em memória são do dono anterior:
+    não atravessam login/logout (F-G18). A salva de cada dono fica
+    na chave dele e a restauração por dono traz a certa. */
+ const limparSessaoQuestoesMemoria = () => {
+   setSessionQuestions([]); setAttempts([]); setAnswersMap({}); setHistory(null);
+   setStarted(false); setFinished(false); setIndex(0); setSelected(null);
+   setMarcada(null); setCortadas({}); setPhase("answering"); setClaimCount(null);
+ };
  const depoisDeEntrar = (token:string, u:Usuario, contaNova=false) => {
    try{ localStorage.setItem("bancoiq_token", token); localStorage.setItem("bancoiq_usuario", JSON.stringify(u)); }catch{}
+   limparSessaoQuestoesMemoria();
    setAuthToken(token); setUsuario(u); setAuthModal(false); setAuthSenha(""); setAuthErro(""); setMostrarLanding(false);
    if(contaNova){ setConcurso(null); setConcursoResolvidoPara(null); setConcursoForm({nome:"",cargo:"",banca:"",dataProva:"",materias:"",horasDia:""}); }
    const voltaTela = telaGuardada(); if(voltaTela) setView(voltaTela);
@@ -1428,6 +1454,7 @@ export default function Home() {
      let respostas = 0, mapasLocais = 0;
      if(r.ok){ const st = await r.json(); respostas = st.attempts||0; }
      if(rm.ok){ const lista = await rm.json(); mapasLocais = Array.isArray(lista) ? lista.length : 0; }
+     if(tokenGuardado()!==token) return; // trocou de conta no caminho
      if(respostas>0 || mapasLocais>0){ setClaimCount(respostas); setClaimMapas(mapasLocais); }
    }catch{} })();
  };
@@ -1529,6 +1556,7 @@ export default function Home() {
    try{ await fetch(`${API}/auth/sair`,{method:"POST",headers:authHeaders()}); }catch{}
    try{ localStorage.removeItem("bancoiq_token"); localStorage.removeItem("bancoiq_usuario"); localStorage.removeItem("bancoiq_visitante");
      if(usuario?.id) localStorage.removeItem(chaveUltimaTela(`user:${usuario.id}`)); }catch{} // sessão/aba ficam guardadas por dono, sem vazar p/ próxima conta
+   limparSessaoQuestoesMemoria();
    setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setConcurso(null); setConcursoResolvidoPara(null); onboardingAbertoRef.current=false; setConcursoAberto(false);
    setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel");
    setMostrarLanding(true); rolarParaTopo({top:0});
@@ -2001,7 +2029,7 @@ export default function Home() {
         <p className="mt-1 text-sm leading-6 text-slate-600">Seus dados ficam só na sua conta.</p>
         <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
        </section>
-       <PainelLgpd api={API} token={authToken} email={usuario.email} usuarioId={usuario.id} onContaExcluida={()=>{ setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel"); setMostrarLanding(true); rolarParaTopo({top:0}); }}/>
+       <PainelLgpd api={API} token={authToken} email={usuario.email} usuarioId={usuario.id} onContaExcluida={()=>{ limparSessaoQuestoesMemoria(); setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel"); setMostrarLanding(true); rolarParaTopo({top:0}); }}/>
       </div>}
 
       {contaSecao==="armazenamento" && <div className="mt-5 space-y-4">

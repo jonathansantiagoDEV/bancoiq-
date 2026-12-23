@@ -64,6 +64,13 @@ function local(base: string, dono: string): string {
   if (base === "bancoiq_topicos_custom") return `${base}_${dono.replace(/^user:/, "")}`;
   return COM_DONO.has(base) ? `${base}_${dono}` : base;
 }
+/* Chave local pertence EXATAMENTE a esta conta? (LGPD/exclusão:
+   substring "user:1" alcançava "user:10" e apagava outra conta.)
+   Formatos por dono: ..._user:<id>, tópicos ..._<id> puro. */
+export function chaveLocalDaConta(chave: string, usuarioId: number): boolean {
+  return chave.endsWith(`_user:${usuarioId}`)
+    || chave === `bancoiq_topicos_custom_${usuarioId}`;
+}
 /* Dono das preferências neste aparelho (mesma regra do page). */
 export function donoLocal(): string {
   try {
@@ -142,6 +149,7 @@ export async function sincronizarEstadoConta(
     if (!r.ok) return [];
     const servidor: Record<string, Item> = (await r.json().catch(() => null))?.itens || {};
     const meta = lerMeta(dono);
+    const falhouAplicar = new Set<string>();
     const locais = coletar(dono);
     /* 1) Servidor mais recente (ou primeira vez neste aparelho, com
        dado no servidor) vence e é aplicado aqui. */
@@ -162,30 +170,38 @@ export async function sincronizarEstadoConta(
           } else {
             localStorage.setItem(local(base, dono), bruto);
           }
-        } catch {}
-        meta[base] = { hash: hash(bruto), atualizadoEm: item.atualizadoEm || 0 };
-        aplicadas.push(base);
+          /* Só marca aplicada se gravou de verdade: falha de quota
+             marcando meta fazia o valor local velho subir depois e
+             sobrescrever o servidor (F-G03). */
+          meta[base] = { hash: hash(bruto), atualizadoEm: item.atualizadoEm || 0 };
+          aplicadas.push(base);
+        } catch { falhouAplicar.add(base); }
       }
     }
     /* 2) O que mudou neste aparelho desde a última rodada sobe com
        carimbo novo. Primeira vez sem servidor: sobe como está
        (é o dado do PC do John entrando na conta). */
     const subir: Record<string, Item> = {};
+    const metaSubida: Meta = {};
     const agora = Date.now();
     for (const [base, bruto] of Object.entries(locais)) {
       const m = meta[base];
       if (m && m.hash === hash(bruto)) continue;
-      if (aplicadas.includes(base)) continue;
+      if (aplicadas.includes(base) || falhouAplicar.has(base)) continue;
       const quando = m ? agora : Math.max(agora, (servidor[base]?.atualizadoEm || 0) + 1);
       subir[base] = { valor: parse(bruto), atualizadoEm: quando };
-      meta[base] = { hash: hash(bruto), atualizadoEm: quando };
+      metaSubida[base] = { hash: hash(bruto), atualizadoEm: quando };
     }
     if (Object.keys(subir).length) {
-      await fetch(`${api}/estado`, {
+      /* Meta de subida só depois do PUT confirmado: marcar antes
+         fazia a alteração nunca ser reenviada se o PUT falhasse
+         (hash já coincidia com a meta) — perda silenciosa (F-G01). */
+      const rPut = await fetch(`${api}/estado`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...cab },
         body: JSON.stringify({ itens: subir }),
       }).catch(() => null);
+      if (rPut?.ok) Object.assign(meta, metaSubida);
     }
     salvarMeta(dono, meta);
     if (aplicadas.length) {

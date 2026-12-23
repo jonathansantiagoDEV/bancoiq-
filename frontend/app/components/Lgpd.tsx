@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { chaveLocalDaConta } from "../lib/estadoConta";
+import { apagarOfflineDoDono } from "../lib/offline";
 import { Download, ShieldCheck, Trash2 } from "lucide-react";
 
 /* LGPD (item 4): painel "Seus dados" da conta + textos legais.
@@ -165,17 +167,27 @@ export default function PainelLgpd({
       // Conta apagada no servidor: limpa a sessão e as chaves locais
       // DESTA conta neste aparelho (outras contas/visitante ficam).
       try {
-        const dono = `user:${usuarioId}`;
+        /* Só chaves EXATAS desta conta: substring "user:1" apagava
+           também "user:10" (outra conta neste aparelho) — F-G07. */
         const apagar: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i) || "";
-          if (k.includes(dono)) apagar.push(k);
+          if (chaveLocalDaConta(k, usuarioId)) apagar.push(k);
         }
         apagar.forEach((k) => localStorage.removeItem(k));
+        /* Destaques vivem numa chave única com a identidade dentro:
+           só apaga se forem desta conta. */
+        try {
+          const dest = JSON.parse(localStorage.getItem("bancoiq_destaques_v2") || "null");
+          if (dest?.identidade === `conta:${usuarioId}`)
+            localStorage.removeItem("bancoiq_destaques_v2");
+        } catch {}
         localStorage.removeItem("bancoiq_token");
         localStorage.removeItem("bancoiq_usuario");
         localStorage.removeItem("bancoiq_ultima_tela");
       } catch { /* aparelho sem armazenamento: nada a limpar */ }
+      /* Pacote/fila offline (IndexedDB) desta conta também sai. */
+      await apagarOfflineDoDono(`user:${usuarioId}`).catch(() => {});
       onContaExcluida();
     } catch (e) {
       setErro(e instanceof Error ? e.message

@@ -16,8 +16,18 @@ export default function RegistrarOffline() {
     if (!("serviceWorker" in navigator)) return;
     const tinhaControlador = !!navigator.serviceWorker.controller;
     let recarregando = false;
+    /* Não recarrega por cima de trabalho não salvo: simulado em
+       prova ou campo de texto focado (mural/flashcard/importação).
+       Espera ficar ocioso e recarrega então (F-G10). */
+    const ocupado = () => {
+      if (document.querySelector(".app-shell.em-prova")) return true;
+      const a = document.activeElement as HTMLElement | null;
+      return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"
+        || a.tagName === "SELECT" || a.isContentEditable);
+    };
     const aoTrocar = () => {
       if (!tinhaControlador || recarregando) return;
+      if (ocupado()) { window.setTimeout(aoTrocar, 30000); return; }
       recarregando = true;
       window.location.reload();
     };

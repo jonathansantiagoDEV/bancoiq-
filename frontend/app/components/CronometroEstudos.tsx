@@ -715,19 +715,18 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   useEffect(() => {
     try {
       let bruto = JSON.parse(localStorage.getItem(chaveEstado) || localStorage.getItem(CHAVE) || "null");
-      if (!estadoValido(bruto)) {
-        // Login não pode zerar o cronômetro: adota a sessão mais
-        // recente guardada sob outro dono neste aparelho (visitante
-        // que entrou na conta) com o mesmo tempo/fase.
-        let melhor: any = null;
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i) || "";
-          if (!k.startsWith(`${CHAVE}_`)) continue;
-          try { const v = JSON.parse(localStorage.getItem(k) || "null");
-            if (estadoValido(v) && (!melhor || v.iniciadoEm > melhor.iniciadoEm)) melhor = v;
+      if (!estadoValido(bruto) && dono.startsWith("user:")) {
+        // Login não pode zerar o cronômetro: adota a sessão do
+        // visitante DESTE aparelho (aluno atual) que entrou na
+        // conta — nunca a de outra conta/visitante guardada aqui
+        // (F-G14: sessão alheia contaminava a conta logada).
+        const alunoAtual = localStorage.getItem("bancoiq_aluno") || "";
+        if (alunoAtual) {
+          try { const v = JSON.parse(
+              localStorage.getItem(`${CHAVE}_aluno:${alunoAtual}`) || "null");
+            if (estadoValido(v)) bruto = v;
           } catch {}
         }
-        bruto = melhor;
       }
       if (estadoValido(bruto)
           && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosCronograma(dono), naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono))) {

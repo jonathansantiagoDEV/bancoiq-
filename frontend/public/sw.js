@@ -6,7 +6,7 @@
 // - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v37";
+const CACHE_APP = "bancoiq-app-v38";
 const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -52,10 +52,18 @@ self.addEventListener("fetch", (event) => {
       // no-store: navegação online nunca vem do cache HTTP do navegador
       // (visitante com dados antigos caía em landing de versão anterior).
       fetch(req, { cache: "no-store" })
-        .then((resposta) => { guardarNavegacao(resposta); return resposta; })
+        .then((resposta) => {
+          /* Só a HOME ok vira cópia offline: guardar qualquer
+             navegação fazia /privacidade, /termos ou página de erro
+             serem servidas como se fossem o app (F-G09). */
+          if (url.pathname === "/" && resposta.ok) guardarNavegacao(resposta);
+          return resposta;
+        })
         .catch(async () => {
           const cache = await caches.open(CACHE_APP);
-          return (await cache.match("/")) ||
+          const copia = url.pathname === "/"
+            ? await cache.match("/") : await cache.match(req);
+          return copia ||
             new Response("Sem internet e sem cópia do app neste aparelho. Conecte uma vez para baixar.", {
               status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" },
             });

@@ -123,36 +123,59 @@ function migrarLegado() {
     }
   } catch {}
 }
-function garantirCarga() {
-  if (carregado || typeof window === "undefined") return;
-  carregado = true;
-  identidadeAtual = identidade();
+function carregarParaIdentidade(novaIdentidade: string, migrarVisitante: boolean) {
+  identidadeAtual = novaIdentidade;
+  itens = new Map(); sujos = new Set(); removidos = new Set(); historico = [];
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE_V2) || "null");
     if (salvo) {
       const identSalva = salvo.identidade || "";
-      if (identSalva.startsWith("conta:") && identidadeAtual.startsWith("conta:") && identSalva !== identidadeAtual) {
-        // outra conta neste aparelho: os destaques dela estão seguros no servidor;
-        // não mistura nem empurra os da conta anterior para esta.
-        itens = new Map(); sujos = new Set(); removidos = new Set();
-      } else {
+      const mesmaOuVisitante = identSalva === identidadeAtual
+        || (migrarVisitante && !identSalva.startsWith("conta:"));
+      if (mesmaOuVisitante) {
         itens = new Map((salvo.itens || []).map((h: Hl) => [h.id, normalizar(h)]));
         sujos = new Set(salvo.sujos || []);
         removidos = new Set(salvo.removidos || []);
         if (identSalva !== identidadeAtual) itens.forEach(h => sujos.add(h.id)); // visitante -> conta: migra
       }
+      // outra conta (ou conta -> visitante): os destaques dela estão
+      // seguros no servidor; não mostra nem empurra os dela aqui.
     }
   } catch {}
-  migrarLegado();
+  if (migrarVisitante) migrarLegado();
   salvarLocal(); avisar();
+}
+/* Troca de login/logout sem reload: a loja global precisa trocar de
+   identidade junto, senão grifo da conta anterior continua visível
+   e é empurrado com o token novo (F-G06). */
+function conferirIdentidade() {
+  if (!carregado || typeof window === "undefined") return;
+  const agoraId = identidade();
+  if (agoraId === identidadeAtual) return;
+  if (timerSync) { clearTimeout(timerSync); timerSync = null; }
+  const migrarVisitante = !identidadeAtual.startsWith("conta:")
+    && agoraId.startsWith("conta:");
+  carregarParaIdentidade(agoraId, migrarVisitante);
   void puxarServidor();
-  window.addEventListener("online", () => { void puxarServidor(); });
+}
+function garantirCarga() {
+  if (typeof window === "undefined") return;
+  if (carregado) { conferirIdentidade(); return; }
+  carregado = true;
+  carregarParaIdentidade(identidade(), true);
+  void puxarServidor();
+  window.addEventListener("online", () => { conferirIdentidade(); void puxarServidor(); });
+  // Tela já montada na troca de conta: confere a identidade de tempos
+  // em tempos (leitura local barata) e troca a loja junto.
+  window.setInterval(conferirIdentidade, 1500);
 }
 async function puxarServidor() {
+  const identidadePedido = identidadeAtual;
   try {
     const r = await fetch(urlSync(), { headers: cabecalhos() });
-    if (!r.ok) return;
+    if (!r.ok || identidadeAtual !== identidadePedido) return;
     const j = await r.json();
+    if (identidadeAtual !== identidadePedido) return;
     for (const s of j.itens || []) {
       if (removidos.has(s.client_id)) continue;
       const local = itens.get(s.client_id);
@@ -173,8 +196,10 @@ function agendarSync() {
   timerSync = setTimeout(() => { void empurrarServidor(); }, 700);
 }
 async function empurrarServidor() {
+  conferirIdentidade();
   if (sincronizando || (!sujos.size && !removidos.size)) return;
   sincronizando = true;
+  const identidadePedido = identidadeAtual;
   const enviarItens = [...sujos].map(id => itens.get(id)).filter(Boolean) as Hl[];
   const enviarRemovidos = [...removidos];
   try {
@@ -188,7 +213,7 @@ async function empurrarServidor() {
         removidos: enviarRemovidos,
       }),
     });
-    if (r.ok) {
+    if (r.ok && identidadeAtual === identidadePedido) {
       enviarItens.forEach(h => { if (itens.get(h.id)?.atualizado === h.atualizado) sujos.delete(h.id); });
       enviarRemovidos.forEach(id => removidos.delete(id));
       salvarLocal();
@@ -198,6 +223,7 @@ async function empurrarServidor() {
   if (sujos.size || removidos.size) agendarSync();
 }
 function aplicarMudanca(novos: Hl[], idsRemover: string[]) {
+  conferirIdentidade();
   historico.push([...itens.values()].map(h => ({ ...h })));
   if (historico.length > 30) historico.shift();
   for (const id of idsRemover) { if (itens.delete(id)) { sujos.delete(id); removidos.add(id); } }
@@ -205,6 +231,7 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[]) {
   salvarLocal(); avisar(); agendarSync();
 }
 function desfazer() {
+  conferirIdentidade();
   const anterior = historico.pop(); if (!anterior) return;
   const idsAnteriores = new Set(anterior.map(h => h.id));
   itens.forEach(h => { if (!idsAnteriores.has(h.id)) removidos.add(h.id); });

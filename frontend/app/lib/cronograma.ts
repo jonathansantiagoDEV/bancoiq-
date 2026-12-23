@@ -969,6 +969,10 @@ export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:str
  *  que foram pulados: avançam o bloco sem contar como concluídos/
  *  evolução e reagendam o retorno (voltaApos). Registro antigo sem
  *  voltaApos volta depois do dia seguinte do cronograma. */
+/* Visitante DESTE aparelho (id atual): migração visitante->conta só
+   une o progresso dele, nunca o de qualquer aluno:* guardado aqui
+   (outra pessoa/conta que usou o aparelho) — F-G15. */
+const _alunoAtual=():string=>{try{return localStorage.getItem("bancoiq_aluno")||"";}catch{return "";}};
 export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
  const porData=new Map<string,RegistroNaoEstudou>();
  const ler=(k:string)=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");
@@ -977,10 +981,8 @@ export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
     registradoEm:typeof x.registradoEm==="number"?x.registradoEm:0,
     voltaApos:typeof x.voltaApos==="string"?x.voltaApos:null}); });}catch{}};
  ler(`bancoiq_cronograma_parciais_${dono}`);
- if(dono.startsWith("user:")){
-  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
-   if(k.startsWith("bancoiq_cronograma_parciais_aluno:")) ler(k); } }catch{}
- }
+ if(dono.startsWith("user:")&&_alunoAtual())
+  ler(`bancoiq_cronograma_parciais_aluno:${_alunoAtual()}`);
  return [...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
 }
 /** Dias respondidos "Não estudei": avançam o bloco sem contar como
@@ -994,10 +996,8 @@ export function concluidosCronograma(dono:string):string[]{
  // Migração visitante -> conta: ao logar, o dono muda de aluno:<id> para
  // user:<id> e o progresso ficava na chave antiga (voltava ao dia 14).
  // Logado, une o que foi concluído como visitante neste aparelho.
- if(dono.startsWith("user:")){
-  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
-   if(k.startsWith("bancoiq_cronograma_feitos_aluno:")) _lerChave(k).forEach(d=>datas.add(d)); } }catch{}
- }
+ if(dono.startsWith("user:")&&_alunoAtual())
+  _lerChave(`bancoiq_cronograma_feitos_aluno:${_alunoAtual()}`).forEach(d=>datas.add(d));
  return [...datas].sort();
 }
 export function salvarConcluidosCronograma(dono:string,datas:string[]):string[]{

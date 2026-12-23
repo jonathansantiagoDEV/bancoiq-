@@ -1206,7 +1206,9 @@ function normalizarBusca(j: any, termo: string) {
 type ItemIndice = { item: any; palheiro: string };
 type IndiceBusca = Record<"questoes"|"leis"|"topicos"|"mapas"|"anotacoes", ItemIndice[]>;
 let indiceCache: { chave: string; dados: IndiceBusca } | null = null;
-let indicePromessa: Promise<IndiceBusca | null> | null = null;
+/* Promessa também chaveada: em voo de outra conta/preset não é
+   reaproveitada (F-G08). */
+let indicePromessa: { chave: string; promessa: Promise<IndiceBusca | null> } | null = null;
 const resultadosCache = new Map<string, any>();
 function montarIndice(j: any): IndiceBusca {
   const prep = (lista: any[], texto: (x: any) => string): ItemIndice[] =>
@@ -1258,22 +1260,27 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
 
   const [indicePronto, setIndicePronto] = useState(false);
   // Pré-carrega o índice em segundo plano (não compete com a abertura).
+  const chaveIndice = `${api}|${authToken || "visitante"}|${preset}`;
   useEffect(() => {
-    const chave = `${api}|${authToken || "visitante"}|${preset}`;
+    const chave = chaveIndice;
     if (indiceCache?.chave === chave) { setIndicePronto(true); return; }
+    setIndicePronto(false);
     let vivo = true;
     const t = setTimeout(() => {
-      if (!indicePromessa) {
-        indicePromessa = chamar(`/busca/indice${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`)
+      if (!indicePromessa || indicePromessa.chave !== chave) {
+        const promessa = chamar(`/busca/indice${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`)
           .then((j) => { const dados = montarIndice(j);
             indiceCache = { chave, dados }; return dados; })
           .catch(() => null)
-          .finally(() => { indicePromessa = null; });
+          .finally(() => { if (indicePromessa?.promessa === promessa) indicePromessa = null; });
+        indicePromessa = { chave, promessa };
       }
-      indicePromessa.then((dados) => { if (vivo && dados) setIndicePronto(true); });
+      indicePromessa.promessa.then((dados) => {
+        if (vivo && dados && indiceCache?.chave === chave) setIndicePronto(true);
+      });
     }, 900);
     return () => { vivo = false; clearTimeout(t); };
-  }, [api, authToken, chamar]);
+  }, [api, authToken, chamar, preset, chaveIndice]);
 
   useEffect(() => {
     if (aberta) { setTermo(""); setResultados(null); setErroBusca("");
@@ -1283,13 +1290,14 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   useEffect(() => {
     const limpo = limparTexto(termo);
     if (!aberta || limpo.length < 2) { setResultados(null); setBuscando(false); return; }
-    // Índice local: resultado na mesma tecla, sem rede.
-    if (indicePronto && indiceCache) {
+    // Índice local: resultado na mesma tecla, sem rede. Só o índice
+    // DESTA conta/preset: cache de outra identidade nunca responde.
+    if (indicePronto && indiceCache?.chave === chaveIndice) {
       setResultados(buscarNoIndice(indiceCache.dados, limpo));
       setBuscando(false);
       return;
     }
-    const chaveCache = semAcento(limpo);
+    const chaveCache = `${chaveIndice}|${semAcento(limpo)}`;
     const guardado = resultadosCache.get(chaveCache);
     if (guardado) { setResultados(guardado); setBuscando(false); return; }
     // Sem índice ainda: servidor com debounce curto, mantendo o
@@ -1307,7 +1315,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
     }, 60);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termo, aberta, chamar, indicePronto, tentativaBusca]); // eslint-disable-line
+  }, [termo, aberta, chamar, indicePronto, tentativaBusca, chaveIndice, preset]); // eslint-disable-line
 
   if (!aberta) return null;
   const ir = (fn: () => void) => { fechar(); fn(); };
