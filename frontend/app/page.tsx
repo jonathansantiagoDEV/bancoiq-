@@ -460,8 +460,8 @@ export default function Home() {
 }catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return lerPrefDono("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
- // Recolhida MANUALMENTE: passar o mouse expande temporario (por cima do
- // conteudo, sem empurrar); mouse no conteudo por 3s recolhe de volta.
+ // Recolhida MANUALMENTE: passar o mouse expande EMPURRANDO o conteudo
+ // (Jon 23/12 09:48, nada sobreposto); mouse no conteudo por 3s recolhe.
  // Expandida manualmente fica aberta. Jon 23/12 09:29.
  const [sidebarHover,setSidebarHover] = useState(false);
  const sidebarTimer = useRef<number|null>(null);
@@ -1840,7 +1840,7 @@ export default function Home() {
     <button type="button" onClick={()=>{fecharConcurso(); setView("importar"); rolarParaTopo({top:0});}}
      className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white hover:bg-violet-800">
      <FileUp size={17}/> Importe aqui seu edital</button>
-    <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200"/>ou cadastre manualmente<span className="h-px flex-1 bg-slate-200"/></div>
+    <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-500"><span className="h-px flex-1 bg-slate-200"/>ou cadastre manualmente<span className="h-px flex-1 bg-slate-200"/></div>
     <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault();
       const materias=[...new Set(concursoForm.materias.split("\n").map(m=>m.trim()).filter(Boolean))];
       if(!concursoForm.nome.trim() || !materias.length) return;
@@ -2236,13 +2236,13 @@ export default function Home() {
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
   {authModal && modalConta}{modalConcurso}{visitanteDialog}</>;
- return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
+ return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarVisualRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
   <aside aria-label="Barra lateral" onMouseEnter={()=>{ cancelarRecolherSidebar(); if(sidebarRecolhida) setSidebarHover(true); }}
    onMouseLeave={()=>{ if(sidebarRecolhida && sidebarHover){ cancelarRecolherSidebar();
      sidebarTimer.current = window.setTimeout(()=>setSidebarHover(false),3000); } }}
-   className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarVisualRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"} ${sidebarHover?"sidebar-hover shadow-[18px_0_40px_-24px_rgba(15,23,42,.45)]":""}`}>
+   className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarVisualRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"}`}>
    <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarVisualRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
@@ -2275,17 +2275,17 @@ export default function Home() {
       </div>
      </div>))}
    </nav>
-   <div className="sidebar-rodape space-y-2 border-t border-slate-100 p-3">
-    <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`sidebar-tema flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl py-2 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarVisualRecolhida?"justify-center px-0":"px-3"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
-    <div className={`flex gap-2 ${sidebarVisualRecolhida?"flex-col":""}`}>
-    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarVisualRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarVisualRecolhida?"justify-center px-0":"px-2.5"}`}>
+   <div className={`sidebar-rodape border-t border-slate-100 p-3 ${sidebarVisualRecolhida?"space-y-0":"space-y-2"}`}>
+    <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`sidebar-tema flex min-w-0 items-center gap-2 overflow-hidden rounded-xl text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarVisualRecolhida?"mx-auto h-11 w-11 justify-center px-0 py-0":"w-full px-3 py-2"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
+    <div className={`flex ${sidebarVisualRecolhida?"flex-col items-center gap-1.5":"gap-2"}`}>
+    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarVisualRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 text-left text-white transition hover:bg-blue-700 ${sidebarVisualRecolhida?"h-11 w-11 flex-none justify-center px-0 py-0":"flex-1 px-2.5 py-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[14px] font-semibold leading-tight [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
-    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid w-11 shrink-0 place-items-center self-stretch rounded-2xl bg-gradient-to-b from-blue-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ring-1 ring-white/20 transition hover:from-blue-400 hover:to-blue-600"><Settings size={18} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
+    <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className={`group grid w-11 shrink-0 place-items-center rounded-2xl ${sidebarVisualRecolhida?"h-11":"self-stretch"} bg-gradient-to-b from-blue-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ring-1 ring-white/20 transition hover:from-blue-400 hover:to-blue-600`}><Settings size={18} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
     </div>
    </div>
   </aside>
@@ -2306,7 +2306,7 @@ export default function Home() {
     </div>
    </div>
   </header>
-  <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
+  <div id="conteudo-app" className={`conteudo-app ${emProvaSimulado?"":sidebarVisualRecolhida?"lg:pl-[72px]":"lg:pl-[272px]"}`}>
    <div className={`conteudo-interno w-full px-3 pb-32 sm:px-5 lg:px-5 lg:pb-36 2xl:px-6 ${view==="acervo"?"pt-2 sm:pt-2.5 lg:pt-3":"pt-4 sm:pt-5 lg:pt-6"}`}>
    {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="painel"&&concurso?"barra-hoje ":""}${view==="acervo"?"mb-1.5 py-0.5":"mb-2.5 py-1.5"}`}>
     {view==="painel"
@@ -2537,7 +2537,7 @@ export default function Home() {
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600"><span>As respostas são registradas no seu histórico.</span><span>{isDemo?"Demonstração":q.source_question_number?`Questão ${q.source_question_number} do arquivo`:"Questão do seu acervo"}</span></div>
      </div>
      <aside aria-label="Resumo da sessão" className="min-w-0 xl:sticky xl:top-16">
-      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button></div>
+      <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 min-h-[44px] rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button></div>
      </aside>
     </div></>}
    </>}
@@ -2664,7 +2664,7 @@ export default function Home() {
          <div className={`h-full rounded-full transition-all ${faixa}`} style={{width:`${p}%`}}/>
          <span className="absolute inset-y-0 left-1/2 w-px bg-white/70" aria-hidden/></div>
        </div>; })}
-      <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-400" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
+      <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-500" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
      </div>}</div>
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
      <p className="min-w-0 text-xs leading-5 text-slate-500"><b className="text-slate-700">Gerenciar progresso.</b> Limpar apaga respostas e desempenho {usuario?"da conta, em todos os aparelhos":"neste aparelho"} — pede confirmação antes e não apaga as questões do acervo.</p>

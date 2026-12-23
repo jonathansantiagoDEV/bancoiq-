@@ -2532,7 +2532,8 @@ button.tesoura-alternativa{min-height:32px!important;min-width:32px!important;he
   border-radius:16px;background:rgba(248,250,252,.8)}
 html.dark .sidebar-rodape{border-color:rgba(167,139,250,.18);background:rgba(23,18,42,.55)}
 .sidebar-rodape .sidebar-tema{min-height:44px}
-.sidebar-recolhida .sidebar-rodape{margin:0 8px 10px;padding:8px 6px}
+.sidebar-recolhida .sidebar-rodape{margin:0 8px 10px;padding:8px 6px;align-items:center}
+.sidebar-recolhida .sidebar-rodape .sidebar-tema{width:44px;height:44px;margin:0 auto}
 @media(max-height:1000px){
   .sidebar-app .menu-item{font-size:15px;padding-top:5px;padding-bottom:5px}
   .sidebar-app nav>div{margin-top:8px}
@@ -2592,3 +2593,7 @@ html.dark .sidebar-rodape{border-color:rgba(167,139,250,.18);background:rgba(23,
 aside.sidebar-app.sidebar-hover{background:var(--fundo)!important;
   box-shadow:18px 0 40px -24px rgba(15,23,42,.45)!important;}
 html.dark aside.sidebar-app.sidebar-hover{background:rgba(20,16,33,.98)!important;}
+
+/* rodape recolhido: tema/avatar/engrenagem 44x44 alinhados (Jon 23/12) */
+.sidebar-app.sidebar-recolhida .sidebar-rodape{align-items:center}
+.sidebar-app.sidebar-recolhida .sidebar-rodape .sidebar-tema{width:44px;height:44px;margin:0}
