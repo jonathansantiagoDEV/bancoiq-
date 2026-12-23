@@ -3046,7 +3046,7 @@ def legal_text(key: str, request: Request, db: Session = Depends(get_db)):
     # cópia guardada cortada (ex.: CF sem o art. 250) é tratada como vencida e baixa de novo
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and not lei_seca.marker_present(entry["marker"], row.content))
-        or "�" in row.content[:5000] or "Art." not in row.content
+        or lei_seca.texto_quebrado(row.content) or "Art." not in row.content
         or lei_seca.texto_fragmentado(row.content)
         or lei_seca.texto_com_historico(row.content)
         or lei_seca.texto_com_residuo(row.content)))
@@ -3084,7 +3084,7 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     row = _legal_row(db, key)
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and not lei_seca.marker_present(entry["marker"], row.content))
-        or "�" in row.content[:5000] or "Art." not in row.content
+        or lei_seca.texto_quebrado(row.content) or "Art." not in row.content
         or lei_seca.texto_fragmentado(row.content)
         or lei_seca.texto_com_historico(row.content)
         or lei_seca.texto_com_residuo(row.content)))

@@ -5,6 +5,7 @@ e atualizado sob demanda. Assim a lei seca é sempre a versão compilada vigente
 Normas estaduais (PB) têm URL oficial fixa abaixo (ALPB/SAPL/TCE-PB); PUT /lei-seca/{key} continua disponível ao dono.
 """
 import gzip
+import codecs
 import os
 import re
 import time
@@ -217,14 +218,42 @@ def _baixar_bytes(url: str) -> bytes:
             time.sleep(min(0.5 * (tentativa + 1), 2.0))
     raise ValueError(f"Não consegui baixar o texto completo: {ultimo_erro}")
 
-def download(url: str) -> str:
-    raw = _baixar_bytes(url)
+def texto_quebrado(content: str) -> bool:
+    """Cópia com caractere de substituição (�) em qualquer posição:
+    tratada como vencida para baixar de novo da fonte oficial
+    (M-013; antes só os 5000 primeiros caracteres eram olhados)."""
+    return bool(content) and "�" in content
+
+
+def _decodificar(raw: bytes) -> str:
+    """Bytes da fonte oficial -> texto sem fabricar � (S-074).
+
+    Byte indefinido no cp1252 (0x81, 0x8d, 0x8f, 0x90, 0x9d) com
+    errors="replace" virava � no meio da lei. Esses bytes não têm
+    glifo no cp1252; caem para o caractere latin-1 correspondente
+    (controle C1, removido na exibição) em vez do � visível.
+    """
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[:2000].count(b"\x00") > 100:
         return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
-        return raw.decode("cp1252", errors="replace")
+        pass
+    try:
+        return raw.decode("cp1252")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="cp1252_indefinido")
+
+
+def _cp1252_indefinido(exc: UnicodeDecodeError):
+    return (exc.object[exc.start:exc.end].decode("latin-1"), exc.end)
+
+
+codecs.register_error("cp1252_indefinido", _cp1252_indefinido)
+
+
+def download(url: str) -> str:
+    return _decodificar(_baixar_bytes(url))
 
 # Cabeçalho corrido do PDF da CF do STF: cada página traz "sumário" e
 # "Art. 5º, VIII" no topo. Sem remover, cada cabeçalho virava um artigo
@@ -442,24 +471,24 @@ def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     """Baixa da fonte principal; se vier incompleta (sem o marcador),
     tenta as fontes reserva oficiais da norma antes de desistir."""
     erros = []
+    quebrado = ""
     for alvo in [url] + [u for u in FONTES_RESERVA.get(key, []) if u != url]:
         try:
             raw = _baixar_bytes(alvo)
             if raw[:4] == b"%PDF":
                 text = _pdf_to_text(raw)
             else:
-                if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[:2000].count(b"\x00") > 100:
-                    html = raw.decode("utf-16", errors="replace")
-                else:
-                    try:
-                        html = raw.decode("utf-8")
-                    except UnicodeDecodeError:
-                        html = raw.decode("cp1252", errors="replace")
-                text = html_to_text(html)
+                text = html_to_text(_decodificar(raw))
             if len(text) < 500:
                 raise ValueError("texto vazio ou curto demais")
             if marker and not marker_present(marker, text):
                 raise ValueError(f"incompleto (não achei '{marker}')")
+            if texto_quebrado(text):
+                # S-075: fonte com � não vence fonte reserva limpa;
+                # guarda como último recurso para não perder a lei.
+                quebrado = quebrado or text
+                erros.append(f"{alvo}: texto com caractere quebrado")
+                continue
             return text
         except Exception as exc:
             erros.append(f"{alvo}: {exc}")
@@ -472,7 +501,10 @@ def fetch_law_text(url: str, marker: str = "", key: str = "") -> str:
     if key and os.path.exists(reserva):
         with open(reserva, encoding="utf-8") as fh:
             text = fh.read()
-        if len(text) > 500 and marker_present(marker, text):
+        if len(text) > 500 and marker_present(marker, text) \
+                and not texto_quebrado(text):
             return text
+    if quebrado:
+        return quebrado
     raise ValueError("Não consegui o texto completo em nenhuma fonte oficial. "
                      + " | ".join(erros))
