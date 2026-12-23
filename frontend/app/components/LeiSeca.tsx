@@ -4,6 +4,7 @@ import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usar
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
+import { AtalhosQuestao, DicaAtalhos, RiscarPdf } from "./BussolaQuestao";
 import { lerPrefDono, gravarPrefDono } from "../lib/estadoConta";
 import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen, Menu, Maximize2, Minimize2 } from "lucide-react";
 
@@ -1003,6 +1004,18 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
                 <p className="mt-1"><TextoDestaque scope={`gerada:${sessao.id}:${qAtual}:comentario`} text={q.explanation} rotulo={law.title} /></p>
               </div>}
               <CamadaAnotacoes superficie={`gerada:${sessao.id}:${qAtual}:superficie`} rotulo={law.title}/>
+              <AtalhosQuestao ativo letras={"ABCDE".split("").filter(L=>q.options[L])} textos={q.options}
+                onMarcar={(L)=>setMarcadasGeradas(prev=>({...prev,[qAtual]:prev[qAtual]===L?"":L}))}
+                podeMarcar={!resp} podeConfirmar={!resp && !!marcadasGeradas[qAtual]}
+                onConfirmar={()=>{ const L=marcadasGeradas[qAtual]; if(!L||resp) return;
+                  setRespostasGeradas(prev=>({...prev,[qAtual]:L}));
+                  registrarRespostaIa(sessao.id,qAtual,q,
+                    { lei: nomeExibicao(law.title), labels: sessao.labels, fonte: sessao.fonte || "ia" }, L);
+                  const idx=qAtual;
+                  window.setTimeout(()=>setComentarioLiberado(prev=>({...prev,[idx]:true})),2000); }}
+                podeProxima={!!resp} onProxima={()=>setQAtual(qAtual+1)}
+                onAnterior={()=>setQAtual(Math.max(0,qAtual-1))} />
+              <DicaAtalhos/>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {qAtual > 0 && <button type="button" onClick={() => setQAtual(qAtual - 1)}
@@ -1052,6 +1065,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </div>
       </div>
       </div>
+      <RiscarPdf/>
       </>}
     </>}
     {err && !loading && !law && current && <div className="mt-4 rounded-2xl border border-slate-200 p-4">

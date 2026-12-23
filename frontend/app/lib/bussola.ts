@@ -1,0 +1,186 @@
+/* Funções equivalentes às da A Bússola Draw, pedidas pelo John em
+   2026-12-23 19:55, com identidade Editalize (sem copiar código,
+   assets ou marca de lá). Lógica pura e testável: atalhos de
+   teclado, marca-texto que segue a linha, borracha que apaga
+   rabiscando, borrão de gabarito arrastável e captura da questão
+   com o raciocínio por cima (flashcard / caderno de erros).
+   Regra que não muda: riscar/grifar/atalho de letra só MARCA —
+   responder continua exigindo o botão Confirmar. */
+
+export type LinhaTexto = { top: number; bottom: number };
+export type TracoCaptura = {
+  pontos: [number, number][]; cor: string; espessura: number; marcador?: boolean;
+};
+
+const semAcento = (s: string) =>
+  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/* Tecla -> alternativa a MARCAR (nunca confirmar). A–E direto; em
+   questão Certo/Errado, C/V = Certo e E/F = Errado, qualquer que
+   seja a letra exibida (A/B ou C/E). */
+export function teclaParaAlternativa(
+  tecla: string, letras: string[], textos: Record<string, string>,
+): string | null {
+  const t = (tecla || "").toUpperCase();
+  if (t.length !== 1) return null;
+  const certo = letras.find((l) => semAcento(textos[l] || "") === "certo");
+  const errado = letras.find((l) => semAcento(textos[l] || "") === "errado");
+  if (certo && errado) {
+    if (t === "C" || t === "V") return certo;
+    if (t === "E" || t === "F") return errado;
+  }
+  return letras.includes(t) ? t : null;
+}
+
+/* Enter confirma a marcada; já no gabarito, Enter/seta avança. */
+export function acaoTecla(
+  tecla: string, estado: { podeConfirmar: boolean; podeProxima: boolean },
+): "confirmar" | "proxima" | "anterior" | null {
+  if (tecla === "Enter") {
+    if (estado.podeConfirmar) return "confirmar";
+    return estado.podeProxima ? "proxima" : null;
+  }
+  if (tecla === "ArrowRight" || tecla === "n" || tecla === "N")
+    return estado.podeProxima ? "proxima" : null;
+  if (tecla === "ArrowLeft") return "anterior";
+  return null;
+}
+
+/* Marca-texto livre: o traço gruda no centro da linha de texto mais
+   próxima (dentro da tolerância), seguindo a linha em vez de
+   atravessar o texto torto. Longe de qualquer linha, fica livre. */
+export function snapLinha(y: number, linhas: LinhaTexto[], tolerancia = 20): number {
+  let melhor: number | null = null; let dist = Infinity;
+  for (const l of linhas) {
+    const centro = (l.top + l.bottom) / 2;
+    const d = Math.abs(y - centro);
+    if (d < dist) { dist = d; melhor = centro; }
+  }
+  return melhor !== null && dist <= tolerancia ? Math.round(melhor) : y;
+}
+
+function distanciaPontoSegmento(
+  px: number, py: number, ax: number, ay: number, bx: number, by: number,
+): number {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  const cx = ax + t * dx, cy = ay + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+/* Borracha rabiscando: pontos do traço têm x em % da largura da
+   superfície e y em px; o ponto da borracha idem. Atingiu se
+   passar a até `raio` px de qualquer segmento do traço. */
+export function tracoAtingido(
+  pontos: [number, number][], ponto: { x: number; y: number },
+  raio: number, larguraPx: number,
+): boolean {
+  if (!pontos.length) return false;
+  const px = (ponto.x / 100) * larguraPx, py = ponto.y;
+  const conv = pontos.map(([x, y]) => [(x / 100) * larguraPx, y] as [number, number]);
+  if (conv.length === 1) return Math.hypot(px - conv[0][0], py - conv[0][1]) <= raio;
+  for (let i = 1; i < conv.length; i++)
+    if (distanciaPontoSegmento(px, py, conv[i - 1][0], conv[i - 1][1], conv[i][0], conv[i][1]) <= raio)
+      return true;
+  return false;
+}
+
+/* Borrão arrastável preso dentro da caixa do gabarito. */
+export function clampBorrao(
+  pos: { x: number; y: number }, caixa: { w: number; h: number },
+  borrao: { w: number; h: number },
+): { x: number; y: number } {
+  return {
+    x: Math.min(Math.max(0, pos.x), Math.max(0, caixa.w - borrao.w)),
+    y: Math.min(Math.max(0, pos.y), Math.max(0, caixa.h - borrao.h)),
+  };
+}
+
+const escapar = (s: string) => (s || "")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;");
+
+function quebrar(texto: string, largura = 74): string[] {
+  const linhas: string[] = [];
+  for (const paragrafo of (texto || "").split(/\n+/)) {
+    let atual = "";
+    for (const palavra of paragrafo.split(/\s+/).filter(Boolean)) {
+      if (atual && atual.length + 1 + palavra.length > largura) { linhas.push(atual); atual = palavra; }
+      else atual = atual ? `${atual} ${palavra}` : palavra;
+    }
+    if (atual) linhas.push(atual);
+  }
+  return linhas;
+}
+
+/* Captura da questão com o raciocínio por cima: SVG autossuficiente
+   (enunciado + alternativas + traços na posição relativa + notas),
+   guardado por conta no caderno de erros. Texto sempre escapado. */
+export function montarCapturaSvg(dados: {
+  titulo: string; enunciado: string;
+  alternativas: { letra: string; texto: string }[];
+  tracos: TracoCaptura[]; notas: string[]; altura: number;
+}): string {
+  const W = 800;
+  const linhasTexto: { texto: string; negrito?: boolean }[] = [
+    { texto: dados.titulo, negrito: true },
+    ...quebrar(dados.enunciado).map((texto) => ({ texto })),
+    ...dados.alternativas.flatMap((a) =>
+      quebrar(`${a.letra}) ${a.texto}`, 72).map((texto) => ({ texto }))),
+    ...dados.notas.flatMap((n) => quebrar(`Nota: ${n}`, 72).map((texto) => ({ texto }))),
+  ];
+  const alturaTexto = 28 + linhasTexto.length * 22 + 16;
+  const H = Math.max(alturaTexto, Math.min(1600, Math.round(dados.altura) || alturaTexto));
+  const textos = linhasTexto.map((l, i) =>
+    `<text x="24" y="${36 + i * 22}" font-family="sans-serif" font-size="15" ${l.negrito ? 'font-weight="bold"' : ""} fill="#1e1b2e">${escapar(l.texto)}</text>`,
+  ).join("");
+  const tracos = dados.tracos.map((t) => {
+    const d = t.pontos.map(([x, y], i) =>
+      `${i ? "L" : "M"}${Math.round((x / 100) * W)},${Math.round(y)}`).join(" ");
+    return `<path d="${d}" fill="none" stroke="${escapar(t.cor)}" stroke-width="${t.espessura}" stroke-linecap="round" stroke-linejoin="round" opacity="${t.marcador ? 0.45 : 0.9}"/>`;
+  }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#ffffff"/>${textos}${tracos}</svg>`;
+}
+
+/* Flashcard da captura: frente = questão; verso = gabarito
+   comentado + raciocínio anotado. Sem gabarito oficial, não
+   inventa letra. Id determinístico por questão: capturar de novo
+   atualiza o mesmo cartão, sem duplicar. */
+export function montarCardCaptura(dados: {
+  questaoId: number; disciplina: string; enunciado: string;
+  alternativas: { letra: string; texto: string }[];
+  gabarito: string | null; gabaritoTexto: string; comentario: string;
+  notas: string[]; nTracos: number;
+}): { id: string; frente: string; verso: string; disciplina: string; origem: string; tipo: string; tags: string; questaoId: number } {
+  const alts = dados.alternativas.map((a) => `${a.letra}) ${a.texto}`).join("\n");
+  const raciocinio = [
+    dados.notas.length ? `Meu raciocínio anotado:\n${dados.notas.map((n) => `• ${n}`).join("\n")}` : "",
+    dados.nTracos ? `(${dados.nTracos} ${dados.nTracos === 1 ? "traço" : "traços"} riscados na questão — captura completa no caderno de erros.)` : "",
+  ].filter(Boolean).join("\n\n");
+  const verso = dados.gabarito
+    ? `**Gabarito: ${dados.gabarito}${dados.gabaritoTexto ? ` — ${dados.gabaritoTexto}` : ""}**`
+      + (dados.comentario ? `\n\n${dados.comentario}` : "")
+      + (raciocinio ? `\n\n${raciocinio}` : "")
+    : `Questão sem gabarito cadastrado — confira na fonte antes de revisar por este cartão.`
+      + (raciocinio ? `\n\n${raciocinio}` : "");
+  return {
+    id: `captura-q${dados.questaoId}`,
+    frente: alts ? `${dados.enunciado}\n\n${alts}` : dados.enunciado,
+    verso,
+    disciplina: dados.disciplina || "Capturas",
+    origem: "Captura da questão",
+    tipo: "captura",
+    tags: "captura, raciocinio",
+    questaoId: dados.questaoId,
+  };
+}
+
+/* Superfície de anotação do PDF importado: mesmo arquivo (nome +
+   tamanho + modificação) reabre com os mesmos traços guardados. */
+export function chavePdf(nome: string, tamanho: number, modificadoEm: number): string {
+  const bruto = `${nome}|${tamanho}|${modificadoEm}`;
+  let h = 5381;
+  for (let i = 0; i < bruto.length; i++) h = ((h << 5) + h + bruto.charCodeAt(i)) >>> 0;
+  return `pdf:${h.toString(36)}:superficie`;
+}

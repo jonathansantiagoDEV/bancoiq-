@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import SeloOrigem from "./SeloOrigem";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
+import { AtalhosQuestao, DicaAtalhos } from "./BussolaQuestao";
 import TextoDestaque from "./Destaque";
 import { AlarmClock, Bookmark, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Play, RefreshCw, Timer, Trash2, Trophy } from "lucide-react";
 
@@ -529,6 +530,13 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
             : pendente ? `Confirmar resposta ${pendente}` : "Confirmar em branco"}
           onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }} />
         <p className="mt-3 text-xs text-slate-600">Vale só no Confirmar. Sem correção durante a prova.</p>
+        <AtalhosQuestao ativo letras={["A","B","C","D","E"].filter(l=>opcoes[l])} textos={opcoes}
+          onMarcar={(l)=>setPendentes(prev=>({...prev,[q.ordem]:prev[q.ordem]===l||(!(q.ordem in prev)&&q.resposta===l)?null:l}))}
+          podeMarcar podeConfirmar={!jaConfirmada && !!pendente}
+          onConfirmar={()=>{ if(!jaConfirmada) salvar(q,{resposta:pendente}); }}
+          podeProxima={idx < questoes.length - 1} onProxima={()=>setIdx(i=>Math.min(questoes.length-1,i+1))}
+          onAnterior={()=>setIdx(i=>Math.max(0,i-1))} />
+        <DicaAtalhos/>
           </>; })()}
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={() => setIdx(i => Math.max(0, i - 1))} disabled={idx === 0}

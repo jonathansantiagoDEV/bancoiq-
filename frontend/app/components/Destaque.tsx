@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Hand, MousePointer2, Highlighter, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
+import { snapLinha, tracoAtingido, type TracoCaptura } from "../lib/bussola";
+import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
 
@@ -265,7 +266,7 @@ let listenersInstalados = false;
 let ultimaAssinatura = "";
 
 /* ferramenta ativa da barra "Comentários" (global: uma superfície por vez) */
-export type Ferramenta = "selecionar" | "mao" | TipoAnotacao | "apagador" | "pesquisar";
+export type Ferramenta = "selecionar" | "mao" | TipoAnotacao | "marcador" | "apagador" | "pesquisar";
 let ferramenta: Ferramenta = "selecionar";
 let corAtiva = "amarelo";
 let espessura = 3;
@@ -896,7 +897,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
    ancorada na linha/bloco mais próximo para acompanhar zoom e filtro.
    ===================================================================== */
 type Geo = { x: number; y: number; ancora?: string; dy?: number;
-  w?: number; h?: number; pontos?: [number, number][]; espessura?: number };
+  w?: number; h?: number; pontos?: [number, number][]; espessura?: number;
+  marcador?: boolean };
 const lerGeo = (h: Hl): Geo => { try { return JSON.parse(h.dados || "{}"); } catch { return { x: 0, y: 0 }; } };
 const DICAS: Record<string, string> = {
   mao: "Arraste para rolar sem selecionar texto nem marcar alternativa.",
@@ -908,9 +910,10 @@ const DICAS: Record<string, string> = {
   nota: "Toque no ponto do texto onde quer deixar a nota.",
   caixa: "Toque onde quer a caixa e escreva sua anotação.",
   balao: "Toque onde quer o balão de comentário e escreva.",
-  desenho: "Desenhe com o dedo ou o mouse sobre o texto.",
+  desenho: "Desenhe com o dedo ou o mouse sobre o texto: circule o comando, elimine alternativa, anote na margem.",
+  marcador: "Arraste sobre a linha: o marca-texto segue a linha do texto.",
   area: "Arraste para destacar uma área retangular.",
-  apagador: "Toque numa anotação (destaque, desenho, caixa…) para apagar.",
+  apagador: "Arraste/rabisque sobre o traço para apagar, ou toque numa anotação.",
   pesquisar: "Digite um termo e destaque todas as ocorrências visíveis de uma vez.",
 };
 
@@ -942,14 +945,15 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       { id: "caixa", rotulo: "Caixa de texto", Icone: SquareDashed, cor: "text-indigo-500" },
       { id: "balao", rotulo: "Balão", Icone: MessageSquare, cor: "text-fuchsia-500" } ] },
     { titulo: "Desenho", ferramentas: [
-      { id: "desenho", rotulo: "Lápis", Icone: Pencil, cor: "text-orange-500" },
+      { id: "desenho", rotulo: "Caneta", Icone: Pencil, cor: "text-orange-500" },
+      { id: "marcador", rotulo: "Marca-texto (segue a linha)", Icone: Paintbrush, cor: "text-amber-400" },
       { id: "area", rotulo: "Destacar área", Icone: Square, cor: "text-teal-500" },
       { id: "apagador", rotulo: "Apagador", Icone: Eraser, cor: "text-pink-500" } ] },
     { titulo: "Buscar", ferramentas: [
       { id: "pesquisar", rotulo: "Pesquisar & destacar", Icone: Search, cor: "text-blue-500" } ] },
   ];
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
-    "caixa", "balao", "desenho", "area", "pesquisar"].includes(ferramenta);
+    "caixa", "balao", "desenho", "marcador", "area", "pesquisar"].includes(ferramenta);
   // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
   return <div data-marcador-ui className={emFaixa ? "static z-40 shrink-0" : "sticky top-2 z-40 max-w-full"}>
     <div className="flex justify-end">
@@ -1038,7 +1042,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const espaciais = [...itens.values()].filter(h => h.scope === superficie &&
     ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || ""));
   const ativa = superficieAtiva === superficie;
-  const captura = ativa && ["mao", "nota", "caixa", "balao", "desenho", "area"].includes(ferramenta);
+  const captura = ativa && ["mao", "nota", "caixa", "balao", "desenho", "marcador", "area", "apagador"].includes(ferramenta);
 
   useLayoutEffect(() => {
     const camada = camadaRef.current; const pai = camada?.parentElement; if (!pai) return;
@@ -1088,11 +1092,50 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       el = el.parentElement; }
     return null;
   };
+  const linhasRef = useRef<{ top: number; bottom: number }[]>([]);
+  const coletarLinhas = () => {
+    const pai = camadaRef.current?.parentElement; if (!pai) { linhasRef.current = []; return; }
+    const base = pai.getBoundingClientRect(); const linhas: { top: number; bottom: number }[] = [];
+    const walker = document.createTreeWalker(pai, NodeFilter.SHOW_TEXT);
+    let no: Node | null;
+    while ((no = walker.nextNode()) && linhas.length < 400) {
+      if (!(no.textContent || "").trim()) continue;
+      if ((no.parentElement as HTMLElement)?.closest?.("[data-marcador-ui]")) continue;
+      try { const r = document.createRange(); r.selectNodeContents(no);
+        for (const rect of Array.from(r.getClientRects()))
+          if (rect.height > 4) linhas.push({ top: rect.top - base.top, bottom: rect.bottom - base.top });
+      } catch {}
+    }
+    linhasRef.current = linhas;
+  };
+  /* Borracha rabiscando: apaga todo traço/área/nota que o arrasto
+     encostar (antes o apagador era só toque, um por um). */
+  const apagarNoPonto = (p: { x: number; y: number }) => {
+    const pai = camadaRef.current?.parentElement; if (!pai) return;
+    const largura = pai.getBoundingClientRect().width || 1;
+    const ids: string[] = [];
+    for (const h of espaciais) {
+      const g = lerGeo(h); const topo = topoDe(g); if (topo === null) continue;
+      if (h.tipo === "desenho" && g.pontos) {
+        const ajustados = g.pontos.map(([x, y]) => [x, y + topo - g.y] as [number, number]);
+        if (tracoAtingido(ajustados, p, 16, largura)) ids.push(h.id);
+      } else if (h.tipo === "area") {
+        if (p.x >= g.x - 2 && p.x <= g.x + (g.w || 0) + 2 && p.y >= topo - 8 && p.y <= topo + (g.h || 0) + 8) ids.push(h.id);
+      } else if (Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28) ids.push(h.id);
+    }
+    if (ids.length) aplicarMudanca([], ids);
+  };
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
     e.preventDefault(); e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const p = ponto(e);
+    if (ferramenta === "apagador") {
+      arrasto.current = { x: p.x, y: p.y, pontos: [], rolagem: null,
+        ultimoX: e.clientX, ultimoY: e.clientY };
+      apagarNoPonto(p); return;
+    }
+    if (ferramenta === "marcador") coletarLinhas();
     if (ferramenta === "mao") {
       arrasto.current = { x: p.x, y: p.y, pontos: [], rolagem: rolavel(),
         ultimoX: e.clientX, ultimoY: e.clientY }; return;
@@ -1101,10 +1144,12 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       setEditor({ id: null, tipo: ferramenta, texto: "",
         geo: { x: p.x, y: p.y, ...ancorar(e.clientX, e.clientY, p.y) } }); return;
     }
-    arrasto.current = { x: p.x, y: p.y, pontos: [[p.x, p.y]], rolagem: null,
+    const y0 = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
+    arrasto.current = { x: p.x, y: y0, pontos: [[p.x, y0]], rolagem: null,
       ultimoX: e.clientX, ultimoY: e.clientY };
-    setRascunho(ferramenta === "desenho"
-      ? { x: p.x, y: p.y, pontos: [[p.x, p.y]], espessura }
+    setRascunho(ferramenta === "desenho" || ferramenta === "marcador"
+      ? { x: p.x, y: y0, pontos: [[p.x, y0]], espessura: ferramenta === "marcador" ? 18 : espessura,
+          marcador: ferramenta === "marcador" }
       : { x: p.x, y: p.y, w: 0, h: 0 });
   };
   const aoMover = (e: React.PointerEvent) => {
@@ -1118,11 +1163,15 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       return;
     }
     const p = ponto(e);
-    if (ferramenta === "desenho") {
+    if (ferramenta === "apagador") { apagarNoPonto(p); return; }
+    if (ferramenta === "desenho" || ferramenta === "marcador") {
+      const y = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
       const ult = a.pontos[a.pontos.length - 1];
-      if (Math.abs(p.x - ult[0]) + Math.abs(p.y - ult[1]) > 0.35 && a.pontos.length < 600)
-        a.pontos.push([Math.round(p.x * 100) / 100, Math.round(p.y)]);
-      setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos], espessura });
+      if (Math.abs(p.x - ult[0]) + Math.abs(y - ult[1]) > 0.35 && a.pontos.length < 600)
+        a.pontos.push([Math.round(p.x * 100) / 100, Math.round(y)]);
+      setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos],
+        espessura: ferramenta === "marcador" ? 18 : espessura,
+        marcador: ferramenta === "marcador" });
     } else if (ferramenta === "area") {
       setRascunho({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y),
         w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) });
@@ -1130,11 +1179,14 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   };
   const aoSoltar = (e: React.PointerEvent) => {
     const a = arrasto.current; arrasto.current = null;
-    if (!a || ferramenta === "mao") { setRascunho(null); return; }
+    if (!a || ferramenta === "mao" || ferramenta === "apagador") { setRascunho(null); return; }
     const p = ponto(e);
-    if (ferramenta === "desenho" && a.pontos.length > 1) {
-      adicionarEspacial(superficie, rotulo, "desenho", corAtiva, "Desenho à mão livre",
-        { x: a.x, y: a.y, pontos: a.pontos, espessura,
+    if ((ferramenta === "desenho" || ferramenta === "marcador") && a.pontos.length > 1) {
+      adicionarEspacial(superficie, rotulo, "desenho", corAtiva,
+        ferramenta === "marcador" ? "Marca-texto" : "Desenho à mão livre",
+        { x: a.x, y: a.y, pontos: a.pontos,
+          espessura: ferramenta === "marcador" ? 18 : espessura,
+          marcador: ferramenta === "marcador",
           ...ancorar(e.clientX, e.clientY, a.y) });
     } else if (ferramenta === "area" && rascunho && (rascunho.w || 0) > 1 && (rascunho.h || 0) > 8) {
       adicionarEspacial(superficie, rotulo, "area", corAtiva, "Área destacada",
@@ -1166,7 +1218,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const caminho = (g: Geo, deslocY: number) => (g.pontos || [])
     .map(([x, y], i) => `${i ? "L" : "M"}${x},${y + deslocY}`).join(" ");
 
-  return <div ref={camadaRef} data-marcador-ui className="absolute inset-0 z-20"
+  return <div ref={camadaRef} data-marcador-ui data-superficie={superficie} className="absolute inset-0 z-20"
     style={{ pointerEvents: captura ? "auto" : "none",
       touchAction: captura ? "none" : undefined,
       cursor: !captura ? undefined : ferramenta === "mao" ? "grab" : "crosshair" }}
@@ -1181,13 +1233,13 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
           fill="none" stroke={infoCor(h.cor).solido}
           strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" opacity={0.9}
+          vectorEffect="non-scaling-stroke" opacity={g.marcador ? 0.45 : 0.9}
           style={{ pointerEvents: clicavel ? "stroke" : "none",
             cursor: ferramenta === "apagador" ? "pointer" : undefined }}
           onClick={clicarEspacial(h)} />; })}
       {rascunho?.pontos && <path d={caminho(rascunho, 0)} fill="none"
         stroke={CORES[corAtiva].solido} strokeWidth={rascunho.espessura || 3}
-        strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={0.9} />}
+        strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={rascunho.marcador ? 0.45 : 0.9} />}
     </svg>
     {/* áreas, notas, caixas e balões */}
     {espaciais.filter(h => h.tipo !== "desenho").map(h => {
@@ -1246,4 +1298,39 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       </div>
     </div>; })()}
   </div>;
+}
+
+/* Captura da superfície (questão/lei/PDF): traços com a posição
+   ajustada pela âncora atual, notas/caixas/balões e destaques de
+   texto do prefixo — o raciocínio que vai p/ flashcard/caderno.
+   Só lê a loja da conta atual (identidade já conferida). */
+export function capturarSuperficie(superficie: string, prefixo: string): {
+  tracos: TracoCaptura[]; notas: string[]; altura: number;
+} {
+  garantirCarga(); conferirIdentidade();
+  const camada = typeof document !== "undefined"
+    ? document.querySelector<HTMLElement>(`[data-superficie="${CSS.escape(superficie)}"]`) : null;
+  const pai = camada?.parentElement || null;
+  const base = pai?.getBoundingClientRect();
+  const topos: Record<string, number> = {};
+  if (pai && base) pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']")
+    .forEach((el) => { topos[el.dataset.anotacaoAncora || el.id] =
+      el.getBoundingClientRect().top - base.top; });
+  const tracos: TracoCaptura[] = []; const notas: string[] = [];
+  for (const h of itens.values()) {
+    if (h.scope === superficie && h.tipo === "desenho") {
+      const g = lerGeo(h); if (!g.pontos?.length) continue;
+      const topo = g.ancora ? (g.ancora in topos ? topos[g.ancora] + (g.dy || 0) : null) : g.y;
+      if (topo === null) continue;
+      tracos.push({ pontos: g.pontos.map(([x, y]) => [x, y + topo - g.y] as [number, number]),
+        cor: infoCor(h.cor).solido, espessura: g.espessura || 3, marcador: !!g.marcador });
+    } else if (h.scope === superficie && ["nota", "caixa", "balao"].includes(h.tipo)) {
+      if (h.texto.trim()) notas.push(h.texto.trim());
+    } else if (prefixo && h.scope.startsWith(prefixo) && TIPOS_TEXTO.includes(h.tipo)) {
+      if (h.nota.trim()) notas.push(h.nota.trim());
+      else if (h.texto.trim()) notas.push(`Destacado: “${h.texto.trim().slice(0, 160)}”`);
+    }
+  }
+  return { tracos, notas: [...new Set(notas)].slice(0, 30),
+    altura: base ? Math.round(base.height) : 400 };
 }

@@ -4,6 +4,8 @@ import { RefreshCw, NotebookPen, ChevronLeft, Eye, RotateCcw, AlertTriangle, X }
 import MapasMentais from "./MapasMentais";
 import { RevisaoHoje } from "./Revisao";
 import SeloOrigem from "./SeloOrigem";
+import { donoAtual } from "../lib/flashcardsIa";
+import type { CapturaEntrada } from "./BussolaQuestao";
 
 export type TopicError = { subject: string; topic: string; attempts: number; errors: number; error_rate: number; level: "red" | "yellow" | "green" };
 export type ErrorQuestion = { id: number; topic: string; statement: string; source_question_number?: string | null; wrong_count: number; attempts: number; last_correct: boolean; fonte?: string; exam_board?: string; year?: number | null; orgao?: string; nivel?: string };
@@ -56,6 +58,18 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   const [busca, setBusca] = useState("");
   const [limite, setLimite] = useState(30);
   const [refreshKey, setRefreshKey] = useState(0);
+  /* Bussola S-111: capturas da questao com tracos/notas, por conta. */
+  const [capturas, setCapturas] = useState<CapturaEntrada[]>([]);
+  useEffect(() => {
+    const ler = () => { try {
+      const j = JSON.parse(localStorage.getItem(
+        `bancoiq_capturas_questao_${donoAtual()}`) || "[]");
+      setCapturas(Array.isArray(j) ? j.filter((c: any) => c && typeof c.svg === "string") : []);
+    } catch { setCapturas([]); } };
+    ler();
+    window.addEventListener("bancoiq:estado-sincronizado", ler);
+    return () => window.removeEventListener("bancoiq:estado-sincronizado", ler);
+  }, [authToken]);
 
   const load = useCallback(async () => {
     try { const r = await fetchComTimeout(`${api}/errors?aluno=${(()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })()}`, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }); if (!r.ok) throw new Error(); setData(await r.json()); setError(""); }
@@ -186,6 +200,28 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
       </div>
     </div>}
   
+    {capturas.length > 0 && <div className={card}>
+      <h3 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900">
+        <NotebookPen size={18} strokeWidth={1.8} className="shrink-0 text-violet-600" />
+        Capturas com meu raciocínio ({fmtMilhar(capturas.length)})</h3>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Questões capturadas com os traços e notas por cima, guardadas na sua conta.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {[...capturas].reverse().map((c) => <figure key={c.id} className="min-w-0 rounded-2xl border border-slate-200 p-3">
+          {/* svg gerado pela captura com texto escapado; img nao executa script */}
+          <img alt={`Captura da questão de ${c.disciplina} com raciocínio riscado`}
+            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(c.svg)}`}
+            className="w-full rounded-xl border border-slate-100 bg-white" />
+          <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 break-words text-xs font-semibold text-slate-600">
+              {c.disciplina}{c.topico ? ` · ${c.topico}` : ""}</span>
+            <button onClick={() => onReview(c.questaoId)}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
+              <Eye size={16} strokeWidth={1.8} /> Abrir questão</button>
+          </figcaption>
+        </figure>)}
+      </div>
+    </div>}
+
     <MapasMentais api={api} authToken={authToken} logado={logado} disciplinas={disciplinas}
       onEntrar={onEntrar} variante="revisao" disciplinasErro={disciplinasErro} onIrParaMapas={onIrParaMapas} />
   </>;

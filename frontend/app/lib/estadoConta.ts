@@ -39,6 +39,9 @@ const COM_DONO = new Set([
      voltar global sem aparecer para o dono certo. */
   "bancoiq_flash_pendentes", "bancoiq_importar_etiqueta_rascunho",
   "bancoiq_cronometro_alertas", "bancoiq_timer_notificacoes",
+  /* Bussola (S-109/S-111): posicao do borrao de gabarito e capturas
+     da questao com tracos, por dono — nunca vazam entre contas. */
+  "bancoiq_borrao_gabarito", "bancoiq_capturas_questao",
 ]);
 /* S-099 (F-G05): allowlist. So base conhecida sincroniza; chave nova/
    desconhecida com sufixo de dono nao vira global da conta nem
