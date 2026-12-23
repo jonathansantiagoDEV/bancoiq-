@@ -227,7 +227,7 @@ const fetchComTimeout = (url: string, init: RequestInit = {}, ms = 25000) => {
   return fetch(url, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
 };
 const rotuloNivel = (v: string) => v === "medio" ? "Nível médio" : v === "superior" ? "Nível superior" : v ? nomeExibicao(v) : "Sem nível informado";
-const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial FCC" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : v ? nomeExibicao(v.replace(/\bofficial\b/gi, "oficial")) : "Sem fonte informada";
+const rotuloFonte = (v: string) => v === "oficial_fcc" ? "Oficial" : v === "inedita" ? "Inédita" : v === "material_john" ? "Meu material" : v ? nomeExibicao(v.replace(/\bofficial\b/gi, "oficial")) : "Sem fonte informada";
 const fmtMilhar = (n: number) => n.toLocaleString("pt-BR");
 // Nome cru do banco (snake_case, inglês) não vai para a tela.
 const nomeExibicao = (v: string) => {
@@ -519,7 +519,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
         <div className="mb-2 text-sm font-bold text-slate-800">Fonte</div>
         {segmentado("fonte", [
           { valor: "", rotulo: "Todas", n: totalFonte },
-          { valor: "oficial_fcc", rotulo: "Só oficiais FCC", n: contagem(facetas?.fontes, "oficial_fcc") },
+          { valor: "oficial_fcc", rotulo: "Só oficiais", n: contagem(facetas?.fontes, "oficial_fcc") },
           { valor: "inedita", rotulo: "Só inéditas", n: contagem(facetas?.fontes, "inedita") },
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}

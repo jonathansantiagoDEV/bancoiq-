@@ -2720,3 +2720,19 @@ button[role="switch"]:not(.w-full)>span.bg-slate-300{
    sobre fundo claro ~2-3:1 -> violet-700/fuchsia-700 (>=5.9:1) */
 html:not(.dark) .landing .bg-gradient-to-r.bg-clip-text{
   background-image:linear-gradient(to right,#6d28d9,#a21caf);}
+
+/* ===== Ciclo 18 auditoria 2026-12-23 (mengao) ===== */
+@media(max-width:767px){input,select,textarea{font-size:16px!important;}}
+.perfil-kpi-rotulo,.kpi-rotulo{font-size:11px!important;text-transform:none!important;white-space:normal!important;}
+.perfil-abas .menu-item.ativo{background:rgba(124,58,237,.16)!important;color:#4c1d95!important;box-shadow:inset 0 0 0 1px rgba(124,58,237,.45);}
+html.dark .perfil-abas .menu-item.ativo{background:rgba(139,92,246,.30)!important;color:#fff!important;}
+@media(max-width:639px){.perfil-aba-rotulo{font-size:11.5px!important;}}
+button[role="switch"]{min-height:44px;}
+.conteudo-interno{padding-bottom:calc(144px + env(safe-area-inset-bottom))!important;}
+.conteudo-app{padding-bottom:0!important;}
+main.app-shell>.conteudo-app{margin-bottom:0!important;}
+@media(min-width:1024px){.conteudo-interno{padding-bottom:96px!important;}}
+@media(max-width:430px){.text-justify{text-align:left!important;}}
+html[data-luz-azul="1"] body::after{z-index:45;}
+@media(min-width:1024px) and (max-width:1279px){.conteudo-interno .lg\:grid-cols-3{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+.acervo-aba,.conteudo-interno [class*="acervo-"]{min-height:44px;}

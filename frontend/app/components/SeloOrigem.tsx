@@ -33,7 +33,7 @@ const nivelLabel = (n?: string | null) =>
 export function textoSeloOrigem(x: OrigemQuestao): string {
   if (x.fonte === "oficial_fcc") {
     const ano = x.year ?? x.ano;
-    return ["OFICIAL " + (x.exam_board || x.banca || "FCC"),
+    return ["OFICIAL" + ((x.exam_board || x.banca) ? " " + (x.exam_board || x.banca) : ""),
       ano ? String(ano) : "", x.orgao || "", nivelLabel(x.nivel)]
       .filter(Boolean).join(" • ");
   }

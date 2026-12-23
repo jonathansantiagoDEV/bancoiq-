@@ -143,7 +143,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
     <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900"><TrendingDown size={18} strokeWidth={1.8} className="shrink-0 text-red-600" /> Assuntos mais fracos primeiro</h2>
     <p className="mt-1 text-sm leading-6 text-slate-500">Toque num assunto para treinar só ele. Menos de {fmtMilhar(dados?.min_tentativas ?? 5)} tentativas: “poucos dados”, no fim.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Fonte das questões">
-      {([["", "Todas as fontes"], ["oficial_fcc", "Só oficiais FCC"], ["inedita", "Só inéditas"], ["material_john", "Meu material"]] as const)
+      {([["", "Todas as fontes"], ["oficial_fcc", "Só oficiais"], ["inedita", "Só inéditas"], ["material_john", "Meu material"]] as const)
         .map(([v, label]) => <button type="button" key={v || "todas"} onClick={() => setFonte(v)} aria-pressed={fonte === v} className={filtroBtn(fonte === v)}>{label}</button>)}
     </div>
     <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Nível das questões">

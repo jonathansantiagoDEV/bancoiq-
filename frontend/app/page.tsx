@@ -151,8 +151,8 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Cartões de revisão", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Acervo",BookOpen],["flashcards","Cartões de revisão",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Lei seca e acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Cartões de revisão", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Lei seca e acervo",BookOpen],["flashcards","Cartões de revisão",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 const fmtNum = (n:number) => n.toLocaleString("pt-BR");
@@ -309,6 +309,7 @@ export default function Home() {
   // intermediaria "recolhida" (era isso que exigia arrastar duas vezes:
   // expandido nao muda tamanho nenhum, so fazia a folha voltar a 0).
   if(ini.dy>56 || (ini.dy>24 && velocidade>0.35)) fecharMenuMais();
+  else if(ini.dy<-56){ setExpandidoMais(true); aplicarDeslocMais(0,true); }
   else aplicarDeslocMais(0,true); };
  // Gesto do Jon (22/12 18:30): arrastar a BARRA INFERIOR pra cima sobe/abre
  // as opcoes do Mais ja acompanhando o dedo. Tamanho moderado (18:52).
@@ -321,7 +322,7 @@ export default function Home() {
  const soltarArrastoBarra = () => { const ini=inicioArrastoBarra.current; if(!ini) return; inicioArrastoBarra.current=null; if(!ini.abriu) return;
   suprimirCliqueBarra.current=true;
   const velocidade=ini.dy/Math.max(1,Date.now()-ini.tempo);
-  if(ini.dy<-40 || (ini.dy<-20 && velocidade<-0.3)){ setExpandidoMais(true); aplicarDeslocMais(0,true); }
+  if(ini.dy<-40 || (ini.dy<-20 && velocidade<-0.3)){ setExpandidoMais(false); aplicarDeslocMais(0,true); }
   else if(ini.dy>60) fecharMenuMais();
   else aplicarDeslocMais(0,true); };
  const [apiQuestions,setApiQuestions] = useState<Question[]>([]);
@@ -1708,7 +1709,7 @@ export default function Home() {
  };
  const limparProgresso = async () => {
    setConfirmClear(false);
-   try{ const r=await fetch(comAluno(`${API}/attempts`),{method:"DELETE",headers:authHeaders()}); if(!r.ok) throw new Error(); }catch{ window.alert("Não foi possível limpar agora. Tente de novo em 1 minuto."); return; }
+   try{ const r=await fetch(comAluno(`${API}/attempts`),{method:"DELETE",headers:authHeaders()}); if(!r.ok) throw new Error(); }catch{ setSessaoMsg("Não foi possível limpar agora. Tente de novo em 1 minuto."); return; }
    await removerDaFila(filaOffline.map(f=>f.client_id)); setFilaOffline([]);
    endSession(); setHistory({answered_ids:[],error_ids:[]}); await loadStats();
  };
@@ -1817,13 +1818,13 @@ export default function Home() {
    irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
  const uploadCard = <div className={card}>
   <div className="flex items-center gap-2 font-bold"><FileUp size={18} className="text-blue-600"/> Adicionar ao meu banco</div>
-  <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word, foto e outros formatos, até 40 MB. Sem gabarito, a questão fica fora do treino, na Curadoria, até o gabarito ser completado.</p>
+  <p className="mt-2 text-sm leading-6 text-slate-500">PDF, Word ou foto, até 40 MB. Sem gabarito, fica na Curadoria.</p>
   <p className="mt-1.5 text-xs leading-5 text-slate-500">Privacidade: o arquivo e as questões extraídas ficam só no seu banco pessoal{usuario?".":" de visitante, vinculado a este navegador."} Trechos do arquivo podem ser lidos por IA só para extrair as questões — não envie documento pessoal ou sigiloso.</p>
   {importStatus && <p className={`mt-3 rounded-lg p-3 text-xs leading-5 ${importStatus.ai_available?"bg-emerald-50 text-emerald-900":"bg-amber-50 text-amber-900"}`}>{importStatus.message}</p>}
   {rascunhoImportar && <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><span><b>Rascunho restaurado:</b> a etiqueta abaixo veio de uma importação anterior neste aparelho. Confira antes de enviar.</span><button type="button" onClick={limparEtiquetaImportar} className="min-h-[44px] shrink-0 rounded-full border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-900">Limpar rascunho</button></div>}
   <label role="button" tabIndex={uploading?-1:0} aria-label="Selecionar arquivos para importar" aria-disabled={uploading||undefined} onKeyDown={e=>{if(!uploading&&(e.key==="Enter"||e.key===" ")){e.preventDefault();document.getElementById("import-file-input")?.click();}}} className={`mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${uploading?"pointer-events-none opacity-50":"cursor-pointer hover:border-blue-400"}`}><FileUp className="mx-auto text-slate-400"/><span className="mt-2 block text-sm font-semibold text-slate-700">{files.length>1?plural(files.length,"arquivo selecionado","arquivos selecionados"):(file?nomeAmigavel(file.name):"Selecionar arquivos")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">PDF, Word ou foto · até 40 MB. Gabarito separado: envie junto.</span>{files.length>0&&<span className="mt-2 block break-words text-xs text-slate-500" title={files.map(f=>f.name).join(", ")}>{files.map(f=>nomeAmigavel(f.name)).join(" · ")}</span>}<input id="import-file-input" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,image/*" className="hidden" multiple disabled={uploading} onChange={e=>{setFiles(Array.from(e.target.files||[])); e.target.value=""; setUploadResults([]); setLastImport(null); setUploadMessage("");}}/></label>
-  <div className="mt-4 border-t border-slate-200 pt-4">
-   <div className="text-sm font-bold text-slate-800">Etiqueta do material <span className="font-normal text-slate-500">(opcional)</span></div>
+  <details open={rascunhoImportar||undefined} className="mt-4 border-t border-slate-200 pt-2">
+   <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-bold text-slate-800">Etiqueta do material <span className="ml-1 font-normal text-slate-500">(opcional)</span></summary>
    <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Tipo de material">
     {([["","Não informar"],["oficial_fcc","Prova oficial"],["inedita","Questões inéditas"],["material_john","Meu material"]] as const).map(([v,label])=>
      <button key={v||"nao"} type="button" onClick={()=>setImpTipo(v)} aria-pressed={impTipo===v} className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${impTipo===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
@@ -1834,14 +1835,14 @@ export default function Home() {
      <button key={v||"nao"} type="button" onClick={()=>setImpNivel(v)} aria-pressed={impNivel===v} className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${impNivel===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
    </div>
    <div className="mt-3 grid grid-cols-2 gap-3">
-    <label className="block text-sm font-medium text-slate-700">Banca<input type="text" value={impBanca} onChange={e=>setImpBanca(e.target.value)} placeholder="FCC" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
-    <label className="block text-sm font-medium text-slate-700">Ano da prova<input type="number" inputMode="numeric" min={1900} max={2100} value={impAno} onChange={e=>setImpAno(e.target.value)} placeholder="2023" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
-    <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Ex.: TRT-13, DPE-PB" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
-    <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Ex.: Técnico, Analista" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Banca<input type="text" value={impBanca} onChange={e=>setImpBanca(e.target.value)} placeholder="Banca do edital" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Ano da prova<input type="number" inputMode="numeric" min={1900} max={2100} value={impAno} onChange={e=>setImpAno(e.target.value)} placeholder="Ano" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Órgão<input type="text" value={impOrgao} onChange={e=>setImpOrgao(e.target.value)} placeholder="Órgão" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+    <label className="block text-sm font-medium text-slate-700">Cargo<input type="text" value={impCargo} onChange={e=>setImpCargo(e.target.value)} placeholder="Cargo" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
    </div>
-   <p className="mt-2 text-xs leading-5 text-slate-500">Etiqueta é opcional. Duplicado não entra de novo.</p>
-  </div>
-  <div className="pb-[calc(96px+env(safe-area-inset-bottom))] sm:pb-0">
+   <p className="mt-2 text-xs leading-5 text-slate-500">Duplicado não entra de novo.</p>
+  </details>
+  <div>
   <button disabled={!file||uploading} onClick={upload} className="mt-3 min-h-[48px] w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">{uploading?"Enviando e lendo questões… (pode levar alguns minutos)":"Enviar para meu banco"}</button>
   </div>
   {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
@@ -1875,7 +1876,7 @@ export default function Home() {
 
  const modalConcurso = concursoAberto && (
   <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Configurar meu concurso" onClick={fecharConcurso}>
-   <div className="relative w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onClick={e=>e.stopPropagation()}>
+   <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-2xl" onClick={e=>e.stopPropagation()}>
     <button autoFocus onClick={fecharConcurso} aria-label="Fechar e cadastrar depois" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><X size={18}/></button>
     <h2 className="pr-12 text-xl font-extrabold text-slate-900">Qual é o seu concurso?</h2>
     <p className="mt-1 text-sm leading-6 text-slate-500">Importe seu edital para a IA mapear blocos, matérias e tópicos, ou cadastre manualmente. Sem matérias cadastradas, nenhum cronograma é gerado. Pode fechar no X e cadastrar depois.</p>
@@ -1893,7 +1894,7 @@ export default function Home() {
         // conta nova nunca ganha preset/matéria padrão.
         ...(concurso?.preset?{preset:concurso.preset}:{}),
         // S-001: salvar manual nao apaga o edital verticalizado ja mapeado.
-        ...(concurso?.blocos?.length?{blocos:concurso.blocos}:{})}).catch(e=>window.alert(e instanceof Error?e.message:"Não consegui salvar seu concurso agora."));}}>
+        ...(concurso?.blocos?.length?{blocos:concurso.blocos}:{})}).catch(e=>setSessaoMsg(e instanceof Error?e.message:"Não consegui salvar seu concurso agora."));}}>
      <label className="block text-sm font-semibold text-slate-700">Nome/órgão do seu concurso
       <input required value={concursoForm.nome} onChange={e=>setConcursoForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: TJPB, INSS, Prefeitura de João Pessoa" className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"/></label>
      <div className="grid grid-cols-2 gap-3">
@@ -1940,21 +1941,21 @@ export default function Home() {
          aria-label={usuario.foto?"Trocar foto de perfil":"Adicionar foto de perfil"} title={usuario.foto?"Trocar foto":"Adicionar foto"}
          onKeyDown={e=>{ if(!enviandoFoto&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); e.currentTarget.click(); } }}
          className={`absolute -bottom-2 -right-2 grid h-11 w-11 cursor-pointer place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
-         <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200"><Camera size={14}/></span>
+         <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200"><Camera size={12}/></span>
          <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
         </label>
        </div>
        <div className="min-w-0">
-        <div className="line-clamp-2 break-words text-sm font-extrabold capitalize leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
+        <div className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
         <div className="break-words text-xs leading-snug text-slate-600" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</div>
         <span className="perfil-selo"><span aria-hidden className="perfil-selo-ponto"/>Grátis no acesso atual</span>
        </div>
       </div>
       <nav aria-label="Seções da conta" className="perfil-abas mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
-       {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette],["configuracoes","Configurações",Settings]] as const).map(([id,label,Icon])=>
+       {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Dados",HardDrive],["aparencia","Aparência",Palette],["configuracoes","Config",Settings]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
          className={`menu-item flex min-w-0 items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${id==="configuracoes"?"col-span-4 min-h-[44px] flex-row sm:col-span-1":"min-h-[52px] flex-col"} ${contaSecao===id?"ativo":""}`}>
-         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span style={id==="configuracoes"?{fontSize:13}:undefined} className="menu-nome perfil-aba-rotulo max-w-full text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
+         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome perfil-aba-rotulo max-w-full text-[11.5px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>
      </aside>
@@ -2020,7 +2021,7 @@ export default function Home() {
          </div>
         </div>
         <ul className="mt-4 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-         {["Questões oficiais FCC e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Cartões de revisão e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e pacote sem internet","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
+         {["Questões oficiais e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Cartões de revisão e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e pacote sem internet","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
           <li key={item} className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600"/>{item}</li>)}
         </ul>
        </section>
@@ -2148,13 +2149,13 @@ export default function Home() {
         <ul className="mt-4 space-y-2">
          <li className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
           <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><Bot size={16}/></span>
-          <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Spider Concurseiro</span><span className="block text-xs leading-5 text-slate-600">Seu agente atuando no Editalize com você: corrige, publica e confere.</span></span>
-          <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">Atuando</span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Sua IA conectada</span><span className="block text-xs leading-5 text-slate-600">Use sua IA com a chave da sua conta.</span></span>
+          <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">{mcpChaves.length?"Atuando":"Sem chave"}</span>
          </li>
          <li className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
           <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700"><Bot size={16}/></span>
           <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">Outras IAs · conector MCP</span><span className="block text-xs leading-5 text-slate-600">Qualquer IA compatível, com a chave da sua conta.</span></span>
-          <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold text-white">Ativo</span>
+          <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold text-white">{mcpChaves.length?"Ativo":"Sem chave"}</span>
          </li>
         </ul>
         <ol className="mt-4 space-y-2 text-sm leading-6 text-slate-700">
@@ -2196,7 +2197,7 @@ export default function Home() {
        <section className="conta-secao rounded-2xl p-4 sm:p-5" aria-label="Configurações do site">
         <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Settings size={16}/> Configurações do site</h4>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-         {([["aparencia","Aparência","Tema, cor e módulos",Palette],["acesso","Acesso","Conta e liberação",BadgeCheck],["armazenamento","Armazenamento","Uso dos seus dados",HardDrive],["perfil","Perfil","Nome, foto e concurso",UserRound]] as const).map(([id,label,desc,Icon])=>(
+         {([["acesso","Acesso","Conta e liberação",BadgeCheck],["armazenamento","Armazenamento","Uso dos seus dados",HardDrive],["perfil","Perfil","Nome, foto e concurso",UserRound]] as const).map(([id,label,desc,Icon])=>(
           <button key={id} onClick={()=>setContaSecao(id)} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-left transition hover:border-violet-300 hover:bg-violet-50">
            <Icon size={17} strokeWidth={1.8} className="shrink-0 text-violet-700"/>
            <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-800">{label}</span><span className="block truncate text-xs text-slate-500">{desc}</span></span>
@@ -2209,7 +2210,7 @@ export default function Home() {
     </div> : <>
 {servidorAquecendo && <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-center text-xs font-semibold leading-5 text-amber-800"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-amber-500"/>Preparando o acesso… pode levar até 1 minuto na primeira vez.</p>}
      <h2 className="sr-only">{authMode==="criar" ? "Criar conta" : "Entrar"}</h2>
-     {contaSecao==="configuracoes" && <div role="status" className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-left text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">As configurações do site e o conector para IA ficam dentro da sua conta. Entre ou crie uma conta grátis para abrir essa tela.</div>}
+     {contaSecao==="configuracoes" && <div className="mt-3 space-y-3 text-left"><div><div className="mb-2 text-sm font-bold text-slate-900">Tema</div>{temaSelector}</div><p role="status" className="rounded-xl bg-violet-50 px-3.5 py-2.5 text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">Conector para IA pede conta. Entre abaixo para liberar.</p></div>}
      
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
       <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba min-h-[44px] border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
@@ -2258,9 +2259,9 @@ export default function Home() {
      </form>
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
-     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-1 flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
      <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">Continuar como visitante</button>
      <p className="mt-2 text-center text-xs text-slate-500"><LinksLegais/></p>
+     <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-1 flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
     </>}
    </div>
   </div>);
@@ -2385,7 +2386,7 @@ export default function Home() {
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div className="saudacao-hoje flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
-       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão, sem confirmação oficial da banca)</> : ""}</span>
+       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão)</> : ""}</span>
       </div>; })()}
     {!concurso && bancoZerado
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
@@ -2429,9 +2430,9 @@ export default function Home() {
            : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Configure seu concurso para a matéria do dia sair do seu edital."}</p>
         </div>
         <div className="flex gap-4 text-center sm:gap-5" role="group" aria-label="Tempo de estudo registrado">
-         <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(hojeMin)}</div>
+         <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{hojeMin?fmtMinutos(hojeMin):"—"}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">cronômetro hoje</div></div>
-         <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{fmtMinutos(semanaMin)}</div>
+         <div><div className="text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">{semanaMin?fmtMinutos(semanaMin):"—"}</div>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">cronômetro · 7 dias</div></div>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
@@ -2448,7 +2449,7 @@ export default function Home() {
          <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
          <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Cronômetro</b> é só a sessão encerrada neste aparelho. <b>Tempo em questões</b> (cartão abaixo) vem das questões/sessões registradas — são fontes diferentes, <b>não somam</b>. <b>Blocos do dia</b> é o cronograma; <b>Fila do dia</b> é o plano de revisões e pontos fracos dentro da sua meta. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
-       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && (()=>{ const cron=proximoBloco.cronograma!;
+       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && proximoBloco.cronograma.data < isoLocal() && (()=>{ const cron=proximoBloco.cronograma!;
          const atrasado = cron.data < isoLocal();
          const disciplinaHoje = proximoBloco.hojeCronograma
            ? (proximoBloco.hojeCronograma.disciplinaPrincipal || proximoBloco.hojeCronograma.principal.split(" — ")[0]) : "";
@@ -2460,9 +2461,9 @@ export default function Home() {
             : <>Você estudou hoje?</>}</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
            <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado na sua evolução: dia ${numeroDiaCronograma(cron.data)} concluído. Já passei para o próximo bloco, sem dobrar a carga.`);}}
-             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Sim, estudei</button>
+             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Sim</button>
            <button onClick={()=>{registrarNaoEstudou(cron.data); setDesfazerNao(cron.data); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado: não estudou. Não entrou na sua evolução, já passei para o próximo bloco e esta matéria volta em outro dia, depois dele, sem dobrar a carga. Se foi clique acidental, use Desfazer.`);}}
-             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Não estudei</button>
+             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Não</button>
            <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Já passei para o próximo bloco.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Estudei parcialmente</button>
            {proximoBloco.atrasados>1 && <button onClick={()=>{diasAnterioresPendentes(isoLocal(),concluidosCronograma(donoOffline),naoEstudouCronograma(donoOffline)).forEach(d=>registrarNaoEstudou(d.data)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dias atrasados registrados como não estudados, sem entrar na evolução. Eles voltam na fila, um por vez, sem dobrar a carga. Você está no bloco de hoje${disciplinaHoje?` · ${disciplinaHoje}`:""}.`);}}
@@ -2482,8 +2483,8 @@ export default function Home() {
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")} metaLocalMin={concurso?.horasDia && concurso.horasDia > 0 ? concurso.horasDia * 60 : 0}/>
-    {offlineCard}
-    <div>
+    {!bancoZerado && offlineCard}
+    {!bancoZerado && <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
       <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
       {!loaded?<div className="mt-4 space-y-3" role="status" aria-label="Carregando distribuição do acervo">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
@@ -2499,7 +2500,7 @@ export default function Home() {
           <span className="block h-full rounded-full bg-blue-500 transition-all group-hover:bg-blue-600" style={{width:`${Math.max(2,Math.round(n/maior*100))}%`}}/></span>
         </button>; })}</div>
       :<p className="mt-3 text-sm text-slate-500">Importe um material ou adicione o acervo base para ver a distribuição.</p>}</div>
-    </div>
+    </div>}
    </>}
 
    {view==="topicos" && <>{demoBannerCompacto}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
@@ -2509,9 +2510,8 @@ export default function Home() {
     {!loaded && <div className={card} role="status" aria-label="carregando questões"><p className="text-sm font-medium text-slate-600">Carregando questões…</p><div className="mt-3 space-y-2" aria-hidden="true">{[0,1,2].map(i=><div key={i} className="h-3.5 animate-pulse rounded bg-slate-200"/>)}</div></div>}
     {loaded && !started && <div className={`${card} w-full`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
-     <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Sessão de estudo</div>
-     <h1 className="titulo-tela titulo-conteudo mt-1.5">Resolver questões</h1>
-     <p className="mt-1.5 text-sm leading-6 text-slate-600">{plural(availableCount,"questão disponível","questões disponíveis")} neste filtro{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${plural(Number(sessionSize),"questão","questões")}`:""}. São 3 minutos por questão; o tempo só começa ao clicar em Iniciar.</p>
+     <h2 className="titulo-tela titulo-conteudo">Sessão de estudo</h2>
+     <p className="mt-1.5 text-sm leading-6 text-slate-600">{plural(availableCount,"questão disponível","questões disponíveis")} neste filtro{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${plural(Number(sessionSize),"questão","questões")}`:""}. 3 min por questão.</p>
      <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
       <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
@@ -2586,9 +2586,9 @@ export default function Home() {
       <CamadaAnotacoes superficie={`q:${q.id}:superficie`} rotulo={q.subject}/>
       </div>
       <PainelDestaques prefixo={`q:${q.id}:`} titulo="Anotações desta questão"/><div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3"><button onClick={prev} disabled={index===0} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap disabled:opacity-40"><ChevronLeft size={18}/> Anterior</button>{phase==="comment"&&!reviewMode&&<button onClick={redo} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base whitespace-nowrap"><RotateCcw size={18}/> Refazer questão</button>}{phase==="comment"&&<button onClick={()=>setShowComment(v=>!v)} aria-expanded={showComment} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 sm:py-4 sm:text-base col-span-2 whitespace-nowrap sm:col-span-1">{showComment?<><EyeOff size={18}/> Ocultar comentário</>:<><Eye size={18}/> Ver comentário</>}</button>}{phase!=="comment"&&!reviewMode&&<button onClick={next} className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-blue-300 px-5 py-3 text-sm font-bold text-blue-700 transition hover:bg-blue-50 sm:min-w-[200px] sm:py-4 sm:text-base">{index<activePool.length-1?"Pular questão":"Pular e finalizar"} <ChevronRight size={18}/></button>}{phase==="comment"&&<button onClick={next} className="col-span-2 flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-5 py-4 font-semibold text-white sm:min-w-[220px] shadow-sm transition hover:bg-blue-700">{reviewMode?"Voltar ao quadro de erros":index<activePool.length-1?"Próxima questão":"Finalizar sessão"} <ChevronRight size={18}/></button>}</div>
-      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600"><span>As respostas são registradas no seu histórico.</span><span>{isDemo?"Demonstração":q.source_question_number?`Questão ${q.source_question_number} do arquivo`:"Questão do seu acervo"}</span></div>
+      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600"><span>Registrado no histórico.</span><span>{isDemo?"Demonstração":q.source_question_number?`Questão ${q.source_question_number} do arquivo`:"Questão do seu acervo"}</span></div>
      </div>
-     <aside aria-label="Resumo da sessão" className="min-w-0 xl:sticky xl:top-16">
+     <aside aria-label="Resumo da sessão" className="hidden min-w-0 xl:sticky xl:top-16 xl:block">
       <div className={card}><div className="font-semibold">Resumo da sessão</div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Acertos</span><b className="text-emerald-600">{session.correct}</b></div><div className="mt-2 flex justify-between text-sm text-slate-500"><span>Erros</span><b className="text-red-600">{session.total-session.correct}</b></div><button onClick={requestEndSession} className="mt-4 flex w-full items-center justify-center gap-2 min-h-[44px] rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600"><RotateCcw size={16}/> Encerrar sessão</button></div>
      </aside>
     </div></>}
@@ -2603,7 +2603,7 @@ export default function Home() {
    {view==="acervo" && <>
     {!leiAbertaTitulo && <>
     {!usuario && <p className="text-sm leading-6 text-slate-600">Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.</p>}
-    <div className="flex flex-wrap gap-2">{([["arquivos","Arquivos e questões"],["mapas","Mapas mentais"],["lei","Lei seca (edital)"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`acervo-controle rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
+    <div className="flex flex-wrap gap-2">{([["lei","Lei seca"],["arquivos","Arquivos e questões"],["mapas","Mapas mentais"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`min-h-[44px] acervo-controle rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
     {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei} onLeiAberta={setLeiAbertaTitulo}/>}
     {acervoTab==="arquivos" && <>
@@ -2615,12 +2615,6 @@ export default function Home() {
           {usuario&&(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
           {usuario&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"file"})} title="Excluir arquivo" aria-label={`Excluir ${nomeAmigavel(s.original_name)}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"><Trash2 size={14}/> Excluir</button>}</div>
       </div>)}</div>}
-     {lastImport && <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.questions_read??0}</div><div className="text-[11px] text-slate-500">questões lidas</div></div>
-    <div className="kpi-card rounded-xl bg-emerald-50 p-3"><div className="text-lg font-bold tabular-nums text-emerald-800">{lastImport.questions_created??0}</div><div className="text-[11px] text-emerald-700">novas no meu banco</div></div>
-    <div className="kpi-card rounded-xl bg-slate-50 p-3"><div className="text-lg font-bold tabular-nums">{lastImport.duplicates_ignored??0}</div><div className="text-[11px] text-slate-500">repetidas ignoradas</div></div>
-    <div className="kpi-card rounded-xl bg-amber-50 p-3"><div className="text-lg font-bold tabular-nums text-amber-800">{lastImport.pending_answer??0}</div><div className="text-[11px] text-amber-700">aguardando gabarito</div></div>
-  </div>}
   {uploadMessage&&<p className="mt-3 whitespace-pre-line rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900">{uploadMessage}</p>}
     </div>
     <div className={card}>
@@ -2660,16 +2654,9 @@ export default function Home() {
     <div className="grid items-start gap-4 xl:grid-cols-2">{uploadCard}
     <div className={card}>
      <h2 className="font-bold">Arquivos já importados <span className="font-semibold text-slate-500">({fmtNum(sources.length)})</span></h2>
-     {sources.length===0
-       ? <p className="mt-2 text-sm text-slate-500">Nenhum arquivo importado ainda. Quando você enviar um PDF, ele aparece aqui.</p>
-       : <div className="mt-2 max-h-[520px] divide-y divide-slate-100 overflow-y-auto pr-1">{sources.map(src=><div key={src.id} className="flex items-start gap-3 py-3">
-          <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600"/>
-          <div className="min-w-0 flex-1">
-           <div className="break-words text-sm font-semibold text-slate-800" title={src.original_name}>{nomeAmigavel(src.original_name)}</div>
-           <div className="text-xs leading-5 text-slate-500">{plural(src.questions,"questão","questões")} no seu banco{(src.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.without_answer??0,"aguardando gabarito","aguardando gabarito")}</span>}{(src.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(src.with_problems??0,"com problema","com problema")}</span>}{src.created_at&&<> · enviado em {new Date(src.created_at).toLocaleDateString("pt-BR")}</>}</div>
-          </div>
-         </div>)}</div>}
-     <p className="mt-3 text-xs leading-5 text-slate-500">Reenviar arquivo igual é recusado: ele já consta no seu banco.</p>
+      <p className="mt-2 text-sm text-slate-500">{sources.length?`${plural(sources.length,"arquivo no seu banco","arquivos no seu banco")}. A lista com ações fica no Acervo.`:"Nenhum arquivo ainda."}</p>
+      <button onClick={()=>setView("acervo")} className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-blue-700 underline-offset-4 hover:underline">Ver no Acervo</button>
+      <p className="mt-3 text-xs leading-5 text-slate-500">Reenviar arquivo igual é recusado: ele já consta no seu banco.</p>
     </div>
     </div></>}
 
@@ -2701,9 +2688,9 @@ export default function Home() {
      <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#7c3aed"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
      <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Nenhum erro registrado. Quando errar, a disciplina aparece aqui.":"Carregando…"}/>
     </div>
-    <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>
-    <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>
-    <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
+    {apiStats?.attempts!==0 && <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>}
+    {apiStats?.attempts!==0 && <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>}
+    {apiStats?.attempts!==0 && <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
      <p className="mt-0.5 text-xs text-slate-500">Abaixo de 50%: reforçar. 70%+: firme.</p>
      {!apiStats||apiStats.by_subject.length===0?<p className="mt-2 text-sm leading-6 text-slate-500">Ainda sem respostas por disciplina. <button className="font-semibold text-blue-600 underline" onClick={()=>setView("resolver")}>Responder questões</button> e as barras aparecem aqui.</p>
      :<div className="mt-4 space-y-3">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
@@ -2718,11 +2705,11 @@ export default function Home() {
          <span className="absolute inset-y-0 left-1/2 w-px bg-white/70" aria-hidden/></div>
        </div>; })}
       <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-500" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
-     </div>}</div>
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
+     </div>}</div>}
+    {apiStats && apiStats.attempts>0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
      <p className="min-w-0 text-xs leading-5 text-slate-500"><b className="text-slate-700">Gerenciar progresso.</b> Limpar apaga respostas e desempenho {usuario?"da conta, em todos os aparelhos":"neste aparelho"} — pede confirmação antes e não apaga as questões do acervo.</p>
      <button onClick={()=>setConfirmClear(true)} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={13}/> Limpar meu progresso</button>
-    </div>
+    </div>}
    </>}
 
    </section>
@@ -2791,12 +2778,12 @@ export default function Home() {
    </div>
   </div>);})()}
   {menuMais && <div ref={fundoMaisRef} className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>fecharMenuMais()}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} ref={folhaMaisRef} style={{transform:`translate3d(0,${deslocMais.current}px,0)`,willChange:"transform",backfaceVisibility:"hidden",maxHeight:"68dvh",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} ref={folhaMaisRef} style={{transform:`translate3d(0,${deslocMais.current}px,0)`,willChange:"transform",backfaceVisibility:"hidden",maxHeight:expandidoMais?"92dvh":"68dvh",transition:"max-height .24s ease",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
     <div role="button" tabIndex={0} aria-expanded={expandidoMais} aria-label="Arrastar para baixo para fechar o menu Mais" title="Arraste para baixo para fechar" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="ArrowUp"){e.preventDefault();setExpandidoMais(true);}else if(e.key==="ArrowDown"){e.preventDefault();fecharMenuMais();}else if(e.key==="Enter"||e.key===" "){e.preventDefault();setExpandidoMais(v=>!v);}}} className="relative mb-2 flex h-11 shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
      <button autoFocus onPointerDown={e=>e.stopPropagation()} onClick={()=>fecharMenuMais()} aria-label="Fechar menu Mais" style={{minHeight:44,minWidth:44}} className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
-    <div onPointerDown={e=>e.stopPropagation()} className="grid min-h-0 flex-1 touch-pan-y auto-rows-[72px] content-start grid-cols-3 gap-2 overflow-y-auto overscroll-contain pb-1">
+    <div onPointerDown={e=>e.stopPropagation()} className="grid min-h-0 flex-1 touch-pan-y auto-rows-[72px] content-start grid-cols-3 gap-2 overflow-y-auto overscroll-contain pb-6">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(true); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
@@ -2806,7 +2793,7 @@ export default function Home() {
   </div>}
   <nav aria-label="Menu" onPointerDown={iniciarArrastoBarra} onPointerMove={moverArrastoBarra} onPointerUp={soltarArrastoBarra} onPointerCancel={soltarArrastoBarra} onClickCapture={e=>{if(suprimirCliqueBarra.current){suprimirCliqueBarra.current=false;e.preventDefault();e.stopPropagation();}}} className={`menu-inferior fixed inset-x-0 bottom-0 z-40 touch-none select-none border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{shortLabel[id]??label}</span></button>)}
+    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{id==="acervo"?"Acervo":shortLabel[id]??label}</span></button>)}
     <button data-tour="menu-mais" onClick={()=>{deslocMais.current=0; setMenuMais(true);}} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-7 w-12 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>

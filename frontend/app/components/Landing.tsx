@@ -20,7 +20,7 @@ const ROTA = [
   ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
   ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
-  ["Simulado com nota ponderada", "Formato padrão de 60 questões em 3 horas, com as matérias do seu edital: Gerais peso 1, Específicos peso 2. Confira o formato do seu concurso no edital oficial.", Timer],
+  ["Simulado com nota ponderada", "Simulado no formato do seu edital, com nota ponderada.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
 ] as const;
 
