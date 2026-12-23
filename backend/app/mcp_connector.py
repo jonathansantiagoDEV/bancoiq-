@@ -302,8 +302,26 @@ def _questao_out(q: Question, gabarito: bool) -> dict:
     return out
 
 
+def _limite_int(valor, padrao: int, minimo: int, maximo: int,
+                nome: str = "limite") -> int:
+    """S-065: limite vindo da IA do aluno. Aceita inteiro e texto
+    numerico ("10"); o resto vira erro amigavel em portugues, nao o
+    erro cru em ingles do int() ("invalid literal...")."""
+    if valor is None or valor == "":
+        return padrao
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
+    if isinstance(valor, float) and not valor.is_integer():
+        raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
+    try:
+        numero = int(str(valor).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
+    return max(minimo, min(numero, maximo))
+
+
 def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
-    limite = max(1, min(int(args.get("limite") or 10), 30))
+    limite = _limite_int(args.get("limite"), 10, 1, 30)
     gabarito = bool(args.get("incluir_gabarito"))
     q = (db.query(Question)
          .filter(Question.owner_id.in_([OWNER_BASE, f"user:{user.id}"]),
@@ -334,7 +352,7 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
 
 
 def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
-    limite = max(1, min(int(args.get("limite") or 10), 30))
+    limite = _limite_int(args.get("limite"), 10, 1, 30)
     linhas = (db.query(Attempt, Question)
               .join(Question, Question.id == Attempt.question_id)
               .filter(Attempt.owner_id == f"user:{user.id}",
@@ -359,6 +377,8 @@ def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
 
 
 def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
+    limite = _limite_int(args.get("limite_caracteres"), 12000, 500, 30000,
+                         nome="limite de caracteres")
     chave = str(args.get("chave") or "").strip()
     entry = lei_seca.find_entry(chave)
     if not entry:
@@ -378,7 +398,6 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
         resto = texto[m.start():]
         prox = re.search(r"(?im)^\s*Art\.?\s*\d+", resto[10:])
         texto = resto[:10 + prox.start()] if prox else resto
-    limite = max(500, min(int(args.get("limite_caracteres") or 12000), 30000))
     return {"chave": chave, "titulo": entry["title"], "fonte_oficial": row.url or entry.get("url"),
             "baixado_em": row.fetched_at.isoformat() + "Z" if row.fetched_at else None,
             "artigo": artigo or None, "texto": texto[:limite],

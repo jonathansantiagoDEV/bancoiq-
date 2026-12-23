@@ -36,6 +36,11 @@ _MAX_ZIP_ENTRADA = 64 * 1024 * 1024
 # (PIL so barra acima de ~178 Mpx, ~700 MB em RGB). 60 Mpx cobre
 # foto de celular atual com folga.
 _MAX_PIXELS = 60_000_000
+# S-064: saida do antiword (.doc legado) lida em fluxo com teto.
+# capture_output guardava a saida inteira na RAM: arquivo forjado
+# fazia o subprocesso despejar GB e derrubar o processo. Acima do
+# teto o processo morre e vale o plano B (trechos legiveis).
+_MAX_ANTIWORD_SAIDA = 32 * 1024 * 1024
 
 
 def _conferir_zip(path: Path) -> None:
@@ -250,11 +255,43 @@ def _docx_style_numbering(doc, W) -> dict[str, tuple[str, int]]:
     return out
 
 
+def _antiword_texto(path: Path) -> str | None:
+    """Roda o antiword com teto de saida e de tempo; None = plano B."""
+    import threading
+
+    proc = subprocess.Popen(
+        ["antiword", "-w", "0", str(path)],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # read() bloqueia se o processo travar sem escrever: o timer
+    # mata aos 60s (mesmo teto do subprocess.run anterior).
+    timer = threading.Timer(60, proc.kill)
+    timer.start()
+    try:
+        pedacos, total = [], 0
+        while True:
+            pedaco = proc.stdout.read(64 * 1024)
+            if not pedaco:
+                break
+            total += len(pedaco)
+            if total > _MAX_ANTIWORD_SAIDA:
+                proc.kill()
+                proc.wait()
+                return None
+            pedacos.append(pedaco)
+        proc.wait()
+    finally:
+        timer.cancel()
+    saida = b"".join(pedacos)
+    if proc.returncode == 0 and saida.strip():
+        return saida.decode("utf-8", "ignore")
+    return None
+
+
 def _doc_legacy(path: Path) -> str:
     try:
-        r = subprocess.run(["antiword", "-w", "0", str(path)], capture_output=True, timeout=60)
-        if r.returncode == 0 and r.stdout.strip():
-            return r.stdout.decode("utf-8", "ignore")
+        texto = _antiword_texto(path)
+        if texto:
+            return texto
     except Exception:
         pass
     # plano B: recupera trechos legíveis do binário (Word 97 guarda texto em UTF-16 ou cp1252)

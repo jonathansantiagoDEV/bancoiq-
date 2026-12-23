@@ -76,26 +76,46 @@ def _segmentize(items: list[str]) -> list[dict]:
     return segs
 
 
+# S-063: teto da expansao da selecao. Intervalo ja tinha teto de
+# 400 por token, mas "1-400,401-800,..." repetido dentro do corpo
+# de 2 MB montava dezenas de milhares de chaves (e partes, com a
+# comparacao quadratica de add_parte) antes de qualquer limite —
+# a rota publica do banco de ineditas prendia CPU/RAM numa
+# requisicao so. 2500 artigos cobre a maior lei do catalogo com
+# folga (gerar questoes ja recusa texto acima de 90 mil caracteres).
+_MAX_ARTIGOS_SELECAO = 2500
+_MAX_TRECHOS_SELECAO = 2500
+_MAX_CARACTERES_SELECAO = 30000
+
+
 def _parse_selection(selection: str) -> list[dict]:
     """Aceita "5, 37", "5-10", "5-A", "ADCT 10", "5 XXIII", "5 caput", "37 §6", "134 §§", "5 incisos"."""
+    if len(selection or "") > _MAX_CARACTERES_SELECAO:
+        raise ValueError("Seleção de artigos grande demais. Selecione menos artigos ou trechos menores.")
     keys: list[dict] = []
     by_id: dict[str, dict] = {}
     cur = None
     adct_pending = False
     expect = None
     last_parte = None
+    total_partes = 0
 
     def get_key(num, suffix, adct):
         kid = f"{'A' if adct else 'C'}{num}{suffix}"
         if kid not in by_id:
+            if len(keys) >= _MAX_ARTIGOS_SELECAO:
+                raise ValueError("Artigos demais na seleção. Selecione menos artigos ou trechos menores.")
             by_id[kid] = {"num": num, "suffix": suffix, "adct": adct, "partes": None}
             keys.append(by_id[kid])
         return by_id[kid]
 
     def add_parte(parte):
-        nonlocal last_parte
+        nonlocal last_parte, total_partes
         if cur is None:
             return
+        total_partes += 1
+        if total_partes > _MAX_TRECHOS_SELECAO:
+            raise ValueError("Trechos demais na seleção de artigos. Selecione menos artigos ou trechos menores.")
         if cur["partes"] is None:
             cur["partes"] = []
         if (parte["kind"] in ("alinea", "inciso") and not parte.get("pai") and last_parte
