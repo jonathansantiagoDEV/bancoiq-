@@ -19,6 +19,8 @@ Regras que este módulo NÃO quebra:
 import base64
 import enum
 import json
+import time
+from collections import deque
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -114,10 +116,52 @@ def _linhas_dono(db: Session, modelo, dono: str) -> list:
     return q.all()
 
 
+# S-059: a exportacao monta a conta inteira (15 tabelas +
+# simulados + JSON indentado) e nao tinha teto nenhum: conta
+# logada em loop forcava banco/CPU sem parar. Uso legitimo e
+# baixar uma vez; 10/h por conta nao aperta ninguem. Limitador
+# local (o main inclui este router; importar o main seria
+# circular), com teto de chaves do dict no padrao S-034/S-038
+# para enxurrada de contas nao deixar entrada guardada p/ sempre.
+_EXPORTACOES_POR_HORA = 10
+_EXPORTACAO_MAX_CHAVES = 10000
+_exportacoes_recentes: dict = {}
+
+
+def _limitar_exportacao(user_id: int) -> None:
+    agora = time.time()
+    fila = _exportacoes_recentes.setdefault(user_id, deque())
+    while fila and fila[0] < agora - 3600:
+        fila.popleft()
+    if len(fila) >= _EXPORTACOES_POR_HORA:
+        raise HTTPException(
+            429, "Voce ja baixou seus dados varias vezes na "
+                 "ultima hora. Espere um pouco e tente de novo.")
+    fila.append(agora)
+    if len(_exportacoes_recentes) > _EXPORTACAO_MAX_CHAVES:
+        for chave in list(_exportacoes_recentes):
+            outra = _exportacoes_recentes[chave]
+            while outra and outra[0] < agora - 3600:
+                outra.popleft()
+            if not outra:
+                del _exportacoes_recentes[chave]
+        if len(_exportacoes_recentes) > _EXPORTACAO_MAX_CHAVES:
+            alvo = int(_EXPORTACAO_MAX_CHAVES * 0.9)
+            ordenadas = sorted(
+                _exportacoes_recentes,
+                key=lambda c: (
+                    len(_exportacoes_recentes[c]) >= _EXPORTACOES_POR_HORA,
+                    _exportacoes_recentes[c][-1]
+                    if _exportacoes_recentes[c] else 0.0))
+            for chave in ordenadas[:len(_exportacoes_recentes) - alvo]:
+                del _exportacoes_recentes[chave]
+
+
 @router.get("/auth/meus-dados")
 def exportar_meus_dados(user: User = Depends(_usuario_atual),
                         db: Session = Depends(get_db)):
     """Download JSON com tudo o que é da conta (LGPD, art. 18)."""
+    _limitar_exportacao(user.id)  # S-059
     dono = f"user:{user.id}"
     dados: dict = {}
     contagens: dict = {}

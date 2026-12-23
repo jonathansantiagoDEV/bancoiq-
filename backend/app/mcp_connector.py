@@ -173,7 +173,8 @@ class NovaChaveIn(BaseModel):
 
 
 @router.get("/mcp/chaves")
-def listar_chaves(user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
+def listar_chaves(request: Request, user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
+    _rate_ip(request)  # S-059: listar tambem tinha loop sem teto
     _garantir()
     chaves = (db.query(McpKey).filter(McpKey.user_id == user.id)
               .order_by(McpKey.id.desc()).all())
@@ -205,8 +206,10 @@ def gerar_chave(data: NovaChaveIn, request: Request,
 
 
 @router.delete("/mcp/chaves/{chave_id}")
-def revogar_chave(chave_id: int, user: User = Depends(_usuario_sessao),
+def revogar_chave(chave_id: int, request: Request,
+                  user: User = Depends(_usuario_sessao),
                   db: Session = Depends(get_db)):
+    _rate_ip(request)  # S-059: revogar tambem tinha loop sem teto
     _garantir()
     k = db.query(McpKey).filter(McpKey.id == chave_id, McpKey.user_id == user.id).first()
     if not k:
