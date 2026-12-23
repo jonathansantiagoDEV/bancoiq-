@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, FileUp, GraduationCap, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
@@ -1934,7 +1934,7 @@ export default function Home() {
     {!usuario && <>
      <button onClick={fecharConta} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="relative mb-2 text-center">
-     <div className="mx-auto grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></div>
+     <img src="/icon.svg" alt="" aria-hidden width={40} height={40} className="mx-auto h-10 w-10 rounded-xl" />
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
      <div className="text-xs text-slate-500">{concurso ? rotuloConcurso(concurso) : "Qualquer concurso"} · grátis, sem plano</div>
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
@@ -2304,7 +2304,7 @@ export default function Home() {
    <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarVisualRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
-     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></span>
+     <img src="/icon.svg" alt="" aria-hidden width={36} height={36} className="h-9 w-9 shrink-0 rounded-xl" />
      <span className="sidebar-texto min-w-0 flex-1 overflow-visible">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[17px] font-extrabold leading-tight tracking-tight text-slate-900">Editalize</span>
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
@@ -2354,7 +2354,7 @@ export default function Home() {
    <div className="flex items-center justify-between gap-1.5 px-3 py-3 sm:px-4">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex shrink-0 items-center gap-2 rounded-xl text-left">
-     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></span>
+     <img src="/icon.svg" alt="" aria-hidden width={36} height={36} className="h-9 w-9 shrink-0 rounded-xl" />
      <span className="whitespace-nowrap text-[16px] font-extrabold tracking-tight text-slate-900">Editalize</span>
     </button>
     <div className="flex shrink-0 items-center gap-2">

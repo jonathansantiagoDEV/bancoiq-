@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
 import RotaScroll from "./RotaScroll";
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
@@ -21,7 +21,7 @@ const ROTA = [
   ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
   ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
-  ["Simulado com nota ponderada", "Simulado no formato do seu edital, com nota ponderada.", Timer],
+  ["Simulado com nota ponderada", "Simulado com nota ponderada no formato padrão atual; confira o formato do seu concurso no edital.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
 ] as const;
 
@@ -82,7 +82,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* topo */}
     <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-4 sm:px-6">
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-600"><GraduationCap size={18} strokeWidth={1.75} /></span>
+        <img src="/icon.svg" alt="" aria-hidden width={36} height={36} className="h-9 w-9 shrink-0 rounded-xl" />
         <span className="text-base font-extrabold tracking-wide">Edital<span className="text-violet-400">ize</span></span>
         <span className="inline-flex max-w-full flex-wrap items-center rounded-full border border-violet-400/40 px-2.5 py-1 text-[11px] font-semibold leading-4 text-violet-200 sm:ml-1">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso · seu edital"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial)` : " · monte seu edital"}</span>
       </div>

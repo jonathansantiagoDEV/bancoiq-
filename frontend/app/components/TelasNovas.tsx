@@ -626,7 +626,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
         <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===nomeBloco(disciplinaHoje)?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
           <div className="break-words font-extrabold leading-snug">{atualNome}</div>
-          <div className="mt-0.5 text-xs text-violet-100">{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</div></div>
+          <div className="mt-0.5 text-xs text-violet-100">{p.disciplinasCockpit===null ? "Conferindo as questões do banco…" : <>{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</>}</div></div>
         <button onClick={()=>estudar(atualNome)} className="min-h-[44px] rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
         <button onClick={()=>alternarFeito(atualNome)} className="min-h-[44px] rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
       </div>}
@@ -643,7 +643,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
           <div className="min-w-0 flex-1"><div className="titulo-assunto titulo-assunto-2 text-sm font-semibold leading-snug" title={d}>{d}</div>
-          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</div></div>
+          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min{p.disciplinasCockpit===null ? " · conferindo questões…" : <> · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</>}</div></div>
           <button onClick={()=>estudar(d)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-violet-200 px-3.5 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>

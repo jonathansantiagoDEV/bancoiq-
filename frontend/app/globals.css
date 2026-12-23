@@ -363,8 +363,6 @@ pre, table { max-width: 100%; }
   filter: drop-shadow(0 0 10px rgba(167,139,250,.55)); }
 @keyframes landingBarra { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .landing-barra { transform-origin: left; animation: landingBarra 1.4s cubic-bezier(.22,1,.36,1) both; }
-.landing-rota-linha { position:absolute; left:21px; top:8px; bottom:8px; width:2px;
-  background: linear-gradient(rgba(167,139,250,.05), rgba(167,139,250,.65), rgba(232,121,249,.25)); }
 @media (prefers-reduced-motion: reduce) {
   .landing-revela { opacity:1; transform:none; transition:none; }
   .landing-flutua, .landing-ponto, .landing-anel, .landing-barra { animation:none; }

@@ -68,7 +68,7 @@ export default function RotaScroll({ passos }: { passos: readonly PassoRota[] })
       {passos.map(([titulo, texto, Icon], i) => {
         const aceso = passoAceso(progresso, i, passos.length);
         return <li key={titulo} className="relative flex gap-4 py-5 pl-0 transition-opacity duration-500 sm:gap-5"
-          style={{ opacity: aceso ? 1 : 0.45 }}>
+          style={{ opacity: aceso ? 1 : 0.78 }}>
           <span aria-hidden className={`z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-all duration-500 sm:h-11 sm:w-11 ${
             aceso
               ? "border-violet-400 bg-violet-600 text-white shadow-[0_0_20px_rgba(139,92,246,.55)]"
