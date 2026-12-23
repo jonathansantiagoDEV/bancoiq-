@@ -218,7 +218,7 @@ export default function TelasNovas(p:Props){
   const [topicosErro,setTopicosErro] = useState(false);
   const preset = p.concurso?.preset || "";
   useEffect(()=>{
-    if(p.tela!=="objetivos") return;
+    if(p.tela!=="objetivos" && p.tela!=="planejamento") return;
     let vivo = true;
     setTopicosCockpit(null); setTopicosErro(false);
     const h = p.authToken ? {Authorization:`Bearer ${p.authToken}`} : undefined;
@@ -272,7 +272,8 @@ export default function TelasNovas(p:Props){
     ultimoSimuladoEstado={simulados===null?"carregando":simuladosErro?"erro":"ok"}
     revisao={revisao}/></Premium>;
 
-  if(p.tela==="planejamento") return <Premium><Planejamento {...p} dias={dias}/></Premium>;
+  if(p.tela==="planejamento") return <Premium><Planejamento {...p} dias={dias}
+    disciplinasCockpit={topicosCockpit?.disciplinas ?? null}/></Premium>;
   if(p.tela==="sessoes") return <Premium><Sessoes {...p} acerto={acerto}/></Premium>;
   if(p.tela==="mural") return <Premium><Mural dono={p.dono} authToken={p.authToken} concurso={p.concurso}/></Premium>;
   if(p.tela==="estante") return <Premium><Estante {...p}/></Premium>;
@@ -472,7 +473,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
 }
 
 
-function Planejamento(p:Props & {dias:number}){
+function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
   const [formatoSalvo,setFormato] = useLocal<string>(`bancoiq_plano_formato_${p.dono}`,"ciclo");
   const formato = formatoSalvo==="semana"||formatoSalvo==="dia" ? formatoSalvo : "ciclo";
   const [feitos,setFeitos] = useLocal<number[]>(`bancoiq_plano_feitos_${p.dono}`,[]);
@@ -535,16 +536,23 @@ function Planejamento(p:Props & {dias:number}){
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
   const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono), naoEstudouCronograma(p.dono), registrosNaoEstudouCronograma(p.dono)) : null;
   const disciplinaHoje = _vigente?.disciplinaPrincipal || grade[hojeIdx] || "";
-  const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
-    .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
+  // S-095 (M-006): no preset DPE-PB a grade do cronograma traz o
+  // subtema vulneravel do dia (ex.: Direito da Crianca) e blocos
+  // traz o bloco unico de nome longo; sem normalizar, a fila tinha
+  // os dois como blocos distintos contando as mesmas questoes.
+  const nomeBloco = (d:string)=> ehDpe ? disciplinaEditalDpe(d) : d;
+  const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos].map(nomeBloco))]
+    .filter(d=>blocos.length===0||blocos.map(nomeBloco).includes(d));
   const [feitosNomes,setFeitosNomes] = useLocal<string[]>(`bancoiq_plano_feitos_nomes_${p.dono}`,[]);
   useEffect(()=>{ // migra feitos antigos (por indice) para nomes, uma vez
     if(feitos.length&&!feitosNomes.length&&blocos.length){
       setFeitosNomes(feitos.map(i=>blocos[i]).filter(Boolean)); setFeitos([]); }
   },[feitos,feitosNomes.length,blocos.length]); // eslint-disable-line
-  const atualNome = ordemCiclo.find(d=>!feitosNomes.includes(d)) ?? null;
-  const feitosNaVolta = ordemCiclo.filter(d=>feitosNomes.includes(d)).length;
-  const alternarFeito = (d:string)=>setFeitosNomes(f=>f.includes(d)?f.filter(x=>x!==d):[...f,d]);
+  const feitosBlocos = new Set(feitosNomes.map(nomeBloco));
+  const atualNome = ordemCiclo.find(d=>!feitosBlocos.has(d)) ?? null;
+  const feitosNaVolta = ordemCiclo.filter(d=>feitosBlocos.has(d)).length;
+  const alternarFeito = (d:string)=>setFeitosNomes(f=>f.map(nomeBloco).includes(nomeBloco(d))
+    ? f.filter(x=>nomeBloco(x)!==nomeBloco(d)) : [...f,nomeBloco(d)]);
   // Publica o proximo bloco (grade de hoje) para a tela Hoje/cockpit lerem o mesmo.
   useEffect(()=>{ if(!disciplinaHoje) return; try{ const payload=JSON.stringify({disciplina:disciplinaHoje,
       data:isoDia(new Date()),minutos:75,motivo:"Matéria principal de hoje na grade"});
@@ -558,14 +566,31 @@ function Planejamento(p:Props & {dias:number}){
   const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
   const pesoDe = (d:string)=>{
     const cache = pesoCache.get(d); if(cache) return cache;
-    const qs = ehDpe
-      ? p.questions.filter(q=>disciplinaEditalDpe(q.subject)===disciplinaEditalDpe(d))
-      : p.questions.filter(q=>q.subject===d);
-    const errosIds = new Set(p.history?.error_ids??[]);
-    const erros = qs.filter(q=>errosIds.has(q.id)).length;
-    const pct = p.questions.length ? Math.round(qs.length/p.questions.length*100) : 0;
-    const minutos = d===disciplinaHoje ? 75 : qs.length===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
-    const peso = { questoes:qs.length, erros, pct, minutos };
+    // S-096 (M-006): mesma fonte de Disciplinas/Objetivos
+    // (/cockpit/topicos, disciplina efetiva + bloco unico) quando
+    // ela ja respondeu; subject cru do acervo local so como
+    // reserva enquanto carrega, senao as telas divergiam.
+    const doCockpit = (p.disciplinasCockpit ?? []).find(
+      (x:any)=>nomeBloco(String(x?.disciplina ?? ""))===nomeBloco(d));
+    let questoes:number, erros:number, total:number;
+    if(doCockpit){
+      questoes = contagemOk(doCockpit.questoes);
+      erros = contagemOk(doCockpit.erros);
+      total = (p.disciplinasCockpit ?? []).reduce(
+        (n:number,x:any)=>n+contagemOk(x?.questoes),0);
+    } else {
+      const qs = ehDpe
+        ? p.questions.filter(q=>disciplinaEditalDpe(q.subject)===disciplinaEditalDpe(d))
+        : p.questions.filter(q=>q.subject===d);
+      const errosIds = new Set(p.history?.error_ids??[]);
+      questoes = qs.length;
+      erros = qs.filter(q=>errosIds.has(q.id)).length;
+      total = p.questions.length;
+    }
+    const pct = total ? Math.round(questoes/total*100) : 0;
+    const minutos = nomeBloco(d)===nomeBloco(disciplinaHoje) ? 75
+      : questoes===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
+    const peso = { questoes, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
   if(!concursoValido(p.concurso)){
@@ -599,7 +624,7 @@ function Planejamento(p:Props & {dias:number}){
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
-        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===disciplinaHoje?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
+        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===nomeBloco(disciplinaHoje)?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
           <div className="break-words font-extrabold leading-snug">{atualNome}</div>
           <div className="mt-0.5 text-xs text-violet-100">{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</div></div>
         <button onClick={()=>estudar(atualNome)} className="min-h-[44px] rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
@@ -611,7 +636,7 @@ function Planejamento(p:Props & {dias:number}){
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">Demais blocos da volta</div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{ordemCiclo.map((d,i)=>{
         if(d===atualNome) return null; // atual ja esta no destaque acima (sem duplicar)
-        const feito = feitosNomes.includes(d), ehAtual = d===atualNome;
+        const feito = feitosBlocos.has(d), ehAtual = d===atualNome;
         return <div key={d} className={`flex items-center gap-3 rounded-xl border p-3 transition hover:border-violet-300 ${ehAtual?"border-violet-500 bg-violet-50":"border-slate-200 bg-white"}`}>
           <button type="button" aria-label={feito?`Desmarcar ${d}`:`Concluir bloco de ${d}`} aria-pressed={feito}
             onClick={()=>alternarFeito(d)}
