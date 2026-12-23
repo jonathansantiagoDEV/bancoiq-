@@ -213,6 +213,48 @@ async def show_errors(request, call_next):
         logging.exception("Erro em %s %s", request.method, request.url.path)
         return JSONResponse({"detail": "Erro no servidor. Tente de novo em instantes; nada foi perdido."}, status_code=500)
 
+# S-060: teto de corpo nao-multipart por rota, antes do parse.
+# Upload multipart ja tinha teto em fluxo (_receber_upload 15/40 MB),
+# mas JSON era parseado inteiro na RAM sem limite: POST /auth/entrar
+# com centenas de MB (sem login) prendia a memoria do processo
+# (Render gratuito, 512 MB). Padrao 2 MB cobre o uso real (foto de
+# perfil 400 mil caracteres, nota 20 mil, lote offline); /estado e
+# /destaques/sincronizar ficam com 40 MB pelo teto legitimo que ja
+# existia (80 itens x 400 mil / sync em lote) e PUT /lei-seca/{key}
+# com 16 MB p/ o texto oficial integral. Conferido pelo
+# Content-Length e tambem no fluxo (chunked sem o cabecalho).
+# Registrado antes do CORS = dentro dele: o 413 sai com CORS e com
+# os cabecalhos de seguranca do S-058.
+def _teto_corpo(caminho: str, metodo: str) -> int:
+    if caminho in ("/estado", "/destaques/sincronizar"):
+        return 40 * 1024 * 1024
+    if metodo == "PUT" and caminho.startswith("/lei-seca/"):
+        return 16 * 1024 * 1024
+    return 2 * 1024 * 1024
+
+@app.middleware("http")
+async def limite_corpo(request, call_next):
+    if request.method not in ("POST", "PUT", "PATCH"):
+        return await call_next(request)
+    tipo = (request.headers.get("content-type") or "").lower()
+    if tipo.startswith("multipart/form-data"):
+        return await call_next(request)
+    teto = _teto_corpo(request.url.path, request.method)
+    declarado = request.headers.get("content-length") or ""
+    if declarado.isdigit() and int(declarado) > teto:
+        return JSONResponse(
+            {"detail": "Pedido grande demais. Reduza o conteudo e tente de novo."},
+            status_code=413)
+    corpo = bytearray()
+    async for pedaco in request.stream():
+        corpo.extend(pedaco)
+        if len(corpo) > teto:
+            return JSONResponse(
+                {"detail": "Pedido grande demais. Reduza o conteudo e tente de novo."},
+                status_code=413)
+    request._body = bytes(corpo)
+    return await call_next(request)
+
 # CORS restrito (lote 1): produção sempre liberada; previews só os do
 # projeto bancoiq (regex no config) — nunca qualquer *.vercel.app com
 # credenciais. CORS_ORIGINS do ambiente soma origens extras (ex.: local).
