@@ -127,8 +127,13 @@ def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16
             if r.status_code >= 400:
                 raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")
             data = r.json()
-            cands = data.get("candidates") or []
-            text = "".join(p.get("text", "") for c in cands for p in (c.get("content") or {}).get("parts", []))
+            # S-070: resposta fora do schema nao derruba a importacao
+            cands = data.get("candidates") if isinstance(data, dict) else None
+            text = "".join(p.get("text", "") for c in (cands if isinstance(cands, list) else [])
+                           if isinstance(c, dict)
+                           for p in ((c.get("content") or {}).get("parts") or []
+                                     if isinstance(c.get("content"), dict) else [])
+                           if isinstance(p, dict))
             return _loads(text)
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             last_err = str(exc)
@@ -159,7 +164,10 @@ def _call_anthropic(content: list[dict], system: str = SYSTEM, max_tokens: int =
                 continue
             r.raise_for_status()
             data = r.json()
-            text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+            # S-070: idem no Anthropic
+            blocos = data.get("content") if isinstance(data, dict) else None
+            text = "".join(b.get("text", "") for b in (blocos if isinstance(blocos, list) else [])
+                           if isinstance(b, dict) and b.get("type") == "text")
             return _loads(text)
         except httpx.HTTPStatusError as exc:
             detail = exc.response.text[:300]
@@ -176,14 +184,17 @@ def _loads(text: str) -> dict:
     if start > 0:
         text = text[start:]
     try:
-        return json.loads(text)
+        parsed = json.loads(text)
+        # S-070: JSON valido mas lista/string nao serve p/ quem chama
+        return parsed if isinstance(parsed, dict) else {}
     except json.JSONDecodeError:
         pass
     # resposta cortada no meio: aproveita as questões completas
     cut = text.rfind("},")
     while cut > 0:
         try:
-            return json.loads(text[:cut + 1] + "]}")
+            parsed = json.loads(text[:cut + 1] + "]}")
+            return parsed if isinstance(parsed, dict) else {}
         except json.JSONDecodeError:
             cut = text.rfind("},", 0, cut)
     return {"questions": [], "answer_key": {}}
@@ -207,14 +218,24 @@ def _chunks(text: str) -> list[str]:
 
 
 def _merge(parts: list[dict]) -> dict:
+    # S-070: trecho da IA fora do schema e ignorado, nao derruba o
+    # lote inteiro nem inventa gabarito; a questao legitima fica.
     key: dict[str, str] = {}
     for p in parts:
-        for n, a in (p.get("answer_key") or {}).items():
+        if not isinstance(p, dict):
+            continue
+        gabarito = p.get("answer_key")
+        for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
             if a:
                 key[str(n).lstrip("0") or "0"] = str(a)
     seen, questions = set(), []
     for p in parts:
-        for q in p.get("questions") or []:
+        if not isinstance(p, dict):
+            continue
+        questoes = p.get("questions")
+        for q in (questoes if isinstance(questoes, list) else []):
+            if not isinstance(q, dict):
+                continue
             stmt = re.sub(r"\s+", " ", str(q.get("statement") or "")).strip()
             if len(stmt) < 10:
                 continue
@@ -222,8 +243,9 @@ def _merge(parts: list[dict]) -> dict:
             sig = (number, stmt[:120].lower())
             if sig in seen:
                 continue
-            seen.add(sig)
-            raw_opts = q.get("options") or {}
+            raw_opts = q.get("options")
+            if not isinstance(raw_opts, dict):
+                raw_opts = {}
             opts = {L: re.sub(r"\s+", " ", str(raw_opts.get(L) or raw_opts.get(L.lower()) or "")).strip() for L in LETTERS}
             ans = str(q.get("answer") or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
@@ -242,6 +264,7 @@ def _merge(parts: list[dict]) -> dict:
                 correct = m.group(1) if m and opts.get(m.group(1)) else None
             subject = str(q.get("subject") or "").strip() or "Não classificada"
             expl = str(q.get("explanation") or "").strip()
+            seen.add(sig)
             questions.append({
                 "number": int(number) if number.isdigit() else len(questions) + 1,
                 "subject": subject[:120],
@@ -289,7 +312,8 @@ def extract_answer_key(text: str) -> dict[int, str]:
     for c in _chunks(text):
         part = _call([{"type": "text", "text": "Este arquivo é SÓ o gabarito de uma prova. Copie todas as respostas em "
                                                "\"answer_key\" (número -> letra ou CERTO/ERRADO) e deixe \"questions\" vazio.\n\n" + c}])
-        for n, a in (part.get("answer_key") or {}).items():
+        gabarito = part.get("answer_key") if isinstance(part, dict) else None
+        for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
             digits = re.sub(r"\D", "", str(n))
             a = str(a or "").strip().upper()
             if digits and a:

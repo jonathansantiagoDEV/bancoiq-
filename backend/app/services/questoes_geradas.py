@@ -445,9 +445,14 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
     artigo e ser coerente com o gabarito. Sem trecho informado (chamada
     antiga), mantém só as validações estruturais."""
     sel = _selecionados(trecho, labels) if (trecho or labels) else None
-    for q in raw or []:
+    # S-071: questao da IA fora do schema e ignorada, nao perde o lote
+    for q in (raw if isinstance(raw, list) else []):
+        if not isinstance(q, dict):
+            continue
         statement = str(q.get("statement") or "").strip()
-        options = q.get("options") or {}
+        options = q.get("options")
+        if not isinstance(options, dict):
+            options = {}
         answer = str(q.get("answer") or "").strip().upper()
         explanation = str(q.get("explanation") or "").strip()
         artigo = str(q.get("artigo") or "").strip()
@@ -502,8 +507,9 @@ def _conferir(trecho: str, candidatas: list[dict]) -> list[dict]:
         SYSTEM_CONFERENCIA,
         [{"type": "text", "text": f"--- TRECHO ---\n{trecho}\n\n--- QUESTÕES ---\n{enunciados}"}],
         max_tokens=300 + 20 * len(candidatas), timeout=60, rapido=True)
-    respostas = data.get("respostas") or []
-    if len(respostas) != len(candidatas):
+    respostas = data.get("respostas") if isinstance(data, dict) else None
+    # S-072: string/dict zipava caractere/chave e alinhava falso
+    if not isinstance(respostas, list) or len(respostas) != len(candidatas):
         return []  # resposta desalinhada: não dá para saber qual é de qual
     return [q for q, r in zip(candidatas, respostas)
             if str(r or "").strip().upper() == q["answer"]]
