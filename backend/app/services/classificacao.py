@@ -336,13 +336,20 @@ def classificar_questao(subject, topic, statement, explanation=""):
         return None
     # Enunciado manda: comentário só desempata quando o enunciado não diz
     # o assunto (comentário cita lei/artigo vizinho e já gerou troca).
+    # S-105: regra ampla (palavra generica da disciplina) nao pode
+    # retornar antes das especificas — no CDC ela era a 1a e
+    # publicidade/vicio/etc nunca eram alcancados. Ampla vira
+    # sugestao de reserva, so devolvida se nada especifico casar
+    # (nem no enunciado, nem com o comentario).
+    sugestao = None
     for texto in (C.norm(statement), C.norm(f"{statement or ''} {explanation or ''}")):
         for nome, pad in _REGRAS_C.get(disc, []):
             if pad.search(texto):
                 if nome in _ASSUNTOS_AMPLOS:
-                    return disc, nome, "sugestao:regra-ampla"
+                    sugestao = sugestao or (disc, nome, "sugestao:regra-ampla")
+                    continue
                 return disc, nome, "regra:assunto"
-    return None
+    return sugestao
 
 
 def _contagens(db: Session, owners: list[str]) -> dict:

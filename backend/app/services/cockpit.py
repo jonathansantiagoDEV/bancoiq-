@@ -714,6 +714,25 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
 
 
 # ------------------------------------------------------------------- Hoje
+def _fechar_fila(itens: list, meta_minutos) -> tuple[list, int]:
+    """S-104: fecha a fila do Hoje na meta da conta, nao em 180
+    fixos (conta de outro concurso com meta != 3h recebia plano
+    errado). Sem meta cadastrada, 180 preserva o comportamento
+    atual; o 1o item (revisao vencida) nunca e cortado fora."""
+    teto = int(meta_minutos) if meta_minutos else 180
+    total, fila_final = 0, []
+    for item in itens:
+        if fila_final and total >= teto:
+            break
+        if fila_final and total + item["minutos"] > teto:
+            item = {**item, "minutos": max(10, teto - total)}
+        fila_final.append(item)
+        total += item["minutos"]
+        if total >= teto:
+            break
+    return fila_final, total
+
+
 def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
          disciplina_do_dia: str = "", preset: str | None = None) -> dict:
     """Fila curta do dia, sem inventar meta para quem não definiu: revisões vencidas, grifos
@@ -849,15 +868,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
             "acao": {"tipo": "topico", "disciplina": o["disciplina"],
                      "topico": o["topico"]},
         })
-    # fecha dentro das 3h: corta o rabo, nunca a revisão vencida
-    total, fila_final = 0, []
-    for item in itens[:6]:
-        if fila_final and total + item["minutos"] > 180:
-            item = {**item, "minutos": max(10, 180 - total)}
-        fila_final.append(item)
-        total += item["minutos"]
-        if total >= 180:
-            break
+    # fecha dentro da meta da conta (horasDia); sem meta, 180 como
+    # antes. Corta o rabo, nunca a revisão vencida (1º item fica).
+    fila_final, total = _fechar_fila(itens[:6], meta_minutos)
     # indicadores do topo (dados reais; sem dado = None, nunca inventado)
     semana = agora - timedelta(days=7)
     tentativas = (db.query(Attempt.elapsed_seconds, Attempt.is_correct,

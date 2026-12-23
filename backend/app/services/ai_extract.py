@@ -259,6 +259,12 @@ def _merge(parts: list[dict]) -> dict:
                 else:
                     opts = {"A": "Certo", "B": "Errado", "C": "", "D": "", "E": ""}
                     correct = "A" if ans.startswith("CERT") else "B"
+            elif ans in ("CERTO", "ERRADO", "CERTA", "ERRADA") and \
+                    opts.get("A", "").strip().lower() == "certo" and \
+                    opts.get("B", "").strip().lower() == "errado":
+                # S-106: C/E com A/B ja Certo/Errado — gabarito CERTO/
+                # ERRADO nao e letra A-E e se perdia p/ a Curadoria.
+                correct = "A" if ans.startswith("CERT") else "B"
             else:
                 m = re.search(r"\b([A-E])\b", ans)
                 correct = m.group(1) if m and opts.get(m.group(1)) else None

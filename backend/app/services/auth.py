@@ -20,6 +20,11 @@ from sqlalchemy import or_
 from ..models import AuthSession, User
 
 SESSAO_DIAS = 90
+# S-101: teto da senha antes do scrypt. Sem teto, corpo de ate 2 MB
+# virava senha de ~1 milhao de caracteres amplificando CPU/memoria
+# por chamada (cadastro nem freio tinha). 1024 e folga larga p/
+# gerenciador de senha e nao tranca conta existente legitima.
+SENHA_MAX = 1024
 TEMAS = ("claro", "escuro", "automatico")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -33,12 +38,16 @@ def email_valido(email: str) -> bool:
 
 
 def hash_senha(senha: str) -> str:
+    if len(senha or "") > SENHA_MAX:
+        raise ValueError("senha longa demais")
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(senha.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
     return f"scrypt$16384$8$1${salt.hex()}${dk.hex()}"
 
 
 def conferir_senha(senha: str, guardado: str) -> bool:
+    if len(senha or "") > SENHA_MAX:
+        return False  # S-101: gigante nem chega ao scrypt
     try:
         algo, n, r, p, salt_hex, dk_hex = (guardado or "").split("$")
         if algo != "scrypt":
@@ -209,6 +218,7 @@ def limpar_falhas(email: str, ip: str) -> None:
 #   qualquer e-mail) em vez de fingir que enviou.
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from ..config import settings
@@ -269,12 +279,17 @@ def enviar_email_reset(user: User, token: str) -> bool:
         f"Abra este link em até {RESET_VALIDADE_MIN} minutos:\n{link}\n\n"
         "Se não foi você, ignore este e-mail: sua senha continua a mesma.\n")
     try:
+        # S-100: contexto padrao verifica certificado e hostname.
+        # Sem ele, starttls()/SMTP_SSL aceitavam qualquer certificado
+        # (MITM capturava credencial SMTP e o link de reset).
+        contexto = ssl.create_default_context()
         if int(settings.smtp_port) == 465:
-            servidor = smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=20)
+            servidor = smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=20,
+                                        context=contexto)
         else:
             servidor = smtplib.SMTP(settings.smtp_host,
                                     int(settings.smtp_port), timeout=20)
-            servidor.starttls()
+            servidor.starttls(context=contexto)
         with servidor:
             if settings.smtp_user:
                 servidor.login(settings.smtp_user, settings.smtp_password)
@@ -289,7 +304,7 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     """Consome o token (uso único, dentro da validade) e troca a senha,
     revogando todas as sessões. False genérico para token inválido,
     expirado ou já usado — sem dizer qual foi o caso."""
-    if not token or len(nova_senha or "") < 8:
+    if not token or not 8 <= len(nova_senha or "") <= SENHA_MAX:
         return False
     linha = (db.query(PasswordResetToken)
              .filter_by(token_hash=_hash_token(token)).first())

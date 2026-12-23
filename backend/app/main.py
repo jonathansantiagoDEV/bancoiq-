@@ -557,6 +557,9 @@ def registrar(data: RegistrarIn, request: Request, db: Session = Depends(get_db)
         raise HTTPException(400, "Informe um e-mail válido, por exemplo voce@exemplo.com.")
     if len(data.senha or "") < 8:
         raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
+    if len(data.senha or "") > auth_svc.SENHA_MAX:
+        raise HTTPException(400, "A senha é longa demais. Use no máximo "
+                                 f"{auth_svc.SENHA_MAX} caracteres.")
     if db.query(User).filter_by(email=email).first():
         raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
     # S-019: sem teto aqui, cadastro em massa multiplicava o teto de
@@ -993,10 +996,7 @@ def _estado_chave_ok(chave: str) -> bool:
         return False
     return bool(_re.fullmatch(r"bancoiq_[a-z0-9_]{1,80}", chave or ""))
 
-@app.get("/estado")
-def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
-    # S-049: devolve todas as chaves (ate 80 x 400 mil caracteres)
-    _limitar_uso(user, "estado_leitura")
+def _estado_itens(user: User, db: Session) -> dict:
     import json as _json
     Base.metadata.create_all(bind=engine)
     itens = {}
@@ -1005,6 +1005,12 @@ def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db
         except Exception: valor = None
         itens[row.chave] = {"valor": valor, "atualizadoEm": _quando_sync(row.atualizado_em_ms)}
     return {"itens": itens}
+
+@app.get("/estado")
+def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # S-049: devolve todas as chaves (ate 80 x 400 mil caracteres)
+    _limitar_uso(user, "estado_leitura")
+    return _estado_itens(user, db)
 
 @app.put("/estado")
 def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -1039,7 +1045,10 @@ def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Sessi
             row = EstadoConta(owner_id=f"user:{user.id}", chave=chave, valor_json=bruto, atualizado_em_ms=quando)
             db.add(row); rows[chave] = row
     db.commit()
-    saida = estado_ler(user, db)
+    # S-102: devolver o estado sem cobrar cota de leitura — antes o
+    # PUT commitava e podia responder 429 (escrita salva com cara de
+    # falha, front repetia o sync) e cada escrita queimava 1 leitura.
+    saida = _estado_itens(user, db)
     if recusadas:
         saida["recusadas"] = recusadas
     return saida
@@ -1656,7 +1665,13 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
         parsed = await run_in_threadpool(build_questions, db, existing, permitir_ia)
         return _import_out(existing, parsed, prefix="Este arquivo já tinha sido enviado, mas não tinha entrado no acervo; ele foi lido de novo. ")
     _guardar()
-    record = SourceFile(owner_id=dono, original_name=filename or safe_name, stored_path=str(target), mime_type=content_type or "application/octet-stream", sha256=digest, extracted_text="", status=ImportStatus.uploaded)
+    # S-103: original_name/mime_type sao String(255)/String(120) e o
+    # Postgres recusa maior com 500 generico; truncar preservando a
+    # extensao (mapas ja truncavam, importacao nao).
+    _nome = filename or safe_name
+    if len(_nome) > 255:
+        _nome = _nome[:255 - len(suffix)] + suffix if suffix else _nome[:255]
+    record = SourceFile(owner_id=dono, original_name=_nome, stored_path=str(target), mime_type=(content_type or "application/octet-stream")[:120], sha256=digest, extracted_text="", status=ImportStatus.uploaded)
     if metadados.tem_metadados(meta):
         metadados.aplicar_no_arquivo(record, meta)
     await run_in_threadpool(_extract, record, permitir_ia)
