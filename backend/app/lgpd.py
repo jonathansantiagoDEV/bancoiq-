@@ -36,6 +36,7 @@ from .models import (
     PasswordResetToken, Question, RevisaoEspacada, SessaoEstudo,
     Simulado, SimuladoQuestao, SourceFile, User,
 )
+from .mcp_connector import McpAudit, McpKey
 from .services import auth as auth_svc
 
 router = APIRouter(tags=["lgpd"])
@@ -65,7 +66,8 @@ _TABELAS_DONO = [
 ]
 
 # Nunca exportar, mesmo sendo da conta.
-_CAMPOS_OCULTOS = {"password_hash", "token_hash", "stored_path"}
+_CAMPOS_OCULTOS = {"password_hash", "token_hash", "stored_path",
+                   "salt", "key_hash"}  # S-118: segredo MCP nunca sai
 # Campos de texto que guardam JSON: exportar já interpretados.
 _CAMPOS_JSON = {"concurso_json", "valor_json", "estado_json", "datas",
                 "composicao"}
@@ -107,6 +109,16 @@ def _linha(obj) -> dict:
                 pass  # texto livre: exporta como está
         saida[col.name] = _valor(v)
     return saida
+
+
+def _tabela_existe(db: Session, modelo) -> bool:
+    # S-118: mcp_keys/mcp_audit nascem no 1o uso do conector;
+    # conta que nunca usou nao pode quebrar exportar/excluir.
+    from sqlalchemy import inspect as _inspect
+    try:
+        return _inspect(db.bind).has_table(modelo.__tablename__)
+    except Exception:
+        return False
 
 
 def _linhas_dono(db: Session, modelo, dono: str) -> list:
@@ -195,6 +207,14 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
         .filter(LocalClaim.user_id == user.id).all()]
     contagens["sessoes_login"] = len(dados["sessoes_login"])
     contagens["vinculos_aparelho"] = len(dados["vinculos_aparelho"])
+    # S-118 (M5): metadados MCP da conta (sem salt/hash da chave).
+    for nome, modelo in (("chaves_mcp", McpKey),
+                         ("auditoria_mcp", McpAudit)):
+        linhas = (db.query(modelo).filter(modelo.user_id == user.id)
+                  .order_by(modelo.id).all()
+                  if _tabela_existe(db, modelo) else [])
+        dados[nome] = [_linha(o) for o in linhas]
+        contagens[nome] = len(linhas)
 
     conta = _linha(user)  # password_hash já fica de fora
     corpo = {
@@ -351,6 +371,14 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
             db.query(LocalClaim)
             .filter(LocalClaim.user_id == user.id)
             .delete(synchronize_session=False))
+        # S-118 (M5): chave/auditoria MCP da conta nao ficam orfas
+        # (hash/prefixo/IP ligados ao user_id excluido).
+        for nome, modelo in (("auditoria_mcp", McpAudit),
+                             ("chaves_mcp", McpKey)):
+            apagados[nome] = (
+                db.query(modelo).filter(modelo.user_id == user.id)
+                .delete(synchronize_session=False)
+                if _tabela_existe(db, modelo) else 0)
         db.delete(user)
         db.commit()
     except Exception:

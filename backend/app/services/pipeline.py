@@ -56,14 +56,24 @@ def extract_questions(text: str, path: Path | None, suffix: str,
     is_image = suffix in IMAGE_SUFFIXES
     if mode == "auto" and _good(heur, text) and not is_image:
         return heur, "leitor automático", ""
+    aviso_corte = ""
     try:
         if is_image and has_file:
             ai = ai_extract.extract_from_images([image_for_ai(Path(path))])
         elif suffix == ".pdf" and has_file:
             scanned = scanned_pdf_pages(Path(path))
             import fitz
-            total = len(fitz.open(path))
+            with fitz.open(path) as _doc:  # S-119: fecha o PDF
+                total = len(_doc)
             if scanned and len(scanned) >= total / 2:
+                if total > MAX_AI_PAGES:
+                    # S-119 (M18): corte avisado, nao silencioso.
+                    aviso_corte = (
+                        f"Este PDF tem {total} páginas e a leitura "
+                        f"por IA leu só as primeiras {MAX_AI_PAGES}; "
+                        "questões do restante podem ter ficado de "
+                        "fora. Se faltar alguma, importe o restante "
+                        "do arquivo separado.")
                 pages = list(range(min(total, MAX_AI_PAGES)))
                 ai = ai_extract.extract_from_images(pdf_page_images(Path(path), pages))
             else:
@@ -76,5 +86,5 @@ def extract_questions(text: str, path: Path | None, suffix: str,
             heur = parse_questions(extract_text(Path(path), suffix, ocr=True))
         return heur, "leitor automático", f"A leitura por IA falhou ({exc}); usei o leitor automático."
     if _better(ai, heur) or (mode == "always" and ai["found"]):
-        return ai, "IA (" + ("Gemini" if ai_extract.provider() == "gemini" else "Claude") + ")", ""
+        return ai, "IA (" + ("Gemini" if ai_extract.provider() == "gemini" else "Claude") + ")", aviso_corte
     return heur, "leitor automático", ""
