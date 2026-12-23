@@ -4,7 +4,11 @@
 // sem env, cai no padrao de desenvolvimento ja usado no codigo.
 function origemEnv(valor, padrao) {
   try {
-    return new URL(valor || padrao).origin;
+    const url = new URL(valor || padrao);
+    // S-056: esquema nao-http(s) tem origem opaca ("null" literal no
+    // connect-src, visto ao vivo); so origem http/https valida entra.
+    if (url.protocol !== "http:" && url.protocol !== "https:") return padrao;
+    return url.origin;
   } catch {
     return padrao;
   }
