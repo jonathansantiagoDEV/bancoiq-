@@ -8,12 +8,23 @@ chaveados pelo id estável da questão oficial no catálogo
 (ex.: FCC_2019_TJMA_ANALISTA_DIREITO_SUPERIOR-Q42).
 
 ``aplicar`` casa cada item do catálogo com a questão já importada no
-acervo (órgão/ano/nível + enunciado e alternativas normalizados) e
-atualiza SÓ o campo ``explanation``: progresso, respostas, revisão
-espaçada e simulados não são tocados. Roda na subida do servidor e
-depois de importar uma prova do catálogo, então questão oficial recém
-importada também ganha o comentário real. Idempotente: rodar de novo
-não muda nada. Sem casamento inequívoco, não inventa: deixa como está.
+acervo (órgão/ano/nível + enunciado e alternativas normalizados).
+Progresso, respostas, revisão espaçada e simulados não são tocados.
+Roda na subida do servidor e depois de importar uma prova do
+catálogo, então questão oficial recém importada também ganha o
+comentário real. Sem casamento inequívoco, não inventa: deixa como
+está.
+
+S-090 (auditoria G3): antes cada boot sobrescrevia explanation/
+topic/subject com o catálogo (correção manual desfeita no redeploy)
+e uma heurística de fragmento podia cortar o início do enunciado.
+Agora só PREENCHE campo vazio/placeholder (explanation vazia ou o
+comentário seco "Gabarito oficial... confira o fundamento";
+topic/subject em "A classificar"/"Não classificado"); valor gravado
+nunca é sobrescrito. O corte do cabeçalho "Disciplina - Assunto "
+colado no enunciado continua só no prefixo exato. Conflito de
+gabarito acervo x catálogo segue marcando curadoria (proteção, sem
+sobrescrever a letra gravada).
 """
 import json
 import re
@@ -23,6 +34,21 @@ from pathlib import Path
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "comentarios-oficiais.json"
 
 _cache: list[dict] | None = None
+
+
+def _placeholder(valor) -> bool:
+    return (valor or "").strip().lower() in (
+        "", "a classificar", "não classificado", "não classificada")
+
+
+def _explanation_preenchivel(valor) -> bool:
+    """Vazia ou o comentário seco da importação antiga; comentário
+    real gravado (manual ou da prova) nunca é sobrescrito."""
+    texto = (valor or "").strip()
+    if not texto:
+        return True
+    norm = _norm(texto)
+    return norm.startswith("gabarito oficial") and "confira o fundamento" in norm
 
 
 def _norm(texto: str) -> str:
@@ -106,22 +132,23 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
                 q.needs_review = True
                 q.review_reasons = "; ".join([x for x in [(q.review_reasons or ""), motivo] if x])
                 mudou = True
-        elif (q.explanation or "").strip() != comentario:
+        elif _explanation_preenchivel(q.explanation):
             q.explanation = comentario
             mudou = True
-        # Assunto/disciplina do catálogo são a classificação oficial:
-        # gravam no tópico/disciplina (antes ficava "A classificar" mesmo
-        # com o assunto conhecido) e o cabeçalho "Disciplina - Assunto"
-        # que vazou para o enunciado na importação antiga sai dele.
+        # Assunto/disciplina do catálogo só preenchem placeholder
+        # ("A classificar"/"Não classificado"): classificação gravada
+        # (manual ou não) nunca é sobrescrita no boot. O cabeçalho
+        # "Disciplina - Assunto" que vazou para o enunciado na
+        # importação antiga sai dele só no prefixo exato.
         assunto = (item.get("assunto") or "").strip()
         disciplina = (item.get("disciplina") or "").strip()
-        if assunto and (q.topic or "").strip() != assunto:
+        if assunto and _placeholder(q.topic):
             q.topic = assunto[:160]
             mudou = True
         if disciplina:
             from . import curadoria as _cur
             canonica = _cur.disciplina_canonica(disciplina)
-            if canonica != _cur.A_CLASSIFICAR and q.subject != canonica:
+            if canonica != _cur.A_CLASSIFICAR and _placeholder(q.subject):
                 q.subject = canonica
                 mudou = True
             if assunto and (q.statement or "").startswith(
@@ -130,14 +157,6 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
                 if len(limpo) >= 15:
                     q.statement = limpo
                     mudou = True
-        # fragmento de assunto quebrado vazado no inicio do enunciado
-        assunto_norm = _norm(assunto)
-        enun = q.statement or ""
-        primeira = enun.split(" ", 1)[0] if enun else ""
-        if assunto and _norm(primeira) and assunto_norm.endswith(_norm(primeira)) \
-                and not _norm(enun).startswith(assunto_norm) and len(enun) > len(primeira) + 15:
-            q.statement = enun[len(primeira):].strip()
-            mudou = True
         if mudou:
             atualizadas += 1
         else:

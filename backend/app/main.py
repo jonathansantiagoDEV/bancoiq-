@@ -225,6 +225,13 @@ async def show_errors(request, call_next):
 # Content-Length e tambem no fluxo (chunked sem o cabecalho).
 # Registrado antes do CORS = dentro dele: o 413 sai com CORS e com
 # os cabecalhos de seguranca do S-058.
+# S-076 (auditoria G1): o S-060 pulava o teto p/ QUALQUER multipart,
+# entao bastava forjar Content-Type multipart numa rota JSON p/ o
+# corpo gigante voltar a caber na RAM sem login. Agora multipart so
+# tem teto proprio nas rotas de upload de verdade (/imports, /mapas,
+# /edital/mapear), com teto TOTAL do corpo (arquivo + campos de
+# texto, que o parser guarda na RAM) contado em fluxo sem
+# bufferizar; multipart em qualquer outra rota cai no teto normal.
 def _teto_corpo(caminho: str, metodo: str) -> int:
     if caminho in ("/estado", "/destaques/sincronizar"):
         return 40 * 1024 * 1024
@@ -232,26 +239,70 @@ def _teto_corpo(caminho: str, metodo: str) -> int:
         return 16 * 1024 * 1024
     return 2 * 1024 * 1024
 
+def _teto_multipart(caminho: str, metodo: str) -> int | None:
+    """Teto total do corpo nas rotas de upload (arquivo + campos).
+    None = rota sem upload: multipart nela vale o teto normal."""
+    if metodo != "POST":
+        return None
+    if caminho == "/imports":
+        return (settings.max_upload_mb + 1) * 1024 * 1024
+    if caminho in ("/mapas", "/edital/mapear"):
+        return 16 * 1024 * 1024  # arquivo 15 MB + folga p/ campos/texto
+    return None
+
+def _resposta_413() -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Pedido grande demais. Reduza o conteudo e tente de novo."},
+        status_code=413)
+
 @app.middleware("http")
 async def limite_corpo(request, call_next):
     if request.method not in ("POST", "PUT", "PATCH"):
         return await call_next(request)
     tipo = (request.headers.get("content-type") or "").lower()
-    if tipo.startswith("multipart/form-data"):
-        return await call_next(request)
-    teto = _teto_corpo(request.url.path, request.method)
+    teto_upload = (_teto_multipart(request.url.path, request.method)
+                   if tipo.startswith("multipart/form-data") else None)
+    teto = teto_upload if teto_upload is not None else _teto_corpo(
+        request.url.path, request.method)
     declarado = request.headers.get("content-length") or ""
     if declarado.isdigit() and int(declarado) > teto:
-        return JSONResponse(
-            {"detail": "Pedido grande demais. Reduza o conteudo e tente de novo."},
-            status_code=413)
+        return _resposta_413()
+    if teto_upload is not None:
+        # Upload legitimo: conta em fluxo sem guardar o corpo na RAM
+        # (o arquivo segue p/ o spool em disco do parser e p/ o teto
+        # proprio do _receber_upload). Chunked sem Content-Length
+        # tambem e barrado: ao passar do teto, o fluxo e cortado e a
+        # resposta vira 413.
+        estado = {"total": 0, "estourou": False, "cortado": False}
+        receber_original = request._receive
+
+        async def receber_contando():
+            if estado["cortado"]:
+                return {"type": "http.disconnect"}
+            mensagem = await receber_original()
+            if mensagem.get("type") == "http.request":
+                estado["total"] += len(mensagem.get("body") or b"")
+                if estado["total"] > teto:
+                    estado["estourou"] = True
+                    estado["cortado"] = True
+                    return {"type": "http.request", "body": b"",
+                            "more_body": False}
+            return mensagem
+
+        request._receive = receber_contando
+        resposta = await call_next(request)
+        if estado["estourou"]:
+            # Drena a resposta do handler p/ nao deixar tarefa presa
+            # no middleware, e devolve o 413.
+            async for _pedaco in resposta.body_iterator:
+                pass
+            return _resposta_413()
+        return resposta
     corpo = bytearray()
     async for pedaco in request.stream():
         corpo.extend(pedaco)
         if len(corpo) > teto:
-            return JSONResponse(
-                {"detail": "Pedido grande demais. Reduza o conteudo e tente de novo."},
-                status_code=413)
+            return _resposta_413()
     request._body = bytes(corpo)
     return await call_next(request)
 
@@ -1010,8 +1061,24 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         # rodava a varredura de migracao inteira, sem limite. Repetir
         # aparelho ja vinculado a propria conta nao queima cota.
         _limitar_uso(user, "reivindicar_novo")
-    movidas = (db.query(Attempt).filter(Attempt.owner_id == local)
-               .update({Attempt.owner_id: f"user:{user.id}"}, synchronize_session=False))
+    # S-077 (auditoria G2): o update em massa de Attempt estourava o
+    # unique (owner_id, client_id) quando a mesma tentativa ja tinha
+    # sincronizado logada e existia tambem no visitante — 500 inteiro
+    # com rollback, e o progresso do aparelho nunca migrava. Mesmo
+    # tratamento de destaques/sessoes: colisao = copia do visitante
+    # sai (a da conta fica, sem duplicar), o resto migra.
+    tentativas_conta = {c for (c,) in db.query(Attempt.client_id)
+                        .filter(Attempt.owner_id == f"user:{user.id}",
+                                Attempt.client_id.isnot(None)).all()}
+    movidas = 0
+    for tentativa in db.query(Attempt).filter(Attempt.owner_id == local).all():
+        if tentativa.client_id and tentativa.client_id in tentativas_conta:
+            db.delete(tentativa)
+        else:
+            tentativa.owner_id = f"user:{user.id}"
+            if tentativa.client_id:
+                tentativas_conta.add(tentativa.client_id)
+            movidas += 1
     # Mapas mentais do aparelho acompanham a conta no mesmo gesto. Se a conta
     # já tem o mesmo arquivo (mesmo hash), a cópia do visitante é descartada.
     mapas_movidos = 0

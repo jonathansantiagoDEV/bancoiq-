@@ -8,8 +8,10 @@ Segurança:
 - Ferramentas SOMENTE LEITURA: nenhuma escreve, apaga ou responde
   questão pela conta. Gabarito só sai se a IA pedir explicitamente
   (incluir_gabarito) e só de questão verificada fora de curadoria.
-- Escopo é sempre a conta dona da chave + acervo base compartilhado;
-  nenhum id de usuário vem do cliente.
+- Escopo é sempre a conta dona da chave; o acervo base compartilhado
+  só entra se a conta tiver ativado o banco pessoal (S-091, mesma
+  regra do site: conta nova nasce zerada). Nenhum id de usuário vem
+  do cliente.
 - Rate limit por chave e por IP; auditoria sem conteúdo dos argumentos.
 - Revogar é imediato (revoked_at) e a chave revogada nunca volta.
 Tabelas novas e aditivas (mcp_keys/mcp_audit); nada existente é alterado.
@@ -33,6 +35,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from .database import Base, engine, get_db
 from .models import Attempt, LegalText, Question, RevisaoEspacada, SessaoEstudo, User
 from .services import auth as auth_svc
+from .services import banco as banco_svc
 from .services import lei_seca
 
 router = APIRouter(tags=["mcp"])
@@ -323,8 +326,12 @@ def _limite_int(valor, padrao: int, minimo: int, maximo: int,
 def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
     limite = _limite_int(args.get("limite"), 10, 1, 30)
     gabarito = bool(args.get("incluir_gabarito"))
+    # S-091 (auditoria M3): base só com ativação explícita do banco
+    # pessoal, igual ao site (owners_visiveis); antes o MCP lia o
+    # acervo base de conta nova que nunca ativou.
+    donos = banco_svc.owners_visiveis(db, f"user:{user.id}")
     q = (db.query(Question)
-         .filter(Question.owner_id.in_([OWNER_BASE, f"user:{user.id}"]),
+         .filter(Question.owner_id.in_(donos),
                  Question.needs_review.is_(False),
                  Question.arquivada.is_(False),
                  Question.correct_option.isnot(None)))
@@ -358,9 +365,21 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
               .filter(Attempt.owner_id == f"user:{user.id}",
                       Attempt.is_correct.is_(False))
               .order_by(Attempt.id.desc()).limit(limite).all())
-    return {"erros": [{"quando": a.created_at.isoformat() + "Z" if a.created_at else None,
-                       "respondeu": a.selected_option,
-                       **_questao_out(q, True)} for a, q in linhas]}
+    erros = []
+    for a, q in linhas:
+        # S-092 (auditoria M4): gabarito/comentário só de questão
+        # verificada fora de curadoria, igual à ferramenta de
+        # questões; antes gabarito não conferido saía como verdade.
+        conferida = bool(q.answer_verified and not q.needs_review
+                         and not q.arquivada)
+        item = {"quando": a.created_at.isoformat() + "Z" if a.created_at else None,
+                "respondeu": a.selected_option,
+                **_questao_out(q, conferida)}
+        if not conferida:
+            item["aviso"] = ("Gabarito oculto: questão em curadoria ou "
+                             "sem gabarito verificado no Editalize.")
+        erros.append(item)
+    return {"erros": erros}
 
 
 def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
@@ -414,7 +433,7 @@ FERRAMENTAS = {
         "schema": {"type": "object", "properties": {}},
         "fn": _ferramenta_progresso},
     "questoes_buscar": {
-        "descricao": "Busca questões do acervo (base + pessoais) por disciplina, assunto ou texto. Gabarito/comentário só com incluir_gabarito=true e só de questão verificada.",
+        "descricao": "Busca questões do acervo da conta (pessoais e, se o banco base estiver ativado, as da base) por disciplina, assunto ou texto. Gabarito/comentário só com incluir_gabarito=true e só de questão verificada.",
         "schema": {"type": "object", "properties": {
             "disciplina": {"type": "string"}, "assunto": {"type": "string"},
             "texto": {"type": "string"},
@@ -422,7 +441,7 @@ FERRAMENTAS = {
             "incluir_gabarito": {"type": "boolean", "default": False}}},
         "fn": _ferramenta_questoes},
     "erros_recentes": {
-        "descricao": "Últimas questões erradas pelo aluno, com gabarito e comentário, para revisão.",
+        "descricao": "Últimas questões erradas pelo aluno, para revisão. Gabarito e comentário só de questão verificada fora de curadoria; nas demais vem aviso de gabarito oculto.",
         "schema": {"type": "object", "properties": {
             "limite": {"type": "integer", "minimum": 1, "maximum": 30}}},
         "fn": _ferramenta_erros},

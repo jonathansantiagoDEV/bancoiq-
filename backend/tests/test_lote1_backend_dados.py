@@ -282,7 +282,10 @@ def teste_aplicar_assunto():
             db.refresh(q)
             assert out["atualizadas"] == 1, out
             assert q.topic == "Servidores públicos - Lei 8.112/1990", q.topic
-            assert q.subject == "Direito Administrativo", q.subject
+            # S-090 (auditoria G3): disciplina gravada nao e sobrescrita
+            # pelo catalogo no boot (correcao manual preservada); so
+            # placeholder ("A classificar") e preenchido.
+            assert q.subject == "Administração Pública Aplicada às Defensorias", q.subject
             assert q.statement == item["enunciado"], q.statement
             assert q.explanation == item["comentario"]
             # idempotente

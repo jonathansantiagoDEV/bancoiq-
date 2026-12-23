@@ -1,20 +1,28 @@
 """Seed do acervo auditado (332 questões deduplicadas, classificação v2).
 
-Comportamento:
-- Primeira aplicação (nenhum seed anterior): substitui o acervo antigo
-  pelas questões de ``app/data/banco-questoes-deduplicado.json``,
-  preservando respostas de questões com enunciado equivalente.
-- Reaplicação por mudança de SHA (ex.: reclassificação v1 -> v2):
-  atualiza as questões DO SEED no lugar (mesmo id no banco, respostas e
-  progresso preservados) e NÃO toca em questões importadas depois pelo
-  usuário (lotes de 1.500 etc.) nem nas respostas delas.
-- Mesmo SHA já aplicado: nada acontece, mesmo que o total do acervo
-  seja maior que 332 por causa de importações posteriores. Se alguma
-  questão do seed tiver sumido, só ela é reinserida.
+Comportamento (S-090, auditoria G3 — cuidado máximo com dados):
+- Mesmo SHA já aplicado (boot/redeploy comum): NADA acontece. Antes o
+  código reaplicava os 332 itens a cada subida mesmo com SHA igual:
+  sobrescrevia correção manual (disciplina/tópico/enunciado/
+  alternativas/gabarito/comentário), forçava needs_review=False,
+  limpava legal_basis, ressuscitava questão apagada e apagava as
+  tentativas de item que saísse do seed.
+- Versão nova do seed (SHA mudou): só insere item faltante e, nas
+  questões que já existem, só PREENCHE campo vazio/placeholder
+  ("A classificar"/"Não classificado") — nunca sobrescreve valor
+  gravado, nunca limpa curadoria/legal_basis, nunca apaga questão
+  nem tentativa (item que sai do seed fica no acervo como está).
+  Gabarito só é preenchido se estiver vazio; divergência entre o
+  gravado e o seed é decisão de quem corrigiu, não do boot.
+- Primeira aplicação (nenhum marcador): insere os itens que ainda
+  não existem no acervo do dono, sem apagar nada do que já houver
+  (antes substituía o acervo inteiro do dono).
+
+Limite honesto: sem registro de exclusões, numa troca de versão do
+seed um item apagado à mão e ainda presente no arquivo novo volta
+como faltante. No boot comum (mesmo SHA) nada ressuscita.
 
 Para desativar: variável de ambiente SEED_ACERVO=false.
-Para reverter em produção: restaure um backup do banco feito antes do
-deploy.
 """
 import hashlib
 import json
@@ -23,13 +31,15 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from ..models import Attempt, ImportStatus, Question, SourceFile
+from ..models import ImportStatus, Question, SourceFile
 from . import curadoria
 
 log = logging.getLogger(__name__)
 
 SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "banco-questoes-deduplicado.json"
 SEED_NAME = "banco-questoes-deduplicado.json (acervo auditado)"
+
+_PLACEHOLDERS = {"", "a classificar", "não classificado", "não classificada"}
 
 
 def _load() -> tuple[bytes, list[dict]]:
@@ -38,6 +48,7 @@ def _load() -> tuple[bytes, list[dict]]:
 
 
 def _apply_item(q: Question, item: dict) -> None:
+    """Preenche questão NOVA a partir do item do seed (só inserção)."""
     alts = item.get("alts") or {}
     q.source_question_number = str(item.get("id") or item.get("num") or "")[:40]
     q.subject = (item.get("disciplina_edital") or "A classificar")[:120]
@@ -53,8 +64,7 @@ def _apply_item(q: Question, item: dict) -> None:
     q.legal_basis = ""
     q.answer_verified = bool(item.get("gab"))
     q.needs_review = False
-    # Fase 1: o acervo auditado é o material do John, nível médio. Só preenche
-    # vazio: se uma questão do seed for reetiquetada depois, o seed não apaga.
+    # Fase 1: o acervo auditado é o material do John, nível médio.
     if not (getattr(q, "nivel", "") or ""):
         q.nivel = "medio"
     if not (getattr(q, "fonte", "") or ""):
@@ -67,6 +77,39 @@ def _new_question(owner: str, marker_id: int, item: dict) -> Question:
     q = Question(owner_id=owner, source_file_id=marker_id)
     _apply_item(q, item)
     return q
+
+
+def _vazio(valor) -> bool:
+    return (valor or "").strip().lower() in _PLACEHOLDERS
+
+
+def _preencher_vazios(q: Question, item: dict) -> bool:
+    """Versão nova do seed numa questão existente: só preenche campo
+    vazio/placeholder. Valor gravado (correção manual ou não) nunca é
+    sobrescrito; curadoria e base legal nunca são limpas."""
+    alts = item.get("alts") or {}
+    mudou = False
+
+    def preencher(campo: str, valor, limite: int | None = None) -> None:
+        nonlocal mudou
+        if valor and _vazio(getattr(q, campo, "")):
+            setattr(q, campo, valor[:limite] if limite else valor)
+            mudou = True
+
+    preencher("subject", item.get("disciplina_edital"), 120)
+    preencher("topic", item.get("topico"), 160)
+    preencher("statement", item.get("enunciado"))
+    for letra in "ABCDE":
+        preencher(f"option_{letra.lower()}", alts.get(letra, ""))
+    preencher("explanation", item.get("comentario"))
+    preencher("original_subject", item.get("header"), 160)
+    preencher("nivel", "medio")
+    preencher("fonte", "material_john")
+    if not q.correct_option and item.get("gab"):
+        q.correct_option = item["gab"]
+        q.answer_verified = True
+        mudou = True
+    return mudou
 
 
 def ensure_seed(db: Session, owner: str) -> dict:
@@ -86,8 +129,16 @@ def ensure_seed(db: Session, owner: str) -> dict:
     )
     current = next((m for m in markers if m.sha256 == digest), None)
 
+    if current is not None:
+        # Boot comum: mesma versão já aplicada, não toca em nada —
+        # correção manual fica, apagada não ressuscita, tentativa fica.
+        total = db.query(Question).filter_by(owner_id=owner).count()
+        return {"applied": False, "reason": "seed já aplicado", "total": total}
+
     if markers:
-        marker = current or markers[0]
+        # Versão nova do seed: insere faltante, preenche vazio, nunca
+        # sobrescreve nem apaga (questão fora do seed novo fica).
+        marker = markers[0]
         seed_questions = (
             db.query(Question)
             .filter(Question.owner_id == owner,
@@ -100,7 +151,6 @@ def ensure_seed(db: Session, owner: str) -> dict:
                   for q in seed_questions}
 
         updated = inserted = 0
-        seen_ids: set[int] = set()
         for item in items:
             number = str(item.get("id") or item.get("num") or "")[:40]
             q = by_number.get(number)
@@ -113,23 +163,12 @@ def ensure_seed(db: Session, owner: str) -> dict:
                 db.add(q)
                 db.flush()
                 inserted += 1
+                if number:
+                    by_number[number] = q
             else:
-                before = (q.subject, q.topic, q.statement, q.correct_option)
-                _apply_item(q, item)
-                q.source_file_id = marker.id
-                if before != (q.subject, q.topic, q.statement, q.correct_option):
+                if _preencher_vazios(q, item):
                     updated += 1
-            seen_ids.add(q.id)
-
-        # Questões do seed que saíram da nova versão: remove só essas
-        # (importações do usuário têm outro source_file_id e ficam).
-        removed = 0
-        for q in seed_questions:
-            if q.id not in seen_ids:
-                db.query(Attempt).filter_by(question_id=q.id).delete(
-                    synchronize_session=False)
-                db.delete(q)
-                removed += 1
+                q.source_file_id = marker.id
 
         # Consolida marcadores antigos no principal com o SHA novo.
         for extra in markers:
@@ -142,33 +181,17 @@ def ensure_seed(db: Session, owner: str) -> dict:
         marker.status = ImportStatus.completed
         db.commit()
         total = db.query(Question).filter_by(owner_id=owner).count()
-        if current is not None and not (updated or inserted or removed):
-            return {"applied": False, "reason": "seed já aplicado", "total": total}
-        log.info("Seed atualizado no lugar: %d atualizadas, %d inseridas, "
-                 "%d removidas; total do acervo %d (importações preservadas).",
-                 updated, inserted, removed, total)
+        log.info("Seed novo aplicado sem sobrescrever: %d preenchidas, "
+                 "%d inseridas; total do acervo %d (nada apagado).",
+                 updated, inserted, total)
         return {"applied": True, "mode": "update_in_place", "updated": updated,
-                "inserted": inserted, "removed": removed, "total": total}
+                "inserted": inserted, "removed": 0, "total": total}
 
-    # Primeira aplicação: substitui o acervo antigo, preservando
-    # respostas de questões com enunciado equivalente.
-    old_questions = db.query(Question).filter(Question.owner_id == owner).all()
-    old_attempts: dict[str, list[dict]] = {}
-    for oq in old_questions:
-        key = curadoria.chave(oq.statement, curadoria.opcoes_de(oq))
-        for a in db.query(Attempt).filter_by(question_id=oq.id).all():
-            old_attempts.setdefault(key, []).append(dict(
-                owner_id=a.owner_id, selected_option=a.selected_option,
-                is_correct=a.is_correct, elapsed_seconds=a.elapsed_seconds,
-                timed_out=a.timed_out, created_at=a.created_at))
-
-    old_ids = [q.id for q in old_questions]
-    if old_ids:
-        db.query(Attempt).filter(Attempt.question_id.in_(old_ids)).delete(
-            synchronize_session=False)
-        db.query(Question).filter(Question.id.in_(old_ids)).delete(
-            synchronize_session=False)
-
+    # Primeira aplicação: insere o que falta, sem apagar o acervo que
+    # o dono já tiver (importações e progresso intactos).
+    existentes = db.query(Question).filter_by(owner_id=owner).all()
+    chaves = {curadoria.chave(q.statement, curadoria.opcoes_de(q))
+              for q in existentes}
     marker = SourceFile(
         owner_id=owner,
         original_name=SEED_NAME,
@@ -181,19 +204,19 @@ def ensure_seed(db: Session, owner: str) -> dict:
     db.add(marker)
     db.flush()
 
-    novas: list[tuple[str, Question]] = []
+    inserted = 0
     for item in items:
+        alts = item.get("alts") or {}
+        key = curadoria.chave(item.get("enunciado") or "", alts)
+        if key in chaves:
+            continue
         q = _new_question(owner, marker.id, item)
         db.add(q)
-        novas.append((curadoria.chave(q.statement, curadoria.opcoes_de(q)), q))
-    db.flush()
-
-    restored = 0
-    for key, q in novas:
-        for data in old_attempts.get(key, []):
-            db.add(Attempt(question_id=q.id, **data))
-            restored += 1
+        chaves.add(key)
+        inserted += 1
     db.commit()
-    log.info("Seed aplicado: %d questões (antes: %d).", len(novas), len(old_ids))
-    return {"applied": True, "mode": "first_apply", "total": len(novas),
-            "replaced": len(old_ids), "attempts_restored": restored}
+    total = db.query(Question).filter_by(owner_id=owner).count()
+    log.info("Seed aplicado: %d inseridas, total %d (nada apagado).",
+             inserted, total)
+    return {"applied": True, "mode": "first_apply", "total": total,
+            "inserted": inserted, "replaced": 0, "attempts_restored": 0}

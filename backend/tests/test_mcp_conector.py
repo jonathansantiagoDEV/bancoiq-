@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.database import Base, SessionLocal, engine
 from app import models  # noqa: F401  (registra as tabelas)
 from app.mcp_connector import router
-from app.models import Attempt, LegalText, Question, User
+from app.models import Attempt, BancoUsuario, LegalText, Question, User
 from app.services import auth as auth_svc
 
 
@@ -29,6 +29,9 @@ def main():
     db.add_all([q, outra]); db.commit(); db.refresh(q)
     db.add(Attempt(owner_id=f"user:{u.id}", question_id=q.id,
                    selected_option="B", is_correct=False))
+    # S-091 (auditoria M3): acervo base no MCP so com banco pessoal
+    # ativado, igual ao site; conta nova sem ativar nao le a base.
+    db.add(BancoUsuario(owner_id=f"user:{u.id}", base_ativada=True))
     db.add(LegalText(owner_id="local-dev", key="l9784",
                      url="https://www.planalto.gov.br/leis/l9784.htm",
                      content="Art. 1 texto.\nArt. 53 A Administração deve anular "
