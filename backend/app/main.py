@@ -219,6 +219,21 @@ async def show_errors(request, call_next):
 _origens_cors = sorted({o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()}
                        | {"https://bancoiq.vercel.app", "http://localhost:3000"})
 app.add_middleware(CORSMiddleware, allow_origins=_origens_cors, allow_origin_regex=settings.cors_origin_regex, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+# S-058: cabecalhos de seguranca em TODA resposta da API (o front ja
+# tem os dele, S-052; a API respondia sem nenhum). Registrado depois
+# do CORS = middleware mais externo: vale tambem para preflight e
+# para o 500 do show_errors. setdefault nao sobrescreve rota que ja
+# define o seu (ex.: arquivo de mapa com nosniff/CSP sandbox do SVG).
+# Sem CSP generica aqui: PDF/SVG inline do mapa nao pode quebrar.
+@app.middleware("http")
+async def cabecalhos_seguranca(request, call_next):
+    resposta = await call_next(request)
+    resposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resposta.headers.setdefault("Referrer-Policy", "no-referrer")
+    resposta.headers.setdefault("X-Frame-Options", "DENY")
+    return resposta
+
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 
 @app.get("/health")
