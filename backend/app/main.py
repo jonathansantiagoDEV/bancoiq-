@@ -1878,10 +1878,18 @@ def delete_import(file_id: int, request: Request, aluno: str = Depends(aluno_id)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_apagar")  # S-050, 404 nao queima
     ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=f.id).all()]
     n = _delete_questions(db, ids)
-    try:
-        Path(f.stored_path).unlink(missing_ok=True)
-    except Exception:
-        pass
+    # S-114 (M7): o arquivo fisico e gravado por digest — donos
+    # diferentes com o mesmo conteudo compartilham o caminho. So
+    # apaga do disco se nenhuma outra linha usa o mesmo stored_path,
+    # senao o outro dono perde reprocessar/preview.
+    outros = (db.query(func.count(SourceFile.id))
+              .filter(SourceFile.stored_path == f.stored_path,
+                      SourceFile.id != f.id).scalar() or 0)
+    if not outros:
+        try:
+            Path(f.stored_path).unlink(missing_ok=True)
+        except Exception:
+            pass
     name = f.original_name
     db.delete(f)
     db.commit()

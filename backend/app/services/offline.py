@@ -143,7 +143,10 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     q = (db.query(Question)
          .filter(Question.id == item.get("question_id"),
                  Question.owner_id.in_(_banco.owners_visiveis(db, dono))).first())
-    if q is None:
+    if q is None or q.needs_review or q.arquivada:
+        # S-115 (M11): questao em curadoria/arquivada nao e resolvivel
+        # em tela nenhuma; tentativa nela contaminava estatistica e
+        # revisao. Recusa igual a fora do acervo (fila offline descarta).
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Esta questão não está mais no acervo."}
     # S-024: cota so para tentativa que vai gravar de verdade
@@ -155,7 +158,10 @@ def registrar_resposta(db: Session, dono: str, item: dict,
                           "Suas respostas continuam guardadas neste "
                           "aparelho e sobem depois."}
     timed_out = bool(item.get("timed_out"))
-    correct = None if not q.correct_option else (
+    # S-115 (M11): gabarito nao verificado nao acerta nem erra —
+    # tentativa fica no historico sem contaminar estatistica/revisao
+    # (mesmo tratamento de questao sem gabarito).
+    correct = None if not q.correct_option or not q.answer_verified else (
         letra == q.correct_option and not timed_out)
     quando = _quando(item.get("respondido_em"), agora)
     try:

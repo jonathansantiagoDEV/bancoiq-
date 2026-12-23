@@ -199,6 +199,13 @@ def _agrupar_contextos(escolhidas: list[tuple[Question, str]]
     return saida
 
 
+def _disciplina_efetiva(q: Question) -> str | None:
+    """S-116 (M12): disciplina que manda e a efetiva (prefixo do
+    enunciado via corrigir_disciplina), igual as outras telas."""
+    return curadoria.disciplina_canonica(
+        curadoria.corrigir_disciplina(q.subject, q.topic, q.statement)[0])
+
+
 def _ordenar_pool(questoes: list[Question], respondidas: set[int],
                   rng: random.Random) -> list[Question]:
     """Não respondida antes; dentro do grupo, oficial primeiro. Sorteio
@@ -221,13 +228,19 @@ def montar(db: Session, dono: str, owner_acervo: str,
     # apelidos ("Português" x "Língua Portuguesa") e o agrupamento é
     # pela disciplina canônica — senão as oficiais de Português ficavam
     # fora do simulado. Contexto órfão (instrução sem texto-base) fora.
+    # S-116 (M12): cota pela disciplina efetiva e so gabarito
+    # verificado — antes era pela gravada e gabarito nao
+    # verificado contava na nota.
+    _efetiva = _disciplina_efetiva
+
     pool_bruto = (db.query(Question)
             .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
                     Question.needs_review.isnot(True), Question.arquivada.isnot(True),
-                    Question.correct_option.isnot(None))
+                    Question.correct_option.isnot(None),
+                    Question.answer_verified.is_(True))
             .all())
     pool_filtrado = [q for q in pool_bruto
-            if curadoria.disciplina_canonica(q.subject) in disciplinas
+            if _efetiva(q) in disciplinas
             and not contexto_orfao(q.statement)]
     # Dedupe por enunciado normalizado: a mesma questão pode existir em
     # duas linhas (acervo pessoal + base compartilhada, ids diferentes)
@@ -248,14 +261,14 @@ def montar(db: Session, dono: str, owner_acervo: str,
             enunciados_vistos.add(chave)
         pool.append(q)
     excluidas_orfao = sum(1 for q in pool_bruto
-                          if curadoria.disciplina_canonica(q.subject) in disciplinas
+                          if _efetiva(q) in disciplinas
                           and contexto_orfao(q.statement))
     respondidas = {qid for (qid,) in db.query(Attempt.question_id)
                    .filter(Attempt.owner_id == dono,
                            Attempt.is_correct.isnot(None)).distinct().all()}
     por_disciplina: dict[str, list[Question]] = {d: [] for d in disciplinas}
     for q in pool:
-        por_disciplina[curadoria.disciplina_canonica(q.subject)].append(q)
+        por_disciplina[_efetiva(q)].append(q)
     for d in disciplinas:
         por_disciplina[d] = _ordenar_pool(por_disciplina[d], respondidas, rng)
 
@@ -282,7 +295,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
             for q in resto[:falta]:
                 usadas.add(q.id)
                 selecionadas_bloco.append(q)
-                canonica = curadoria.disciplina_canonica(q.subject)
+                canonica = _efetiva(q)
                 completado[canonica] = completado.get(canonica, 0) + 1
                 detalhe[canonica]["montadas"] += 1
         for q in selecionadas_bloco:
@@ -321,7 +334,7 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
                  ) if contexto else q.statement
     out = {
         "ordem": item.ordem, "id": q.id, "bloco": item.bloco, "peso": item.peso,
-        "subject": curadoria.disciplina_canonica(q.subject),
+        "subject": _disciplina_efetiva(q),
         "topic": curadoria.topico_canonico(q.subject, q.topic),
         "statement": statement, "contexto": contexto,
         "enunciado": enunciado or ("" if contexto else q.statement),
@@ -384,7 +397,7 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
     por_assunto: dict[tuple[str, str], dict] = {}
     erros = []
     for item, q in itens:
-        disciplina = curadoria.disciplina_canonica(q.subject)
+        disciplina = _disciplina_efetiva(q)
         topico = curadoria.topico_canonico(q.subject, q.topic)
         for alvo in (por_disciplina.setdefault(
                 disciplina, {"subject": disciplina, "total": 0, "correct": 0, "bloco": item.bloco}),

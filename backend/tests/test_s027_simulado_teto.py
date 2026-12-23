@@ -36,7 +36,7 @@ def _questoes(aluno, n=3):
         for i in range(n):
             db.add(Question(owner_id=f"aluno:{aluno}",
                             subject="Direito Constitucional",
-                            topic="Fundamentais", correct_option="A",
+                            topic="Fundamentais", correct_option="A", answer_verified=True,  # S-116: simulado so monta gabarito verificado
                             nivel="medio",
                             statement=f"Questao de teste S-027 numero {i}"))
         db.commit()
