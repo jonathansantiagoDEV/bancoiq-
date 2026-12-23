@@ -348,7 +348,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
               <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{blocoEdital(d.disciplina) === "Grupos vulneráveis" ? "Grupos vulneráveis" : rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
-              {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
+              {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
           ))}
         </div>
@@ -646,7 +646,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           {(t.revisao_vencidas > 0 || t.ultima_pratica) &&
             <span className="mt-1 text-xs">
               {t.revisao_vencidas > 0
-                ? <span className="font-bold text-red-600">{t.revisao_vencidas} {plural(t.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>
+                ? <span className="font-bold text-red-700">{t.revisao_vencidas} {plural(t.revisao_vencidas,"revisão vencida","revisões vencidas")}</span>
                 : <span className="font-medium text-slate-600">última prática em {fmtData(t.ultima_pratica)}</span>}
             </span>}
         </span>
@@ -840,7 +840,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
             {detalhe.erros_recentes.length > 0 && (
               <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <Target size={17} strokeWidth={1.75} className="text-red-600" /> Erros recentes
+                  <Target size={17} strokeWidth={1.75} className="text-red-700" /> Erros recentes
                 </div>
                 <ul className="mt-3 divide-y divide-slate-100">
                   {detalhe.erros_recentes.map((e, i) => (
@@ -1320,7 +1320,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
     ) : null;
   const linha = (chave: string, titulo: string, detalhe: string, fn?: () => void) => (
     <li key={chave}>
-      <button onClick={() => fn && ir(fn)} disabled={!fn}
+      <button data-busca-resultado onClick={() => fn && ir(fn)} disabled={!fn}
         title={fn ? undefined : "Este item não tem tela de destino"}
         className="block min-h-[44px] w-full rounded-xl px-2.5 py-2.5 text-left hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale disabled:hover:bg-transparent">
         <span className="block break-words text-sm font-semibold leading-snug text-slate-900">{limparTexto(titulo)}</span>
@@ -1330,6 +1330,19 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
     </li>
   );
 
+  const totalResultados = resultados
+    ? resultados.topicos.length + resultados.leis.length + resultados.questoes.length
+      + resultados.anotacoes.length + resultados.mapas.length : 0;
+  const buscandoVisivel = buscando && !resultados;
+  const semResultado = !buscando && termo.trim().length >= 2 && resultados && totalResultados === 0;
+  const listaAberta = !!(resultados || buscandoVisivel);
+  const estadoBusca = erroBusca && !buscando ? ""
+    : buscando ? (resultados ? "Atualizando resultados…" : "Buscando…")
+    : semResultado ? `Nada encontrado para “${termo.trim()}”.`
+    : resultados && termo.trim().length >= 2
+      ? `${totalResultados} ${totalResultados === 1 ? "resultado" : "resultados"} para “${termo.trim()}”.`
+    : termo.trim().length === 1 ? "Digite pelo menos 2 letras para buscar."
+    : "";
   return (
     <div className="fixed inset-0 z-[70] bg-slate-900/50 p-3 sm:p-6" onClick={fechar}>
       <div role="dialog" aria-modal="true" aria-label="Busca global"
@@ -1339,6 +1352,10 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
           <Search size={17} strokeWidth={1.75} className="shrink-0 text-slate-400" aria-hidden />
           <input ref={inputRef} value={termo} type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
+            role="combobox" aria-autocomplete="list" aria-expanded={listaAberta}
+            aria-controls="busca-global-resultados" aria-describedby="busca-global-estado"
+            onKeyDown={(e) => { if (e.key === "ArrowDown") { const primeiro = document.querySelector<HTMLButtonElement>("#busca-global-resultados [data-busca-resultado]:not(:disabled)");
+              if (primeiro) { e.preventDefault(); primeiro.focus(); } } }}
             onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
             placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
             className="min-w-0 flex-1 py-3 text-base outline-none" />
@@ -1347,18 +1364,13 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
             <X size={17} strokeWidth={1.75} />
           </button>
         </div>
-        {buscando && !resultados && <p role="status" className="mt-3 text-sm text-slate-500">Buscando…</p>}
+        <p id="busca-global-estado" role="status" aria-live="polite"
+          className={estadoBusca && !(buscando && resultados) ? "mt-3 text-sm text-slate-500" : "sr-only"}>{estadoBusca}</p>
         {erroBusca && !buscando && <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-6 text-red-900">
           <span className="min-w-0 flex-1 basis-52">{erroBusca}</span>
           <button onClick={() => { setErroBusca(""); setTentativaBusca(t => t + 1); }}
             className="inline-flex h-11 shrink-0 items-center rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700">Tentar de novo</button></div>}
-        {!buscando && termo.trim().length >= 2 && resultados &&
-          !resultados.questoes.length && !resultados.anotacoes.length &&
-          !resultados.mapas.length && !resultados.leis.length &&
-          !resultados.topicos.length &&
-          <p className="mt-4 text-sm text-slate-600">
-            Nada encontrado para “{termo.trim()}”.
-          </p>}
+        <div id="busca-global-resultados" role="region" aria-label="Resultados da busca">
         {resultados && <>
           {secao("Tópicos", resultados.topicos, (t: TopicoScore) =>
             linha(`t-${t.disciplina}-${t.topico}`, rotuloTopico(t),
@@ -1380,6 +1392,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
           {secao("Mapas mentais", resultados.mapas, (m: any) =>
             linha(`m-${m.id}`, limparTexto(m.titulo) || "Mapa mental", rotuloDisciplina(m.disciplina || ""), () => acoes.onMapas()))}
         </>}
+        </div>
         <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs leading-5 text-slate-500">
           <span className="inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden /> Atalho: Ctrl+K em qualquer tela.</span>
           <span className="inline-flex items-center gap-1.5"><ListChecks size={14} aria-hidden /> Questão abre no gabarito comentado.</span>

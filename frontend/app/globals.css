@@ -2638,3 +2638,85 @@ html[data-lei-tela-inteira="1"] .lei-leitura{position:fixed;inset:0;z-index:35;
 html[data-lei-tela-inteira="1"] .lei-leitura>div{height:100dvh!important;
   max-height:100dvh!important;padding-bottom:104px;box-sizing:border-box}
 html[data-lei-tela-inteira="1"] .barra-rodape{z-index:45!important;transition-property:transform,left,right,background-color,border-color!important}
+
+/* ===== Ciclo 17 (mengao): switch alvo 44 + contraste AA cirurgico =====
+   Switch: alvo real 52x44 (antes 44x24, curto p/ toque); trilho
+   visual segue proporcional 44x24 com bolinha 18, centrado via
+   padding 10px vertical/4px horizontal + background-clip no
+   conteudo (estrutura A: fundo do botao e o trilho) ou trilho-span
+   recuado 4px (estrutura B: luz azul/recolhimento). Switch-linha
+   w-full do cronometro ja tem min-h-11: intocado. */
+button[role="switch"]:not(.w-full){width:52px!important;height:44px!important;
+  min-width:52px!important;min-height:44px!important;flex:none;
+  padding:10px 4px!important;border-radius:999px;box-sizing:border-box;
+  background-clip:content-box;-webkit-background-clip:content-box;}
+button[role="switch"]:not(.w-full)>span:first-child:not(:last-child){
+  left:4px!important;right:4px!important;top:50%!important;height:24px!important;
+  transform:translateY(-50%)!important;}
+button[role="switch"]:not(.w-full)>span:last-child{
+  width:18px!important;height:18px!important;left:7px!important;top:50%!important;
+  transform:translateY(-50%)!important;}
+button[role="switch"]:not(.w-full)[aria-checked="true"]>span:last-child{
+  left:27px!important;}
+/* Contraste >=4.5:1 medido (branco sobre a cor):
+   ambar-500 2.15 / ambar-600 3.19 -> ambar-700 #b45309 = 5.02;
+   emerald-500 2.54 / emerald-600 3.77 -> emerald-700 #047857 = 5.48
+   (regra antiga so cobria button/a; selo/badge em span escapava).
+   So onde ha texto branco: barra de progresso sem texto intocada. */
+.bg-amber-500.text-white,.bg-amber-600.text-white{background-color:#b45309;}
+.bg-amber-500.text-white:hover,.bg-amber-600.text-white:hover,
+.bg-amber-700.text-white:hover{background-color:#92400e;}
+.bg-emerald-500.text-white,.bg-emerald-600.text-white{background-color:#047857;}
+.bg-emerald-500.text-white:hover,.bg-emerald-600.text-white:hover{
+  background-color:#065f46;}
+/* texto verde/ amarelo claro no tema claro (emerald-600 3.77,
+   yellow-500 ~1.9 sobre branco); no escuro seguem os tons claros. */
+html:not(.dark) .text-emerald-500,html:not(.dark) .text-emerald-600{
+  color:#047857;}
+html:not(.dark) .text-yellow-500{color:#a16207;}
+html.dark .text-emerald-500{color:#34d399;}
+html.dark .text-yellow-500{color:#facc15;}
+/* Temas de cor: primario verde #059669 (3.77) e ambar #d97706 (3.19)
+   com texto branco / como texto no claro nao passavam. Escurece so
+   o uso com texto (78% do primario: pior caso ambar 4.94 c/ branco,
+   4.76 sobre o fundo suave); trilho do switch e barras intocados.
+   Hover escuro antigo #8b5cf6 c/ branco = 4.23 -> forte a 88%. */
+.bg-blue-600.text-white{
+  background-color:color-mix(in srgb,var(--primario,#7c3aed) 78%,#000)!important;}
+html:not(.dark) .text-blue-600{
+  color:color-mix(in srgb,var(--primario,#7c3aed) 78%,#000)!important;}
+html.dark .bg-blue-600.text-white.hover\:bg-blue-700:hover{
+  background-color:color-mix(in srgb,var(--primario-forte,#6d28d9) 88%,#000)!important;}
+/* Cronometro: bolinha/paleta verde-laranja-ciano c/ texto branco
+   ficava 3.56-3.77 no topo do gradiente; veu interno de 25% preto
+   leva o pior caso (laranja) a 5.79 sem trocar a cor escolhida nem
+   o arrasto. Anel e sombra externa repostos (box-shadow unico). */
+.cronometro-circulo,button[data-cronometro-flutuante]{
+  box-shadow:inset 0 0 0 999px rgba(0,0,0,.25),
+    0 0 0 1px rgba(196,181,253,.55),0 8px 22px rgba(15,23,42,.35)!important;}
+/* Painel da bola: chip de fase emerald-500/85 e violet-500 c/ branco
+   (2.7-4.23) viram tons solidos AA; botao ambar translucido ganha
+   fundo ambar-900 translucido (hover antigo caia a 4.43 no laranja). */
+[data-cronometro-painel] .bg-emerald-500\/85{background-color:#047857;}
+[data-cronometro-painel] .bg-emerald-400\/80{background-color:#34d399;}
+[data-cronometro-painel] .bg-violet-500.text-white{background-color:#6d28d9;}
+[data-cronometro-painel] .bg-violet-600.text-white:hover{background-color:#6d28d9;}
+[data-cronometro-painel] button.bg-amber-500\/25{
+  background-color:rgba(120,53,15,.5);}
+[data-cronometro-painel] button.bg-amber-500\/25:hover{
+  background-color:rgba(120,53,15,.68);}
+html:not(.dark) .bg-blue-600.text-white.hover\:bg-blue-700:hover{
+  background-color:var(--primario-forte,#6d28d9)!important;}
+html:not(.dark) .hover\:text-blue-600:hover{
+  color:color-mix(in srgb,var(--primario,#7c3aed) 78%,#000)!important;}
+/* trilho desligado do switch: slate-300 sobre branco = 1.48 (some);
+   slate-500 = 4.76 e a bolinha branca segue visivel sobre ele. */
+button[role="switch"]:not(.w-full).bg-slate-300,
+button[role="switch"]:not(.w-full)>span.bg-slate-300{
+  background-color:#64748b;}
+/* hover violet-500 c/ branco = 4.23 (Landing/cronometro): escurece */
+.bg-violet-600.text-white:hover{background-color:#6d28d9;}
+/* titulo em gradiente da Landing no claro: violet-400/fuchsia-300
+   sobre fundo claro ~2-3:1 -> violet-700/fuchsia-700 (>=5.9:1) */
+html:not(.dark) .landing .bg-gradient-to-r.bg-clip-text{
+  background-image:linear-gradient(to right,#6d28d9,#a21caf);}

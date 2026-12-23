@@ -456,7 +456,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 <span className="shrink-0 tabular-nums text-slate-500">{d.respondidas}/{d.total}</span></div>
                 <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-violet-600" style={{width:`${d.total?d.respondidas/d.total*100:0}%`,minWidth:d.respondidas>0?5:0}}/></div></li>)}</ul>
-          : <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.concurso?.materias?.length && !p.concurso?.preset) ? "Nenhuma matéria do seu edital tem questões no acervo ainda. Importe um PDF ou abra Resolver." : "Acervo vazio. Importe um PDF ou abra Resolver."}</p>}
+          : <p className="mt-1.5 text-sm leading-6 text-slate-600">{(p.concurso?.materias?.length && !p.concurso?.preset) ? "Nenhuma matéria do seu edital tem questões no acervo ainda. Importe um PDF ou abra Questões." : "Acervo vazio. Importe um PDF ou abra Questões."}</p>}
         <p className="mt-2.5 text-xs font-medium text-slate-600">{p.disciplinasCockpit===null ? "Conferindo o total do acervo…" : `${fmtNum(porDisciplina.reduce((n,d)=>n+d.total,0))} ${plural(porDisciplina.reduce((n,d)=>n+d.total,0),"questão","questões")} ${(p.concurso?.materias?.length && !p.concurso?.preset) ? "nas matérias do seu edital" : "no acervo"} · mesma fonte de Disciplinas.`}</p></div>
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Tempo que resta</div>
         <ul className="mt-2.5 space-y-2 text-sm leading-6 text-slate-700">
@@ -648,7 +648,7 @@ function Planejamento(p:Props & {dias:number}){
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
-          <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Resolver questões</button>
+          <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Questões</button>
           <button onClick={()=>p.ir("sessoes")} className="min-h-[44px] rounded-full border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Ver sessões</button>
         </div>
       </div>
@@ -790,7 +790,7 @@ function Sessoes(p:Props & {acerto:number|null}){
       <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Inicie o cronômetro ou responda questões: esta tela passa a mostrar hoje, últimos 7 e 30 dias, dias seguidos, ritmo por questão e o gráfico de acertos e erros — só com dado real. Seu acervo já tem {p.questions.length} {plural(p.questions.length,"questão","questões")} esperando.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <button onClick={botaoTimer.acao} className="min-h-[44px] rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{botaoTimer.rotulo}</button>
-        <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Resolver questões</button>
+        <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Questões</button>
       </div></div>
     : <>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -1228,6 +1228,22 @@ function Flashcards(p:Props){
     } else {
       setMsg(`Volta em ${rotuloIntervalo(dias)}. Restam ${resto.length} na fila.`);
     } };
+  useEffect(()=>{ // Esc: cancela exclusão > fecha editor/importar > sai da sessão
+    if(!confirmandoExcluir && !form && !estudando) return;
+    const aoEsc=(e:KeyboardEvent)=>{
+      if(e.key!=="Escape") return;
+      // Outro diálogo por cima (conta, busca, cronômetro) trata o Esc dele.
+      const alvo=e.target as HTMLElement|null;
+      if(alvo?.closest("[aria-modal='true']") && !form) return;
+      e.preventDefault();
+      if(confirmandoExcluir) setConfirmandoExcluir(null);
+      else if(form){ setForm(""); setEditando(null); }
+      else if(estudando){ setEstudando(false); setVirado(false);
+        setMsg("Sessão pausada: as avaliações já feitas ficaram salvas e os cartões restantes voltam na próxima sessão."); }
+    };
+    window.addEventListener("keydown",aoEsc);
+    return ()=>window.removeEventListener("keydown",aoEsc);
+  },[confirmandoExcluir,form,estudando]);
   useEffect(()=>{ // teclado igual ao Anki: espaço mostra, 1-4 avalia
     if(!estudando) return;
     const aoTeclar=(e:KeyboardEvent)=>{
@@ -1747,7 +1763,7 @@ function Vespera(p:Props & {dias:number}){
           ? <button onClick={()=>p.revisarQuestoes(p.history!.error_ids,"Revisão de véspera — seus erros")}
               className="mt-4 rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
               {aberta||passou?"Revisar meus erros agora":`Pré-visualizar meus ${erros} ${plural(erros,"erro","erros")}`}</button>
-          : <p className="mt-4 text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — a lista de véspera nasce dos seus erros. <button onClick={()=>p.ir("resolver")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Resolver questões</button> para alimentá-la.</p>}
+          : <p className="mt-4 text-sm leading-6 text-slate-600">Nenhum erro registrado ainda — a lista de véspera nasce dos seus erros. <button onClick={()=>p.ir("resolver")} className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Questões</button> para alimentá-la.</p>}
       </div>
       <div className={card}>
         <div className="font-bold text-slate-900">Quando abrir</div>

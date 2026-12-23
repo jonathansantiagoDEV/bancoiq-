@@ -1529,10 +1529,18 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
          onClick={()=>setBarraRecolhida(false)}
          className="barra-rodape fixed bottom-0 right-0 z-30 block border-t border-slate-200 bg-white/95 text-slate-900 backdrop-blur transition-all duration-500 dark:border-white/15 dark:bg-[#1b1433]/95 dark:text-white"
          style={{ paddingBottom: "env(safe-area-inset-bottom)", ["--sidebar-w" as string]: `${larguraSidebar}px`, ["--cron-cor" as string]: corEscolhida,
-           transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 12px))" : "none" }}>
+           transform: recolherEfetivo && barraRecolhida ? "translateY(calc(100% - 44px))" : "none" }}>
+      {/* Recolhida, sobra uma faixa de 44px: alvo de toque cheio para
+          expandir, cobrindo os controles (nada de pausar sem querer). */}
       {recolherEfetivo && barraRecolhida &&
-        <div className="mx-auto -mt-0 h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>}
-      <div className="flex h-full items-center gap-3 px-3 py-2 lg:gap-5 lg:px-5 min-[1400px]:gap-6 min-[1400px]:px-6">
+        <button type="button" aria-label="Expandir barra do cronômetro" aria-expanded={false}
+          onClick={(e) => { e.stopPropagation(); const barra = e.currentTarget.parentElement;
+            const teclado = e.detail === 0; setBarraRecolhida(false);
+            if (teclado) requestAnimationFrame(() => barra?.querySelector<HTMLElement>("select")?.focus({ preventScroll: true })); }}
+          className="absolute inset-x-0 top-0 z-10 grid h-11 w-full place-items-center bg-white/95 dark:bg-[#1b1433]/95">
+          <span className="h-1.5 w-16 rounded-full bg-violet-400/70" aria-hidden/>
+        </button>}
+      <div className={`flex h-full items-center gap-3 px-3 py-2 lg:gap-5 lg:px-5 min-[1400px]:gap-6 min-[1400px]:px-6 ${recolherEfetivo && barraRecolhida ? "pointer-events-none" : ""}`}>
         <div className="min-w-0">
           <div className="sr-only">
             Para estudar

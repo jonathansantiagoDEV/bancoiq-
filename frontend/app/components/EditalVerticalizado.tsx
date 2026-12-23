@@ -7,6 +7,7 @@ type Props = {
   api: string;
   logado: boolean;
   concurso: Concurso | null;
+  carregando?: boolean;
   authHeaders: () => Record<string, string>;
   onSalvar: (c: Concurso) => Promise<void>;
   onManual: () => void;
@@ -24,6 +25,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
   const [texto, setTexto] = useState("");
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [mapeando, setMapeando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [avisos, setAvisos] = useState<string[]>([]);
   const [previa, setPrevia] = useState<null | {
@@ -65,7 +67,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
   };
 
   const confirmar = async () => {
-    if (!previa) return;
+    if (!previa || salvando) return;
     const blocos: BlocoEdital[] = previa.blocos.map((b) => ({
       nome: b.nome.trim() || "Edital",
       materias: b.materias.map((m) => ({
@@ -78,6 +80,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
       setErro("Informe o nome do concurso e deixe pelo menos uma matéria revisada."); return;
     }
     const horas = Number(String(previa.horasDia).replace(",", "."));
+    setSalvando(true);
     try {
       await onSalvar({
         nome: previa.nome.trim(), cargo: previa.cargo.trim(), banca: previa.banca.trim(),
@@ -87,7 +90,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não consegui salvar agora. Sua prévia continua aqui.");
       return;
-    }
+    } finally { setSalvando(false); }
     setPrevia(null); setTexto(""); setArquivo(null); setAvisos([]);
   };
 
@@ -118,7 +121,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
     </p>
     {erro && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900">{erro}</p>}
     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-      <button type="button" disabled={mapeando || !logado} onClick={mapear}
+      <button type="button" disabled={mapeando || !logado} aria-busy={mapeando} onClick={mapear}
         className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-50">
         <Sparkles size={17} strokeWidth={1.8} /> {mapeando ? "Mapeando seu edital…" : "Mapear com IA"}
       </button>
@@ -177,10 +180,10 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
         onClick={() => setPrevia({ ...previa, blocos: [...previa.blocos, { nome: "", materias: [{ nome: "", topicos: "" }] }] })}>
         <Plus size={16} strokeWidth={1.8} /> Adicionar bloco</button>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={confirmar}
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800">
-          <BookOpenCheck size={17} strokeWidth={1.8} /> Confirmar e salvar na minha conta</button>
-        <button type="button" onClick={() => setPrevia(null)}
+        <button type="button" onClick={confirmar} disabled={salvando} aria-busy={salvando}
+          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-wait disabled:opacity-60">
+          <BookOpenCheck size={17} strokeWidth={1.8} /> {salvando ? "Salvando seu edital…" : "Confirmar e salvar na minha conta"}</button>
+        <button type="button" disabled={salvando} onClick={() => setPrevia(null)}
           className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700">
           Descartar prévia</button>
       </div>
@@ -191,7 +194,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
 /** Tela Edital verticalizado: árvore da conta (blocos > matérias >
  *  tópicos). Conta antiga só com matérias mostra as matérias dela,
  *  sem inventar tópico; conta sem cadastro é chamada a importar. */
-export function TelaEditalVerticalizado({ concurso, irImportar, onManual }: Props) {
+export function TelaEditalVerticalizado({ concurso, carregando, irImportar, onManual }: Props) {
   const blocos = blocosDoConcurso(concurso);
   const materias = materiasDoConcurso(concurso);
   return <div className="space-y-4">
@@ -201,7 +204,13 @@ export function TelaEditalVerticalizado({ concurso, irImportar, onManual }: Prop
         {concurso?.nome ? `${concurso.nome}${concurso.cargo ? ` · ${concurso.cargo}` : ""}` : "Matérias e tópicos mapeados do edital da sua conta."}
       </p>
     </div>
-    {blocos.length > 0 ? blocos.map((bloco) => <section key={bloco.nome} className={card} aria-label={bloco.nome}>
+    {carregando && blocos.length === 0 && materias.length === 0
+    ? <section className={card} role="status" aria-label="carregando seu edital">
+        <p className="text-sm font-semibold text-slate-700">Carregando seu edital…</p>
+        <p className="mt-1 text-sm leading-6 text-slate-500">Conferindo o concurso salvo na sua conta antes de mostrar as matérias.</p>
+        <div className="mt-4 space-y-2" aria-hidden="true">{[0,1,2].map((i) => <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-100" />)}</div>
+      </section>
+    : blocos.length > 0 ? blocos.map((bloco) => <section key={bloco.nome} className={card} aria-label={bloco.nome}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <h2 className="flex min-w-0 items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900"><Layers size={18} strokeWidth={1.8} className="shrink-0 text-violet-700" /> <span className="break-words">{bloco.nome}</span></h2>
         <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800">{bloco.materias.length} {bloco.materias.length === 1 ? "matéria" : "matérias"} · {bloco.materias.reduce((s, m) => s + m.topicos.length, 0)} tópicos</span>

@@ -356,6 +356,8 @@ export default function Home() {
  const [revealedGab,setRevealedGab] = useState<Set<number>>(new Set());
  const [mostrarSenha,setMostrarSenha] = useState(false);
  const [acervoBusca,setAcervoBusca] = useState("");
+ const [atualizandoAcervo,setAtualizandoAcervo] = useState(false);
+ const [msgAtualizarAcervo,setMsgAtualizarAcervo] = useState("");
  const [acervoPagina,setAcervoPagina] = useState(1);
  const [confirmClear,setConfirmClear] = useState(false);
  const [answersMap,setAnswersMap] = useState<Record<number,string|null>>({});
@@ -440,6 +442,12 @@ export default function Home() {
  const [tema,setTemaState] = useState<Tema>("automatico");
  const [prefsAparencia,setPrefsAparencia] = useState<PrefsAparencia>(PREFS_APARENCIA_PADRAO);
  const [contaSecao,setContaSecao] = useState<"perfil"|"acesso"|"armazenamento"|"aparencia"|"configuracoes">("perfil");
+ // Retorno de foco: fechar Perfil/Configurações devolve o foco a quem
+ // abriu (avatar/engrenagem), em vez de cair no corpo da página.
+ const retornoFocoContaRef = useRef<HTMLElement|null>(null);
+ const fecharConta = () => { setAuthModal(false);
+   const alvo=retornoFocoContaRef.current; retornoFocoContaRef.current=null;
+   if(alvo && document.contains(alvo)) window.setTimeout(()=>alvo.focus({preventScroll:true}),0); };
  // Conector MCP (v17.21p): chaves da conta p/ outras IAs. A chave completa
  // só aparece na resposta da geração; aqui guardamos só p/ copiar na hora.
  const [mcpChaves,setMcpChaves] = useState<any[]>([]);
@@ -749,7 +757,7 @@ export default function Home() {
    if(d){ setApiQuestions(d); limparErroRede("questoes"); } else marcarErroRede("questoes","Não consegui carregar as questões do servidor — a lista pode estar incompleta ou vazia por falha de conexão, não porque seu banco esteja vazio.");
    setLoaded(true); },[authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual]);
  const loadSources = useCallback(async(forcar=false)=>{ const d=await buscarCache(`s:${authToken||"v"}`,comAluno(`${API}/imports`),authToken?{Authorization:`Bearer ${authToken}`}:{},30000,forcar);
-   if(d){ setSources(d); limparErroRede("acervo"); } else marcarErroRede("acervo","Não consegui carregar os arquivos do acervo — se a lista aparecer vazia, é falha de conexão, não arquivo apagado."); },[authToken,buscarCache,limparErroRede,marcarErroRede]);
+   if(d){ setSources(d); limparErroRede("acervo"); } else marcarErroRede("acervo","Não consegui carregar os arquivos do acervo — se a lista aparecer vazia, é falha de conexão, não arquivo apagado."); return d; },[authToken,buscarCache,limparErroRede,marcarErroRede]);
  const loadBanco = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/banco/status`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}});
    if(r.ok){ setBancoStatus(await r.json()); limparErroRede("banco"); } else marcarErroRede("banco","Não consegui conferir o estado do acervo base no servidor."); }
    catch{ marcarErroRede("banco","Sem conexão para conferir o estado do acervo base."); } },[authToken,limparErroRede,marcarErroRede]);
@@ -1183,7 +1191,7 @@ export default function Home() {
      .catch(()=>window.alert("Sem conexão. Tente abrir o link de novo."))
      .finally(()=>{ try{ const u=new URL(window.location.href); u.searchParams.delete("redefinir"); window.history.replaceState(null,"",u.toString()); }catch{} });
  },[]);
- useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setAuthModal(false); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
+ useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") fecharConta(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto) fecharConcurso(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,concursoForm,donoOffline,concurso]); // eslint-disable-line
  useEffect(()=>{ if(!visitanteEscolha && claimCount===null && !confirmEnd && !confirmVoltar && !confirmClear) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(visitanteEscolha) setVisitanteEscolha(null); else if(confirmClear) setConfirmClear(false); else if(confirmVoltar){ setConfirmVoltar(false); if(phase==="answering") setPaused(false); } else if(confirmEnd) setConfirmEnd(false); else if(claimCount!==null) setClaimCount(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[visitanteEscolha,claimCount,confirmEnd,confirmVoltar,confirmClear,phase]);
@@ -1582,7 +1590,7 @@ export default function Home() {
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
  };
- const abrirConta = (mode:"entrar"|"criar") => { setAuthMode(mode); setAuthErro(""); setContaMsg(""); setContaSecao("perfil"); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
+ const abrirConta = (mode:"entrar"|"criar") => { const ativo=document.activeElement; retornoFocoContaRef.current=ativo instanceof HTMLElement && ativo!==document.body ? ativo : null; setAuthMode(mode); setAuthErro(""); setContaMsg(""); setContaSecao("perfil"); setNomeConta(usuario?.nome||""); setAuthModal(true); aquecerBackend(); loadStats(); };
  const abrirConfiguracoes = () => { abrirConta("entrar"); setContaSecao("configuracoes"); };
  const salvarNomeConta = async () => {
    if(!authToken || salvandoNome) return;
@@ -1776,7 +1784,7 @@ export default function Home() {
    <span className="flex min-w-0 flex-1 basis-56 items-center gap-2"><Database size={16} className="shrink-0"/><span className="min-w-0"><b>Banco zerado.</b> Adicione o acervo base grátis ou importe seu material.</span></span>
    <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar grátis"}</button>
  </div>;
- const propsEdital = { api:API, logado:!!usuario, concurso, authHeaders:()=>authHeaders(),
+ const propsEdital = { api:API, logado:!!usuario, concurso, carregando:!authChecked || (!!usuario && concursoResolvidoPara!==usuario.id), authHeaders:()=>authHeaders(),
    onSalvar:(c:Concurso)=>salvarConcurso(c,true), onManual:abrirConcurso,
    irImportar:()=>{setView("importar"); rolarParaTopo({top:0});} };
  const uploadCard = <div className={card}>
@@ -1883,10 +1891,10 @@ export default function Home() {
    </div>
   </div>);
  const modalConta = (
-  <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={()=>setAuthModal(false)}>
+  <div className={`${usuario?"bg-black/60 backdrop-blur-sm":"entrada-fundo"} fixed inset-0 z-50 grid place-items-center overflow-y-auto p-3 sm:p-4`} onClick={fecharConta}>
    <div role="dialog" aria-modal="true" aria-label={!usuario&&contaSecao==="configuracoes"?"Configurações: entre ou crie sua conta":"Minha conta"} className={`entrada-cartao relative max-h-[94dvh] w-full overflow-hidden rounded-2xl shadow-2xl ${usuario?"sem-barra-rolagem max-w-4xl":"max-w-md overflow-y-auto overscroll-contain p-4 sm:p-5"}`} onClick={e=>e.stopPropagation()}>
     {!usuario && <>
-     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
+     <button onClick={fecharConta} aria-label="Fechar" className="sticky top-1 z-20 float-right -mb-11 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200"><X size={18}/></button>
      <div className="relative mb-2 text-center">
      <div className="mx-auto grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></div>
      <div className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-900">Editalize</div>
@@ -1894,15 +1902,19 @@ export default function Home() {
      <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">Visitante: progresso só neste navegador. Com conta, acompanha você em qualquer aparelho.</p>
      </div></>}
     {usuario ? <div className="flex max-h-[94dvh] min-h-0 flex-col text-left sm:grid sm:grid-cols-[216px_minmax(0,1fr)]">
-     <button onClick={()=>setAuthModal(false)} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={18}/></button>
+     <button onClick={fecharConta} aria-label="Fechar" className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition hover:bg-slate-200"><X size={18}/></button>
      {/* menu interno da conta */}
      <aside aria-label="Sua conta" className="shrink-0 border-b border-slate-200 p-4 pb-3 pr-16 sm:border-b-0 sm:border-r sm:p-5 sm:pr-5">
       <div className="flex items-center gap-3">
        <div className="relative shrink-0">
         <div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full bg-blue-600 text-lg font-extrabold text-white ring-2 ring-violet-300/50" aria-hidden>{usuario.foto ? <img src={usuario.foto} alt="Foto de perfil" className="h-full w-full object-cover"/> : inicialConta}</div>
-        <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200">
-         <Camera size={14}/>
-        </span>
+        <label role="button" tabIndex={enviandoFoto?-1:0} aria-disabled={enviandoFoto||undefined}
+         aria-label={usuario.foto?"Trocar foto de perfil":"Adicionar foto de perfil"} title={usuario.foto?"Trocar foto":"Adicionar foto"}
+         onKeyDown={e=>{ if(!enviandoFoto&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); e.currentTarget.click(); } }}
+         className={`absolute -bottom-2 -right-2 grid h-11 w-11 cursor-pointer place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+         <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200"><Camera size={14}/></span>
+         <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
+        </label>
        </div>
        <div className="min-w-0">
         <div className="line-clamp-2 break-words text-sm font-extrabold capitalize leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
@@ -1911,10 +1923,10 @@ export default function Home() {
        </div>
       </div>
       <nav aria-label="Seções da conta" className="perfil-abas mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
-       {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette]] as const).map(([id,label,Icon])=>
+       {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Armazenamento",HardDrive],["aparencia","Aparência",Palette],["configuracoes","Configurações",Settings]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
-         className={`menu-item flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${contaSecao===id?"ativo":""}`}>
-         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome perfil-aba-rotulo max-w-full text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
+         className={`menu-item flex min-w-0 items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${id==="configuracoes"?"col-span-4 min-h-[44px] flex-row sm:col-span-1":"min-h-[52px] flex-col"} ${contaSecao===id?"ativo":""}`}>
+         <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span style={id==="configuracoes"?{fontSize:13}:undefined} className="menu-nome perfil-aba-rotulo max-w-full text-[10px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>
      </aside>
@@ -2172,8 +2184,8 @@ export default function Home() {
      {contaSecao==="configuracoes" && <div role="status" className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-left text-[13px] font-medium leading-5 text-violet-900 ring-1 ring-violet-200">As configurações do site e o conector para IA ficam dentro da sua conta. Entre ou crie uma conta grátis para abrir essa tela.</div>}
      
      <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrar ou criar conta">
-      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
-      <button onClick={()=>{setAuthMode("criar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="criar"} className={`entrada-aba border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
+      <button onClick={()=>{setAuthMode("entrar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="entrar"} className={`entrada-aba min-h-[44px] border px-3 py-2.5 text-sm font-semibold ${authMode==="entrar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Entrar</button>
+      <button onClick={()=>{setAuthMode("criar");setAuthErro("");setGoogleVinculo("");}} aria-pressed={authMode==="criar"} className={`entrada-aba min-h-[44px] border px-3 py-2.5 text-sm font-semibold ${authMode==="criar"?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-700 hover:bg-slate-50"}`}>Criar conta</button>
      </div>
      {GOOGLE_ATIVO && <button type="button" onClick={entrarComGoogle} className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50">
        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.8-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
@@ -2214,7 +2226,7 @@ export default function Home() {
         </div>}
       </div>}
       {authErro && <p id="auth-erro" role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : "Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="w-full rounded-full bg-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : authMode==="criar"?"Criando conta…":"Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
      </form>
      
      <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
@@ -2345,7 +2357,7 @@ export default function Home() {
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
       return <div className="saudacao-hoje flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
-       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão, sem confirmação oficial da banca)</> : ""}</span>
+       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão, sem confirmação oficial da banca)</> : ""}</span>
       </div>; })()}
     {!concurso && bancoZerado
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
@@ -2568,7 +2580,8 @@ export default function Home() {
     {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei} onLeiAberta={setLeiAbertaTitulo}/>}
     {acervoTab==="arquivos" && <>
     <Curadoria api={API} authToken={authToken} onChange={()=>{loadQuestions();loadSources();loadStats();}}/>
-    <div className={card}><div className="flex items-center justify-between"><div className="font-bold">Arquivos importados</div><button onClick={()=>loadSources(true)} className="flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600"><RefreshCw size={14}/> Atualizar</button></div>
+    <div className={card}><div className="flex flex-wrap items-center justify-between gap-2"><div className="font-bold">Arquivos importados</div><button disabled={atualizandoAcervo} aria-busy={atualizandoAcervo} onClick={async()=>{ if(atualizandoAcervo) return; setAtualizandoAcervo(true); setMsgAtualizarAcervo("Atualizando o acervo…"); const d=await loadSources(true); setAtualizandoAcervo(false); setMsgAtualizarAcervo(Array.isArray(d)?`Acervo atualizado às ${new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}: ${plural(d.length,"arquivo","arquivos")}.`:"Não consegui atualizar agora — a lista abaixo continua como estava."); }} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-wait disabled:opacity-60"><RefreshCw size={15} className={atualizandoAcervo?"animate-spin":""}/> {atualizandoAcervo?"Atualizando…":"Atualizar"}</button></div>
+     {msgAtualizarAcervo && <p role="status" aria-live="polite" className="mt-1 text-xs font-medium text-slate-500">{msgAtualizarAcervo}</p>}
      {sources.length===0?<p className="mt-3 text-sm text-slate-500">{!loaded?"Conferindo o acervo…":apiQuestions.length?`Acervo com ${plural(apiQuestions.length,"questão","questões")} carregado.`:"Nenhum arquivo ainda. Vá em Importar."}</p>:<div className="mt-4 divide-y divide-slate-100">{sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 flex-1 basis-56"><div className="break-words text-sm font-semibold text-slate-800" title={s.original_name}>{nomeAmigavel(s.original_name)}</div><div className="text-xs leading-5 text-slate-500">{plural(s.questions,"questão","questões")}{(s.without_answer??0)>0&&<span className="font-semibold text-amber-700"> · {plural(s.without_answer??0,"sem gabarito","sem gabarito")}</span>}{(s.with_problems??0)>0&&<span className="font-semibold text-amber-700"> · {plural(s.with_problems??0,"com problema","com problema")}</span>} · {statusAmigavel(s.status)}</div><div className="mt-1 flex flex-wrap items-center gap-2"><SeloOrigem questao={s}/>{s.cargo&&<span className="text-xs text-slate-500">{s.cargo}</span>}</div></div>
        <div className="flex flex-wrap items-center gap-2">{s.questions>0&&<button onClick={()=>answerFile(s.id)} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Play size={14}/>Responder este arquivo</button>}{usuario&&<button disabled={busyId===s.id} onClick={()=>reparse(s.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">{busyId===s.id?"Processando…":"Reprocessar questões"}</button>}
           {usuario&&(s.without_answer??0)>0&&<button disabled={busyId===s.id} onClick={()=>setConfirmDel({id:s.id,kind:"noanswer"})} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40">Excluir sem gabarito</button>}
@@ -2750,12 +2763,12 @@ export default function Home() {
    </div>
   </div>);})()}
   {menuMais && <div ref={fundoMaisRef} className="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" onClick={()=>fecharMenuMais()}>
-   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} ref={folhaMaisRef} style={{transform:`translate3d(0,${deslocMais.current}px,0)`,willChange:"transform",backfaceVisibility:"hidden",maxHeight:"68dvh",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-6 pt-2" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
+   <div role="dialog" aria-modal="true" aria-label="Mais opções do menu" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} ref={folhaMaisRef} style={{transform:`translate3d(0,${deslocMais.current}px,0)`,willChange:"transform",backfaceVisibility:"hidden",maxHeight:"68dvh",maxWidth:"none",width:"100%"}} className="absolute inset-x-0 bottom-0 flex w-full touch-none select-none flex-col overflow-hidden rounded-t-2xl bg-white px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2" onClickCapture={e=>{if(arrastouMais.current){arrastouMais.current=false;e.preventDefault();e.stopPropagation();}}} onClick={e=>e.stopPropagation()}>
     <div role="button" tabIndex={0} aria-expanded={expandidoMais} aria-label="Arrastar para baixo para fechar o menu Mais" title="Arraste para baixo para fechar" onPointerDown={iniciarArrastoMais} onPointerMove={moverArrastoMais} onPointerUp={soltarArrastoMais} onPointerCancel={soltarArrastoMais} onKeyDown={e=>{if(e.key==="ArrowUp"){e.preventDefault();setExpandidoMais(true);}else if(e.key==="ArrowDown"){e.preventDefault();fecharMenuMais();}else if(e.key==="Enter"||e.key===" "){e.preventDefault();setExpandidoMais(v=>!v);}}} className="relative mb-2 flex h-11 shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing">
      <div className="h-1.5 w-12 rounded-full bg-slate-200"/>
      <button autoFocus onPointerDown={e=>e.stopPropagation()} onClick={()=>fecharMenuMais()} aria-label="Fechar menu Mais" style={{minHeight:44,minWidth:44}} className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-700"><X size={16}/></button>
     </div>
-    <div className={`grid min-h-0 flex-1 grid-cols-3 gap-2 pb-1 auto-rows-[72px] content-start touch-none`}>
+    <div onPointerDown={e=>e.stopPropagation()} className="grid min-h-0 flex-1 touch-pan-y auto-rows-[72px] content-start grid-cols-3 gap-2 overflow-y-auto overscroll-contain pb-1">
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(true); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>

@@ -75,6 +75,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
   const termoBusca = busca.trim().toLowerCase();
   const topicosFiltrados = (data?.topics ?? []).filter(t =>
     !termoBusca || `${t.subject} ${t.topic} ${rotuloAssunto(t.subject)} ${rotuloAssunto(t.topic)}`.toLowerCase().includes(termoBusca));
+  const temAbasQuadro = !!data && (data.topics.length > 0 || data.notebooks.length > 0);
   const disciplinasErro = useMemo(() => {
     const porDisc: Record<string, number> = {};
     data?.topics.forEach(t => { if (t.errors > 0) porDisc[t.subject] = (porDisc[t.subject] || 0) + t.errors; });
@@ -106,10 +107,19 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
 
     {data && (data.topics.length > 0 || data.notebooks.length > 0) && <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1" role="tablist" aria-label="Quadro de erros">
       {([["assuntos", "Assuntos que mais errei"], ["cadernos", "Cadernos de erros"]] as const).map(([id, label]) =>
-        <button key={id} onClick={() => { setTab(id); setOpenSubject(null); setTopicFilter(null); }} className={`min-h-[44px] rounded-xl px-3 text-sm font-bold ${tab === id ? "bg-violet-700 text-white" : "text-slate-600 hover:bg-violet-50"}`}>{label}</button>)}
+        <button key={id} role="tab" id={`quadro-aba-${id}`} aria-selected={tab === id}
+          aria-controls={`quadro-painel-${id}`} tabIndex={tab === id ? 0 : -1}
+          onClick={() => { setTab(id); setOpenSubject(null); setTopicFilter(null); }}
+          onKeyDown={(e) => { if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+            e.preventDefault(); const abas = Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+            const i = abas.indexOf(e.currentTarget);
+            const alvo = e.key === "Home" ? abas[0] : e.key === "End" ? abas[abas.length - 1]
+              : abas[(i + (e.key === "ArrowRight" ? 1 : -1) + abas.length) % abas.length];
+            alvo?.focus(); alvo?.click(); }}
+          className={`min-h-[44px] rounded-xl px-3 text-sm font-bold ${tab === id ? "bg-violet-700 text-white" : "text-slate-600 hover:bg-violet-50"}`}>{label}</button>)}
     </div>}
 
-    {data && (tab === "assuntos" || (data.topics.length === 0 && data.notebooks.length === 0)) && <div className={card}>
+    {data && (tab === "assuntos" || (data.topics.length === 0 && data.notebooks.length === 0)) && <div className={card} {...(temAbasQuadro ? { role: "tabpanel", id: "quadro-painel-assuntos", "aria-labelledby": "quadro-aba-assuntos" } : {})}>
       {data.topics.length === 0 ? <p className="text-sm leading-6 text-slate-600">Nenhum erro ainda.</p> : <>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }}
@@ -139,7 +149,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
       </>}
     </div>}
 
-    {data && tab === "cadernos" && !notebook && !(data.topics.length === 0 && data.notebooks.length === 0) && <div className={card}>
+    {data && tab === "cadernos" && !notebook && !(data.topics.length === 0 && data.notebooks.length === 0) && <div className={card} role="tabpanel" id="quadro-painel-cadernos" aria-labelledby="quadro-aba-cadernos">
       {data.notebooks.length === 0 ? <p className="text-sm text-slate-500">Nenhum erro ainda.</p> :
         <div className="grid gap-2.5 sm:grid-cols-2">{data.notebooks.map(n => <button key={n.subject} onClick={() => { setOpenSubject(n.subject); setTopicFilter(null); }} className="min-h-[44px] rounded-2xl border border-slate-200 p-4 text-left transition hover:border-violet-400 hover:bg-violet-50">
           <div className="flex items-center gap-2 break-words text-sm font-bold text-slate-800"><NotebookPen size={16} strokeWidth={1.8} className="shrink-0 text-violet-700" /> {rotuloAssunto(n.subject)}</div>
@@ -148,7 +158,7 @@ export default function ErrorBoard({ api, authToken, logado = false, disciplinas
         </button>)}</div>}
     </div>}
 
-    {data && tab === "cadernos" && notebook && <div className={card}>
+    {data && tab === "cadernos" && notebook && <div className={card} role="tabpanel" id="quadro-painel-cadernos" aria-labelledby="quadro-aba-cadernos">
       <button onClick={() => { setOpenSubject(null); setTopicFilter(null); }} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-500 hover:bg-violet-50 hover:text-violet-700"><ChevronLeft size={16} strokeWidth={1.8} /> Todos os cadernos</button>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><h3 className="flex items-center gap-2 break-words text-xl font-extrabold tracking-tight text-slate-900"><NotebookPen size={18} strokeWidth={1.8} className="shrink-0 text-violet-600" /> Caderno de erros · {rotuloAssunto(notebook.subject)}</h3>

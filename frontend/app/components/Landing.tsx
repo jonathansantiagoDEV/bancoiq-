@@ -4,7 +4,7 @@ import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, Gradu
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
 // e ao sair da conta. Qualquer concurso: a pessoa monta o próprio
-// edital, do zero. Tudo gratuito. Animações suaves com IntersectionObserver; quem prefere
+// edital, do zero. Grátis no acesso atual. Animações suaves com IntersectionObserver; quem prefere
 // menos movimento (prefers-reduced-motion) vê tudo parado e legível.
 // Sem matéria padrão: quem cria a conta cadastra as matérias do
 // próprio edital, do zero. Nenhum preset entra na conta nova.
@@ -20,7 +20,7 @@ const ROTA = [
   ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
   ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
-  ["Simulado com nota ponderada", "60 questões em 3 horas, com as matérias do seu edital: Gerais peso 1, Específicos peso 2.", Timer],
+  ["Simulado com nota ponderada", "Formato padrão de 60 questões em 3 horas, com as matérias do seu edital: Gerais peso 1, Específicos peso 2. Confira o formato do seu concurso no edital oficial.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
 ] as const;
 
@@ -120,13 +120,13 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           </div>
           {!logado && <button onClick={onVisitante} className="inline-flex h-11 items-center justify-center self-center rounded-xl px-4 text-sm font-semibold text-violet-200 underline-offset-4 transition hover:bg-white/10 hover:underline sm:self-start">Continuar como visitante</button>}
         </div>
-        {!logado && <p className="mt-8 max-w-xl text-sm leading-6 text-violet-100/70">Visitante: progresso neste navegador. Conta grátis: em qualquer aparelho.</p>}
+        {!logado && <p className="mt-8 max-w-xl text-sm leading-6 text-violet-100/70">Visitante: progresso neste navegador. Conta: seu progresso acompanha você nos aparelhos em que entrar.</p>}
         <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-3 text-sm text-violet-100/75">
-          {["Conta nova começa zerada", "Seu progresso e banco pessoal são só seus", "Sem internet com pacote baixado no aparelho"].map(t =>
+          {["Conta nova começa zerada, sem progresso nem questões suas", "Seu progresso e banco pessoal ficam na sua conta", "Sem internet com pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-center gap-1.5"><CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0 text-emerald-400" />{t}</li>)}
         </ul>
         {questoesBase !== null && <p className="mt-6 max-w-xl text-sm leading-6 text-violet-100/80">
-          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo atual · <b className="text-white">suas matérias, cadastradas por você</b>.
+          <b className="text-white">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo base atual, que você adiciona à sua conta quando quiser — a conta nova começa zerada, e <b className="text-white">suas matérias são cadastradas por você</b>.
         </p>}
       </div>
 
