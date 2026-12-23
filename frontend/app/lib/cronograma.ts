@@ -927,14 +927,32 @@ export function dataCompleta(iso:string):string{
 export function numeroDiaCronograma(data:string):number{
  return CRONOGRAMA.findIndex(r=>r.data===data)+1;
 }
-/** Dia vigente: o de hoje; se um dia passado não foi concluído, ele empurra
- *  para hoje (sem dobrar: um dia de plano por dia de estudo). */
-export function diaVigente(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma|null{
- const feitos=new Set(concluidos);
- const atrasado=CRONOGRAMA.find(r=>r.data<hoje&&!feitos.has(r.data));
+/** Dia vigente: o primeiro dia ainda SEM RESPOSTA. Responder no Hoje
+ *  sempre passa pro próximo bloco (ordem do Jon 2026-12-23): "Sim"
+ *  conclui e entra na evolução (concluidos); "Não" NÃO conclui nem
+ *  entra na evolução, mas também avança — antes o "Não" deixava o
+ *  mesmo dia vigente por dias e escondia os botões Sim/Não.
+ *  Sem resposta, o dia passado continua vigente (pergunta, não pula
+ *  sozinho nem dobra a carga). */
+export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):DiaCronograma|null{
+ const respondidos=new Set([...concluidos,...naoEstudou]);
+ const atrasado=CRONOGRAMA.find(r=>r.data<hoje&&!respondidos.has(r.data));
  if(atrasado) return atrasado;
- return CRONOGRAMA.find(r=>r.data===hoje&&!feitos.has(r.data))
-   || CRONOGRAMA.find(r=>r.data>hoje) || null;
+ return CRONOGRAMA.find(r=>r.data===hoje&&!respondidos.has(r.data))
+   || CRONOGRAMA.find(r=>r.data>hoje&&!respondidos.has(r.data)) || null;
+}
+/** Dias respondidos "Não estudei" (parciais com naoEstudou): avançam
+ *  o bloco sem contar como concluídos/evolução. */
+export function naoEstudouCronograma(dono:string):string[]{
+ const datas=new Set<string>();
+ const ler=(k:string)=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");
+  if(Array.isArray(v)) v.forEach((x:any)=>{ if(x?.naoEstudou&&typeof x?.data==="string") datas.add(x.data); });}catch{}};
+ ler(`bancoiq_cronograma_parciais_${dono}`);
+ if(dono.startsWith("user:")){
+  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
+   if(k.startsWith("bancoiq_cronograma_parciais_aluno:")) ler(k); } }catch{}
+ }
+ return [...datas].sort();
 }
 const _lerChave=(k:string):string[]=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v.filter((x:any)=>typeof x==="string"):[];}catch{return[];}};
 export function concluidosCronograma(dono:string):string[]{
@@ -960,9 +978,9 @@ export function marcarDiaCronograma(dono:string,data:string,feito=true){
  return concluidosCronograma(dono);
 }
 /** Dias do cronograma anteriores a hoje ainda não marcados. */
-export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[]):DiaCronograma[]{
- const feitos=new Set(concluidos);
- return CRONOGRAMA.filter(r=>r.data<hoje&&!feitos.has(r.data));
+export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):DiaCronograma[]{
+ const respondidos=new Set([...concluidos,...naoEstudou]);
+ return CRONOGRAMA.filter(r=>r.data<hoje&&!respondidos.has(r.data));
 }
 /** Pular para hoje: marca todos os dias anteriores como concluídos/
  *  pulados de uma vez, sem dobrar carga. O dia de hoje continua aberto. */
@@ -976,10 +994,10 @@ export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  *  (concluído/pulado/parcial antes da correção que zerava ao pular):
  *  o dia vigente já passou dela e ela não é de hoje. Dia empurrado
  *  ainda vigente NÃO encerra: a sessão pausada continua valendo. */
-export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[]):boolean{
+export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):boolean{
  if(!iniciadoEm) return false;
  const inicio=isoLocal(new Date(iniciadoEm));
  if(inicio>=hoje) return false;
- const vigente=diaVigente(hoje,concluidos);
+ const vigente=diaVigente(hoje,concluidos,naoEstudou);
  return !vigente || vigente.data>inicio;
 }

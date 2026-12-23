@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosCronograma, naoEstudouCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, materiasDoConcurso, gradeSemanaConta, concursoValido, disciplinaEditalDpe, type Concurso } from "../lib/concurso";
 import { frenteCurtaErro, versoCurtoErro } from "../lib/cartaoErro";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
@@ -533,7 +533,7 @@ function Planejamento(p:Props & {dias:number}){
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
-  const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono)) : null;
+  const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono), naoEstudouCronograma(p.dono)) : null;
   const disciplinaHoje = _vigente?.disciplinaPrincipal || grade[hojeIdx] || "";
   const ordemCiclo = [...new Set([...grade.slice(hojeIdx),...grade.slice(0,hojeIdx),...blocos])]
     .filter(d=>blocos.length===0||blocos.includes(d)||grade.includes(d));
