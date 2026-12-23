@@ -1732,19 +1732,23 @@ def _prova_no_acervo(db: Session, prova: dict, dono: str = OWNER) -> int:
     (mesmo nome) quanto questões oficiais já etiquetadas com o mesmo
     órgão+cargo+ano — assim o selo "já no acervo" vale nos dois caminhos.
     """
+    # S-108 (M-025): mesma regra das demais telas — needs_review
+    # fora da contagem; e max(arquivo, orgao), porque importacao
+    # parcial por arquivo nao pode esconder as ja etiquetadas.
     por_nome = (db.query(func.count(Question.id))
                 .join(SourceFile, Question.source_file_id == SourceFile.id)
                 .filter(Question.owner_id.in_(_owners(db, dono)), Question.arquivada.isnot(True),
+                        Question.needs_review.isnot(True),
                         SourceFile.original_name == prova.get("arquivo_preparado", ""))
                 .scalar() or 0)
-    if por_nome:
-        return por_nome
-    return (db.query(func.count(Question.id))
-            .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
-                    Question.orgao == prova.get("orgao", ""),
-                    Question.cargo == prova.get("cargo", ""),
-                    Question.year == prova.get("ano"))
-            .scalar() or 0)
+    por_orgao = (db.query(func.count(Question.id))
+                 .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
+                         Question.needs_review.isnot(True),
+                         Question.orgao == prova.get("orgao", ""),
+                         Question.cargo == prova.get("cargo", ""),
+                         Question.year == prova.get("ano"))
+                 .scalar() or 0)
+    return max(por_nome, por_orgao)
 
 
 @app.get("/provas/catalogo")
@@ -1767,10 +1771,13 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
     # 2 consultas agrupadas no lugar de até 46 (2 por prova): com o pool
     # apertado, o N+1 estourava os 30s do cliente (fiscalização 14:18).
     donos = _owners(db, aluno)
+    # S-107 (M-025): needs_review fora, como facetas/lista/stats —
+    # senao a mesma prova conta mais aqui que nas outras telas.
     por_arquivo = dict(
         db.query(SourceFile.original_name, func.count(Question.id))
         .join(Question, Question.source_file_id == SourceFile.id)
-        .filter(Question.owner_id.in_(donos), Question.arquivada.isnot(True))
+        .filter(Question.owner_id.in_(donos), Question.arquivada.isnot(True),
+                Question.needs_review.isnot(True))
         .group_by(SourceFile.original_name).all())
     por_orgao = {
         (orgao or "", cargo or "", ano_q): n
@@ -1778,12 +1785,13 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
         db.query(Question.orgao, Question.cargo, Question.year,
                  func.count(Question.id))
         .filter(Question.owner_id.in_(donos),
-                Question.fonte == "oficial_fcc", Question.arquivada.isnot(True))
+                Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
+                Question.needs_review.isnot(True))
         .group_by(Question.orgao, Question.cargo, Question.year).all()}
     itens = []
     for p in provas:
-        no_acervo = (por_arquivo.get(p.get("arquivo_preparado", ""), 0)
-                     or por_orgao.get((p.get("orgao", ""), p.get("cargo", ""),
+        no_acervo = max(por_arquivo.get(p.get("arquivo_preparado", ""), 0),
+                        por_orgao.get((p.get("orgao", ""), p.get("cargo", ""),
                                        p.get("ano")), 0))
         itens.append({**p, "ja_no_acervo": no_acervo > 0, "questoes_no_acervo": no_acervo})
     todas = catalogo.carregar_catalogo()
