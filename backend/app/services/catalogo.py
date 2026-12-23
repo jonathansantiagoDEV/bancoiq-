@@ -27,7 +27,7 @@ import json
 import os
 import unicodedata
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -45,14 +45,18 @@ MAX_DOWNLOAD_MB = 25
 
 
 def url_permitida(url: str) -> bool:
-    """Allowlist estrita: https + domínio oficial da banca ou do órgão."""
+    """Allowlist estrita: https + domínio oficial da banca ou do órgão,
+    sem usuário/senha embutidos e sem porta estranha (S-061)."""
     try:
         p = urlparse(url or "")
+        porta = p.port
     except ValueError:
         return False
-    if p.scheme != "https" or not p.hostname:
+    if p.scheme != "https" or not p.hostname or p.username or p.password:
         return False
-    host = p.hostname.lower()
+    if porta not in (None, 443):
+        return False
+    host = p.hostname.lower().rstrip(".")
     if host in DOMINIOS_PERMITIDOS or any(host.endswith("." + d) for d in DOMINIOS_PERMITIDOS):
         return True
     return any(host.endswith(s) for s in SUFIXOS_PERMITIDOS)
@@ -111,6 +115,7 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
             "Esta prova aponta para um endereço fora da lista de fontes oficiais "
             "permitidas, então não vou buscar. Avise para o catálogo ser corrigido.")
     limite = MAX_DOWNLOAD_MB * 1024 * 1024
+    inicio, total = b"", 0
     try:
         # Proxy válido do ambiente é usado explicitamente; trust_env=False
         # evita que variável malformada (ex.: NO_PROXY com colchete) quebre
@@ -119,36 +124,48 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
                  or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy") or "")
         if proxy and any(c in proxy for c in "[] "):
             proxy = ""
-        with httpx.Client(timeout=TIMEOUT_S, follow_redirects=True, trust_env=False,
+        # S-061: redirect manual, validando cada destino ANTES de seguir.
+        # follow_redirects=True buscava o destino e só depois conferia
+        # r.url — um 302 para rede interna já tinha sido pedido (SSRF).
+        with httpx.Client(timeout=TIMEOUT_S, follow_redirects=False, trust_env=False,
                           proxy=proxy or None,
-                          headers={"User-Agent": USER_AGENT}) as client, \
-                client.stream("GET", url) as r:
-            if not url_permitida(str(r.url)):
+                          headers={"User-Agent": USER_AGENT}) as client:
+            atual = url
+            for _salto in range(6):
+                with client.stream("GET", atual) as r:
+                    if r.status_code in (301, 302, 303, 307, 308):
+                        destino = urljoin(atual, r.headers.get("location", ""))
+                        if not url_permitida(destino):
+                            raise DownloadOficialError(
+                                "O site oficial redirecionou para um endereço não "
+                                "permitido; nada foi importado.")
+                        atual = destino
+                        continue
+                    if r.status_code != 200:
+                        raise DownloadOficialError(
+                            f"O site oficial respondeu {r.status_code} ao buscar a prova. "
+                            "Ela pode ter saído do ar; tente de novo mais tarde.")
+                    # Fluxo com descarte: a validação só precisa do tamanho e
+                    # dos primeiros bytes. Antes os PDFs inteiros (prova +
+                    # gabarito, até 25 MB cada) ficavam residentes na RAM do
+                    # Render (512 MB) só para serem medidos e jogados fora.
+                    for chunk in r.iter_bytes(64 * 1024):
+                        if len(inicio) < 8:
+                            inicio = (inicio + chunk)[:8]
+                        total += len(chunk)
+                        if total > limite:
+                            raise DownloadOficialError(
+                                f"O arquivo oficial passou de {MAX_DOWNLOAD_MB} MB; "
+                                "nada foi importado.")
+                    break
+            else:
                 raise DownloadOficialError(
-                    "O site oficial redirecionou para um endereço não permitido; "
-                    "nada foi importado.")
-            if r.status_code != 200:
-                raise DownloadOficialError(
-                    f"O site oficial respondeu {r.status_code} ao buscar a prova. "
-                    "Ela pode ter saído do ar; tente de novo mais tarde.")
-            # Fluxo com descarte: a validação só precisa do tamanho e dos
-            # primeiros bytes. Antes os PDFs inteiros (prova + gabarito,
-            # até 25 MB cada) ficavam residentes na RAM do Render (512 MB)
-            # só para serem medidos e jogados fora.
-            inicio, total = b"", 0
-            for chunk in r.iter_bytes(64 * 1024):
-                if len(inicio) < 8:
-                    inicio = (inicio + chunk)[:8]
-                total += len(chunk)
-                if total > limite:
-                    raise DownloadOficialError(
-                        f"O arquivo oficial passou de {MAX_DOWNLOAD_MB} MB; nada foi importado.")
-            conteudo = inicio
+                    "O site oficial redirecionou vezes demais; nada foi importado.")
     except (httpx.HTTPError, httpx.InvalidURL):
         raise DownloadOficialError(
             "Não consegui falar com o site oficial da FCC agora (rede ou site fora do ar). "
             "Nada foi importado; tente de novo em alguns minutos.")
-    if espera_pdf and not conteudo.startswith(b"%PDF"):
+    if espera_pdf and not inicio.startswith(b"%PDF"):
         raise DownloadOficialError(
             "O endereço oficial não devolveu um PDF de prova (pode ter mudado de lugar). "
             "Nada foi importado.")
