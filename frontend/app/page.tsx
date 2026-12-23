@@ -462,7 +462,9 @@ export default function Home() {
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return lerPrefDono("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
  // Recolhida MANUALMENTE: passar o mouse expande EMPURRANDO o conteudo
  // (Jon 23/12 09:48, nada sobreposto); mouse no conteudo por 3s recolhe.
- // Expandida manualmente fica aberta. Jon 23/12 09:29.
+ // Expandida manualmente fica aberta. Jon 23/12 09:29. Clique no icone
+ // age no pointerdown: o botao muda de lugar na transicao do hover e o
+ // click (mousedown+mouseup no mesmo elemento) se perdia = 2 cliques (09:57).
  const [sidebarHover,setSidebarHover] = useState(false);
  const sidebarTimer = useRef<number|null>(null);
  const cancelarRecolherSidebar = ()=>{ if(sidebarTimer.current){ window.clearTimeout(sidebarTimer.current); sidebarTimer.current=null; } };
@@ -2253,7 +2255,9 @@ export default function Home() {
       <span title={rotuloConcurso(concurso)} className="sidebar-subtitulo block truncate text-[12px] leading-snug text-slate-500">{rotuloConcurso(concurso)}</span>
      </span>
     </button>
-    <button onClick={alternarSidebar} aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
+    <button onPointerDown={e=>{ if(e.pointerType==="mouse" && e.button===0) alternarSidebar(); }}
+     onClick={e=>{ if(e.detail===0) alternarSidebar(); }}
+     aria-label={sidebarRecolhida?"Expandir menu lateral":"Encurtar menu lateral, só ícones"}
      title={sidebarRecolhida?"Expandir menu":"Encurtar menu (só ícones)"}
      className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
      {sidebarRecolhida?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
