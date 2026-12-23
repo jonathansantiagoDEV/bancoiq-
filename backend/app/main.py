@@ -707,7 +707,8 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
             if auth_svc.email_valido(email) else None
         if user is not None and configurado:
             token = auth_svc.criar_token_reset(db, user)
-            auth_svc.enviar_email_reset(user, token)
+            # S-117: segundo plano, sem revelar conta pelo tempo
+            auth_svc.enviar_email_reset_async(user, token)
     return {"ok": True,
             "entrega": "email" if configurado else "indisponivel",
             "message": ("Se este e-mail tiver conta, enviamos um link para "

@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -273,7 +274,7 @@ def enviar_email_reset(user: User, token: str) -> bool:
     msg = EmailMessage()
     msg["Subject"] = "Editalize — redefinir sua senha"
     msg["From"] = settings.smtp_from or settings.smtp_user
-    msg["To"] = user.email
+    msg["To"] = user if isinstance(user, str) else user.email
     msg.set_content(
         "Você pediu para redefinir a senha do Editalize.\n\n"
         f"Abra este link em até {RESET_VALIDADE_MIN} minutos:\n{link}\n\n"
@@ -298,6 +299,17 @@ def enviar_email_reset(user: User, token: str) -> bool:
     except Exception:
         logging.exception("Falha ao enviar e-mail de recuperação de senha")
         return False
+
+
+def enviar_email_reset_async(user, token: str) -> None:
+    """S-117 (M2): envia em segundo plano. Esperar o SMTP na
+    resposta revelava pelo tempo se o e-mail tem conta (sem conta
+    respondia na hora; com conta, ate o timeout de 20s), apesar da
+    mensagem generica. Captura so o e-mail (str) p/ nao prender a
+    sessao do banco na thread."""
+    destino = user if isinstance(user, str) else user.email
+    threading.Thread(target=enviar_email_reset, args=(destino, token),
+                     daemon=True).start()
 
 
 def redefinir_senha(db, token: str, nova_senha: str) -> bool:
