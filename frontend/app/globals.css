@@ -347,6 +347,7 @@ pre, table { max-width: 100%; }
   radial-gradient(1000px 560px at 88% -8%, rgba(124,58,237,.5), transparent 60%),
   radial-gradient(800px 520px at -12% 32%, rgba(109,40,217,.32), transparent 60%),
   radial-gradient(900px 600px at 50% 115%, rgba(192,38,211,.18), transparent 60%),
+  radial-gradient(700px 420px at 12% -6%, rgba(245,197,66,.16), transparent 60%),
   #0a0a12; }
 .landing-revela { opacity: 0; transform: translateY(26px);
   transition: opacity .7s ease, transform .7s cubic-bezier(.22,1,.36,1); }
@@ -868,6 +869,15 @@ html:not(.dark) .landing .text-violet-300,
 html:not(.dark) .landing .text-violet-300\/80{color:#6d28d9;}
 html:not(.dark) .landing .text-violet-400{color:#7c3aed;}
 html:not(.dark) .landing .text-emerald-400{color:#047857;}
+html:not(.dark) .landing .text-amber-200,
+html:not(.dark) .landing .text-amber-300{color:#92400e;}
+html:not(.dark) .landing .border-amber-300\/30,
+html:not(.dark) .landing .border-amber-300\/40{border-color:rgba(146,64,14,.4);}
+html:not(.dark) .landing .border-white\/15{border-color:rgba(15,23,42,.2);}
+html:not(.dark) .landing .bg-amber-300\/10{background-color:rgba(245,197,66,.16);}
+html:not(.dark) .landing .text-violet-100\/85{color:#3f3757;}
+html:not(.dark) .landing button.bg-gradient-to-r,
+html:not(.dark) .landing span.rounded-full.bg-gradient-to-r{color:#fff;}
 html:not(.dark) .landing .border-white\/25{border-color:rgba(76,29,149,.38);}
 html:not(.dark) .landing .border-white\/10{border-color:rgba(15,23,42,.13);}
 html:not(.dark) .landing .bg-white\/5,
