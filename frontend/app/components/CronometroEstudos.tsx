@@ -19,7 +19,7 @@ import {
   resgatarPosicao, velocidadeDoArrasto,
   type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
-import { concluidosCronograma, naoEstudouCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
+import { concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
 
 const CHAVE = "bancoiq_cronometro_estudos";
 // v2: posição legada (meio da tela/fora da borda) não é herdada;
@@ -657,9 +657,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           // túmulo p/ limpar PC e celular. Histórico já creditado fica.
           const concluidos = concluidosCronograma(dono);
           const remotoVelho = estadoValido(d.estado)
-            && sessaoDeDiaEncerrado(d.estado.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono));
+            && sessaoDeDiaEncerrado(d.estado.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono));
           const localVelho = !!local
-            && sessaoDeDiaEncerrado(local.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono));
+            && sessaoDeDiaEncerrado(local.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono));
           if (remotoVelho || localVelho) {
             if (local) creditarEstudo(local, Date.now());
             salvar(null);
@@ -730,7 +730,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         bruto = melhor;
       }
       if (estadoValido(bruto)
-          && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosCronograma(dono), naoEstudouCronograma(dono))) {
+          && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosCronograma(dono), naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono))) {
         // Pulou/concluiu antes da correção: não restaura a pausa de
         // ontem; encerra (túmulo sincroniza) e o dia novo nasce zerado.
         salvar(null);

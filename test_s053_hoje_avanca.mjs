@@ -37,12 +37,14 @@ assert.equal(diaVigente("2026-12-22", concluidos, nao)?.data, "2026-12-22");
 // Em 23/12, sem responder 22, pergunta o dia 22 (atrasado) — nao o 21:
 assert.equal(diaVigente("2026-12-23", concluidos, nao)?.data, "2026-12-22");
 assert.deepEqual(diasAnterioresPendentes("2026-12-23", concluidos, nao).map(d => d.data), ["2026-12-22"]);
-// Responder SIM em 22 (concluido = evolucao) avanca pro 23:
+// Responder SIM em 22 (concluido = evolucao): o pulado de 21
+// VOLTA em outro dia (S-057, Jon 09:31), antes do bloco de 23:
 const concluidos2 = [...concluidos, "2026-12-22"];
-assert.equal(diaVigente("2026-12-23", concluidos2, nao)?.data, "2026-12-23");
-// Responder NAO hoje (23) avanca pro proximo bloco (24), sem evolucao:
+assert.equal(diaVigente("2026-12-23", concluidos2, nao)?.data, "2026-12-21");
+// Responder NAO no retorno de 21 avanca pro proximo bloco (23),
+// sem evolucao, e o 21 volta depois dele (testado no S-057):
 const nao2 = [...nao, "2026-12-23"];
-assert.equal(diaVigente("2026-12-23", concluidos2, nao2)?.data, "2026-12-24");
+assert.equal(diaVigente("2026-12-23", [...concluidos2, "2026-12-21"], nao2)?.data, "2026-12-24");
 assert.ok(!concluidos2.includes("2026-12-23"));
 // Sem resposta nenhuma, dia passado continua vigente (pergunta, nao pula sozinho):
 assert.equal(diaVigente("2026-12-23", concluidos, [])?.data, "2026-12-21");

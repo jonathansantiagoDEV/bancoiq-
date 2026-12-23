@@ -927,32 +927,66 @@ export function dataCompleta(iso:string):string{
 export function numeroDiaCronograma(data:string):number{
  return CRONOGRAMA.findIndex(r=>r.data===data)+1;
 }
-/** Dia vigente: o primeiro dia ainda SEM RESPOSTA. Responder no Hoje
- *  sempre passa pro próximo bloco (ordem do Jon 2026-12-23): "Sim"
- *  conclui e entra na evolução (concluidos); "Não" NÃO conclui nem
- *  entra na evolução, mas também avança — antes o "Não" deixava o
- *  mesmo dia vigente por dias e escondia os botões Sim/Não.
+export type RegistroNaoEstudou={data:string;registradoEm:number;voltaApos:string|null};
+/** Depois de qual bloco o pulado volta: o próximo bloco ainda sem
+ *  resposta (ordem do Jon 2026-12-23 09:31: matéria pulada volta em
+ *  outro dia, não some). Null se não há bloco livre depois. */
+export function voltaAposNaoEstudou(dataDia:string,concluidos:string[]=[],naoEstudou:string[]=[]):string|null{
+ const respondidos=new Set([...concluidos,...naoEstudou]);
+ return CRONOGRAMA.find(r=>r.data!==dataDia&&!respondidos.has(r.data))?.data ?? null;
+}
+/** Dia vigente: responder no Hoje sempre passa pro próximo bloco
+ *  (ordem do Jon 2026-12-23): "Sim" conclui e entra na evolução
+ *  (concluidos); "Não" NÃO conclui nem entra na evolução, avança —
+ *  e o bloco pulado VOLTA em outro dia, depois do próximo bloco,
+ *  um por vez, sem dobrar a carga e sem duplicar (09:31). Antes o
+ *  "Não" deixava o mesmo dia vigente por dias escondendo Sim/Não
+ *  (S-053) e depois o pulado sumia da fila (S-057).
  *  Sem resposta, o dia passado continua vigente (pergunta, não pula
  *  sozinho nem dobra a carga). */
-export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):DiaCronograma|null{
- const respondidos=new Set([...concluidos,...naoEstudou]);
- const atrasado=CRONOGRAMA.find(r=>r.data<hoje&&!respondidos.has(r.data));
- if(atrasado) return atrasado;
- return CRONOGRAMA.find(r=>r.data===hoje&&!respondidos.has(r.data))
-   || CRONOGRAMA.find(r=>r.data>hoje&&!respondidos.has(r.data)) || null;
+export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
+ const feitos=new Set(concluidos);
+ const pulados=new Set(naoEstudou.filter(d=>!feitos.has(d)));
+ const semResposta=CRONOGRAMA.filter(r=>!feitos.has(r.data)&&!pulados.has(r.data));
+ const porData=new Map<string,RegistroNaoEstudou>();
+ const fonte=registros.length?registros:[...pulados].map(data=>({data,registradoEm:0,voltaApos:null}));
+ for(const r of fonte) if(pulados.has(r.data)) porData.set(r.data,r);
+ const retornos=[...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
+ for(const r of retornos){
+  const idx=CRONOGRAMA.findIndex(x=>x.data===r.data);
+  const voltaApos=r.voltaApos ?? CRONOGRAMA[idx+1]?.data ?? null;
+  const bloqueador=voltaApos?semResposta.find(x=>x.data<=voltaApos):undefined;
+  const registradoDia=r.registradoEm?isoLocal(new Date(r.registradoEm)):null;
+  const outroDia=!registradoDia||hoje>registradoDia;
+  if(bloqueador&&(bloqueador.data<=hoje||!outroDia)) return bloqueador;
+  if(!bloqueador&&outroDia&&idx>=0) return CRONOGRAMA[idx];
+  if(bloqueador) return bloqueador;
+ }
+ return semResposta.find(r=>r.data<=hoje) || semResposta[0]
+   || (retornos[0]?CRONOGRAMA.find(r=>r.data===retornos[0].data)??null:null);
 }
-/** Dias respondidos "Não estudei" (parciais com naoEstudou): avançam
- *  o bloco sem contar como concluídos/evolução. */
-export function naoEstudouCronograma(dono:string):string[]{
- const datas=new Set<string>();
+/** Registros "Não estudei" (parciais com naoEstudou), na ordem em
+ *  que foram pulados: avançam o bloco sem contar como concluídos/
+ *  evolução e reagendam o retorno (voltaApos). Registro antigo sem
+ *  voltaApos volta depois do dia seguinte do cronograma. */
+export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
+ const porData=new Map<string,RegistroNaoEstudou>();
  const ler=(k:string)=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");
-  if(Array.isArray(v)) v.forEach((x:any)=>{ if(x?.naoEstudou&&typeof x?.data==="string") datas.add(x.data); });}catch{}};
+  if(Array.isArray(v)) v.forEach((x:any)=>{ if(x?.naoEstudou&&typeof x?.data==="string")
+   porData.set(x.data,{data:x.data,
+    registradoEm:typeof x.registradoEm==="number"?x.registradoEm:0,
+    voltaApos:typeof x.voltaApos==="string"?x.voltaApos:null}); });}catch{}};
  ler(`bancoiq_cronograma_parciais_${dono}`);
  if(dono.startsWith("user:")){
   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||"";
    if(k.startsWith("bancoiq_cronograma_parciais_aluno:")) ler(k); } }catch{}
  }
- return [...datas].sort();
+ return [...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
+}
+/** Dias respondidos "Não estudei": avançam o bloco sem contar como
+ *  concluídos/evolução (o retorno é calculado dos registros). */
+export function naoEstudouCronograma(dono:string):string[]{
+ return registrosNaoEstudouCronograma(dono).map(r=>r.data).sort();
 }
 const _lerChave=(k:string):string[]=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v.filter((x:any)=>typeof x==="string"):[];}catch{return[];}};
 export function concluidosCronograma(dono:string):string[]{
@@ -994,10 +1028,10 @@ export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  *  (concluído/pulado/parcial antes da correção que zerava ao pular):
  *  o dia vigente já passou dela e ela não é de hoje. Dia empurrado
  *  ainda vigente NÃO encerra: a sessão pausada continua valendo. */
-export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):boolean{
+export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):boolean{
  if(!iniciadoEm) return false;
  const inicio=isoLocal(new Date(iniciadoEm));
  if(inicio>=hoje) return false;
- const vigente=diaVigente(hoje,concluidos,naoEstudou);
+ const vigente=diaVigente(hoje,concluidos,naoEstudou,registros);
  return !vigente || vigente.data>inicio;
 }
