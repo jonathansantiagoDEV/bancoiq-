@@ -460,7 +460,15 @@ export default function Home() {
 }catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return lerPrefDono("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
- const alternarSidebar = () => setSidebarRecolhida(v=>{ gravarPrefDono("bancoiq_sidebar_recolhida", v?"0":"1"); return !v; });
+ // Recolhida MANUALMENTE: passar o mouse expande temporario (por cima do
+ // conteudo, sem empurrar); mouse no conteudo por 3s recolhe de volta.
+ // Expandida manualmente fica aberta. Jon 23/12 09:29.
+ const [sidebarHover,setSidebarHover] = useState(false);
+ const sidebarTimer = useRef<number|null>(null);
+ const cancelarRecolherSidebar = ()=>{ if(sidebarTimer.current){ window.clearTimeout(sidebarTimer.current); sidebarTimer.current=null; } };
+ const alternarSidebar = () => { cancelarRecolherSidebar(); setSidebarHover(false);
+   setSidebarRecolhida(v=>{ gravarPrefDono("bancoiq_sidebar_recolhida", v?"0":"1"); return !v; }); };
+ const sidebarVisualRecolhida = sidebarRecolhida && !sidebarHover;
  const [bancoStatus,setBancoStatus] = useState<{base_ativada:boolean;questoes_pessoais:number;questoes_base:number;total:number}|null>(null);
  const [ativandoBase,setAtivandoBase] = useState(false);
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
@@ -2064,7 +2072,7 @@ export default function Home() {
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <h4 className="text-sm font-extrabold text-slate-900">Recolhimento automático</h4>
         {([["recolherBarraAuto","Barra do cronômetro","Recolhe sozinha após 6 segundos; passar o mouse traz de volta.",PanelBottomClose],
-           ["recolherSidebarAuto","Menu lateral","Recolhe para só ícones após 20 segundos; passar o mouse expande.",PanelLeftClose]] as const).map(([chave,titulo,desc,Icon])=>
+           ["recolherSidebarAuto","Menu lateral","Recolhe para só ícones após 20 segundos; passar o mouse expande e sair recolhe em 3 segundos.",PanelLeftClose]] as const).map(([chave,titulo,desc,Icon])=>
          <div key={chave} className="mt-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Icon size={16}/> {titulo}</div>
@@ -2231,8 +2239,11 @@ export default function Home() {
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
-  <aside aria-label="Barra lateral" onMouseEnter={()=>{ if(prefsAparencia.recolherSidebarAuto && sidebarRecolhida){ setSidebarRecolhida(false); gravarPrefDono("bancoiq_sidebar_recolhida","0"); } }} className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"}`}>
-   <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarRecolhida?"flex-col px-2":"px-4"}`}>
+  <aside aria-label="Barra lateral" onMouseEnter={()=>{ cancelarRecolherSidebar(); if(sidebarRecolhida) setSidebarHover(true); }}
+   onMouseLeave={()=>{ if(sidebarRecolhida && sidebarHover){ cancelarRecolherSidebar();
+     sidebarTimer.current = window.setTimeout(()=>setSidebarHover(false),3000); } }}
+   className={`sidebar-app fixed inset-y-0 left-0 z-40 flex-col bg-transparent ${emProvaSimulado?"hidden":"hidden lg:flex"} ${sidebarVisualRecolhida?"sidebar-recolhida w-[72px]":"w-[272px]"} ${sidebarHover?"sidebar-hover shadow-[18px_0_40px_-24px_rgba(15,23,42,.45)]":""}`}>
+   <div className={`flex shrink-0 items-center gap-2 pb-4 pt-5 ${sidebarVisualRecolhida?"flex-col px-2":"px-4"}`}>
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={18}/></span>
@@ -2255,7 +2266,7 @@ export default function Home() {
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">{grupo}</div>}
       <div className="space-y-0.5">
        {ids.filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const item = navItems.find(n=>n[0]===id)!; const Icon = item[2]; return (
-        <button key={id} data-tour={`nav-${id}`} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
+        <button key={id} data-tour={`nav-${id}`} onClick={()=>setView(id)} data-rotulo={item[1]} title={sidebarVisualRecolhida?item[1]:undefined} aria-label={item[1]} aria-current={view===id?"page":undefined}
          className={`menu-item flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${view===id?"ativo":""}`}>
          <span className="grid w-6 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
          {id==="revisoes" && revisoesVencidas!==null && revisoesVencidas>0 &&
@@ -2265,9 +2276,9 @@ export default function Home() {
      </div>))}
    </nav>
    <div className="sidebar-rodape space-y-2 border-t border-slate-100 p-3">
-    <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`sidebar-tema flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl py-2 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarRecolhida?"justify-center px-0":"px-3"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
-    <div className={`flex gap-2 ${sidebarRecolhida?"flex-col":""}`}>
-    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarRecolhida?"justify-center px-0":"px-2.5"}`}>
+    <button onClick={()=>mudarTema(proximoTema)} data-rotulo={`Tema: ${temaLabel}`} title={`Tema atual: ${temaLabel}. Toque para ${proximoTema==="claro"?"Claro":proximoTema==="escuro"?"Escuro":"Automático (segue o aparelho)"}.`} aria-label={`Tema atual ${temaLabel}. Toque para trocar.`} className={`sidebar-tema flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl py-2 text-sm font-medium text-slate-600 hover:bg-blue-50 ${sidebarVisualRecolhida?"justify-center px-0":"px-3"}`}>{temaIcon} <span className="sidebar-texto min-w-0 whitespace-nowrap">Tema: {temaLabel}</span></button>
+    <div className={`flex gap-2 ${sidebarVisualRecolhida?"flex-col":""}`}>
+    <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarVisualRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 py-2.5 text-left text-white transition hover:bg-blue-700 ${sidebarVisualRecolhida?"justify-center px-0":"px-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
       <span className="block text-[14px] font-semibold leading-tight [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>

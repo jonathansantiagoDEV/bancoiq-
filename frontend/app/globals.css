@@ -2586,3 +2586,9 @@ html.dark .sidebar-rodape{border-color:rgba(167,139,250,.18);background:rgba(23,
   .sidebar-app .sidebar-rodape>div>button{min-height:44px;
     padding-top:0;padding-bottom:0}
 }
+
+/* Hover temporario da sidebar recolhida manualmente (Jon 23/12):
+   expande por cima do conteudo sem empurrar; fundo continuo do app. */
+aside.sidebar-app.sidebar-hover{background:var(--fundo)!important;
+  box-shadow:18px 0 40px -24px rgba(15,23,42,.45)!important;}
+html.dark aside.sidebar-app.sidebar-hover{background:rgba(20,16,33,.98)!important;}

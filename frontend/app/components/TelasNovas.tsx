@@ -324,7 +324,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       <div><h2 className={titulo}>Objetivos</h2>
       <p className={sub}>Números reais do seu estudo.</p></div>
       <button onClick={()=>setNovoAberto(v=>!v)} aria-expanded={novoAberto}
-        className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800">
         <Plus size={17}/> Novo objetivo</button>
     </div>
     {novoAberto && <form className={`${card} flex flex-wrap items-center gap-2.5`}
@@ -334,9 +334,9 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
         aria-label="Texto do novo objetivo"
         className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm"/>
       <button type="submit" disabled={!texto.trim()}
-        className="rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Adicionar</button>
+        className="min-h-[44px] rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Adicionar</button>
       <button type="button" onClick={()=>setNovoAberto(false)}
-        className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+        className="min-h-[44px] rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
     </form>}
     {/* card principal no padrão da referência: superfície escura/clara
         com acento lateral, número grande solto, anel separado e
@@ -353,7 +353,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
             {p.concurso?.dataProva ? `Prova prevista em ${dataProvaBR(p.concurso)} (previsão, sem confirmação oficial da banca)` : "Data da prova a definir"}{p.concurso?.banca ? `, banca ${p.concurso.banca}` : ""}. </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={()=>p.ir("simulado")}
-              className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
+              className="min-h-[44px] rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-800">
               Fazer simulado</button>
           </div>
         </div>
@@ -397,7 +397,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           ? `Você tem ${p.revisao.vencidas} ${plural(p.revisao.vencidas,"revisão vencida","revisões vencidas")}. Revisão antes de matéria nova.`
           : "Sem revisão vencida. Siga a fila de hoje e feche com a lista de erros."}</p>
         <button onClick={()=>(p.revisao?.vencidas??0)>0?revisarAgora():p.ir("painel")}
-          className="mt-auto self-start rounded-full bg-violet-700 px-5 py-2.5 [margin-top:auto] text-sm font-bold text-white hover:bg-violet-800">
+          className="mt-auto min-h-[44px] self-start rounded-full bg-violet-700 px-5 py-2.5 [margin-top:auto] text-sm font-bold text-white hover:bg-violet-800">
           {(p.revisao?.vencidas??0)>0?"Revisar agora":"Abrir a fila de hoje"}</button></div>
       <div className={`${card} flex h-full flex-col gap-2`}><div className="text-base font-bold text-slate-900">Meus objetivos</div>
         {extras.length===0
@@ -416,7 +416,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 aria-label={o.feito?"Desmarcar objetivo":"Marcar objetivo como feito"} aria-pressed={o.feito}
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full">
                 <span className={`grid h-6 w-6 place-items-center rounded-full border ${o.feito?"border-emerald-600 bg-emerald-600 text-white":"border-slate-300 text-transparent"}`}><Check size={14}/></span></button>
-              <span className={`min-w-0 flex-1 text-sm font-medium ${o.feito?"text-slate-400 line-through":"text-slate-800"}`}>{o.texto}</span>
+              <span className={`min-w-0 flex-1 text-sm font-medium ${o.feito?"text-slate-500 line-through":"text-slate-800"}`}>{o.texto}</span>
               {confirmandoExcluir===o.id
                 ? <span className="flex shrink-0 items-center gap-1 text-xs font-bold">
                     <span className="text-red-700">Excluir?</span>
@@ -426,7 +426,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                     <button onClick={()=>setConfirmandoExcluir(null)}
                       className="min-h-[44px] rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-slate-700">Não</button></span>
                 : <button onClick={()=>setConfirmandoExcluir(o.id)}
-                    aria-label="Excluir objetivo" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600">
+                    aria-label="Excluir objetivo" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600">
                     <Trash2 size={16}/></button>}</li>)}</ul>}
         {objetivoExcluido && <p role="status" className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
           Objetivo excluído.
@@ -435,7 +435,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
       </div>
     </div>
     <div className="grid gap-3 lg:grid-cols-3">
-      <div className={`${card} flex h-full flex-col gap-2`}><div className="flex flex-wrap items-center gap-2"><div className="text-base font-bold text-slate-900">Onde atacar primeiro</div><span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-extrabold text-red-800">top 5 por erros</span></div>
+      <div className={`${card} flex h-full flex-col gap-2`}><div className="flex flex-wrap items-center gap-2"><div className="text-base font-bold text-slate-900">Onde atacar primeiro</div><span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-extrabold text-red-800">{porDisciplina.filter(d=>d.erros>0).length>1?`top ${Math.min(5,porDisciplina.filter(d=>d.erros>0).length)} por erros`:"por erros"}</span></div>
         {p.disciplinasCockpit===null
           ? <p className="mt-1.5 text-sm leading-6 text-slate-600">{p.topicosErro?"Não consegui conferir agora.":"Conferindo tópicos…"}</p>
           : porDisciplina.some(d=>d.erros>0)
@@ -444,9 +444,9 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
                 <span className="min-w-0 break-words font-medium text-slate-800">{d.disciplina}</span>
                 <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">{d.erros} {plural(d.erros,"erro","erros")}</span></li>)}</ul>
           : <p className="mt-1.5 text-sm leading-6 text-slate-600">Nenhum erro ainda.</p>}
-        <button onClick={revisarAgora} className="mt-auto self-start rounded-full border border-violet-200 [margin-top:auto] px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">
+        <button onClick={revisarAgora} className="min-h-[44px] mt-auto self-start rounded-full border border-violet-200 [margin-top:auto] px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">
           {(p.history?.error_ids?.length??0)>0?"Refazer meus erros":"Ver revisões"}</button></div>
-      <div className={`${card} flex h-full flex-col gap-2`}><div className="flex flex-wrap items-center gap-2"><div className="text-base font-bold text-slate-900">Cobertura do acervo</div><span className="rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-extrabold text-violet-900">5 maiores disciplinas</span></div>
+      <div className={`${card} flex h-full flex-col gap-2`}><div className="flex flex-wrap items-center gap-2"><div className="text-base font-bold text-slate-900">Cobertura do acervo</div><span className="rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-extrabold text-violet-900">{porDisciplina.length>1?`${Math.min(5,porDisciplina.length)} maiores disciplinas`:"disciplina do acervo"}</span></div>
         {p.disciplinasCockpit===null
           ? <p className="mt-1.5 text-sm leading-6 text-slate-600">{p.topicosErro?"Não consegui conferir agora.":"Conferindo tópicos…"}</p>
           : porDisciplina.length
@@ -466,7 +466,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
           : <li>Data da prova não definida.</li>}
           <li>Blocos curtos com descanso ajudam a manter a constância até lá.</li>
         </ul>
-        <button onClick={()=>p.ir("planejamento")} className="mt-auto self-start rounded-full border border-violet-200 [margin-top:auto] px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">Ajustar o planejamento</button></div>
+        <button onClick={()=>p.ir("planejamento")} className="min-h-[44px] mt-auto self-start rounded-full border border-violet-200 [margin-top:auto] px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50">Ajustar o planejamento</button></div>
     </div>
   </div>;
 }
@@ -602,12 +602,12 @@ function Planejamento(p:Props & {dias:number}){
         <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===disciplinaHoje?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
           <div className="break-words font-extrabold leading-snug">{atualNome}</div>
           <div className="mt-0.5 text-xs text-violet-100">{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</div></div>
-        <button onClick={()=>estudar(atualNome)} className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
-        <button onClick={()=>alternarFeito(atualNome)} className="rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
+        <button onClick={()=>estudar(atualNome)} className="min-h-[44px] rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
+        <button onClick={()=>alternarFeito(atualNome)} className="min-h-[44px] rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
       </div>}
       {!atualNome && ordemCiclo.length>0 && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-emerald-50 p-4">
         <Check className="text-emerald-600" size={18}/><p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-emerald-900">Volta completa! Todas as disciplinas passaram pela fila.</p>
-        <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white">Começar nova volta</button></div>}
+        <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="min-h-[44px] rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white">Começar nova volta</button></div>}
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">Demais blocos da volta</div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{ordemCiclo.map((d,i)=>{
         if(d===atualNome) return null; // atual ja esta no destaque acima (sem duplicar)
@@ -648,8 +648,8 @@ function Planejamento(p:Props & {dias:number}){
           </p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
-          <button onClick={()=>p.ir("resolver")} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Resolver questões</button>
-          <button onClick={()=>p.ir("sessoes")} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Ver sessões</button>
+          <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Resolver questões</button>
+          <button onClick={()=>p.ir("sessoes")} className="min-h-[44px] rounded-full border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Ver sessões</button>
         </div>
       </div>
       <div className="space-y-4">
@@ -702,7 +702,7 @@ function Planejamento(p:Props & {dias:number}){
             {[...new Set(ehDpe?[...blocos,...gradePadrao,disc]:[...materiasConta,disc].filter(Boolean))].map(d=><option key={d} value={d}>{d}</option>)}
           </select>
           <p className="mt-2 text-xs text-slate-500">{ehDpe?<>{ehHoje?"Próximo bloco: 75 min desta matéria. ":""}30 min Português + 75 principal + 60 manutenção + 15 erros = 3h.</>:ehHoje?"Matéria principal de hoje na sua grade.":"Matéria principal deste dia na sua grade."}</p>
-          <button onClick={()=>estudar(disc)} className={`mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
+          <button onClick={()=>estudar(disc)} className={`min-h-[44px] mt-3 w-full rounded-full py-2.5 text-sm font-bold ${ehHoje?"bg-violet-700 text-white hover:bg-violet-800":"border border-violet-200 text-violet-700 hover:bg-violet-50"}`}>Estudar {disc.length>28?"esta matéria":disc}</button>
         </div>;})}
       </div>
     </div>}
@@ -779,7 +779,7 @@ function Sessoes(p:Props & {acerto:number|null}){
         placeholder="minutos" aria-label="Minutos estudados hoje para registrar"
         className="w-28 rounded-full border border-slate-300 px-3.5 py-2 text-sm"/>
       <button type="submit" disabled={!minManual.trim()}
-        className="rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Registrar</button>
+        className="min-h-[44px] rounded-full bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Registrar</button>
       <span className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
         Estudou fora do cronômetro? Registre aqui. Com o cronômetro, o tempo entra sozinho.</span>
       {msgSessao && <p role={msgSessao.erro?"alert":"status"} className={`w-full text-sm font-medium ${msgSessao.erro?"text-red-700":"text-emerald-800"}`}>{msgSessao.texto}</p>}
@@ -789,8 +789,8 @@ function Sessoes(p:Props & {acerto:number|null}){
       <div className="mt-3 text-lg font-extrabold text-slate-900">Nenhuma sessão registrada ainda</div>
       <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Inicie o cronômetro ou responda questões: esta tela passa a mostrar hoje, últimos 7 e 30 dias, dias seguidos, ritmo por questão e o gráfico de acertos e erros — só com dado real. Seu acervo já tem {p.questions.length} {plural(p.questions.length,"questão","questões")} esperando.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
-        <button onClick={botaoTimer.acao} className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{botaoTimer.rotulo}</button>
-        <button onClick={()=>p.ir("resolver")} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Resolver questões</button>
+        <button onClick={botaoTimer.acao} className="min-h-[44px] rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{botaoTimer.rotulo}</button>
+        <button onClick={()=>p.ir("resolver")} className="min-h-[44px] rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Resolver questões</button>
       </div></div>
     : <>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -860,7 +860,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
     </div>
     {atrasadas.length>0 && <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <span className="min-w-0 flex-1 basis-56"><b>{atrasadas.length}</b> {plural(atrasadas.length,"tarefa atrasada","tarefas atrasadas")} de dias anteriores, ainda abertas.</span>
-      <button onClick={()=>setDiaSel(atrasadas[0].data)} className="rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">Ver a mais antiga</button></div>}
+      <button onClick={()=>setDiaSel(atrasadas[0].data)} className="min-h-[44px] rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">Ver a mais antiga</button></div>}
     {excluida && <p role="status" className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
       Tarefa excluída. <button onClick={()=>{setTarefas(ts=>[excluida,...ts]);setExcluida(null);}}
         className="inline-flex min-h-[44px] items-center font-bold text-violet-700 underline">Desfazer</button></p>}
@@ -872,7 +872,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
             placeholder="Nova tarefa (ex.: revisar erros)" className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm"/>
           <button onClick={adicionar} disabled={!nova.trim()} className="flex items-center gap-1 rounded-full bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200"><Plus size={16} className="shrink-0"/> Adicionar</button>
         </div>
-        <div className="relative mt-3"><Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
+        <div className="relative mt-3"><Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"/>
           <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar tarefa" value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar tarefa"
             style={{paddingLeft:48}} className="w-full rounded-full border border-slate-200 py-3 pl-12 pr-12 text-sm"/>
           {busca && <button onClick={()=>setBusca("")} aria-label="Limpar busca"
@@ -890,7 +890,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
             <button aria-label={`${t.feita?"Reabrir":"Concluir"} tarefa: ${t.texto}`} aria-pressed={!!t.feita}
               onClick={()=>setTarefas(ts=>ts.map(x=>x.id===t.id?{...x,feita:!x.feita}:x))}
               className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${t.feita?"bg-emerald-500 text-white":"border border-slate-300 text-transparent"}`}><Check size={16}/></button>
-            <span className={`min-w-0 flex-1 break-words text-sm ${t.feita?"text-slate-400 line-through":"font-medium"}`}>{t.texto}
+            <span className={`min-w-0 flex-1 break-words text-sm ${t.feita?"text-slate-500 line-through":"font-medium"}`}>{t.texto}
               {buscando && <span className="mt-0.5 block text-xs font-semibold text-violet-700">{new Date(t.data+"T12:00:00").toLocaleDateString("pt-BR")}</span>}</span>
             <button aria-label={`Excluir tarefa: ${t.texto}`} onClick={()=>{setExcluida(t);setTarefas(ts=>ts.filter(x=>x.id!==t.id));}}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={16}/></button>
@@ -903,7 +903,7 @@ function Mural({dono,authToken,concurso}:{dono:string;authToken:string;concurso?
         {tarefas.filter(t=>!t.feita).length>0 && <div className="mt-4 border-t border-slate-100 pt-3">
           <div className="text-sm font-bold text-slate-900">Próximas abertas</div>
           <ul className="mt-2 space-y-1.5">{tarefas.filter(t=>!t.feita).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,5).map(t=>
-            <li key={t.id}><button onClick={()=>setDiaSel(t.data)} className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-left text-sm hover:bg-violet-50">
+            <li key={t.id}><button onClick={()=>setDiaSel(t.data)} className="min-h-[44px] flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-left text-sm hover:bg-violet-50">
               <span className="min-w-0 break-words font-medium text-slate-800">{t.texto}</span>
               <span className="shrink-0 text-xs font-bold text-violet-700">{new Date(t.data+"T12:00:00").toLocaleDateString("pt-BR")}</span>
             </button></li>)}</ul>
@@ -941,7 +941,7 @@ function Estante(p:Props){
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-bold">Questões por disciplina · {fmtNum(p.questions.length)} {plural(p.questions.length,"questão","questões")} no acervo</div>
         <label className="flex h-11 w-60 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white pl-3.5 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">
-          <Search size={15} className="shrink-0 text-slate-400"/>
+          <Search size={15} className="shrink-0 text-slate-500"/>
           <input type="search" enterKeyHint="search" autoComplete="off" value={buscaDisc} onChange={e=>setBuscaDisc(e.target.value)} placeholder="Buscar disciplina"
             aria-label="Buscar disciplina no acervo"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"/>
@@ -967,7 +967,7 @@ function Estante(p:Props){
     <div className={card}><div className="font-bold">Arquivos importados · {p.sources.length} {plural(p.sources.length,"arquivo","arquivos")}</div>
       {p.sources.length===0 ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-4">
         <p className="min-w-0 flex-1 basis-64 text-sm leading-6 text-slate-700">Nenhum arquivo importado ainda.</p>
-        <button onClick={p.importar} className="flex shrink-0 items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800"><Upload size={16}/> Adicionar PDF</button></div>
+        <button onClick={p.importar} className="min-h-[44px] flex shrink-0 items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800"><Upload size={16}/> Adicionar PDF</button></div>
       : <div className="mt-3 divide-y divide-slate-100">{p.sources.map((s:any,i:number)=>{
         const qtd = Number.isFinite(Number(s.questions)) ? Math.max(0,Math.round(Number(s.questions))) : 0;
         const criada = s.created_at ? new Date(s.created_at) : null;
@@ -976,7 +976,7 @@ function Estante(p:Props){
           <FileText size={18} className="shrink-0 text-violet-600"/>
           <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold" title={typeof s.original_name==="string"||typeof s.original_name==="number"?String(s.original_name):undefined}>{nomeArquivoLimpo(s.original_name)}</div>
           <div className="text-xs text-slate-500">{fmtNum(qtd)} {plural(qtd,"questão","questões")}{dataOk?` · ${dataOk}`:""}</div></div>
-          <button onClick={p.importar} aria-label={`Ver ${nomeArquivoLimpo(s.original_name)} em Importar`} className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-violet-50">Ver em Importar</button>
+          <button onClick={p.importar} aria-label={`Ver ${nomeArquivoLimpo(s.original_name)} em Importar`} className="min-h-[44px] shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-violet-50">Ver em Importar</button>
         </div>; })}</div>}
     </div>
   </div>;
@@ -1363,7 +1363,7 @@ function Flashcards(p:Props){
           className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:bg-violet-50">
           <Sparkles size={16}/> Criar do artigo</button>
         <button disabled={!baralho.length} onClick={iniciarEstudo}
-          className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">
           <Play size={16}/> Estudar{vencidos+novos?` (${[vencidos?`${vencidos} ${plural(vencidos,"vencido","vencidos")}`:"",novos?`${novos} ${plural(novos,"novo","novos")}`:""].filter(Boolean).join(" + ")})`:""}</button>
       </div>
     </div>
@@ -1513,7 +1513,7 @@ function Flashcards(p:Props){
               <input type="checkbox" checked={criarOutro} onChange={e=>setCriarOutro(e.target.checked)}
                 className="h-5 w-5 accent-violet-600"/> Criar outro em seguida</label>}
             <button type="button" onClick={()=>{setForm("");setEditando(null);}}
-              className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+              className="min-h-[44px] rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
           </div></form>}
       </div>
     </div>}
@@ -1532,7 +1532,7 @@ function Flashcards(p:Props){
         <button disabled={!colarCards.trim()} onClick={()=>importarTexto(colarCards)}
           className="rounded-full bg-violet-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:hover:bg-slate-200">Importar colados</button>
         <button onClick={()=>setForm("")}
-          className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+          className="min-h-[44px] rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
       </div></div>}
     {baralho.length===0 && !estudando && p.history===null
       ? <div role="status" className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm"><div className="text-lg font-extrabold text-slate-900">Carregando seus flashcards…</div><p className="mt-2 text-sm text-slate-600">Buscando os cards dos seus erros e os salvos neste aparelho/conta.</p></div>
@@ -1636,7 +1636,7 @@ function Flashcards(p:Props){
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={()=>{setAbaEditor("um");campoFlashRef.current="frente"; setMsgEditor(""); setForm("manual");}}
-              className="inline-flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
               <Plus size={16}/> Novo card</button>
             <button onClick={()=>setForm("importar")}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-violet-50">
@@ -1753,15 +1753,15 @@ function Vespera(p:Props & {dias:number}){
         <div className="font-bold text-slate-900">Quando abrir</div>
         <label className="mt-3 block text-sm text-slate-600">Semanas antes da prova
           <select value={semanasOk} onChange={e=>setSemanas(Number(e.target.value))}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2.5">
+            className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2.5">
             {[1,2,3,4].map(n=><option key={n} value={n}>{n} {plural(n,"semana","semanas")} antes</option>)}</select></label>
         <p className="mt-3 text-xs leading-5 text-slate-500">Reta final: erro e prazo seco.</p>
         <div className="mt-4 border-t border-slate-100 pt-3">
           <div className="text-sm font-bold text-slate-900">{aberta||passou?"Continue fixando":"Enquanto não abre"}</div>
           <div className="mt-2 grid gap-1.5">
-            <button onClick={()=>p.ir("flashcards")} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Fixar prazos nos flashcards</button>
-            <button onClick={p.abrirLei} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Grifar artigos na lei seca</button>
-            <button onClick={()=>p.ir("erros")} className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Alimentar a lista no quadro de erros</button>
+            <button onClick={()=>p.ir("flashcards")} className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Fixar prazos nos flashcards</button>
+            <button onClick={p.abrirLei} className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Grifar artigos na lei seca</button>
+            <button onClick={()=>p.ir("erros")} className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-violet-50">Alimentar a lista no quadro de erros</button>
           </div>
         </div>
       </div>
