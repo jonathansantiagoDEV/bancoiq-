@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, CalendarRange, CheckCircle2, Compass, Flag, GraduationCap, Layers, ListChecks, NotebookTabs, Repeat, Sparkles, Target, Timer } from "lucide-react";
+import RotaScroll from "./RotaScroll";
 
 // Página inicial pública do Editalize: aparece para quem ainda não entrou
 // e ao sair da conta. Qualquer concurso: a pessoa monta o próprio
@@ -188,20 +189,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* rota */}
     <section id="como-funciona" className="mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-xl font-extrabold tracking-normal sm:text-2xl">Como funciona</h2>
-      
-      <div className="relative mt-5">
-        <div className="landing-rota-linha sm:hidden" aria-hidden />
-        <ol className="relative grid gap-2.5 sm:grid-cols-2">
-          {ROTA.map(([titulo, texto, Icon], i) =>
-            <li key={titulo} className="landing-revela flex h-full gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-4" style={{ transitionDelay: `${i * 60}ms` }}>
-              <span className="z-10 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-violet-600/20 text-violet-300"><Icon size={17} strokeWidth={1.75} /></span>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-[15px] font-bold leading-snug">{titulo}</h3>
-                <p className="mt-1 text-sm leading-6 text-violet-100/70">{texto}</p>
-              </div>
-            </li>)}
-        </ol>
-      </div>
+      <p className="landing-revela mt-3 max-w-2xl text-sm leading-6 text-violet-100/70">Role a página e veja o caminho: do seu edital à reta final, um passo de cada vez.</p>
+      <RotaScroll passos={ROTA} />
     </section>
 
     {/* módulos + score */}
