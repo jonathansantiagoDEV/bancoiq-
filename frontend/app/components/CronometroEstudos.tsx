@@ -20,6 +20,7 @@ import {
   type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
 import { concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
+import { lerPrefDono, gravarPrefDono } from "../lib/estadoConta";
 
 const CHAVE = "bancoiq_cronometro_estudos";
 // v2: posição legada (meio da tela/fora da borda) não é herdada;
@@ -151,7 +152,7 @@ const CHAVE_NOTIFICACOES = "bancoiq_timer_notificacoes";
 function notificarNavegador(titulo: string, corpo: string) {
   try {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
-    if (localStorage.getItem(CHAVE_NOTIFICACOES) !== "1") return;
+    if (lerPrefDono(CHAVE_NOTIFICACOES) !== "1") return; // S-099: por dono, nao global
     const n = new Notification(titulo, { body: corpo, tag: "bancoiq-cronometro" });
     n.onclick = () => { try { window.focus(); n.close(); } catch {} };
   } catch {}
@@ -479,7 +480,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const mudarPrefs = useCallback((p: Partial<PrefsAlerta>) => {
     setPrefs(atual => {
       const novo = { ...atual, ...p };
-      try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(novo)); } catch {}
+      gravarPrefDono(CHAVE_PREFS, JSON.stringify(novo)); // S-099: por dono
       return novo;
     });
   }, []);
@@ -764,9 +765,9 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     try { setDisciplinaSel(localStorage.getItem(`bancoiq_timer_disciplina_${dono}`) || ""); } catch {}
     try { setRecolhida(localStorage.getItem(CHAVE_RECOLHIDA) === "1"); } catch {}
     setPipSuportado(pipSuportadoNesteNavegador());
-    try { setNotificacoes(localStorage.getItem(CHAVE_NOTIFICACOES) === "1"
+    try { setNotificacoes(lerPrefDono(CHAVE_NOTIFICACOES) === "1"
       && "Notification" in window && Notification.permission === "granted"); } catch {}
-    try { const p = JSON.parse(localStorage.getItem(CHAVE_PREFS) || "null");
+    try { const p = JSON.parse(lerPrefDono(CHAVE_PREFS) || "null");
       if (p) setPrefs({ som: p.som !== false,
         avisoMin: [0, 1, 5, 10].includes(p.avisoMin) ? p.avisoMin : 5 }); } catch {}
   }, [salvar, chaveEstado, larguraSidebar, dono]);
@@ -1014,7 +1015,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const alternarNotificacoes = useCallback(async () => {
     if (notificacoes) {
       setNotificacoes(false);
-      try { localStorage.setItem(CHAVE_NOTIFICACOES, "0"); } catch {}
+      gravarPrefDono(CHAVE_NOTIFICACOES, "0");
       return;
     }
     if (!("Notification" in window)) {
@@ -1026,7 +1027,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         ? "granted" : await Notification.requestPermission();
       if (permissao === "granted") {
         setNotificacoes(true);
-        try { localStorage.setItem(CHAVE_NOTIFICACOES, "1"); } catch {}
+        gravarPrefDono(CHAVE_NOTIFICACOES, "1");
         setAviso("Notificações ligadas: aviso ao fim do bloco e da pausa, mesmo fora da página.");
       } else setAviso("Permissão de notificação negada no navegador. Sem ela, o acompanhamento é título da guia + som/voz.");
     } catch { setAviso("Não deu para pedir a permissão de notificação neste navegador."); }

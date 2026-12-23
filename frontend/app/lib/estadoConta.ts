@@ -12,7 +12,12 @@
 const META = "bancoiq_estado_meta_v1";
 const NEGADAS = new Set(["bancoiq_token", "bancoiq_usuario", "bancoiq_aluno", "bancoiq_visitante"]);
 const PREFIXOS_NEGADOS = ["bancoiq_lei_cache", "bancoiq_hoje_cache", "bancoiq_residuo",
-  "bancoiq_estado_meta", "bancoiq_destaques", "bancoiq_cronometro_estudos", "bancoiq_cronometro_pos"];
+  "bancoiq_estado_meta", "bancoiq_destaques", "bancoiq_cronometro_estudos", "bancoiq_cronometro_pos",
+  /* S-099 (F-G05): cache de catalogo/facetas, marca de reload e a
+     recolhida da bolinha sao deste aparelho: nunca sobem nem voltam
+     do servidor por cima de outra conta/contexto. */
+  "bancoiq_provas_catalogo", "bancoiq_provas_facetas", "bancoiq_estado_reload",
+  "bancoiq_cronometro_recolhida"];
 /* Bases cuja chave local leva o dono no fim (bancoiq_mural_user:1).
    No servidor a chave é a base; em cada aparelho volta com o dono. */
 const COM_DONO = new Set([
@@ -29,10 +34,24 @@ const COM_DONO = new Set([
   "bancoiq_ia_metricas", "bancoiq_tema", "bancoiq_aparencia",
   "bancoiq_sidebar_recolhida", "bancoiq_lei_zoom",
   "bancoiq_onboarding_depois", "bancoiq_concurso_rascunho",
+  /* S-099 (F-G05): ja eram gravadas com dono, mas fora da lista a
+     canonica tirava o dono e a copia de outra conta podia subir /
+     voltar global sem aparecer para o dono certo. */
+  "bancoiq_flash_pendentes", "bancoiq_importar_etiqueta_rascunho",
+  "bancoiq_cronometro_alertas", "bancoiq_timer_notificacoes",
 ]);
+/* S-099 (F-G05): allowlist. So base conhecida sincroniza; chave nova/
+   desconhecida com sufixo de dono nao vira global da conta nem
+   cache/preferencia de aparelho vaza entre contas. */
+const SINCRONIZAVEIS = new Set([...COM_DONO, "bancoiq_topicos_custom", "bancoiq_rolagem"]);
+const APAGADO = "apagado";
 
 type Item = { valor: unknown; atualizadoEm: number };
-type Meta = Record<string, { hash: string; atualizadoEm: number }>;
+/* vistoEm: ultima rodada em que a chave existia aqui (janela da
+   exclusao, S-098). localEm: quando a mudanca local foi detectada,
+   no relogio do servidor (idade local, S-097). hash APAGADO =
+   tombstone ja aplicado/subido. */
+type Meta = Record<string, { hash: string; atualizadoEm: number; vistoEm?: number; localEm?: number }>;
 
 const hash = (s: string) => {
   let h = 5381;
@@ -57,6 +76,7 @@ export function canonica(chave: string): string | null {
     .replace(/_visitante$/, "");
   if (/^bancoiq_topicos_custom_.+/.test(base)) base = "bancoiq_topicos_custom";
   if (!/^bancoiq_[a-z0-9_]{1,80}$/.test(base)) return null;
+  if (!SINCRONIZAVEIS.has(base)) return null;
   return base;
 }
 /* Chave canônica -> chave local deste aparelho/conta. */
@@ -117,9 +137,7 @@ function coletar(dono: string): Record<string, string> {
       if (!base) continue;
       /* Só o estado DESTA conta (ou sem dono): resíduo de visitante ou
          de outra conta neste aparelho não entra na conta logada. */
-      if (COM_DONO.has(base) || base === "bancoiq_topicos_custom") {
-        if (k !== local(base, dono)) continue;
-      }
+      if (k !== local(base, dono)) continue;
       const v = localStorage.getItem(k);
       if (v !== null && v.length <= 400000) saida[base] = v;
     }
@@ -135,8 +153,17 @@ function coletar(dono: string): Record<string, string> {
 }
 
 let sincronizando = false;
-/* Uma rodada: puxa o servidor (mais recente vence), aplica no
-   aparelho e sobe o que mudou aqui. Devolve as chaves aplicadas. */
+/* Copia divergente que perdeu o conflito nao some: fica guardada
+   neste aparelho (prefixo residuo nunca sincroniza). */
+function guardarResiduo(base: string, dono: string, bruto: string) {
+  try { localStorage.setItem(`bancoiq_residuo_sync_${base.replace(/^bancoiq_/, "")}_${dono}`, bruto); } catch {}
+}
+/* Uma rodada: puxa o servidor, aplica o mais recente de verdade e
+   sobe o que mudou aqui. Idade local rastreada na meta e carimbo no
+   relogio do servidor (header Date): relogio do aparelho adiantado/
+   atrasado nao decide mais quem vence (S-097/F-G02). Exclusao vira
+   tombstone (valor null) que sobe e apaga nos outros aparelhos sem
+   ressuscitar (S-098/F-G04). Devolve as chaves aplicadas. */
 export async function sincronizarEstadoConta(
   api: string, token: string, dono: string,
 ): Promise<string[]> {
@@ -148,60 +175,118 @@ export async function sincronizarEstadoConta(
     const r = await fetch(`${api}/estado`, { headers: cab });
     if (!r.ok) return [];
     const servidor: Record<string, Item> = (await r.json().catch(() => null))?.itens || {};
+    /* Ancora de relogio: Date do servidor; sem header, aparelho. */
+    const dataServidor = Date.parse(r.headers?.get?.("date") || "");
+    const agora = Number.isFinite(dataServidor) ? dataServidor : Date.now();
     const meta = lerMeta(dono);
     const falhouAplicar = new Set<string>();
     const locais = coletar(dono);
-    /* 1) Servidor mais recente (ou primeira vez neste aparelho, com
-       dado no servidor) vence e é aplicado aqui. */
+    /* Idade local: mudanca detectada agora ganha localEm de agora
+       (relogio do servidor); sem mudanca, mantem a idade guardada. */
+    for (const [base, bruto] of Object.entries(locais)) {
+      const m = meta[base];
+      if (m && m.hash !== APAGADO && m.hash !== hash(bruto) && !m.localEm) m.localEm = agora;
+      if (m) m.vistoEm = agora;
+    }
+    const subir: Record<string, Item> = {};
+    const metaSubida: Meta = {};
+    /* 1) Servidor: aplica se for o mais recente de verdade. */
     for (const [base, item] of Object.entries(servidor)) {
-      if (!canonica(base)) continue;
-      const bruto = serializar(item.valor);
+      if (!canonica(base) || base === "bancoiq_rolagem" && item.valor === null) continue;
       const m = meta[base];
       const localBruto = locais[base];
-      if (localBruto === bruto) {
-        meta[base] = { hash: hash(bruto), atualizadoEm: Math.max(m?.atualizadoEm || 0, item.atualizadoEm || 0) };
+      const quandoServidor = item.atualizadoEm || 0;
+      if (item.valor === null) {
+        /* Tombstone vindo de outro aparelho. */
+        if (localBruto === undefined) {
+          meta[base] = { hash: APAGADO, atualizadoEm: Math.max(m?.atualizadoEm || 0, quandoServidor), vistoEm: m?.vistoEm };
+          continue;
+        }
+        const mudouAqui = !m || m.hash !== hash(localBruto);
+        if (mudouAqui && (m?.localEm || 0) > quandoServidor) continue; // edicao local mais nova vence (sobe na etapa 2)
+        try {
+          if (mudouAqui) guardarResiduo(base, dono, localBruto);
+          localStorage.removeItem(local(base, dono));
+          delete locais[base];
+          meta[base] = { hash: APAGADO, atualizadoEm: quandoServidor };
+          aplicadas.push(base);
+        } catch { falhouAplicar.add(base); }
         continue;
       }
-      if (!m || (item.atualizadoEm || 0) > m.atualizadoEm) {
+      const bruto = serializar(item.valor);
+      if (localBruto === bruto) {
+        meta[base] = { hash: hash(bruto), atualizadoEm: Math.max(m?.atualizadoEm || 0, quandoServidor), vistoEm: agora };
+        continue;
+      }
+      const mudouAqui = !!m && m.hash !== APAGADO && m.hash !== hash(localBruto || "");
+      if (mudouAqui && localBruto !== undefined && (m.localEm || agora) >= quandoServidor) {
+        continue; // mudanca local mais nova que o item do servidor: sobe, nao e sobrescrita
+      }
+      if (!m || quandoServidor > m.atualizadoEm || m.hash === APAGADO) {
         try {
           if (base === "bancoiq_rolagem") {
             const mapa = parse(bruto) as Record<string, string>;
             Object.entries(mapa || {}).forEach(([k, v]) => sessionStorage.setItem(k, String(v)));
           } else {
+            /* 1a sync/conflito: copia local divergente fica guardada,
+               nunca some silenciosamente (S-097). */
+            if (localBruto !== undefined) guardarResiduo(base, dono, localBruto);
             localStorage.setItem(local(base, dono), bruto);
           }
-          /* Só marca aplicada se gravou de verdade: falha de quota
-             marcando meta fazia o valor local velho subir depois e
-             sobrescrever o servidor (F-G03). */
-          meta[base] = { hash: hash(bruto), atualizadoEm: item.atualizadoEm || 0 };
+          /* So marca aplicada se gravou de verdade (F-G03). */
+          meta[base] = { hash: hash(bruto), atualizadoEm: quandoServidor, vistoEm: agora };
           aplicadas.push(base);
         } catch { falhouAplicar.add(base); }
       }
     }
-    /* 2) O que mudou neste aparelho desde a última rodada sobe com
-       carimbo novo. Primeira vez sem servidor: sobe como está
-       (é o dado do PC do John entrando na conta). */
-    const subir: Record<string, Item> = {};
-    const metaSubida: Meta = {};
-    const agora = Date.now();
+    /* 2) O que mudou neste aparelho sobe com a idade local real. */
     for (const [base, bruto] of Object.entries(locais)) {
       const m = meta[base];
       if (m && m.hash === hash(bruto)) continue;
       if (aplicadas.includes(base) || falhouAplicar.has(base)) continue;
-      const quando = m ? agora : Math.max(agora, (servidor[base]?.atualizadoEm || 0) + 1);
+      const quando = Math.max(m?.localEm || agora, (servidor[base]?.atualizadoEm || 0) + (m ? 0 : 1));
       subir[base] = { valor: parse(bruto), atualizadoEm: quando };
-      metaSubida[base] = { hash: hash(bruto), atualizadoEm: quando };
+      metaSubida[base] = { hash: hash(bruto), atualizadoEm: quando, vistoEm: agora };
+    }
+    /* 3) Exclusao local vira tombstone, so se o servidor nao mudou
+       desde a ultima vez que a chave existia aqui; se outro
+       aparelho editou depois, a edicao vence e volta (sem perda). */
+    for (const [base, m] of Object.entries(meta)) {
+      if (base === "bancoiq_rolagem" || m.hash === APAGADO) continue;
+      if (locais[base] !== undefined || aplicadas.includes(base) || falhouAplicar.has(base)) continue;
+      const item = servidor[base];
+      if (!item || item.valor === null) {
+        meta[base] = { hash: APAGADO, atualizadoEm: Math.max(m.atualizadoEm, item?.atualizadoEm || 0) };
+        continue;
+      }
+      if ((item.atualizadoEm || 0) > (m.vistoEm || m.atualizadoEm)) continue;
+      subir[base] = { valor: null, atualizadoEm: agora };
+      metaSubida[base] = { hash: APAGADO, atualizadoEm: agora };
     }
     if (Object.keys(subir).length) {
-      /* Meta de subida só depois do PUT confirmado: marcar antes
-         fazia a alteração nunca ser reenviada se o PUT falhasse
-         (hash já coincidia com a meta) — perda silenciosa (F-G01). */
+      /* Meta de subida so depois do PUT confirmado E aceito: PUT
+         falho marcando meta fazia a alteracao nunca ser reenviada
+         (F-G01); item recusado por ser mais velho tambem nao marca. */
       const rPut = await fetch(`${api}/estado`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...cab },
         body: JSON.stringify({ itens: subir }),
       }).catch(() => null);
-      if (rPut?.ok) Object.assign(meta, metaSubida);
+      if (rPut?.ok) {
+        const final: Record<string, Item> = (await rPut.json().catch(() => null))?.itens || {};
+        for (const [base, item] of Object.entries(subir)) {
+          const aceito = final[base];
+          const confere = aceito && aceito.atualizadoEm >= item.atualizadoEm
+            && (item.valor === null ? aceito.valor === null
+              : serializar(aceito.valor) === serializar(item.valor));
+          if (confere) meta[base] = metaSubida[base];
+          else if (aceito && aceito.valor !== null) {
+            /* Servidor tinha versao mais nova: adota o carimbo dela
+               sem apagar o local; proxima rodada resolve pelo tempo. */
+            if (meta[base]) meta[base].localEm = undefined;
+          }
+        }
+      }
     }
     salvarMeta(dono, meta);
     if (aplicadas.length) {
