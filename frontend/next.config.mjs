@@ -1,4 +1,38 @@
 /** @type {import('next').NextConfig} */
+// S-054: CSP em Report-Only primeiro (mede violacoes sem quebrar nada).
+// Origens externas vem das mesmas env que o front usa (API e Supabase);
+// sem env, cai no padrao de desenvolvimento ja usado no codigo.
+function origemEnv(valor, padrao) {
+  try {
+    return new URL(valor || padrao).origin;
+  } catch {
+    return padrao;
+  }
+}
+const apiOrigem = origemEnv(process.env.NEXT_PUBLIC_API_URL, "http://localhost:8000");
+const supabaseOrigem = process.env.NEXT_PUBLIC_SUPABASE_URL
+  ? origemEnv(process.env.NEXT_PUBLIC_SUPABASE_URL, "")
+  : "";
+const connectSrc = ["'self'", apiOrigem, supabaseOrigem].filter(Boolean).join(" ");
+// script/style 'unsafe-inline': o Next injeta scripts inline (flight) e o
+// layout tem o script inline do tema; tirar isso exige nonce/hash em
+// pacote proprio. Report-Only agora mede o resto sem risco.
+const cspReportOnly = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https:",
+  "font-src 'self' data:",
+  "media-src 'self' blob: data:",
+  `connect-src ${connectSrc}`,
+  "frame-src blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
 const nextConfig = {
   async headers() {
     return [
@@ -12,6 +46,7 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy-Report-Only", value: cspReportOnly },
           {
             key: "Permissions-Policy",
             value:
