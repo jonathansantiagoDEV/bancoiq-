@@ -92,7 +92,8 @@ def atual(db: Session, dono: str) -> SessaoEstudo | None:
 def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
             disciplina: str = "", topico: str = "",
             meta_segundos: int | None = None, iniciado_em: str = "",
-            agora: datetime | None = None) -> tuple[SessaoEstudo, bool]:
+            agora: datetime | None = None,
+            autorizar_nova=None) -> tuple[SessaoEstudo, bool]:
     """Abre (ou retoma) a sessão. Retorna (sessão, retomada)."""
     agora = _agora(agora)
     client_id = (client_id or "").strip()[:64]
@@ -105,6 +106,10 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
         aberta = atual(db, dono)
         if aberta is not None:
             return aberta, True
+    # S-026: cota so para sessao que vai gravar de verdade
+    # (retomada acima nao queima). O callback levanta se estourou.
+    if autorizar_nova is not None:
+        autorizar_nova()
     sessao = SessaoEstudo(
         owner_id=dono, client_id=client_id or None,
         tipo=tipo if tipo in TIPOS else "cronometro",

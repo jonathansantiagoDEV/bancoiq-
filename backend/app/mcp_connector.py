@@ -87,6 +87,37 @@ def _hash(salt: str, segredo: str) -> str:
 
 _hits_chave: dict[int, deque] = defaultdict(deque)
 _hits_ip: dict[str, deque] = defaultdict(deque)
+# S-038: teto de CHAVES de _hits_ip. A cobranca e antes da
+# autenticacao e a fila so e limpa quando o mesmo IP volta:
+# enxurrada de IPs distintos sem chave deixava uma entrada por IP
+# guardada para sempre (mesma classe do S-034/S-035).
+_HITS_IP_MAX_CHAVES = 10000
+
+
+def _limitar_chaves_hits_ip() -> None:
+    """Mantem _hits_ip com no maximo _HITS_IP_MAX_CHAVES chaves:
+    primeiro purga as vencidas/vazias; se ainda passar, sai a mais
+    antiga que NAO esta no teto (balde cheio esta limitando alguem
+    e e preservado; so sai se nao houver outra). Evacua em lote
+    ate 90% do teto para nao varrer o dict a cada insercao."""
+    if len(_hits_ip) <= _HITS_IP_MAX_CHAVES:
+        return
+    agora = time.time()
+    for chave in list(_hits_ip):
+        fila = _hits_ip[chave]
+        while fila and fila[0] < agora - 60:
+            fila.popleft()
+        if not fila:
+            del _hits_ip[chave]
+    if len(_hits_ip) <= _HITS_IP_MAX_CHAVES:
+        return
+    alvo = int(_HITS_IP_MAX_CHAVES * 0.9)
+    ordenadas = sorted(
+        _hits_ip,
+        key=lambda c: (len(_hits_ip[c]) >= RATE_IP_MIN,
+                       _hits_ip[c][-1] if _hits_ip[c] else 0.0))
+    for chave in ordenadas[:len(_hits_ip) - alvo]:
+        del _hits_ip[chave]
 
 
 def _rate(fila: deque, teto: int):
@@ -99,10 +130,24 @@ def _rate(fila: deque, teto: int):
 
 
 def _ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        return fwd.split(",")[0].strip()[:60]
+    # S-021, mesmo critério do login (P1.6): atrás do proxy do Render,
+    # o IP real é o ÚLTIMO do X-Forwarded-For (acrescentado pelo
+    # proxy); o começo da cadeia pode ser forjado pelo cliente e
+    # zerava o balde do rate limit por IP / forjava a auditoria.
+    partes = [p.strip() for p in
+              request.headers.get("x-forwarded-for", "").split(",")
+              if p.strip()]
+    if partes:
+        return partes[-1][:60]
     return request.client.host if request.client else ""
+
+
+def _rate_ip(request: Request):
+    # S-038: cobranca central por IP, com teto de chaves depois.
+    try:
+        _rate(_hits_ip[_ip(request)], RATE_IP_MIN)
+    finally:
+        _limitar_chaves_hits_ip()
 
 
 def _usuario_sessao(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
@@ -140,7 +185,7 @@ def listar_chaves(user: User = Depends(_usuario_sessao), db: Session = Depends(g
 def gerar_chave(data: NovaChaveIn, request: Request,
                 user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
     _garantir()
-    _rate(_hits_ip[_ip(request)], RATE_IP_MIN)
+    _rate_ip(request)
     ativas = (db.query(func.count(McpKey.id))
               .filter(McpKey.user_id == user.id, McpKey.revoked_at.is_(None)).scalar() or 0)
     if ativas >= MAX_CHAVES_ATIVAS:
@@ -174,7 +219,7 @@ def revogar_chave(chave_id: int, user: User = Depends(_usuario_sessao),
 
 def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
     _garantir()
-    _rate(_hits_ip[_ip(request)], RATE_IP_MIN)
+    _rate_ip(request)
     cab = (request.headers.get("authorization") or "").strip()
     bruto = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
     bruto = bruto or (request.headers.get("x-editalize-key") or "").strip()

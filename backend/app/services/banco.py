@@ -61,7 +61,16 @@ def owners_visiveis(db: Session, dono: str) -> list[str]:
     return owners
 
 
-def ativar_base(db: Session, dono: str) -> dict:
+def ativar_base(db: Session, dono: str, autorizar_nova=None) -> dict:
+    # S-039: autorizar_nova e chamado so quando a ativacao e nova
+    # (linha vai nascer ou base ainda nao ativada) — repetir com a
+    # base ja ativada, inclusive visitante antigo reconhecido em
+    # base_ativada, nao queima cota. Sem isto, visitante trocando o
+    # id do aparelho gravava uma linha BancoUsuario por id, sem teto.
+    if base_ativada(db, dono):
+        return status(db, dono)
+    if autorizar_nova is not None:
+        autorizar_nova()
     linha = db.get(BancoUsuario, dono)
     if linha is None:
         linha = BancoUsuario(owner_id=dono)

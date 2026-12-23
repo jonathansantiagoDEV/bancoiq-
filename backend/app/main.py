@@ -238,8 +238,43 @@ class _LerIn(_BaseModel):
 # com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
 # a cota. Tetos generosos p/ o uso real e baixos p/ abuso. Memória do
 # processo, mesmo padrão do limite de login; reiniciar zera a janela.
-_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30, "mapear_edital": 10}  # por hora, por usuário
+_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30, "mapear_edital": 10, "importar_ia": 30, "registrar": 10, "importar_visitante": 20, "mapa": 30, "destaque_novo": 2000, "tentativa_nova": 2000, "sessao_nova": 120, "simulado_novo": 30, "item_revisao_novo": 500, "nota_nova": 200, "reivindicar_novo": 20, "reprocessar_visitante": 30, "acervo_pesado": 10, "banco_base_novo": 20, "entrar_google": 60, "offline_pacote": 30, "questoes_lista": 120, "quadro_erros": 120, "busca_global": 600, "busca_indice": 60, "tela_hoje": 300, "cockpit_topicos": 300, "cockpit_topico": 600, "estatisticas": 1200, "revisao_hoje": 600, "stats_assuntos": 300, "questoes_facetas": 1200, "questoes_sessao": 300, "disciplinas_lista": 600, "destaques_lista": 600, "mapas_lista": 300, "imports_lista": 600, "provas_catalogo": 600, "tentativas_resumo": 1200, "acervo_problemas": 300, "lei_seca_catalogo": 600, "lei_seca_texto": 600, "sessao_estudo_atual": 1200, "sessao_estudo_resumo": 600, "sessao_estudo_historico": 600, "simulado_atual": 3600, "simulados_historico": 600, "simulado_detalhe": 600, "imports_preview": 600, "mapa_arquivo": 300, "banco_status": 600, "cronograma_leitura": 600, "cronometro_leitura": 600, "estado_leitura": 600, "simulado_resposta": 3600, "simulado_entregar": 300, "simulado_abandonar": 300, "item_revisao_concluir": 1200, "sessao_estudo_encerrar": 600, "import_apagar": 300, "import_sem_gabarito": 300, "mapa_apagar": 300, "progresso_apagar": 60, "preferencias": 600, "termos_aceitar": 60, "sair": 600, "redefinir_senha": 120, "cronograma_escrita": 600, "cronometro_escrita": 1200, "estado_escrita": 1200, "gabarito_curadoria": 600, "lei_refresh": 60, "lei_fonte": 60, "questoes_banco": 600, "classificacao_leitura": 300, "auth_eu": 1200, "termos_leitura": 600, "imports_status": 600}  # por hora, por usuário (registrar/importar_visitante, mapa, destaque, tentativa, sessao, simulado, item de revisao, nota, reprocessar, acervo pesado e ativar base de visitante entrar_google, pacote offline e lista de questoes e quadro de erros de visitante: por IP real, S-019/S-022/S-023/S-024/S-026/S-027/S-028/S-031/S-032/S-039/S-040/S-041/S-042/S-043/S-044/S-045/S-046/S-047/S-048/S-050/S-051 escritas e rotas restantes (sair/redefinir sempre pelo IP real; logado pela conta, visitante pelo IP real; 404 nao queima); S-049 (lei seca sempre pelo IP real, rota publica sem aluno; simulado_atual 3600 pelo polling de 5 s da tela de prova); reivindicar_novo pela conta, S-030)
 _uso_recente: dict[str, list[float]] = {}
+# S-035: teto de CHAVES do contador acima. A chave leva o IP real do
+# visitante (registrar, importar_visitante e os demais tetos de
+# visitante): IP que nunca volta deixava a entrada guardada para
+# sempre, pois a janela de 1h só é conferida ao reler a mesma chave
+# — enxurrada de IPs = memória crescendo sem limite (mesma classe do
+# S-034 nos contadores de login/reset).
+_USO_MAX_CHAVES = 10000
+
+def _limitar_chaves_uso() -> None:
+    """Mantém _uso_recente com no máximo _USO_MAX_CHAVES chaves:
+    primeiro purga as vencidas/vazias; se ainda passar, sai a mais
+    antiga que NÃO está no teto do recurso (balde cheio está
+    limitando alguém e é preservado; só sai se não houver outra).
+    Evacua em lote até 90% do teto para não varrer o dict a cada
+    inserção sob enxurrada."""
+    if len(_uso_recente) <= _USO_MAX_CHAVES:
+        return
+    import time as _time
+    agora = _time.time()
+    for chave in list(_uso_recente):
+        recentes = [t for t in _uso_recente[chave] if agora - t < 3600]
+        if recentes:
+            _uso_recente[chave] = recentes
+        else:
+            del _uso_recente[chave]
+    if len(_uso_recente) <= _USO_MAX_CHAVES:
+        return
+    alvo = int(_USO_MAX_CHAVES * 0.9)
+    ordenadas = sorted(
+        _uso_recente,
+        key=lambda c: (len(_uso_recente[c]) >= _LIMITES_USO.get(
+                           c.split("|", 1)[0], 0),
+                       _uso_recente[c][-1] if _uso_recente[c] else 0.0))
+    for chave in ordenadas[:len(_uso_recente) - alvo]:
+        del _uso_recente[chave]
 
 def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
     h = (authorization or "").strip()
@@ -250,9 +285,12 @@ def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)
     return user
 
 def _limitar_uso(user: User, recurso: str) -> None:
+    _limitar_uso_dono(f"user:{user.id}", recurso)
+
+def _limitar_uso_dono(dono: str, recurso: str) -> None:
     import time as _time
     agora = _time.time()
-    chave = f"{recurso}|user:{user.id}"
+    chave = f"{recurso}|{dono}"
     recentes = [t for t in _uso_recente.get(chave, []) if agora - t < 3600]
     if len(recentes) >= _LIMITES_USO[recurso]:
         _uso_recente[chave] = recentes
@@ -260,6 +298,14 @@ def _limitar_uso(user: User, recurso: str) -> None:
                                  "Espere um pouco e tente de novo.")
     recentes.append(agora)
     _uso_recente[chave] = recentes
+    _limitar_chaves_uso()
+
+def _dono_cota(request, aluno: str) -> str:
+    # S-049: logado cota pela conta; visitante pelo IP real (o id
+    # do aparelho em ?aluno= e trocavel). Chamada interna sem
+    # request cota pelo dono.
+    return aluno if aluno.startswith("user:") or request is None \
+        else f"ip:{_ip_real(request)}"
 
 @app.post("/leitura/ler")
 async def leitura_ler(data: _LerIn, user: User = Depends(_exigir_login)):
@@ -397,7 +443,7 @@ def usuario_atual(authorization: str = Header(""), db: Session = Depends(get_db)
     return user
 
 @app.post("/auth/registrar", response_model=AuthOut)
-def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
+def registrar(data: RegistrarIn, request: Request, db: Session = Depends(get_db)):
     email = auth_svc.normalizar_email(data.email)
     if not auth_svc.email_valido(email):
         raise HTTPException(400, "Informe um e-mail válido, por exemplo voce@exemplo.com.")
@@ -405,6 +451,10 @@ def registrar(data: RegistrarIn, db: Session = Depends(get_db)):
         raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
     if db.query(User).filter_by(email=email).first():
         raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
+    # S-019: sem teto aqui, cadastro em massa multiplicava o teto de
+    # IA/leitura por usuário. Conta só cadastro que vai criar conta
+    # (inválido/duplicado acima não queima a cota do mesmo NAT).
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "registrar")
     user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha),
                 termos_versao=auth_svc.TERMOS_VERSAO if data.aceitou_termos else "",
                 termos_aceitos_em=datetime.utcnow() if data.aceitou_termos else None)
@@ -460,6 +510,13 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     verificado e entra na MESMA conta."""
     if not settings.supabase_url or not settings.supabase_anon_key:
         raise HTTPException(501, "Login com Google ainda não ativado no servidor. Use e-mail e senha por enquanto.")
+    # S-040: sem teto aqui, cada chamada (mesmo com token invalido)
+    # forcava um GET externo ao Supabase e token valido repetido
+    # criava sessao nova sem limite; conta nova por este caminho
+    # tambem nao passava pelo teto de cadastro por IP (S-019).
+    # Cobrado pelo IP real antes da chamada externa; o 501 de nao
+    # configurado acima nao queima cota.
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "entrar_google")
     import httpx as _httpx
     try:
         r = _httpx.get(settings.supabase_url.rstrip("/") + "/auth/v1/user",
@@ -512,7 +569,10 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
 @app.post("/auth/sair")
-def sair(authorization: str = Header(""), db: Session = Depends(get_db)):
+def sair(request: Request, authorization: str = Header(""), db: Session = Depends(get_db)):
+    # S-050: loop sem token repetia delete+commit sem teto; cota
+    # pelo IP real (sair legitimo e raro, 600/h nao aperta NAT).
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "sair")
     auth_svc.revogar_token(db, _token_do_header(authorization))
     return {"ok": True}
 
@@ -524,7 +584,10 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
     "entrega": "indisponivel" (igual para qualquer e-mail) diz a
     verdade em vez de fingir envio."""
     email = auth_svc.normalizar_email(data.email)
-    ip = request.client.host if request.client else "?"
+    # S-021: IP real (último XFF, P1.6), não o do proxy — com o do
+    # proxy a chave virava só e-mail e um atacante queimava a cota
+    # de reset da vítima, que ficava sem conseguir pedir o link.
+    ip = _ip_real(request)
     chave = f"{email}|{ip}"
     configurado = auth_svc.email_configurado()
     if not auth_svc.reset_bloqueado(chave):
@@ -544,10 +607,14 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
                         "para recuperar o acesso.")}
 
 @app.post("/auth/redefinir-senha")
-def redefinir_senha(data: RedefinirSenhaIn, db: Session = Depends(get_db)):
+def redefinir_senha(data: RedefinirSenhaIn, request: Request, db: Session = Depends(get_db)):
     """Consome o token do e-mail (uso único, 1h) e troca a senha,
     revogando as sessões abertas. Erro genérico para token inválido,
     expirado ou já usado."""
+    # S-050: chute de token em loop consultava o banco sem teto
+    # (o pedido do link ja tinha limite; o consumo, nao). Cota pelo
+    # IP real antes da consulta; uso legitimo e 1 vez.
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "redefinir_senha")
     if len(data.nova_senha or "") < 8:
         raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
     if not auth_svc.redefinir_senha(db, data.token or "", data.nova_senha):
@@ -555,12 +622,15 @@ def redefinir_senha(data: RedefinirSenhaIn, db: Session = Depends(get_db)):
     return {"ok": True, "message": "Senha redefinida. Entre com a nova senha."}
 
 @app.get("/auth/termos")
-def termos():
+def termos(request: Request):
+    # S-051: texto integral sem teto; cota pelo IP real.
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "termos_leitura")
     return {"versao": auth_svc.TERMOS_VERSAO, "texto": auth_svc.TERMOS_TEXTO}
 
 @app.post("/auth/termos/aceitar", response_model=UsuarioOut)
 def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
                    db: Session = Depends(get_db)):
+    _limitar_uso(user, "termos_aceitar")  # S-050
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
@@ -568,10 +638,13 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
+    _limitar_uso(user, "auth_eu")  # S-051: 1x por carga da pagina
     return _usuario_out(user)
 
 @app.put("/auth/preferencias", response_model=UsuarioOut)
 def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # S-050: foto ate 400 mil caracteres + edital em blocos, sem teto
+    _limitar_uso(user, "preferencias")
     if data.tema is not None:
         tema = (data.tema or "").strip().lower()
         if tema not in auth_svc.TEMAS:
@@ -684,6 +757,7 @@ async def edital_mapear(texto: str = Form(""), file: UploadFile | None = File(No
 
 @app.get("/cronograma")
 def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    _limitar_uso(user, "cronograma_leitura")  # S-049
     import json as _json
     Base.metadata.create_all(bind=engine)
     row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
@@ -693,18 +767,40 @@ def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(ge
         datas = []
     return {"datas": sorted(datas)}
 
+# S-029: teto TOTAL de datas do cronograma por conta. A uniao nunca
+# apaga e a lista de entrada e ilimitada (a regex aceitava ate data
+# inexistente): um PUT com milhoes de datas gravava uma linha gigante
+# e o GET devolvia tudo a cada sincronia. O uso legitimo e dia de
+# estudo concluido/pulado; 3660 = 10 anos de dias, folga larga.
+_CRONOGRAMA_MAX_DATAS = 3660
+
+def _data_real(valor) -> bool:
+    import re as _re
+    if not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor or ""):
+        return False
+    try:
+        datetime.strptime(valor, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return True
+
 @app.put("/cronograma")
 def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
-    """União, nunca apaga: concluir/pular em qualquer aparelho soma."""
-    import json as _json, re as _re
+    _limitar_uso(user, "cronograma_escrita")  # S-050
+    """União, nunca apaga: concluir/pular em qualquer aparelho soma.
+    Data nova além do teto total fica de fora sem erro (o aparelho
+    guarda o local e reenvia); o já gravado nunca some, mesmo acima
+    do teto."""
+    import json as _json
     Base.metadata.create_all(bind=engine)
     row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
     atuais = set()
     if row:
         try: atuais = set(_json.loads(row.datas) or [])
         except Exception: atuais = set()
-    novas = {d for d in (data.datas or []) if _re.fullmatch(r"\d{4}-\d{2}-\d{2}", d or "")}
-    todas = sorted(atuais | novas)
+    novas = sorted({d for d in (data.datas or []) if _data_real(d)} - atuais)
+    vagas = max(0, _CRONOGRAMA_MAX_DATAS - len(atuais))
+    todas = sorted(atuais | set(novas[:vagas]))
     if row:
         row.datas = _json.dumps(todas); row.atualizado_em = datetime.utcnow()
     else:
@@ -725,6 +821,7 @@ def _quando_sync(valor) -> int:
 
 @app.get("/cronometro")
 def cronometro_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    _limitar_uso(user, "cronometro_leitura")  # S-049
     import json as _json
     Base.metadata.create_all(bind=engine)
     row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
@@ -738,6 +835,8 @@ def cronometro_ler(user: User = Depends(usuario_atual), db: Session = Depends(ge
 
 @app.put("/cronometro")
 def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # S-050: front salva com debounce de 150 ms + retry; 1200/h folga
+    _limitar_uso(user, "cronometro_escrita")
     """Mais recente vence: escrita velha (outro aparelho atrasado) não
     sobrescreve nem zera o estado novo; devolve o vencedor."""
     import json as _json
@@ -770,6 +869,11 @@ def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), d
 # objetivos, tela/lei/questão em andamento, aparência...) sincroniza
 # pela conta: fez no PC, aparece no celular logado. Visitante: local.
 _ESTADO_NEGADAS = {"bancoiq_token","bancoiq_usuario","bancoiq_aluno","bancoiq_visitante"}
+# S-025: teto TOTAL de chaves por conta. O lote (80) e o item (400 KB)
+# ja tinham teto, mas o padrao de chave e aberto: repetir o PUT com
+# chaves novas gravava linhas sem limite. As chaves legitimas do app
+# sao ~35 prefixos (alguns com sufixo do dono); 200 e folga larga.
+_ESTADO_MAX_CHAVES = 200
 def _estado_chave_ok(chave: str) -> bool:
     import re as _re
     if chave in _ESTADO_NEGADAS: return False
@@ -779,6 +883,8 @@ def _estado_chave_ok(chave: str) -> bool:
 
 @app.get("/estado")
 def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # S-049: devolve todas as chaves (ate 80 x 400 mil caracteres)
+    _limitar_uso(user, "estado_leitura")
     import json as _json
     Base.metadata.create_all(bind=engine)
     itens = {}
@@ -790,12 +896,16 @@ def estado_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db
 
 @app.put("/estado")
 def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # S-050: grava ate 80 x 400 mil caracteres e devolve tudo; sync
+    # do front a cada 20 s so sobe quando muda, 1200/h nao aperta
+    _limitar_uso(user, "estado_escrita")
     """Mais recente vence por chave; escrita velha não sobrescreve."""
     import json as _json
     Base.metadata.create_all(bind=engine)
     if len(data.itens or {}) > 80:
         raise HTTPException(400, "Itens demais numa sincronização.")
     rows = {r.chave: r for r in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all()}
+    recusadas = []
     for chave, item in (data.itens or {}).items():
         if not _estado_chave_ok(chave):
             continue
@@ -808,11 +918,19 @@ def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Sessi
             continue
         if row:
             row.valor_json = bruto; row.atualizado_em_ms = quando
+        elif len(rows) >= _ESTADO_MAX_CHAVES:
+            # S-025: chave nova alem do teto nao grava nem derruba o
+            # lote (400 faria a sincronia legitima falhar em loop);
+            # atualizar existente continua valendo sempre.
+            recusadas.append(chave)
         else:
             row = EstadoConta(owner_id=f"user:{user.id}", chave=chave, valor_json=bruto, atualizado_em_ms=quando)
             db.add(row); rows[chave] = row
     db.commit()
-    return estado_ler(user, db)
+    saida = estado_ler(user, db)
+    if recusadas:
+        saida["recusadas"] = recusadas
+    return saida
 
 @app.post("/auth/reivindicar")
 def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -825,6 +943,12 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
     claim = db.query(LocalClaim).filter_by(local_id=local).first()
     if claim and claim.user_id != user.id:
         raise HTTPException(409, "O progresso deste aparelho já foi vinculado a outra conta e não pode ser movido.")
+    if not claim:
+        # S-030: teto de vinculos NOVOS por hora pela conta. Sem ele,
+        # reivindicar ids falsos gravava uma linha LocalClaim por id e
+        # rodava a varredura de migracao inteira, sem limite. Repetir
+        # aparelho ja vinculado a propria conta nao queima cota.
+        _limitar_uso(user, "reivindicar_novo")
     movidas = (db.query(Attempt).filter(Attempt.owner_id == local)
                .update({Attempt.owner_id: f"user:{user.id}"}, synchronize_session=False))
     # Mapas mentais do aparelho acompanham a conta no mesmo gesto. Se a conta
@@ -1289,7 +1413,7 @@ def _backfill_hashes(db: Session, dono: str = OWNER) -> None:
 
 
 @app.post("/imports", response_model=ImportOut)
-async def import_file(file: UploadFile = File(...),
+async def import_file(request: Request, file: UploadFile = File(...),
                       banca: str = Form(""), ano: str = Form(""),
                       orgao: str = Form(""), cargo: str = Form(""),
                       nivel: str = Form(""), fonte: str = Form(""),
@@ -1315,6 +1439,13 @@ async def import_file(file: UploadFile = File(...),
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Formato não suportado. Envie PDF, Word (DOCX/DOC), ODT, RTF, TXT, HTML ou foto (JPG, PNG, HEIC…).")
+    if dono.startswith("user:"):
+        _limitar_uso_dono(dono, "importar_ia")  # S-018: IA da importação com teto, igual gerar_questoes
+    else:
+        # S-022: visitante importava 40 MB sem teto (disco + banco) e o
+        # id do aparelho é trocável; a chave é o IP real. Formato
+        # inválido acima não queima cota.
+        _limitar_uso_dono(f"ip:{_ip_real(request)}", "importar_visitante")
     tmp, digest, _tamanho = await _receber_upload(file, settings.max_upload_mb)
     # P0.2: visitante importa com o leitor automático; a IA (cota paga) só
     # entra para quem está logado.
@@ -1406,7 +1537,9 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     return _import_out(record, parsed)
 
 @app.get("/imports/status")
-def imports_status():
+def imports_status(request: Request):
+    # S-051: sem teto; cota pelo IP real (front 1x ao abrir Importar).
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "imports_status")
     """A tela Importar usa isto para dizer, em linguagem simples, se a leitura por IA está ligada."""
     provider = ai_extract.provider()
     return {
@@ -1420,7 +1553,12 @@ def imports_status():
 
 
 @app.get("/imports", response_model=list[SourceOut])
-def list_imports(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-047: 3 contagens agrupadas + lista de arquivos sem teto;
+    # visitante troca de id, cota pelo IP real (logado, pela conta).
+    # Front chama com cache de 30 s, uso real bem abaixo do teto.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "imports_lista")
     owners = _owners(db, aluno)
     counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
@@ -1467,11 +1605,17 @@ def _prova_no_acervo(db: Session, prova: dict, dono: str = OWNER) -> int:
 
 
 @app.get("/provas/catalogo")
-def provas_catalogo(q: str = Query("", max_length=120),
+def provas_catalogo(request: Request, q: str = Query("", max_length=120),
                     nivel: str = Query("", max_length=20),
                     ano: str = Query("", max_length=4),
                     aluno: str = Depends(aluno_id),
                     db: Session = Depends(get_db)):
+    # S-048: rele o JSON do catalogo do disco e faz 2 contagens
+    # agrupadas sobre o acervo inteiro do dono, sem teto; visitante
+    # troca de id, cota pelo IP real (logado, pela conta). Front
+    # filtra com debounce de 300 ms, uso real bem abaixo do teto.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "provas_catalogo")
     try:
         nivel_norm = metadados.normalizar_nivel(nivel) if nivel else ""
     except ValueError as exc:
@@ -1512,14 +1656,21 @@ def provas_catalogo(q: str = Query("", max_length=120),
 
 
 @app.post("/provas/catalogo/{prova_id}/importar", response_model=ImportOut)
-async def importar_prova_catalogo(prova_id: str, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+async def importar_prova_catalogo(prova_id: str, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     prova = catalogo.buscar_prova(prova_id)
     if not prova:
         raise HTTPException(404, "Prova não encontrada no catálogo. Atualize a lista e tente de novo.")
+    if aluno.startswith("user:"):
+        _limitar_uso_dono(aluno, "importar_ia")  # S-018
     ja = _prova_no_acervo(db, prova, aluno)
     if ja:
         raise HTTPException(409, f"Esta prova já consta na base de questões "
                                  f"({ja} questões de {prova['orgao']} {prova['ano']} no acervo); nada foi duplicado.")
+    if not aluno.startswith("user:"):
+        # S-022: visitante repetia download oficial + importação sem
+        # teto trocando o id do aparelho; chave pelo IP real (o 409
+        # acima não queima cota).
+        _limitar_uso_dono(f"ip:{_ip_real(request)}", "importar_visitante")
     # 1) Busca ao vivo na fonte oficial (allowlist): confirma que prova e
     # gabarito oficiais estão no ar. Se falhar, nada é importado.
     try:
@@ -1570,9 +1721,10 @@ def _arquivo_gerenciavel(db: Session, file_id: int, dono: str) -> SourceFile:
     return f
 
 @app.delete("/imports/{file_id}")
-def delete_import(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def delete_import(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Exclui o arquivo do seu banco junto com todas as questões dele."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
+    _limitar_uso_dono(_dono_cota(request, aluno), "import_apagar")  # S-050, 404 nao queima
     ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=f.id).all()]
     n = _delete_questions(db, ids)
     try:
@@ -1586,9 +1738,10 @@ def delete_import(file_id: int, aluno: str = Depends(aluno_id), db: Session = De
 
 
 @app.delete("/imports/{file_id}/sem-gabarito")
-def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def delete_unanswered(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
+    _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
     ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None), Question.arquivada.isnot(True)).all()]
     n = _delete_questions(db, ids)
     left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
@@ -1598,28 +1751,45 @@ def delete_unanswered(file_id: int, aluno: str = Depends(aluno_id), db: Session 
     return {"deleted_questions": n, "message": f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."}
 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
-def reparse(file_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+async def reparse(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     f = _arquivo_gerenciavel(db, file_id, aluno)
     permitir_ia = aluno.startswith("user:")  # P0.2: IA só logado
-    _extract(f, permitir_ia)  # usa o leitor de texto mais novo, se o arquivo ainda estiver no servidor
-    parsed = build_questions(db, f, permitir_ia)  # num "_gabarito", reaplica o gabarito
+    if permitir_ia:
+        _limitar_uso_dono(aluno, "importar_ia")  # S-018: reprocessar também gasta IA
+    else:
+        # S-031: visitante reprocessando em loop repetia extracao +
+        # montagem do arquivo inteiro sem teto nenhum; id de visitante
+        # e trocavel, entao a cota e pelo IP real, antes de extrair.
+        _limitar_uso_dono(f"ip:{_ip_real(request)}", "reprocessar_visitante")
+    await run_in_threadpool(_extract, f, permitir_ia)  # S-018: fora do event loop, igual à importação
+    parsed = await run_in_threadpool(build_questions, db, f, permitir_ia)  # num "_gabarito", reaplica o gabarito
     return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
-def preview(file_id: int, start: int = 0, chars: int = 3000, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    f = db.query(SourceFile).filter(SourceFile.id == file_id, SourceFile.owner_id.in_(_owners(db, aluno))).first()
-    if not f:
+def preview(file_id: int, request: Request, start: int = 0, chars: int = 3000, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-049: conferir dono so pelo id (antes carregava a linha
+    # inteira, extracted_text incluido); teto apos achar, 404
+    # nao queima cota.
+    f_id = db.query(SourceFile.id).filter(SourceFile.id == file_id, SourceFile.owner_id.in_(_owners(db, aluno))).scalar()
+    if not f_id:
         raise HTTPException(404, "Arquivo não encontrado no seu banco.")
+    _limitar_uso_dono(_dono_cota(request, aluno), "imports_preview")
     total, trecho = (db.query(func.coalesce(func.length(SourceFile.extracted_text), 0),
                               func.substring(SourceFile.extracted_text, start + 1, min(chars, 20000)))
-                     .filter_by(id=f.id).one())
+                     .filter_by(id=f_id).one())
     return {"total_characters": total or 0, "text": trecho or ""}
 
 
 
 @app.get("/attempts/resumo")
-def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def resumo_tentativas(request: Request = None, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Ids respondidos e ids cuja última tentativa foi erro (modos só-erros / só-não-respondidas)."""
+    # S-048: carrega todas as tentativas do dono sem LIMIT, sem teto;
+    # visitante troca de id, cota pelo IP real (logado, pela conta;
+    # chamada interna sem request, cota pelo dono). Front guarda
+    # cache de 15 s, uso real bem abaixo do teto.
+    dono_cota = aluno if aluno.startswith("user:") or request is None else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "tentativas_resumo")
     rows = (db.query(Attempt.question_id, Attempt.is_correct)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
             .order_by(Attempt.id.asc()).all())
@@ -1630,7 +1800,9 @@ def resumo_tentativas(aluno: str = Depends(aluno_id), db: Session = Depends(get_
 
 
 @app.delete("/attempts")
-def limpar_progresso(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def limpar_progresso(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-050: varre tentativas/revisao/simulados do dono; acao rara
+    _limitar_uso_dono(_dono_cota(request, aluno), "progresso_apagar")
     n = db.query(Attempt).filter(Attempt.owner_id == aluno).delete(synchronize_session=False)
     db.query(RevisaoEspacada).filter(RevisaoEspacada.owner_id == aluno).delete(synchronize_session=False)
     db.query(ItemRevisao).filter(ItemRevisao.owner_id == aluno).delete(synchronize_session=False)
@@ -1656,7 +1828,7 @@ def _mapa_out(m: MapaMental, duplicado: bool = False, message: str = "") -> Mapa
 
 
 @app.post("/mapas", response_model=MapaOut)
-async def enviar_mapa(file: UploadFile = File(...), titulo: str = Form(""),
+async def enviar_mapa(request: Request, file: UploadFile = File(...), titulo: str = Form(""),
                       disciplina: str = Form(""),
                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # Fluxo com teto durante a leitura (antes: até 15 MB inteiros na RAM
@@ -1687,6 +1859,11 @@ async def enviar_mapa(file: UploadFile = File(...), titulo: str = Form(""),
         return _mapa_out(existente, duplicado=True,
                          message=f"Este mapa já consta no seu acervo. Ele foi enviado antes como "
                                  f"“{existente.titulo or existente.nome_original}”; nada foi duplicado.")
+    # S-022: mapa de até 15 MB gravado no banco sem teto de
+    # quantidade enchia o banco; logado conta pela conta, visitante
+    # pelo IP real (id do aparelho é trocável). Tipo inválido e
+    # duplicado acima não queimam cota.
+    _limitar_uso_dono(aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}", "mapa")
     nome = (file.filename or "mapa").strip()[:255]
     titulo_limpo = (titulo or "").strip()[:160] or Path(nome).stem.replace("_", " ").replace("-", " ").strip()[:160] or "Mapa mental"
     disciplina_limpa = (disciplina or "").strip()[:120]
@@ -1700,17 +1877,25 @@ async def enviar_mapa(file: UploadFile = File(...), titulo: str = Form(""),
 
 
 @app.get("/mapas", response_model=list[MapaOut])
-def listar_mapas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def listar_mapas(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-047: listagem sem teto nem LIMIT (bytes ja sao deferred, so
+    # metadados); visitante troca de id, cota pelo IP real (logado,
+    # pela conta). Front chama ao abrir o acervo.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "mapas_lista")
     mapas = (db.query(MapaMental).filter(MapaMental.owner_id == aluno)
              .order_by(MapaMental.id.desc()).all())
     return [_mapa_out(m) for m in mapas]
 
 
 @app.get("/mapas/{mapa_id}/arquivo")
-def arquivo_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def arquivo_mapa(mapa_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-049: ate 15 MB em fluxo por chamada, sem teto; teto apos
+    # achar o mapa, 404 nao queima cota.
     mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
     if not mapa:
         raise HTTPException(404, "Mapa não encontrado no seu acervo.")
+    _limitar_uso_dono(_dono_cota(request, aluno), "mapa_arquivo")
     nome_seguro = "".join(c for c in (mapa.nome_original or "mapa") if c not in '"\\/\r\n')[:120] or "mapa"
     headers = {
         "Content-Disposition": f'inline; filename="{nome_seguro}"',
@@ -1743,10 +1928,11 @@ def arquivo_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Dep
 
 
 @app.delete("/mapas/{mapa_id}")
-def excluir_mapa(mapa_id: int, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def excluir_mapa(mapa_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
     if not mapa:
         raise HTTPException(404, "Mapa não encontrado no seu acervo.")
+    _limitar_uso_dono(_dono_cota(request, aluno), "mapa_apagar")  # S-050
     titulo = mapa.titulo or mapa.nome_original
     db.delete(mapa); db.commit()
     return {"ok": True, "message": f"Mapa “{titulo}” excluído do seu acervo."}
@@ -1789,23 +1975,42 @@ def _destaque_out(d: DestaqueTexto) -> dict:
             "dados": getattr(d, "dados", None) or "",
             "atualizado_em": (d.atualizado_em or d.criado_em).isoformat() + "Z"}
 
+# S-023: teto total por dono alinhado ao GET (alem dele o destaque nem
+# volta para a tela) + teto de novos por hora em _LIMITES_USO. Sem os
+# dois, repetir o PUT gravava sem limite (visitante troca de id).
+_MAX_DESTAQUES_DONO = 5000
+
 @app.get("/destaques")
-def listar_destaques(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def listar_destaques(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-047: devolve ate 5000 destaques do dono sem teto; visitante
+    # troca de id, cota pelo IP real (logado, pela conta). Front
+    # chama 1x por carga da pagina.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "destaques_lista")
     linhas = (db.query(DestaqueTexto).filter(DestaqueTexto.owner_id == aluno)
-              .order_by(DestaqueTexto.scope, DestaqueTexto.inicio).limit(5000).all())
+              .order_by(DestaqueTexto.scope, DestaqueTexto.inicio).limit(_MAX_DESTAQUES_DONO).all())
     return {"itens": [_destaque_out(d) for d in linhas]}
 
 @app.put("/destaques/sincronizar")
-def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id),
+def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
+                          aluno: str = Depends(aluno_id),
                           db: Session = Depends(get_db)):
     if len(data.itens) > 2000 or len(data.removidos) > 2000:
         raise HTTPException(413, "Destaques demais de uma vez. Sincronize em partes.")
-    salvos = removidos = 0
+    salvos = removidos = recusados = 0
+    # Novo queima cota: logado pela conta, visitante pelo IP real
+    # (id de visitante e trocavel, padrao S-021/S-022). Atualizar ou
+    # remover nao queima. Recusado volta no retorno, sem 429: o front
+    # reagenda o sync em 700 ms e 429 viraria martelada.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     for client_id in data.removidos:
         removidos += (db.query(DestaqueTexto)
                       .filter(DestaqueTexto.owner_id == aluno,
                               DestaqueTexto.client_id == str(client_id)[:80])
                       .delete(synchronize_session=False))
+    total_dono = (db.query(func.count(DestaqueTexto.id))
+                  .filter(DestaqueTexto.owner_id == aluno).scalar() or 0)
+    vistos: set[str] = set()
     for item in data.itens:
         client_id = (item.client_id or "").strip()[:80]
         scope = (item.scope or "").strip()[:160]
@@ -1814,6 +2019,9 @@ def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id)
         if (not client_id or not scope or not texto or item.fim <= item.inicio
                 or item.inicio < 0 or len(dados) > 80000):
             continue  # dados gigante não entra truncado (corromperia o desenho)
+        if client_id in vistos:
+            continue  # duplicado no mesmo lote nao duplica linha (S-023)
+        vistos.add(client_id)
         try:
             bruto = datetime.fromisoformat((item.atualizado_em or "").replace("Z", "+00:00"))
             # Converte para UTC de verdade: só apagar o fuso gravava
@@ -1840,23 +2048,39 @@ def sincronizar_destaques(data: _DestaquesSyncIn, aluno: str = Depends(aluno_id)
             for campo, valor in campos.items():
                 setattr(existente, campo, valor)
         else:
+            if total_dono >= _MAX_DESTAQUES_DONO:
+                recusados += 1
+                continue
+            try:
+                _limitar_uso_dono(dono_cota, "destaque_novo")
+            except HTTPException:
+                recusados += 1
+                continue
             db.add(DestaqueTexto(owner_id=aluno, client_id=client_id, **campos))
+            total_dono += 1
         salvos += 1
     db.commit()
-    return {"ok": True, "salvos": salvos, "removidos": removidos}
+    return {"ok": True, "salvos": salvos, "removidos": removidos,
+            "recusados": recusados}
 
 
 @app.get("/revisao/hoje")
-def revisao_hoje(preset: str = Query("", max_length=20),
+def revisao_hoje(request: Request, preset: str = Query("", max_length=20),
                  aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Revisão espaçada do dono: vencidas para revisar hoje (1/3/7/15 dias),
     total na fila e próxima data. Questões erradas antes desta versão entram
     na fila automaticamente pela última tentativa."""
+    # S-046: montar a fila agrega tentativas/revisoes do dono sem
+    # teto nenhum; visitante troca de id, cota pelo IP real
+    # (logado, pela conta). Front chama a cada troca de tela, com
+    # cache de 30s, uso real bem abaixo do teto.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "revisao_hoje")
     return revisao_svc.fila(db, aluno, preset=cockpit_svc.preset_efetivo(db, aluno, preset))
 
 
 @app.get("/stats/assuntos")
-def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
+def stats_assuntos(request: Request, fonte: str = Query(""), nivel: str = Query(""),
                    preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Desempenho por disciplina e assunto, mais fracos primeiro (assuntos
@@ -1868,6 +2092,11 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
         raise HTTPException(400, "Fonte inválida: use oficial_fcc, inedita ou material_john.")
     if nivel and nivel not in ("medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio ou superior.")
+    # S-046: agrega tentativas do dono por disciplina/assunto sem
+    # teto nenhum; visitante troca de id, cota pelo IP real
+    # (logado, pela conta), cobrada depois dos 400 de filtro.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "stats_assuntos")
     return revisao_svc.estatisticas_assuntos(db, aluno, fonte=fonte, nivel=nivel,
                                              preset=cockpit_svc.preset_efetivo(db, aluno, preset))
 
@@ -1877,7 +2106,8 @@ def stats_assuntos(fonte: str = Query(""), nivel: str = Query(""),
 # do dia dentro das 3h, nota por tópico, card de revisão de erro/grifo
 # e busca em lei, anotações, questões, mapas e tópicos.
 @app.get("/hoje")
-def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
+def tela_hoje(request: Request,
+              tz_offset_minutos: int = Query(-180, ge=-720, le=840),
               disciplina: str = Query("", max_length=120),
               preset: str = Query("", max_length=20),
               aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
@@ -1885,6 +2115,11 @@ def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
     # do servidor, que zerava as questões às 21h daqui.
     # disciplina = matéria de hoje da fonte única do front (cronograma
     # vigente/concurso/explorar); sem ela, vale a grade por dia da semana.
+    # S-045: montar a fila agrega questoes/tentativas/revisoes do dono
+    # sem LIMIT e nao tinha teto; visitante troca de id, cota pelo IP
+    # real (logado, pela conta). Front so chama na abertura da tela.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "tela_hoje")
     _garantir_colunas_modelos()
     return cockpit_svc.hoje(db, aluno, tz_offset_minutos=tz_offset_minutos,
                             disciplina_do_dia=disciplina,
@@ -1892,17 +2127,27 @@ def tela_hoje(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
 
 
 @app.get("/cockpit/topicos")
-def cockpit_topicos(preset: str = Query("", max_length=20),
+def cockpit_topicos(request: Request, preset: str = Query("", max_length=20),
                     aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-045: score de todos os topicos agrega o acervo e as tentativas
+    # do dono sem LIMIT e nao tinha teto; visitante troca de id, cota
+    # pelo IP real (logado, pela conta). Front so chama na abertura.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "cockpit_topicos")
     _garantir_colunas_modelos()
     return cockpit_svc.listar_topicos(db, aluno, preset=preset)
 
 
 @app.get("/cockpit/topico")
-def cockpit_topico(disciplina: str = Query(..., max_length=120),
+def cockpit_topico(request: Request, disciplina: str = Query(..., max_length=120),
                    topico: str = Query(..., max_length=160),
                    preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-045: detalhe do topico varre questoes/tentativas/leis do dono
+    # sem LIMIT e nao tinha teto; visitante troca de id, cota pelo IP
+    # real (logado, pela conta). Front chama a cada topico aberto.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "cockpit_topico")
     detalhe = cockpit_svc.detalhe_topico(db, aluno, disciplina, topico, preset=preset)
     if detalhe is None:
         raise HTTPException(404, "Tópico não encontrado no acervo.")
@@ -1916,10 +2161,16 @@ class _NotaTopicoIn(_BaseModel):
 
 
 @app.put("/cockpit/nota")
-def cockpit_nota(data: _NotaTopicoIn, aluno: str = Depends(aluno_id),
+def cockpit_nota(data: _NotaTopicoIn, request: Request,
+                 aluno: str = Depends(aluno_id),
                  db: Session = Depends(get_db)):
-    return cockpit_svc.salvar_nota(db, aluno, data.disciplina[:120],
-                                   data.topico[:160], data.texto)
+    # S-028: teto de notas NOVAS por hora (logado pela conta,
+    # visitante pelo IP real, id trocavel). Atualizar nota existente
+    # nao chama isto, nao queima cota.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    return cockpit_svc.salvar_nota(
+        db, aluno, data.disciplina[:120], data.topico[:160], data.texto,
+        autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "nota_nova"))
 
 
 class _ItemGrifoIn(_BaseModel):
@@ -1930,17 +2181,26 @@ class _ItemGrifoIn(_BaseModel):
 
 
 @app.post("/revisao/itens")
-def criar_item_revisao(data: _ItemGrifoIn, aluno: str = Depends(aluno_id),
+def criar_item_revisao(data: _ItemGrifoIn, request: Request,
+                       aluno: str = Depends(aluno_id),
                        db: Session = Depends(get_db)):
     if not (data.ref or "").strip():
         raise HTTPException(400, "Grifo sem referência.")
-    return cockpit_svc.criar_item_grifo(db, aluno, data.ref, data.titulo,
-                                         data.disciplina, data.topico)
+    # S-028: teto de itens NOVOS por hora (logado pela conta,
+    # visitante pelo IP real, id trocavel). Atualizar item existente
+    # nao chama isto, nao queima cota.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    return cockpit_svc.criar_item_grifo(
+        db, aluno, data.ref, data.titulo, data.disciplina, data.topico,
+        autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "item_revisao_novo"))
 
 
 @app.post("/revisao/itens/{item_id}/concluir")
-def concluir_item_revisao(item_id: int, aluno: str = Depends(aluno_id),
+def concluir_item_revisao(item_id: int, request: Request, aluno: str = Depends(aluno_id),
                           db: Session = Depends(get_db)):
+    if not db.query(ItemRevisao.id).filter_by(id=item_id, owner_id=aluno).scalar():
+        raise HTTPException(404, "Item de revisão não encontrado.")
+    _limitar_uso_dono(_dono_cota(request, aluno), "item_revisao_concluir")  # S-050
     item = cockpit_svc.concluir_item(db, aluno, item_id)
     if item is None:
         raise HTTPException(404, "Item de revisão não encontrado.")
@@ -1948,15 +2208,31 @@ def concluir_item_revisao(item_id: int, aluno: str = Depends(aluno_id),
 
 
 @app.get("/busca")
-def busca_global(q: str = Query("", max_length=120),
+def busca_global(request: Request, q: str = Query("", max_length=120),
                  preset: str = Query("", max_length=20),
                  aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-044: cada termo varre o acervo inteiro do dono + base (sem
+    # LIMIT), sem teto nenhum; visitante troca de id, entao a cota
+    # dele e pelo IP real (logado, pela conta). No front isto e so
+    # fallback enquanto o indice local nao chegou (debounce 60 ms,
+    # cache por termo): 600/h nao aperta a digitacao. Termo com
+    # menos de 2 letras retorna vazio sem varrer, nao queima cota.
+    if len((q or "").strip()) >= 2:
+        dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+        _limitar_uso_dono(dono_cota, "busca_global")
     return cockpit_svc.busca(db, aluno, q, preset=preset)
 
 
 @app.get("/busca/indice")
-def busca_indice(preset: str = Query("", max_length=20),
+def busca_indice(request: Request, preset: str = Query("", max_length=20),
                  aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-044: montar o indice varre questoes/destaques/mapas/leis do
+    # dono (cache de processo de 3 min por dono; dono novo = montagem
+    # nova), sem teto nenhum; visitante troca de id, cota pelo IP
+    # real (logado, pela conta). Front pre-carrega uma vez por
+    # abertura: 60/h fica bem acima do uso real.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "busca_indice")
     return cockpit_svc.indice_busca(db, aluno, preset=preset)
 
 
@@ -1965,19 +2241,28 @@ def busca_indice(preset: str = Query("", max_length=20),
 # duração calculada aqui (não aceita duração pronta do aparelho).
 # Idempotente por client_id. Ver services/sessoes_estudo.py p/ o contrato.
 @app.post("/sessoes-estudo/iniciar")
-def iniciar_sessao_estudo(data: SessaoEstudoIniciarIn,
+def iniciar_sessao_estudo(data: SessaoEstudoIniciarIn, request: Request,
                           aluno: str = Depends(aluno_id),
                           db: Session = Depends(get_db)):
+    # S-026: teto de sessoes NOVAS por hora (logado pela conta,
+    # visitante pelo IP real, id trocavel). Retomada nao chama isto,
+    # nao queima cota; cronometro legitimo abre poucas por hora.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     sessao, retomada = sessoes_svc.iniciar(
         db, aluno, client_id=data.client_id or "", tipo=data.tipo,
         disciplina=data.disciplina, topico=data.topico,
-        meta_segundos=data.meta_segundos, iniciado_em=data.iniciado_em or "")
+        meta_segundos=data.meta_segundos, iniciado_em=data.iniciado_em or "",
+        autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "sessao_nova"))
     return {**sessoes_svc.sessao_out(sessao), "retomada": retomada}
 
 @app.post("/sessoes-estudo/{sessao_id}/encerrar")
 def encerrar_sessao_estudo(sessao_id: int, data: SessaoEstudoEncerrarIn,
+                           request: Request,
                            aluno: str = Depends(aluno_id),
                            db: Session = Depends(get_db)):
+    if not db.query(SessaoEstudo.id).filter_by(id=sessao_id, owner_id=aluno).scalar():
+        raise HTTPException(404, "Sessão de estudo não encontrada.")
+    _limitar_uso_dono(_dono_cota(request, aluno), "sessao_estudo_encerrar")  # S-050
     sessao = sessoes_svc.encerrar(
         db, aluno, sessao_id, pausas_segundos=data.pausas_segundos,
         encerrado_em=data.encerrado_em or "", abandonada=data.abandonada)
@@ -1986,21 +2271,27 @@ def encerrar_sessao_estudo(sessao_id: int, data: SessaoEstudoEncerrarIn,
     return sessoes_svc.sessao_out(sessao)
 
 @app.get("/sessoes-estudo/atual")
-def sessao_estudo_atual(aluno: str = Depends(aluno_id),
+def sessao_estudo_atual(request: Request, aluno: str = Depends(aluno_id),
                         db: Session = Depends(get_db)):
+    _limitar_uso_dono(_dono_cota(request, aluno), "sessao_estudo_atual")  # S-049
     sessao = sessoes_svc.atual(db, aluno)
     return {"sessao": sessoes_svc.sessao_out(sessao) if sessao else None}
 
 @app.get("/sessoes-estudo/resumo")
-def sessao_estudo_resumo(tz_offset_minutos: int = Query(-180, ge=-720, le=840),
+def sessao_estudo_resumo(request: Request,
+                         tz_offset_minutos: int = Query(-180, ge=-720, le=840),
                          aluno: str = Depends(aluno_id),
                          db: Session = Depends(get_db)):
+    # S-049: resumo carrega todas as sessoes encerradas sem LIMIT
+    _limitar_uso_dono(_dono_cota(request, aluno), "sessao_estudo_resumo")
     return sessoes_svc.resumo(db, aluno, tz_offset_minutos=tz_offset_minutos)
 
 @app.get("/sessoes-estudo/historico")
-def sessao_estudo_historico(limite: int = Query(30, ge=1, le=200),
+def sessao_estudo_historico(request: Request,
+                            limite: int = Query(30, ge=1, le=200),
                             aluno: str = Depends(aluno_id),
                             db: Session = Depends(get_db)):
+    _limitar_uso_dono(_dono_cota(request, aluno), "sessao_estudo_historico")  # S-049
     return {"sessoes": sessoes_svc.historico(db, aluno, limite)}
 
 
@@ -2018,14 +2309,21 @@ def _simulado_do_dono(db: Session, simulado_id: int, aluno: str) -> Simulado:
 
 
 @app.post("/simulados")
-def criar_simulado(data: SimuladoIn | None = None, aluno: str = Depends(aluno_id),
+def criar_simulado(request: Request, data: SimuladoIn | None = None,
+                   aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     """Inicia o simulado (ou retoma o que já está em andamento)."""
+    # S-027: teto de simulados NOVOS por hora (logado pela conta,
+    # visitante pelo IP real, id trocavel). Retomar nao chama isto,
+    # nao queima cota; montar varre o acervo inteiro, entao a cota
+    # e cobrada antes da montagem. Uso legitimo: poucos por hora.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     try:
         simulado, retomado = simulado_svc.criar(
             db, aluno, _owners(db, aluno),
             duracao_segundos=(data.duracao_segundos if data and data.duracao_segundos
-                              else simulado_svc.DURACAO_PADRAO))
+                              else simulado_svc.DURACAO_PADRAO),
+            autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "simulado_novo"))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     out = simulado_svc.detalhe(db, simulado)
@@ -2034,9 +2332,12 @@ def criar_simulado(data: SimuladoIn | None = None, aluno: str = Depends(aluno_id
 
 
 @app.get("/simulados/atual")
-def simulado_atual(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def simulado_atual(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Simulado em andamento para retomar; se o tempo zerou, ele já vem
     entregue automaticamente (tempo_esgotado=true, com resultado)."""
+    # S-049: detalhe de 60 questoes; front faz polling de 5 s na
+    # tela de prova (~720/h), teto 3600/h fica bem acima do uso.
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulado_atual")
     simulado = simulado_svc.atual(db, aluno)
     if not simulado:
         return {"simulado": None}
@@ -2044,14 +2345,18 @@ def simulado_atual(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)
 
 
 @app.get("/simulados/historico")
-def simulados_historico(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def simulados_historico(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-049: resumo de ate 30 simulados, cada um relendo os itens
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulados_historico")
     return {"simulados": simulado_svc.historico(db, aluno)}
 
 
 @app.get("/simulados/{simulado_id}")
-def obter_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+def obter_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     simulado = _simulado_do_dono(db, simulado_id, aluno)
+    # S-049: detalhe completo; teto apos achar, 404 nao queima
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulado_detalhe")
     prazo = simulado_svc.prazo_efetivo(simulado)
     if simulado.status == "em_andamento" and prazo \
             and datetime.utcnow() >= prazo:
@@ -2061,6 +2366,7 @@ def obter_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 @app.put("/simulados/{simulado_id}/questoes/{ordem}")
 def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
+                       request: Request,
                        aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Salva (ou troca/desmarca) a resposta e a marcação de revisar.
     Sem feedback de acerto: a resposta só é conferida na entrega."""
@@ -2075,6 +2381,9 @@ def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
             .filter_by(simulado_id=simulado.id, ordem=ordem).first())
     if not item:
         raise HTTPException(404, "Questão não encontrada neste simulado.")
+    # S-050: front salva a cada clique (60 questoes com trocas);
+    # 3600/h folga, loop de escrita nao. 404/409 nao queimam.
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulado_resposta")
     if data.resposta is not None:
         letra = data.resposta.strip().upper()
         if letra and letra not in tuple("ABCDE"):
@@ -2088,13 +2397,15 @@ def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
 
 
 @app.post("/simulados/{simulado_id}/entregar")
-def entregar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+def entregar_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
                       db: Session = Depends(get_db)):
     """Entrega e corrige. Repetir a entrega devolve o mesmo resultado,
     sem duplicar tentativas. Prazo já zerado = tempo esgotado."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
     if simulado.status == "abandonado":
         raise HTTPException(409, "Este simulado foi abandonado e não pode ser entregue.")
+    # S-050: repetir a entrega remonta o detalhe completo sem teto
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulado_entregar")
     prazo = simulado_svc.prazo_efetivo(simulado)
     esgotado = bool(simulado.status == "em_andamento" and prazo
                     and datetime.utcnow() >= prazo)
@@ -2103,10 +2414,11 @@ def entregar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 
 @app.post("/simulados/{simulado_id}/abandonar")
-def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
+def abandonar_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
                        db: Session = Depends(get_db)):
     """Abandona sem registrar tentativa (a tela confirma antes)."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
+    _limitar_uso_dono(_dono_cota(request, aluno), "simulado_abandonar")  # S-050
     if simulado.status == "em_andamento":
         simulado.status = "abandonado"
         db.commit()
@@ -2115,8 +2427,15 @@ def abandonar_simulado(simulado_id: int, aluno: str = Depends(aluno_id),
 
 
 @app.get("/stats", response_model=StatsOut)
-def stats(preset: str = Query("", max_length=20),
+def stats(request: Request, preset: str = Query("", max_length=20),
           aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-045: carrega todas as tentativas do dono (join com a questao,
+    # sem LIMIT) corrigindo cada disciplina em Python, sem teto
+    # nenhum; visitante troca de id, cota pelo IP real (logado, pela
+    # conta). Front faz polling de 20 s com cache de 15 s (~180/h):
+    # 1200/h fica bem acima do uso real sem deixar loop livre.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "estatisticas")
     total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo), pela
     # disciplina efetiva (prefixo explícito do enunciado manda sobre o
@@ -2151,8 +2470,15 @@ def level_for(rate: int) -> str:
     return "red" if rate >= 50 else "yellow" if rate >= 25 else "green"
 
 @app.get("/errors", response_model=ErrorsOut)
-def errors(preset: str = Query("", max_length=20),
+def errors(request: Request, preset: str = Query("", max_length=20),
            aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-043: o quadro carrega todas as tentativas do dono (sem LIMIT),
+    # corrige cada disciplina em Python e monta topicos + cadernos,
+    # sem teto nenhum; visitante troca de id, entao a cota dele e pelo
+    # IP real (logado, pela conta). Tela de abertura, nao polling:
+    # uso real fica bem abaixo. Cobrado antes de carregar as tentativas.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "quadro_erros")
     preset = cockpit_svc.preset_efetivo(db, aluno, preset)
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
@@ -2203,8 +2529,16 @@ def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
 
 
 @app.get("/questions", response_model=list[QuestionOut])
-def list_questions(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
+def list_questions(request: Request, filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-042: a lista carrega o acervo inteiro do dono + base (sem
+    # LIMIT), corrige cada questao em Python e serializa tudo, sem
+    # teto nenhum; visitante troca de id, entao a cota dele e pelo
+    # IP real (logado, pela conta). O front cacheia por 60s, uso
+    # real fica bem abaixo. Cobrado aqui: filtro invalido ja deu
+    # 400 na dependencia, sem queimar cota.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "questoes_lista")
     q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     # disciplina filtra pela efetiva (prefixo explícito), não pelo subject
     # gravado: tira do SQL e aplica depois da correção abaixo
@@ -2230,7 +2564,7 @@ _CACHE_FACETAS: dict = {}
 
 
 @app.get("/questions/facetas")
-def questions_facetas(filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
+def questions_facetas(request: Request, filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Valores distintos + contagem por filtro (disciplina, assunto, banca,
     ano, órgão, cargo, nível médio×superior, fonte oficial×inédita), total e
@@ -2247,6 +2581,12 @@ def questions_facetas(filtros: dict = Depends(filtros_prova), preset: str = Quer
     guardado = _CACHE_FACETAS.get(chave)
     if guardado and agora - guardado[0] < 60:
         return guardado[1]
+    # S-046: sao 9 contagens agrupadas por contagem de verdade, sem
+    # teto nenhum; visitante troca de id e forca cache miss a cada
+    # vez, entao a cota dele e pelo IP real (logado, pela conta) e
+    # so e cobrada no miss (acerto de cache nao queima cota).
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "questoes_facetas")
     resultado = metadados.facetas(db, list(donos), filtros, preset=preset)
     if len(_CACHE_FACETAS) > 64:
         _CACHE_FACETAS.clear()
@@ -2255,7 +2595,7 @@ def questions_facetas(filtros: dict = Depends(filtros_prova), preset: str = Quer
 
 
 @app.get("/questions/sessao", response_model=list[QuestionOut])
-def questions_sessao(filtros: dict = Depends(filtros_prova),
+def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
                      tamanho: int = Query(20, ge=0, le=5000),
                      embaralhar: bool = Query(True),
                      modo: str = Query("all"),
@@ -2272,6 +2612,12 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
     # antes o acervo filtrado inteiro (milhares de enunciados+comentários)
     # era carregado na RAM para depois fatiar 20.
     dono_sessao = aluno_id(aluno, authorization, db)
+    # S-046: varre id/enunciado/disciplina do acervo inteiro do
+    # dono + base para dedupe antes de fatiar, sem teto nenhum;
+    # visitante troca de id, cota pelo IP real (logado, pela
+    # conta), cobrada depois do 400 de modo e antes de varrer.
+    dono_cota = dono_sessao if dono_sessao.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "questoes_sessao")
     q = db.query(Question.id, Question.statement, Question.subject).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
@@ -2319,10 +2665,16 @@ def questions_sessao(filtros: dict = Depends(filtros_prova),
 
 # ------------------------------------------------------------ curadoria do acervo
 @app.post("/acervo/saneamento")
-def acervo_saneamento(aplicar: bool = False, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def acervo_saneamento(aplicar: bool = False, request: Request = None, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """aplicar=false: só simula e devolve o relatório. aplicar=true: grava.
     Limpa cabeçalho/rodapé, converte disciplinas para o edital, separa questões
     com problema e remove duplicatas (o histórico de respostas vai para a cópia que fica)."""
+    # S-032: varre o acervo inteiro (questões + texto extraído de
+    # todos os arquivos-fonte) a cada chamada, mesmo simulando, sem
+    # teto nenhum; visitante troca de id, então a cota dele é pelo
+    # IP real (logado, pela conta), cobrada antes de varrer.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "acervo_pesado")
     return saneamento.sanear(db, OWNER if _eh_admin(db, aluno) else aluno, aplicar)
 
 
@@ -2335,6 +2687,7 @@ def acervo_classificacao(aluno: str = Depends(aluno_id),
     relatório guardado, responde que não há, sem expor IDs/amostra."""
     if not _eh_admin(db, aluno):
         raise HTTPException(403, "Só o dono do acervo pode ver o relatório de classificação.")
+    _limitar_uso_dono(aluno, "classificacao_leitura")  # S-051; 403 nao queima
     from .services import classificacao as _classificacao
     rel = _classificacao.relatorio_guardado(db)
     if rel is None:
@@ -2355,6 +2708,9 @@ def acervo_classificar(aplicar: bool = False, aluno: str = Depends(aluno_id),
     sem gravar; incerta continua a classificar."""
     if not _eh_admin(db, aluno):
         raise HTTPException(403, "Só o dono do acervo pode classificar.")
+    # S-032: mesma varredura pesada da base inteira, mesmo teto do
+    # saneamento (pela conta admin; o 403 acima não queima cota).
+    _limitar_uso_dono(aluno, "acervo_pesado")
     from .services import classificacao as _classificacao
     rel = _classificacao.executar(db, aplicar=aplicar, owners=[OWNER])
     rel.pop("amostra", None)
@@ -2362,7 +2718,13 @@ def acervo_classificar(aplicar: bool = False, aluno: str = Depends(aluno_id),
 
 
 @app.get("/acervo/problemas")
-def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def acervo_problemas(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    # S-048: devolve todas as questoes em revisao com enunciado,
+    # alternativas e comentario, sem LIMIT nem teto; visitante troca
+    # de id, cota pelo IP real (logado, pela conta). Front chama 1x
+    # ao abrir a Curadoria.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "acervo_problemas")
     owners = _owners(db, aluno)
     qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
@@ -2374,7 +2736,7 @@ def acervo_problemas(aluno: str = Depends(aluno_id), db: Session = Depends(get_d
 
 
 @app.post("/acervo/problemas/{question_id}/gabarito")
-def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def marcar_gabarito(question_id: int, data: GabaritoIn, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Curadoria com 1 clique: o John marca a alternativa correta de uma questão
     que veio sem gabarito. Se era só isso que faltava, ela entra no acervo na hora."""
     letra = (data.letra or "").strip().upper()
@@ -2385,6 +2747,9 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
         raise HTTPException(404, "Questão não encontrada.")
     if not (curadoria.opcoes_de(q).get(letra) or "").strip():
         raise HTTPException(400, f"A alternativa {letra} está vazia nesta questão.")
+    # S-051: escrita+commit em loop sem teto; logado pela conta,
+    # visitante pelo IP real (id trocavel). 400/404 nao queimam.
+    _limitar_uso_dono(_dono_cota(request, aluno), "gabarito_curadoria")
     q.correct_option = letra
     q.answer_verified = True
     saneamento.revalidar([q])
@@ -2397,8 +2762,13 @@ def marcar_gabarito(question_id: int, data: GabaritoIn, aluno: str = Depends(alu
 
 
 @app.get("/disciplinas")
-def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def disciplinas(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Disciplinas do edital na ordem oficial, inclusive as que ainda não têm questões."""
+    # S-047: varre subject+enunciado do acervo inteiro do dono sem
+    # teto; visitante troca de id, cota pelo IP real (logado, pela
+    # conta). Front chama na abertura da tela.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "disciplinas_lista")
     # disciplina efetiva (prefixo explícito), igual a Questões/Disciplinas:
     # contar pelo subject gravado divergia das outras telas
     cont: dict[str, int] = {}
@@ -2411,11 +2781,28 @@ def disciplinas(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]
 
+def _autorizar_tentativa_nova(aluno: str, request: Request):
+    # S-024: teto de tentativas NOVAS por hora (logado pela conta,
+    # visitante pelo IP real, id trocavel). Duplicada/recusada nao
+    # chama isto, nao queima cota. False vira recusada com motivo:
+    # o aparelho mantem a resposta e sobe depois, sem perder nada.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    def _autorizar() -> bool:
+        try:
+            _limitar_uso_dono(dono_cota, "tentativa_nova")
+            return True
+        except HTTPException:
+            return False
+    return _autorizar
+
+
 @app.post("/attempts")
-def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def save_attempt(data: AttemptIn, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # Idempotente quando vem client_id (resposta que nasceu offline ou
     # reenvio após falha de rede): nunca duplica tentativa/revisão.
-    resultado = offline_svc.registrar_resposta(db, aluno, data.model_dump())
+    resultado = offline_svc.registrar_resposta(
+        db, aluno, data.model_dump(),
+        autorizar_nova=_autorizar_tentativa_nova(aluno, request))
     if resultado["status"] == "recusada":
         db.rollback()
         raise HTTPException(404 if "acervo" in resultado.get("motivo", "") else 400,
@@ -2430,7 +2817,8 @@ def save_attempt(data: AttemptIn, aluno: str = Depends(aluno_id), db: Session = 
 
 # ------------------------------------------------------------ modo offline
 @app.get("/offline/pacote")
-def offline_pacote(disciplina: str = Query("", max_length=120),
+def offline_pacote(request: Request,
+                   disciplina: str = Query("", max_length=120),
                    nivel: str = Query("medio", max_length=20),
                    preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id),
@@ -2441,6 +2829,13 @@ def offline_pacote(disciplina: str = Query("", max_length=120),
     nivel_norm = (nivel or "").strip().lower()
     if nivel_norm not in ("", "medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio, superior ou vazio.")
+    # S-041: montar o pacote carrega todas as questoes do dono,
+    # serializa o pacote inteiro (ate ~12 MB) e nao tinha teto
+    # nenhum; visitante trocando o id do aparelho escapava de cota
+    # por dono. Teto por hora (logado pela conta, visitante pelo IP
+    # real), cobrado depois do 400 acima e antes de montar.
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    _limitar_uso_dono(dono_cota, "offline_pacote")
     try:
         return offline_svc.montar_pacote(db, _owners(db, aluno), disciplina.strip(), nivel_norm,
                                         preset=cockpit_svc.preset_efetivo(db, aluno, preset))
@@ -2449,14 +2844,16 @@ def offline_pacote(disciplina: str = Query("", max_length=120),
 
 
 @app.post("/attempts/sincronizar")
-def sincronizar_respostas(data: SincronizarIn, aluno: str = Depends(aluno_id),
+def sincronizar_respostas(data: SincronizarIn, request: Request,
+                          aluno: str = Depends(aluno_id),
                           db: Session = Depends(get_db)):
     """Fila de respostas offline do aparelho, em lote e idempotente:
     sincronizar duas vezes não duplica progresso nem revisão espaçada.
     Recusadas voltam com o motivo e ficam guardadas no aparelho."""
     try:
         return offline_svc.sincronizar(
-            db, aluno, [r.model_dump() for r in data.respostas])
+            db, aluno, [r.model_dump() for r in data.respostas],
+            autorizar_nova=_autorizar_tentativa_nova(aluno, request))
     except ValueError as exc:
         db.rollback()
         raise HTTPException(413, str(exc))
@@ -2464,15 +2861,23 @@ def sincronizar_respostas(data: SincronizarIn, aluno: str = Depends(aluno_id),
 
 # ---------------- banco pessoal de questões ----------------
 @app.get("/banco/status")
-def banco_status(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def banco_status(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Banco do usuário: novo começa zerado; acervo base é opcional."""
+    # S-049: 2 contagens sobre o acervo, sem teto
+    _limitar_uso_dono(_dono_cota(request, aluno), "banco_status")
     return banco_svc.status(db, aluno)
 
 
 @app.post("/banco/ativar-base")
-def banco_ativar_base(aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
-    """Adiciona o acervo base gratuito ao banco pessoal (um toque)."""
-    return banco_svc.ativar_base(db, aluno)
+def banco_ativar_base(request: Request, aluno: str = Depends(aluno_id),
+                      db: Session = Depends(get_db)):
+    """Adiciona o acervo base gratuito ao banco pessoal (um toque).
+    S-039: teto de ativacoes novas (logado pela conta, visitante pelo
+    IP real); repetir ja ativado nao queima cota."""
+    dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    return banco_svc.ativar_base(
+        db, aluno,
+        autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "banco_base_novo"))
 
 
 # ---------------- Lei seca ----------------
@@ -2521,8 +2926,39 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     db.commit(); db.refresh(row)
     return row
 
+# S-020: refresh AUTOMATICO (GET publico e gerar questoes) com cooldown
+# e single-flight por norma. Sem isso, copia vencida/ausente + fonte
+# oficial fora do ar = cada visitante repetia o download que acabou de
+# falhar (ate 20s por fonte reserva), prendendo thread e martelando o
+# site oficial. A tentativa e registrada ANTES de baixar; quem chega
+# durante o download espera e, ao acordar, cai no cooldown em vez de
+# baixar de novo. Refresh manual do dono (POST /refresh, PUT) chama
+# _refresh_legal direto, sem cooldown.
+import threading as _threading
+import time as _time_mod
+_REFRESH_COOLDOWN_S = 300
+_refresh_automatico_em: dict[str, float] = {}
+_refresh_locks: dict[str, _threading.Lock] = {}
+_refresh_locks_guard = _threading.Lock()
+
+def _refresh_legal_automatico(db: Session, entry: dict) -> LegalText:
+    chave = _CHAVE_CANONICA.get(entry["key"], entry["key"])
+    with _refresh_locks_guard:
+        lock = _refresh_locks.setdefault(chave, _threading.Lock())
+    with lock:
+        agora = _time_mod.time()
+        if agora - _refresh_automatico_em.get(chave, 0.0) < _REFRESH_COOLDOWN_S:
+            raise HTTPException(502, "Não consegui baixar o texto oficial agora. Tente de novo em instantes.")
+        _refresh_automatico_em[chave] = agora
+        return _refresh_legal(db, entry)
+
 @app.get("/lei-seca")
-def legal_catalog(db: Session = Depends(get_db)):
+def legal_catalog(request: Request, db: Session = Depends(get_db)):
+    # S-048: carrega as linhas de LegalText inteiras (content nao e
+    # deferred) so para listar o catalogo, sem teto. Rota publica
+    # compartilhada, sem aluno: cota pelo IP real para todo mundo.
+    # Front chama ao abrir a tela da Lei seca.
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "lei_seca_catalogo")
     rows = {r.key: r for r in db.query(LegalText).filter_by(owner_id=OWNER).all()}
     out = []
     for g in lei_seca.CATALOG:
@@ -2534,10 +2970,16 @@ def legal_catalog(db: Session = Depends(get_db)):
     return out
 
 @app.get("/lei-seca/{key}")
-def legal_text(key: str, db: Session = Depends(get_db)):
+def legal_text(key: str, request: Request, db: Session = Depends(get_db)):
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
+    # S-048: sanitiza e devolve o texto integral da norma a cada
+    # chamada, sem teto (o cooldown do S-020 so freia o download da
+    # fonte oficial, nao a entrega da copia guardada). Rota publica
+    # compartilhada, sem aluno: cota pelo IP real para todo mundo,
+    # cobrada so depois de achar a norma (404 nao queima cota).
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "lei_seca_texto")
     row = _legal_row(db, key)
     warning = ""
     # cópia guardada cortada (ex.: CF sem o art. 250) é tratada como vencida e baixa de novo
@@ -2550,7 +2992,7 @@ def legal_text(key: str, db: Session = Depends(get_db)):
     stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
-            row = _refresh_legal(db, entry)
+            row = _refresh_legal_automatico(db, entry)  # S-020: cooldown/single-flight
         except HTTPException as exc:
             if not row or not row.content:
                 raise
@@ -2568,6 +3010,9 @@ def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = D
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
+    # S-051: cada refresh forca download externo; teto pela conta
+    # admin (403/404 acima nao queimam).
+    _limitar_uso(user, "lei_refresh")
     row = _refresh_legal(db, entry)
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": ""}
 
@@ -2583,7 +3028,7 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
         or lei_seca.texto_com_historico(row.content)
         or lei_seca.texto_com_residuo(row.content)))
     if (row is None or not row.content or truncated) and (entry["url"] or (row and row.url)):
-        row = _refresh_legal(db, entry)
+        row = _refresh_legal_automatico(db, entry)  # S-020: cooldown/single-flight
     if not row or not row.content:
         raise HTTPException(404, "Ainda não há texto desta norma. Abra a lei primeiro.")
     if not data.articles.strip():
@@ -2609,7 +3054,7 @@ async def legal_generate_questions(key: str, data: GerarQuestoesIn,
 
 
 @app.post("/lei-seca/{key}/questoes/banco")
-def legal_bank_questions(key: str, data: GerarQuestoesIn):
+def legal_bank_questions(key: str, data: GerarQuestoesIn, request: Request):
     """Banco do Spider: questões pré-geradas e etiquetadas por artigo.
     Instantâneo, sem IA. Só entrega questão do artigo/trecho selecionado;
     se faltar, avisa quantas faltam para completar por IA."""
@@ -2618,6 +3063,9 @@ def legal_bank_questions(key: str, data: GerarQuestoesIn):
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     if not data.articles.strip():
         raise HTTPException(400, "Selecione ao menos um artigo para buscar no banco.")
+    # S-051: rota publica varrendo o banco de ineditas sem teto;
+    # cota pelo IP real (404/400 acima nao queimam).
+    _limitar_uso_dono(f"ip:{_ip_real(request)}", "questoes_banco")
     try:
         return banco_spider.buscar(key, data.articles, data.quantidade, data.excluir_ids)
     except ValueError as exc:
@@ -2659,6 +3107,9 @@ def legal_set_source(key: str, data: LegalSource, aluno: str = Depends(aluno_id)
     # (ela vira o alvo do próximo refresh).
     if data.url and not lei_seca.host_ok(data.url):
         raise HTTPException(400, "Use um link https de site oficial (planalto.gov.br, al.pb.gov.br…).")
+    # S-051: grava texto sem limite / dispara refresh em loop sem
+    # teto; cota pela conta admin (403/404/400 nao queimam).
+    _limitar_uso_dono(aluno, "lei_fonte")
     if data.content and data.content.strip():
         row = _legal_row(db, key)
         if not row:

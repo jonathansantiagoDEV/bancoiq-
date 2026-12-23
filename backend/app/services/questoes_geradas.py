@@ -491,8 +491,27 @@ def _conferir(trecho: str, candidatas: list[dict]) -> list[dict]:
 
 # Cache por seleção: repetir a mesma seleção devolve na hora (o botão
 # "Gerar novas" manda novo=True e ignora). Vive no processo; deploy limpa.
+# S-036: teto de entradas — o TTL so era conferido ao reler a mesma
+# chave, entao selecao que nunca volta ficava na memoria para sempre.
 _CACHE: dict[str, tuple[float, dict]] = {}
 _CACHE_TTL = 6 * 3600
+_CACHE_MAX = 64
+# Cache persistente tambem tem teto: linha sem uso ha muito tempo sai e
+# o total nao passa de _CACHE_DB_MAX (sai a de uso mais antigo). E
+# resultado regeneravel, nunca dado de conta/acervo/progresso.
+_CACHE_DB_MAX = 2000
+_CACHE_DB_TTL_DIAS = 90
+
+
+def _cache_mem_put(chave: str, resultado: dict):
+    agora = time.time()
+    for outra, (quando, _dados) in list(_CACHE.items()):
+        if agora - quando >= _CACHE_TTL:
+            del _CACHE[outra]
+    _CACHE.pop(chave, None)
+    while len(_CACHE) >= _CACHE_MAX:
+        del _CACHE[min(_CACHE, key=lambda c: _CACHE[c][0])]
+    _CACHE[chave] = (agora, resultado)
 
 
 def _cache_db_get(chave: str):
@@ -517,7 +536,7 @@ def _cache_db_get(chave: str):
 def _cache_db_put(chave: str, resultado: dict):
     try:
         import json as _json
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from ..database import SessionLocal
         from ..models import QuestoesGeradasCache
         db = SessionLocal()
@@ -527,6 +546,25 @@ def _cache_db_put(chave: str, resultado: dict):
                 row = QuestoesGeradasCache(hash=chave); db.add(row)
             row.dados = _json.dumps(resultado, ensure_ascii=False)
             row.ultimo_uso = datetime.utcnow(); db.commit()
+            # S-036: purga do vencido e teto de linhas (uso mais antigo
+            # sai primeiro; a linha recem-gravada e a mais recente).
+            corte = datetime.utcnow() - timedelta(days=_CACHE_DB_TTL_DIAS)
+            db.query(QuestoesGeradasCache).filter(
+                QuestoesGeradasCache.ultimo_uso < corte,
+                QuestoesGeradasCache.hash != chave).delete(
+                    synchronize_session=False)
+            excesso = db.query(QuestoesGeradasCache).count() - _CACHE_DB_MAX
+            if excesso > 0:
+                velhas = (db.query(QuestoesGeradasCache.hash)
+                          .filter(QuestoesGeradasCache.hash != chave)
+                          .order_by(QuestoesGeradasCache.ultimo_uso.asc(),
+                                    QuestoesGeradasCache.criado_em.asc())
+                          .limit(excesso).all())
+                db.query(QuestoesGeradasCache).filter(
+                    QuestoesGeradasCache.hash.in_(
+                        [h for (h,) in velhas])).delete(
+                            synchronize_session=False)
+            db.commit()
         finally:
             db.close()
     except Exception:
@@ -660,7 +698,7 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
                  "provider": ai_extract.provider(), "pedidas": quantidade,
                  "entregues": len(questions), "aviso": aviso}
     if not ja_tem and len(questions) >= quantidade:
-        _CACHE[chave] = (time.time(), resultado)
+        _cache_mem_put(chave, resultado)
         _cache_db_put(chave, resultado)
     yield {"tipo": "fim", **{k: resultado[k] for k in
            ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},

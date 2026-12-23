@@ -685,7 +685,7 @@ export default function Home() {
  };
  const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
  const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
- const poolOrigem = useMemo(()=>poolIds || origemFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>origemFilter==="oficial" ? ehOficial(x) : origemFilter==="inedita" ? x.fonte==="inedita" : x.fonte==="material_john"),[poolSemNivel,origemFilter,poolIds]);
+ const poolOrigem = useMemo(()=>origemFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>origemFilter==="oficial" ? ehOficial(x) : origemFilter==="inedita" ? x.fonte==="inedita" : x.fonte==="material_john"),[poolSemNivel,origemFilter,poolIds]);
  const origemCounts = useMemo(()=>({all:poolSemNivel.length,oficial:poolSemNivel.filter(ehOficial).length,inedita:poolSemNivel.filter(x=>x.fonte==="inedita").length,material:poolSemNivel.filter(x=>x.fonte==="material_john").length}),[poolSemNivel]);
  const pool = useMemo(()=>nivelFilter==="all" ? poolOrigem : poolOrigem.filter(x=>x.nivel===nivelFilter),[poolOrigem,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolOrigem.length,medio:poolOrigem.filter(x=>x.nivel==="medio").length,superior:poolOrigem.filter(x=>x.nivel==="superior").length}),[poolOrigem]);
@@ -1107,7 +1107,9 @@ export default function Home() {
        const estudado = estudadoTimerMs(estado,Date.now());
        if(!reg || reg.iniciadoEm!==estado.iniciadoEm) reg = { iniciadoEm:estado.iniciadoEm, gravadoMs:0 };
        const delta = estudado - reg.gravadoMs;
-       if(delta >= 30000){ // grava em blocos de 30s p/ KPI andar sem spam
+       // Rodando grava em blocos de 30s; pausado/concluído credita a
+       // cauda inteira, senão o resto (<30s) some do log e do servidor.
+       if(delta >= 30000 || (delta > 0 && (!estado.rodando || estado.faseIdx>=FASES_MIN.length))){
          const log = lerLog(); const hoje = diaISO();
          log[hoje] = Math.round(((log[hoje]||0) + delta/60000)*10)/10;
          try{ localStorage.setItem(chaveLog,JSON.stringify(log)); }catch{}
@@ -1131,9 +1133,17 @@ export default function Home() {
    };
    const enviarSessaoBackend = async (iniciadoEm:number, ms:number) => {
      try{
-       const ini = await fetch(comAluno(`${API}/sessoes-estudo/iniciar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({client_id:`web-${iniciadoEm}`,iniciado_em:new Date(iniciadoEm).toISOString(),disciplina:proximoBloco?.disciplina||null})});
+       // O servidor calcula duracao = relogio de parede - pausas. Sem
+       // mandar as pausas, descanso (50min no ciclo cheio) e tempo
+       // pausado entravam como estudo. Inicio alem da janela sana do
+       // servidor (12h) e limitado a 11h atras, com as pausas medidas
+       // a partir do inicio enviado: a duracao segue sendo o estudado.
+       const agoraMs = Date.now();
+       const inicioEnviado = Math.max(iniciadoEm, agoraMs - 11*3600000);
+       const pausasSeg = Math.max(0, Math.round(((agoraMs - inicioEnviado) - ms)/1000));
+       const ini = await fetch(comAluno(`${API}/sessoes-estudo/iniciar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({client_id:`web-${iniciadoEm}`,iniciado_em:new Date(inicioEnviado).toISOString(),disciplina:proximoBloco?.disciplina||null})});
        const sessao = ini.ok ? await ini.json().catch(()=>null) : null;
-       const r = sessao?.id ? await fetch(comAluno(`${API}/sessoes-estudo/${sessao.id}/encerrar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({encerrado_em:new Date().toISOString()})}) : ini;
+       const r = sessao?.id ? await fetch(comAluno(`${API}/sessoes-estudo/${sessao.id}/encerrar`),{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({encerrado_em:new Date(agoraMs).toISOString(),pausas_segundos:pausasSeg})}) : ini;
        setSessaoMsg(r.ok ? "Sessão registrada na sua conta."
          : "Sessão salva neste aparelho. A sincronização de sessões ainda não está ativa no servidor.");
      }catch{ setSessaoMsg("Sessão salva neste aparelho (sem conexão para sincronizar)."); }
@@ -1293,7 +1303,7 @@ export default function Home() {
  };
  // Prepara uma sessão só com essas questões; o cronômetro só começa no "Iniciar".
  const redoQuestions = (ids:number[], title:string) => {
-   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(false); setSessionSize("all"); setShuffleQuestions(true); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
+   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(false); setNivelFilter("all"); setOrigemFilter("all"); setSessionSize("all"); setShuffleQuestions(true); setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false); setView("resolver");
  };
  const acoesCockpit: AcoesCockpit = {
@@ -1307,7 +1317,7 @@ export default function Home() {
  // Provas anteriores -> Resolver: a sessão só traz os ids do filtro, e os
  // controles existentes (tamanho/embaralhar/modo) valem sobre essa seleção.
  const montarSessaoProvas = (ids:number[], title:string) => {
-   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true); setNivelFilter("all");
+   setPoolIds(ids); setPoolTitle(title); setPoolAplicaModo(true); setNivelFilter("all"); setOrigemFilter("all");
    setAttempts([]); setAnswersMap({}); setFinished(false); setReviewMode(false);
    setStarted(false); setIndex(0); setSelected(null); setMarcada(null); setPhase("answering"); setSeconds(LIMIT); setPaused(false);
    loadHistory(); setView("resolver"); rolarParaTopo({top:0});
@@ -2326,8 +2336,10 @@ export default function Home() {
           {demoBanner}
         </>}
     {proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
-      const semanaMin = Object.entries(logSessoes).filter(([d])=>{ const t=new Date(d+"T12:00:00").getTime();
-        return Date.now()-t < 7*86400000 && t <= Date.now()+86400000; }).reduce((n,[,v])=>n+v,0);
+      const semanaMin = Object.entries(logSessoes).filter(([d,v])=>{ const t=new Date(d+"T12:00:00").getTime();
+        // Ultimos 7 dias corridos ate hoje: dia futuro e valor invalido
+        // nao entram (antes amanha somava e um NaN zerava a leitura).
+        return Number.isFinite(t) && Number.isFinite(v) && v>0 && d<=diaISO() && Date.now()-t < 7*86400000; }).reduce((n,[,v])=>n+v,0);
       const rodando = !!timerSessao && timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
       const pausado = !!timerSessao && !timerSessao.rodando && timerSessao.faseIdx<FASES_MIN.length;
       const pedir = (evento:string, rotulo:string) => { const antes = timerSessao?.rodando;

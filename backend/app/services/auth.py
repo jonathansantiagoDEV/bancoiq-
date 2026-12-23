@@ -15,6 +15,8 @@ import secrets
 import time
 from datetime import datetime, timedelta
 
+from sqlalchemy import or_
+
 from ..models import AuthSession, User
 
 SESSAO_DIAS = 90
@@ -67,6 +69,11 @@ def _hash_token(token: str) -> str:
 def criar_sessao(db, user: User) -> tuple[str, datetime]:
     token = secrets.token_urlsafe(48)
     expira = datetime.utcnow() + timedelta(days=SESSAO_DIAS)
+    # S-037: purga oportunista das sessoes ja vencidas (invalidas; sem
+    # isto, token que nunca volta deixava a linha para sempre)
+    (db.query(AuthSession)
+     .filter(AuthSession.expires_at < datetime.utcnow())
+     .delete(synchronize_session=False))
     db.add(AuthSession(user_id=user.id, token_hash=_hash_token(token), expires_at=expira))
     db.commit()
     return token, expira
@@ -111,6 +118,39 @@ _MAX_FALHAS_CONTA = 30
 _MAX_FALHAS_IP = 30
 _JANELA_SEG = 10 * 60
 _falhas: dict[str, list[float]] = {}
+# S-034: teto de CHAVES dos contadores em memória. A chave leva e-mail
+# controlado por quem chama, sem login: e-mail aleatório em loop
+# deixava uma entrada por e-mail guardada para sempre (a janela só é
+# conferida ao reler a mesma chave) — memória crescendo sem limite.
+_FALHAS_MAX_CHAVES = 10000
+_RESET_MAX_CHAVES = 10000
+
+
+def _limitar_chaves(contador: dict, janela: float, maximo: int,
+                    teto_da_chave) -> None:
+    """Mantém o contador com no máximo `maximo` chaves: primeiro purga
+    as vencidas/vazias; se ainda passar, sai a mais antiga que NÃO
+    está bloqueando ninguém (bloqueio vigente é preservado; só sai
+    bloqueante se não houver outra). Evacua em lote até 90% do teto
+    para não varrer o dict a cada inserção sob enxurrada."""
+    if len(contador) <= maximo:
+        return
+    agora = time.time()
+    for chave in list(contador):
+        recentes = [t for t in contador[chave] if agora - t < janela]
+        if recentes:
+            contador[chave] = recentes
+        else:
+            del contador[chave]
+    if len(contador) <= maximo:
+        return
+    alvo = int(maximo * 0.9)
+    ordenadas = sorted(
+        contador,
+        key=lambda c: (len(contador[c]) >= teto_da_chave(c),
+                       contador[c][-1] if contador[c] else 0.0))
+    for chave in ordenadas[:len(contador) - alvo]:
+        del contador[chave]
 
 
 def _chaves(email: str, ip: str) -> tuple[tuple[str, int], ...]:
@@ -132,10 +172,22 @@ def login_bloqueado(email: str, ip: str) -> bool:
     return bloqueado
 
 
+def _teto_falha(chave: str) -> int:
+    if chave.startswith("par:"):
+        return _MAX_FALHAS_PAR
+    if chave.startswith("ip:"):
+        return _MAX_FALHAS_IP
+    return _MAX_FALHAS_CONTA
+
+
 def registrar_falha(email: str, ip: str) -> None:
     agora = time.time()
     for chave, _teto in _chaves(email, ip):
-        _falhas.setdefault(chave, []).append(agora)
+        recentes = [t for t in _falhas.get(chave, [])
+                    if agora - t < _JANELA_SEG]
+        recentes.append(agora)
+        _falhas[chave] = recentes
+    _limitar_chaves(_falhas, _JANELA_SEG, _FALHAS_MAX_CHAVES, _teto_falha)
 
 
 def limpar_falhas(email: str, ip: str) -> None:
@@ -183,6 +235,12 @@ def criar_token_reset(db, user: User) -> str:
     """Invalida tokens anteriores e cria um novo. Devolve o token puro
     (só para montar o e-mail — nunca vai para resposta HTTP nem log)."""
     agora = datetime.utcnow()
+    # S-037: purga oportunista dos tokens mortos (usados ou vencidos,
+    # ja invalidos) antes de invalidar os vigentes desta conta
+    (db.query(PasswordResetToken)
+     .filter(or_(PasswordResetToken.used_at.isnot(None),
+                 PasswordResetToken.expires_at < agora))
+     .delete(synchronize_session=False))
     (db.query(PasswordResetToken)
      .filter(PasswordResetToken.user_id == user.id,
              PasswordResetToken.used_at.is_(None))
@@ -258,9 +316,19 @@ def reset_bloqueado(chave: str) -> bool:
     agora = time.time()
     recentes = [t for t in _pedidos_reset.get(chave, [])
                 if agora - t < 3600]
-    _pedidos_reset[chave] = recentes
+    if recentes:
+        _pedidos_reset[chave] = recentes
+    else:
+        # S-034: consultar chave nova não deixa entrada vazia guardada
+        _pedidos_reset.pop(chave, None)
     return len(recentes) >= _MAX_RESET
 
 
 def registrar_pedido_reset(chave: str) -> None:
-    _pedidos_reset.setdefault(chave, []).append(time.time())
+    agora = time.time()
+    recentes = [t for t in _pedidos_reset.get(chave, [])
+                if agora - t < 3600]
+    recentes.append(agora)
+    _pedidos_reset[chave] = recentes
+    _limitar_chaves(_pedidos_reset, 3600, _RESET_MAX_CHAVES,
+                    lambda _chave: _MAX_RESET)

@@ -117,7 +117,8 @@ def _quando(valor: str | None, agora: datetime) -> datetime:
 
 
 def registrar_resposta(db: Session, dono: str, item: dict,
-                       agora: datetime | None = None) -> dict:
+                       agora: datetime | None = None,
+                       autorizar_nova=None) -> dict:
     """Grava UMA resposta (online ou da fila offline) de forma
     idempotente. Não commita. Retorna o destino dela:
     sincronizada | duplicada | recusada (+ motivo)."""
@@ -145,6 +146,14 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     if q is None:
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Esta questão não está mais no acervo."}
+    # S-024: cota so para tentativa que vai gravar de verdade
+    # (duplicada e recusada acima nao queimam). Sem autorizacao,
+    # volta recusada e o aparelho mantem a resposta p/ subir depois.
+    if autorizar_nova is not None and not autorizar_nova():
+        return {"client_id": client_id, "status": "recusada",
+                "motivo": "Limite de respostas novas por hora atingido. "
+                          "Suas respostas continuam guardadas neste "
+                          "aparelho e sobem depois."}
     timed_out = bool(item.get("timed_out"))
     correct = None if not q.correct_option else (
         letra == q.correct_option and not timed_out)
@@ -174,7 +183,8 @@ def registrar_resposta(db: Session, dono: str, item: dict,
             "revisao": revisao}
 
 
-def sincronizar(db: Session, dono: str, respostas: list[dict]) -> dict:
+def sincronizar(db: Session, dono: str, respostas: list[dict],
+                autorizar_nova=None) -> dict:
     """Lote da fila offline, na ordem em que o aluno respondeu (a
     sequência importa para a revisão espaçada). Commita uma vez."""
     if len(respostas) > MAX_RESPOSTAS_LOTE:
@@ -183,7 +193,9 @@ def sincronizar(db: Session, dono: str, respostas: list[dict]) -> dict:
             f"Envie no máximo {MAX_RESPOSTAS_LOTE} por vez.")
     ordenadas = sorted(respostas,
                        key=lambda r: str(r.get("respondido_em") or ""))
-    resultados = [registrar_resposta(db, dono, item) for item in ordenadas]
+    resultados = [registrar_resposta(db, dono, item,
+                                     autorizar_nova=autorizar_nova)
+                  for item in ordenadas]
     db.commit()
     return {
         "resultados": resultados,

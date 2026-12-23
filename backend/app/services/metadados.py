@@ -320,21 +320,49 @@ def _sem_fora_do_edital(query, preset: str | None):
     return query
 
 
-def _disciplina_efetiva(subject, statement) -> str:
-    """Disciplina que a tela de Questões mostra: prefixo explícito do
-    enunciado manda sobre o subject gravado (correção na leitura)."""
-    efetiva, _ = curadoria.corrigir_disciplina(subject, "", statement)
-    return curadoria.disciplina_canonica(efetiva)
+# Nomes que podem abrir o enunciado como prefixo explícito (S-008
+# inclui Previdenciário fora do edital, só na leitura).
+_NOMES_PREFIXO = {nome: nome for nome in curadoria.EDITAL}
+_NOMES_PREFIXO["Direito Previdenciário"] = "Direito Previdenciário"
+_NOMES_PREFIXO["Direito Previdenciario"] = "Direito Previdenciário"
+_SEPARADORES_PREFIXO = (" - ", " \u2013 ", " \u2014 ")
+
+
+def _efetiva_e_fora(subject, statement, cache: dict):
+    """(disciplina efetiva canônica, fora do edital DPE) da questão.
+
+    Mesma regra de curadoria.corrigir_disciplina: prefixo explícito
+    "Nome - / – / — " manda sobre o subject; sem prefixo, vale o
+    subject. S-017 degrau 1: o candidato é o trecho antes do
+    primeiro separador (nome de disciplina não contém separador),
+    conferido em dicionário — sem varrer os 13 nomes por linha — e
+    canonicalização/fora-do-edital (norm() com unicodedata+regex)
+    são cacheados por (subject, candidato) na chamada: subjects se
+    repetem milhares de vezes e eram o custo da contagem."""
+    st = (statement or "").lstrip()
+    candidato = None
+    posicoes = [st.find(sep) for sep in _SEPARADORES_PREFIXO]
+    posicoes = [p for p in posicoes if p > 0]
+    if posicoes:
+        candidato = _NOMES_PREFIXO.get(st[:min(posicoes)])
+    chave = (subject, candidato)
+    if chave not in cache:
+        canonica = curadoria.disciplina_canonica(candidato or subject)
+        cache[chave] = (canonica, curadoria.fora_do_edital_dpe(canonica))
+    return cache[chave]
 
 
 def _prefixo_enunciado():
     """Só o começo do enunciado, cortado no SQL: a disciplina efetiva
     depende apenas do prefixo explícito ("Nome - ...", nome mais longo
-    do edital tem 45 letras). Trazer o statement inteiro de todo o
-    acervo a cada faceta era o peso da contagem (S-004). ltrim mantém
-    o comportamento do strip() da leitura com espaços à esquerda."""
-    return func.substr(func.ltrim(func.coalesce(Question.statement, "")),
-                       1, 200)
+    do edital tem 45 letras + separador de 3 = 48). Trazer o statement
+    inteiro de todo o acervo a cada faceta era o peso da contagem
+    (S-004). ltrim com o conjunto de espaços do strip() mantém o
+    comportamento da leitura com espaços/tab à esquerda."""
+    return func.substr(
+        func.ltrim(func.coalesce(Question.statement, ""),
+                   " \t\n\r\x0b\x0c"),
+        1, 48)
 
 
 def _itens_contagem(cont: dict) -> list[dict]:
@@ -354,9 +382,10 @@ def _contagens_disciplina(db: Session, owner, filtros: dict,
                  Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     q = aplicar_filtros(q, filtros, ignorar="disciplina")
     cont: dict[str, int] = {}
+    cache: dict = {}
     for subject, statement in q.all():
-        chave = _disciplina_efetiva(subject, statement)
-        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(chave):
+        chave, fora = _efetiva_e_fora(subject, statement, cache)
+        if preset == "dpe-pb" and fora:
             continue
         cont[chave] = cont.get(chave, 0) + 1
     return _itens_contagem(cont)
@@ -416,9 +445,10 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     _alvo = curadoria.disciplina_canonica(str(filtros["disciplina"])) if (filtros or {}).get("disciplina") else ""
     ids = []
     cont_disc: dict[str, int] = {}
+    _cache: dict = {}
     for _i, _subj, _st in aplicar_filtros(base, _sem_disc).order_by(Question.id).all():
-        _efetiva = _disciplina_efetiva(_subj, _st)
-        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(_efetiva):
+        _efetiva, _fora = _efetiva_e_fora(_subj, _st, _cache)
+        if preset == "dpe-pb" and _fora:
             continue
         # contagem por disciplina reflete os OUTROS filtros (sem ela)
         cont_disc[_efetiva] = cont_disc.get(_efetiva, 0) + 1
@@ -436,11 +466,14 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     if (_alvo or preset == "dpe-pb") and not _sem_disc:
         ids_disciplina = ids
     elif _alvo or preset == "dpe-pb":
-        ids_disciplina = [
-            _i for _i, _subj, _st in base.order_by(Question.id).all()
-            if (not _alvo or _disciplina_efetiva(_subj, _st) == _alvo)
-            and not (preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
-                _disciplina_efetiva(_subj, _st)))]
+        ids_disciplina = []
+        for _i, _subj, _st in base.order_by(Question.id).all():
+            _efetiva, _fora = _efetiva_e_fora(_subj, _st, _cache)
+            if _alvo and _efetiva != _alvo:
+                continue
+            if preset == "dpe-pb" and _fora:
+                continue
+            ids_disciplina.append(_i)
     fontes = _contagens(db, owner, filtros, "fonte", sempre=FONTES,
                         preset=preset, ids_disciplina=ids_disciplina)
     anos = _contagens(db, owner, filtros, "ano", preset=preset,

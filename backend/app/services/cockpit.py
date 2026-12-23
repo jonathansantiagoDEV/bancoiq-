@@ -19,6 +19,7 @@ import time
 import unicodedata
 from datetime import datetime, timedelta
 
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
@@ -206,17 +207,36 @@ def _status(score):
     return "forte"
 
 
-def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None = None) -> dict:
+def _dados_topicos(db: Session, dono: str, agora: datetime,
+                   preset: str | None = None,
+                   alvo: tuple[str, str] | None = None) -> dict:
     """Agrega por (disciplina, tópico): questões do acervo, tentativas do
-    aluno, fila de revisão e última prática."""
+    aluno, fila de revisão e última prática.
+
+    S-012 (tópico trava >30s): com `alvo`, só o tópico pedido é agregado
+    e tentativas/revisões são filtradas pelos ids dele no banco, em vez
+    de carregar o histórico inteiro para abrir UM tópico. O enunciado
+    entra só pelo prefixo: corrigir_disciplina só lê "Disciplina -
+    Tópico -" (nome mais longo do edital 45 + separador 3 + tópico de
+    até 90 + separador 3 + 1 char do texto = 142, senão o strip()
+    come o espaço final do separador e o tópico de 90 cai no
+    gravado; tópico >90 já cai no gravado), então 142 chars dão
+    o mesmo resultado sem arrastar o texto inteiro.
+    S-017 degrau 1: canônica/tópico/fora-do-edital cacheados por par
+    (disciplina, tópico) corrigido na chamada (norm() por linha era o
+    custo), tentativas agregadas no SQL por questão e revisão só com
+    as colunas usadas, sem objeto ORM completo. Sem tocar em dado."""
     preset = preset_efetivo(db, dono, preset)
+    prefixo = func.substr(
+        func.ltrim(Question.statement, " \t\n\r"), 1, 142)
     questoes = (db.query(Question.id, Question.subject, Question.topic,
-                         Question.statement)
+                         prefixo)
                 .filter(Question.owner_id.in_(_owners(db, dono)),
                         Question.needs_review.isnot(True),
                         Question.arquivada.isnot(True)).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
+    _chave_cache: dict[tuple[str, str], tuple[str, str] | None] = {}
     for qid, disciplina, topico, enunciado in questoes:
         # disciplina efetiva (prefixo explícito manda), igual à tela de
         # Questões: sem isto Disciplinas contava 264 e Questões 293 em
@@ -228,10 +248,17 @@ def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None =
         # "Não classificado"/tópico=disciplina não viram tópicos à parte
         disciplina = disciplina if isinstance(disciplina, str) else ""
         topico = topico if isinstance(topico, str) else ""
-        if _fora_dpe(preset, disciplina):
-            continue  # fora do edital DPE-PB: dado intacto, fora da tela
-        chave = (curadoria.disciplina_canonica(disciplina),
-                 curadoria.topico_canonico(disciplina, topico))
+        chave = _chave_cache.get((disciplina, topico), False)
+        if chave is False:
+            # fora do edital DPE-PB: dado intacto, fora da tela (None)
+            chave = None if _fora_dpe(preset, disciplina) else (
+                curadoria.disciplina_canonica(disciplina),
+                curadoria.topico_canonico(disciplina, topico))
+            _chave_cache[(disciplina, topico)] = chave
+        if chave is None:
+            continue
+        if alvo is not None and chave != alvo:
+            continue
         questao_topico[qid] = chave
         t = topicos.setdefault(chave, {
             "disciplina": chave[0], "topico": chave[1], "questoes": 0,
@@ -242,36 +269,59 @@ def _dados_topicos(db: Session, dono: str, agora: datetime, preset: str | None =
         })
         t["questoes"] += 1
         t["question_ids"].append(qid)
-    for qid, ok, quando in (db.query(Attempt.question_id, Attempt.is_correct,
-                                     Attempt.created_at)
-                            .filter(Attempt.owner_id == dono,
-                                    Attempt.is_correct.isnot(None)).all()):
+    # Agregado por questão no SQL: tentativas/acertos/última prática
+    # sem carregar o histórico linha a linha (erros = total - acertos,
+    # pois is_correct nulo fica fora, igual ao laço anterior).
+    q_tentativas = (db.query(
+                        Attempt.question_id,
+                        func.count(Attempt.id),
+                        func.sum(case((Attempt.is_correct.is_(True), 1),
+                                      else_=0)),
+                        func.max(Attempt.created_at))
+                    .filter(Attempt.owner_id == dono,
+                            Attempt.is_correct.isnot(None))
+                    .group_by(Attempt.question_id))
+    if alvo is not None:
+        q_tentativas = q_tentativas.filter(
+            Attempt.question_id.in_(list(questao_topico)))
+    for qid, total, acertos, quando in q_tentativas.all():
         chave = questao_topico.get(qid)
         if not chave:
             continue
         t = topicos[chave]
-        t["tentativas"] += 1
-        t["acertos"] += 1 if ok else 0
-        t["erros"] += 0 if ok else 1
+        acertos = int(acertos or 0)
+        t["tentativas"] += total
+        t["acertos"] += acertos
+        t["erros"] += total - acertos
         t["respondidas"].add(qid)
         quando = _sem_tz(quando)
         if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
             t["ultima_pratica"] = quando
-    for linha in (db.query(RevisaoEspacada)
-                  .filter(RevisaoEspacada.owner_id == dono).all()):
-        chave = questao_topico.get(linha.question_id)
+    q_revisao = (db.query(RevisaoEspacada.question_id,
+                          RevisaoEspacada.vencimento,
+                          RevisaoEspacada.concluida)
+                 .filter(RevisaoEspacada.owner_id == dono))
+    if alvo is not None:
+        q_revisao = q_revisao.filter(
+            RevisaoEspacada.question_id.in_(list(questao_topico)))
+    for qid, vencimento, concluida in q_revisao.all():
+        chave = questao_topico.get(qid)
         if not chave:
             continue
         t = topicos[chave]
-        vencimento = _sem_tz(getattr(linha, "vencimento", None))
-        if getattr(linha, "concluida", False):
+        vencimento = _sem_tz(vencimento)
+        if concluida:
             t["revisao_concluidas"] += 1
         else:
             t["revisao_ativas"] += 1
             if vencimento and vencimento <= agora:
                 t["revisao_vencidas"] += 1
-            if vencimento and (t["proxima_revisao"] is None
-                               or vencimento < t["proxima_revisao"]):
+            # S-011: proxima e a FUTURA mais perto, igual a fila de
+            # revisao; vencida ja conta em revisao_vencidas e nao vira
+            # "proxima revisao" com data passada no detalhe do topico.
+            if vencimento and vencimento > agora and (
+                    t["proxima_revisao"] is None
+                    or vencimento < t["proxima_revisao"]):
                 t["proxima_revisao"] = vencimento
     return topicos
 
@@ -461,7 +511,8 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     if _fora_dpe(preset_efetivo(db, dono, preset), disciplina):
         return None
     topico = curadoria.topico_canonico(disciplina, topico)
-    topicos = _dados_topicos(db, dono, agora, preset)
+    topicos = _dados_topicos(db, dono, agora, preset,
+                             alvo=(disciplina, topico))
     t = topicos.get((disciplina, topico))
     if t is None:
         return None
@@ -545,12 +596,16 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
 
 
 def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
-                texto: str, agora=None) -> dict:
+                texto: str, agora=None, autorizar_nova=None) -> dict:
     agora = _agora(agora)
     nota = (db.query(NotaTopico)
             .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
             .first())
     if nota is None:
+        # S-028: cota so quando a linha vai nascer; atualizar nota
+        # existente nao chama isto, nao queima cota.
+        if autorizar_nova is not None:
+            autorizar_nova()
         nota = NotaTopico(owner_id=dono, disciplina=disciplina, topico=topico)
         db.add(nota)
     nota.texto = (texto or "")[:20000]
@@ -604,12 +659,17 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
 
 
 def criar_item_grifo(db: Session, dono: str, ref: str, titulo: str,
-                     disciplina: str = "", topico: str = "", agora=None) -> dict:
+                     disciplina: str = "", topico: str = "", agora=None,
+                     autorizar_nova=None) -> dict:
     agora = _agora(agora)
     ref = (ref or "").strip()[:120]
     item = (db.query(ItemRevisao)
             .filter_by(owner_id=dono, tipo="grifo", ref=ref).first())
     if item is None:
+        # S-028: cota so quando a linha vai nascer; atualizar item
+        # existente nao chama isto, nao queima cota.
+        if autorizar_nova is not None:
+            autorizar_nova()
         item = ItemRevisao(owner_id=dono, tipo="grifo", ref=ref, criado_em=agora)
         db.add(item)
     item.titulo = (titulo or "")[:400]
@@ -952,6 +1012,12 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
 # banco inteiro a cada abertura do site.
 _INDICE_CACHE: dict = {}
 _INDICE_TTL = 180
+# S-033: teto de entradas. Sem ele, cada id de visitante novo forcava
+# a montagem completa do indice e deixava uma entrada guardada para
+# sempre (o TTL so e conferido ao reler a mesma chave) — memoria do
+# processo crescendo sem limite. Ao guardar: purga as vencidas e, se
+# ainda estiver no teto, sai a mais antiga.
+_INDICE_CACHE_MAX = 32
 
 def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     agora = time.monotonic()
@@ -1018,5 +1084,10 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
                for t in _dados_topicos(db, dono, agora_dt, preset).values()]
     dados = {"questoes": questoes, "anotacoes": anotacoes, "mapas": mapas,
              "leis": leis, "topicos": topicos}
+    for chave, (quando, _dados) in list(_INDICE_CACHE.items()):
+        if agora - quando >= _INDICE_TTL:
+            del _INDICE_CACHE[chave]
+    while len(_INDICE_CACHE) >= _INDICE_CACHE_MAX:
+        del _INDICE_CACHE[min(_INDICE_CACHE, key=lambda c: _INDICE_CACHE[c][0])]
     _INDICE_CACHE[chave_cache] = (agora, dados)
     return dados

@@ -478,15 +478,20 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
 def criar(db: Session, dono: str, owner_acervo: str,
           duracao_segundos: int = DURACAO_PADRAO,
           agora: datetime | None = None,
-          rng: random.Random | None = None) -> tuple[Simulado, bool]:
+          rng: random.Random | None = None,
+          autorizar_nova=None) -> tuple[Simulado, bool]:
     """Inicia um simulado novo — ou retoma o que já está em andamento
     (retornou=True), para não perder a prova ao tocar em iniciar de novo.
     duracao_segundos menor que 3h existe só para teste interno; a tela
-    sempre usa o padrão do edital."""
+    sempre usa o padrão do edital. autorizar_nova (S-027) e chamado
+    so quando vai criar de verdade, antes de montar (montar varre o
+    acervo inteiro); retomada nao chama."""
     agora = _agora(agora)
     existente = atual(db, dono, agora)
     if existente and existente.status == "em_andamento":
         return existente, True
+    if autorizar_nova is not None:
+        autorizar_nova()
     escolhidas, composicao = montar(db, dono, owner_acervo, rng)
     if not escolhidas:
         raise ValueError("Não há questões com gabarito no acervo para montar o simulado. "
