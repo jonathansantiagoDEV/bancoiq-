@@ -23,6 +23,58 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".g
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".tsv", ".text"}
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm"} | TEXT_SUFFIXES | IMAGE_SUFFIXES
 
+# S-062: teto do que a importacao EXPANDE na RAM. O upload ja tinha
+# teto comprimido (15/40 MB), mas DOCX/ODT sao ZIP: sem teto do
+# descompactado, um zip bomb de poucos MB virava GB no parse
+# (python-docx/lxml, z.read) e derrubava o processo (512 MB).
+# Os tetos sao folgados p/ arquivo legitimo (XML de milhares de
+# paginas cabe) e conferidos em fluxo, contando byte real — o
+# tamanho declarado no cabecalho do ZIP pode mentir.
+_MAX_ZIP_DESCOMPACTADO = 128 * 1024 * 1024
+_MAX_ZIP_ENTRADA = 64 * 1024 * 1024
+# Foto/pagina renderizada: teto de pixels antes de decodificar
+# (PIL so barra acima de ~178 Mpx, ~700 MB em RGB). 60 Mpx cobre
+# foto de celular atual com folga.
+_MAX_PIXELS = 60_000_000
+
+
+def _conferir_zip(path: Path) -> None:
+    total = 0
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            lido = 0
+            with z.open(info) as f:
+                while True:
+                    pedaco = f.read(1024 * 1024)
+                    if not pedaco:
+                        break
+                    lido += len(pedaco)
+                    total += len(pedaco)
+                    if lido > _MAX_ZIP_ENTRADA or total > _MAX_ZIP_DESCOMPACTADO:
+                        raise ValueError(
+                            "Arquivo grande demais por dentro (conteudo expandido "
+                            "acima do limite). Envie o documento em partes menores."
+                        )
+
+
+def _conferir_pixels(img: Image.Image) -> None:
+    if img.size[0] * img.size[1] > _MAX_PIXELS:
+        raise ValueError(
+            "Imagem grande demais (dimensoes acima do limite). "
+            "Reduza a foto e envie de novo."
+        )
+
+
+def _zoom_com_teto(page, zoom: float) -> float:
+    """Zoom de renderizacao que nao passa do teto de pixels: pagina
+    com mediabox gigante nao pode virar pixmap de GB na RAM."""
+    w, h = page.rect.width, page.rect.height
+    if w > 0 and h > 0 and (w * zoom) * (h * zoom) > _MAX_PIXELS:
+        return zoom * (_MAX_PIXELS / ((w * zoom) * (h * zoom))) ** 0.5
+    return zoom
+
 _OCR_LANG: str | None = None
 
 
@@ -40,6 +92,7 @@ def _ocr_lang() -> str:
 
 def prepare_image(img: Image.Image) -> Image.Image:
     """Endireita foto de celular (EXIF), passa para tons de cinza e amplia se for pequena."""
+    _conferir_pixels(img)  # S-062: antes de decodificar de verdade
     img = ImageOps.exif_transpose(img)
     if img.mode not in ("L", "RGB"):
         img = img.convert("RGB")
@@ -63,7 +116,9 @@ def ocr_image(img: Image.Image) -> str:
 
 def image_for_ai(path: Path) -> tuple[bytes, str]:
     """Foto pronta para mandar à IA: endireitada, reduzida para no máx. 2000 px, em JPEG."""
-    img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    aberta = Image.open(path)
+    _conferir_pixels(aberta)  # S-062
+    img = ImageOps.exif_transpose(aberta).convert("RGB")
     img.thumbnail((2000, 2000))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=88)
@@ -74,7 +129,8 @@ def pdf_page_images(path: Path, pages: list[int], zoom: float = 1.6) -> list[tup
     doc = fitz.open(path)
     out = []
     for i in pages:
-        pix = doc[i].get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+        z = _zoom_com_teto(doc[i], zoom)  # S-062
+        pix = doc[i].get_pixmap(matrix=fitz.Matrix(z, z))
         out.append((pix.tobytes("png"), "image/png"))
     return out
 
@@ -91,7 +147,8 @@ def _pdf(path: Path, ocr: bool = True) -> str:
         text = page.get_text("text", sort=True)  # ordem de leitura (ajuda em PDF de 2 colunas)
         if ocr and len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
             try:
-                pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))  # ~144 dpi: bem mais rápido, mesma leitura
+                z = _zoom_com_teto(page, 2.0)  # S-062
+                pix = page.get_pixmap(matrix=fitz.Matrix(z, z))  # ~144 dpi: bem mais rápido, mesma leitura
                 text = ocr_image(Image.open(io.BytesIO(pix.tobytes("png"))))
             except Exception:
                 pass
@@ -103,6 +160,7 @@ def _docx(path: Path) -> str:
     """Parágrafos e tabelas na ordem do documento. Se o Word numerou sozinho
     (lista automática 1., 2. / a), b)), recoloca os números/letras no texto."""
     from docx import Document
+    _conferir_zip(path)  # S-062: teto descompactado antes do parse
     doc = Document(path)
     W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     fmt = _docx_num_formats(doc, W)
@@ -211,6 +269,7 @@ def _doc_legacy(path: Path) -> str:
 
 def _odt(path: Path) -> str:
     from bs4 import BeautifulSoup
+    _conferir_zip(path)  # S-062: teto descompactado antes de ler
     with zipfile.ZipFile(path) as z:
         xml = z.read("content.xml")
     soup = BeautifulSoup(xml, "xml")
@@ -260,8 +319,10 @@ def extract_text(path: Path, suffix: str, ocr: bool = True) -> str:
     if suffix in TEXT_SUFFIXES:
         return _read_text(path)
     if suffix in IMAGE_SUFFIXES:
+        aberta = Image.open(path)
+        _conferir_pixels(aberta)  # S-062: recusa nao vira "OCR indisponivel"
         try:
-            return ocr_image(Image.open(path))
+            return ocr_image(aberta)
         except Exception as exc:
             return f"[OCR indisponível: {exc}]"
     raise ValueError("Formato não suportado. Envie PDF, Word, ODT, RTF, TXT, HTML ou foto.")
