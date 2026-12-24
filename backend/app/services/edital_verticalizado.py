@@ -171,6 +171,14 @@ def mapear(texto: str) -> dict:
         raise RuntimeError("A IA do site está indisponível agora. "
                            "Cadastre as matérias manualmente ou tente de novo em instantes.")
     mapas, avisos = [], []
+    # S-122 (M19): corte em MAX_CHARS era silencioso — materia do
+    # fim do edital sumia sem a pessoa saber. Avisa total x lido.
+    if len(texto) > MAX_CHARS:
+        avisos.append(
+            f"Edital muito longo: li os primeiros {MAX_CHARS} "
+            f"caracteres de {len(texto)}. Confira se falta materia "
+            "do fim e cadastre manualmente se faltar.")
+    texto = texto[:MAX_CHARS]  # validar so contra o trecho lido
     for parte in _chunks(texto):
         bruto = ai_extract.call_with_system(
             SYSTEM,

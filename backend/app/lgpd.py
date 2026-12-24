@@ -24,7 +24,7 @@ from collections import deque
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -172,69 +172,90 @@ def _limitar_exportacao(user_id: int) -> None:
 @router.get("/auth/meus-dados")
 def exportar_meus_dados(user: User = Depends(_usuario_atual),
                         db: Session = Depends(get_db)):
-    """Download JSON com tudo o que é da conta (LGPD, art. 18)."""
+    """Download JSON com tudo o que é da conta (LGPD, art. 18).
+
+    S-123 (M6): sai em fluxo, linha a linha (yield_per), no mesmo
+    formato editalize-meus-dados/1 — antes montava a conta inteira
+    em memoria (.all() + dict + json indentado, 3 copias) e conta
+    grande derrubava o processo para todo mundo.
+    """
     _limitar_exportacao(user.id)  # S-059
     dono = f"user:{user.id}"
-    dados: dict = {}
-    contagens: dict = {}
-    for nome, modelo in _TABELAS_DONO:
-        linhas = _linhas_dono(db, modelo, dono)
-        dados[nome] = [_linha(o) for o in linhas]
-        contagens[nome] = len(linhas)
-    # Simulados com as questões de cada um (a resposta é da conta;
-    # a questão em si pode ser da base e não é copiada para cá).
-    simulados = (db.query(Simulado).filter(Simulado.owner_id == dono)
-                 .order_by(Simulado.id).all())
-    dados["simulados"] = []
-    for sim in simulados:
-        item = _linha(sim)
-        item["questoes"] = [
-            _linha(sq) for sq in
-            db.query(SimuladoQuestao)
-            .filter(SimuladoQuestao.simulado_id == sim.id)
-            .order_by(SimuladoQuestao.ordem).all()]
-        dados["simulados"].append(item)
-    contagens["simulados"] = len(simulados)
-    # Sessões/vínculos: só datas e ids locais, nunca token/hash.
-    dados["sessoes_login"] = [
-        {"criada_em": _valor(s.created_at),
-         "expira_em": _valor(s.expires_at)}
-        for s in db.query(AuthSession)
-        .filter(AuthSession.user_id == user.id).all()]
-    dados["vinculos_aparelho"] = [
-        {"local_id": c.local_id, "criado_em": _valor(c.created_at)}
-        for c in db.query(LocalClaim)
-        .filter(LocalClaim.user_id == user.id).all()]
-    contagens["sessoes_login"] = len(dados["sessoes_login"])
-    contagens["vinculos_aparelho"] = len(dados["vinculos_aparelho"])
-    # S-118 (M5): metadados MCP da conta (sem salt/hash da chave).
+
+    def _q_dono(modelo):
+        q = db.query(modelo).filter(modelo.owner_id == dono)
+        return q.order_by(modelo.id) if hasattr(modelo, "id") else q
+
+    def _q_user(modelo):
+        return (db.query(modelo).filter(modelo.user_id == user.id)
+                .order_by(modelo.id))
+
+    contagens = {nome: _q_dono(m).count() for nome, m in _TABELAS_DONO}
+    contagens["simulados"] = _q_dono(Simulado).count()
+    contagens["sessoes_login"] = _q_user(AuthSession).count()
+    contagens["vinculos_aparelho"] = _q_user(LocalClaim).count()
     for nome, modelo in (("chaves_mcp", McpKey),
                          ("auditoria_mcp", McpAudit)):
-        linhas = (db.query(modelo).filter(modelo.user_id == user.id)
-                  .order_by(modelo.id).all()
-                  if _tabela_existe(db, modelo) else [])
-        dados[nome] = [_linha(o) for o in linhas]
-        contagens[nome] = len(linhas)
+        contagens[nome] = (_q_user(modelo).count()
+                           if _tabela_existe(db, modelo) else 0)
+    conta = _linha(user)  # password_hash ja fica de fora
+    exportado_em = datetime.utcnow().isoformat() + "Z"
 
-    conta = _linha(user)  # password_hash já fica de fora
-    corpo = {
-        "formato": "editalize-meus-dados/1",
-        "exportado_em": datetime.utcnow().isoformat() + "Z",
-        "conta": conta,
-        "contagens": contagens,
-        "dados": dados,
-        "nao_incluido": [
-            "senha e seu hash (nunca saem do servidor)",
-            "tokens de sessão e de recuperação de senha",
-            "acervo base compartilhado e dados de outras contas",
-            "caches compartilhados sem dono (áudio/questões geradas)",
-        ],
-    }
-    texto = json.dumps(corpo, ensure_ascii=False, indent=2)
+    def _linhas_json(query, transforma=_linha):
+        primeiro = True
+        for obj in query.yield_per(500):
+            yield ("" if primeiro else ",") + json.dumps(
+                transforma(obj), ensure_ascii=False)
+            primeiro = False
+
+    def _fluxo():
+        yield ('{"formato": "editalize-meus-dados/1", '
+               f'"exportado_em": {json.dumps(exportado_em)}, '
+               f'"conta": {json.dumps(conta, ensure_ascii=False)}, '
+               f'"contagens": {json.dumps(contagens)}, "dados": {{')
+        primeiro = True
+        for nome, modelo in _TABELAS_DONO:
+            yield ("" if primeiro else ",") + f'"{nome}": ['
+            primeiro = False
+            yield from _linhas_json(_q_dono(modelo))
+            yield "]"
+        yield ',"simulados": ['
+        primeiro_sim = True
+        for sim in _q_dono(Simulado).yield_per(100):
+            item = _linha(sim)
+            item["questoes"] = [
+                _linha(sq) for sq in
+                db.query(SimuladoQuestao)
+                .filter(SimuladoQuestao.simulado_id == sim.id)
+                .order_by(SimuladoQuestao.ordem).yield_per(500)]
+            yield ("" if primeiro_sim else ",") + json.dumps(
+                item, ensure_ascii=False)
+            primeiro_sim = False
+        yield '],"sessoes_login": ['
+        yield from _linhas_json(_q_user(AuthSession), lambda s: {
+            "criada_em": _valor(s.created_at),
+            "expira_em": _valor(s.expires_at)})
+        yield '],"vinculos_aparelho": ['
+        yield from _linhas_json(_q_user(LocalClaim), lambda c: {
+            "local_id": c.local_id, "criado_em": _valor(c.created_at)})
+        yield "]"
+        # S-118 (M5): metadados MCP da conta (sem salt/hash).
+        for nome, modelo in (("chaves_mcp", McpKey),
+                             ("auditoria_mcp", McpAudit)):
+            yield f',"{nome}": ['
+            if _tabela_existe(db, modelo):
+                yield from _linhas_json(_q_user(modelo))
+            yield "]"
+        yield ('}, "nao_incluido": ['
+               '"senha e seu hash (nunca saem do servidor)", '
+               '"tokens de sessão e de recuperação de senha", '
+               '"acervo base compartilhado e dados de outras contas", '
+               '"caches compartilhados sem dono (áudio/questões geradas)"]}')
+
     nome_arquivo = ("editalize-meus-dados-"
                     + datetime.utcnow().strftime("%Y%m%d") + ".json")
-    return Response(
-        content=texto, media_type="application/json",
+    return StreamingResponse(
+        _fluxo(), media_type="application/json",
         headers={
             "Content-Disposition":
                 f'attachment; filename="{nome_arquivo}"',

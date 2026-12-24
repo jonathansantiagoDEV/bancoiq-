@@ -862,8 +862,8 @@ async def edital_mapear(texto: str = Form(""), file: UploadFile | None = File(No
         except Exception:
             raise HTTPException(400, "Não consegui ler este arquivo. Tente outro formato ou cole o texto do edital.")
         conteudo = (conteudo + "\n\n" + (extraido or "")).strip()
-    if len(conteudo) > edital_svc.MAX_CHARS:
-        conteudo = conteudo[:edital_svc.MAX_CHARS]
+    # S-122: sem truncar aqui — mapear corta em MAX_CHARS avisando
+    # total x lido; truncar antes escondia o corte da pessoa.
     try:
         return await run_in_threadpool(edital_svc.mapear, conteudo)
     except ValueError as exc:
