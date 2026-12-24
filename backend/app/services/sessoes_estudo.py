@@ -110,6 +110,21 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
     # (retomada acima nao queima). O callback levanta se estourou.
     if autorizar_nova is not None:
         autorizar_nova()
+    # S-167 (L18): uma sessao aberta por dono. client_id novo com outra
+    # aberta (app fechado sem encerrar, outro aparelho) abandonava a
+    # antiga orfa em_andamento para sempre; agora ela fecha como
+    # abandonada (nao soma no resumo) e a nova e a unica aberta.
+    for orfa in (db.query(SessaoEstudo)
+                 .filter(SessaoEstudo.owner_id == dono,
+                         SessaoEstudo.status == "em_andamento").all()):
+        orfa.status = "abandonada"
+        orfa.encerrado_em = agora
+        if orfa.iniciado_em:
+            bruto = int((agora - orfa.iniciado_em).total_seconds())
+            orfa.duracao_segundos = max(
+                0, min(DURACAO_MAX_SEGUNDOS,
+                       bruto - (orfa.pausas_segundos or 0)))
+        orfa.atualizado_em = agora
     sessao = SessaoEstudo(
         owner_id=dono, client_id=client_id or None,
         tipo=tipo if tipo in TIPOS else "cronometro",
@@ -176,6 +191,11 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
                   .filter(SessaoEstudo.owner_id == dono,
                           SessaoEstudo.status == "encerrada").all())
     hoje_seg = semana_seg = total_seg = 0
+    # S-167 (L18): sessao com iniciado_em no futuro (relogio/dado
+    # legado) nao soma em hoje/semana/total nem na contagem.
+    encerradas = [s for s in encerradas
+                  if not s.iniciado_em
+                  or s.iniciado_em <= agora + timedelta(minutes=5)]
     for s in encerradas:
         dur = s.duracao_segundos or 0
         total_seg += dur

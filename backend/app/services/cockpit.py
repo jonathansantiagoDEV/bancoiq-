@@ -17,7 +17,7 @@ import json
 import re
 import time
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
@@ -111,14 +111,30 @@ def _materias_da_conta(db, dono: str) -> list[str]:
         return []
     if not isinstance(c, dict):
         return []
-    materias = [str(m).strip() for m in (c.get("materias") or []) if str(m).strip()]
-    for bloco in c.get("blocos") or []:
+    # S-167 (L16): dado legado fora do tipo — string e UMA materia,
+    # nunca iterada caractere a caractere; item nao-texto e ignorado.
+    materias = _nomes_materias(c.get("materias"))
+    blocos = c.get("blocos")
+    for bloco in blocos if isinstance(blocos, list) else []:
         if isinstance(bloco, dict):
-            for mat in bloco.get("materias") or []:
-                nome = str(mat.get("nome") if isinstance(mat, dict) else mat).strip()
-                if nome and nome not in materias:
+            for nome in _nomes_materias(bloco.get("materias")):
+                if nome not in materias:
                     materias.append(nome)
     return materias
+
+
+def _nomes_materias(valor) -> list[str]:
+    if isinstance(valor, str):
+        nome = valor.strip()
+        return [nome] if nome else []
+    if not isinstance(valor, list):
+        return []
+    nomes = []
+    for mat in valor:
+        bruto = mat.get("nome") if isinstance(mat, dict) else mat
+        if isinstance(bruto, str) and bruto.strip():
+            nomes.append(bruto.strip())
+    return nomes
 
 
 def _fora_dpe(preset: str, disciplina: str | None) -> bool:
@@ -186,11 +202,15 @@ def _agora(agora=None):
 
 def _sem_tz(valor):
     """Postgres pode devolver datetime com fuso; comparações com o
-    relógio ingênuo do app não podem quebrar a tela."""
+    relógio ingênuo do app (UTC) não podem quebrar a tela.
+    S-167 (L16): converte para UTC antes de tirar o fuso — só remover
+    deslocava o instante pelo offset (ex.: -03 virava 3h a menos)."""
     if valor is None:
         return None
     try:
-        return valor.replace(tzinfo=None) if valor.tzinfo else valor
+        if valor.tzinfo:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        return valor
     except AttributeError:
         return None
 
