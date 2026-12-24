@@ -2773,3 +2773,24 @@ mark[data-destaque-id]{box-decoration-break:clone;
 .sidebar-app .sidebar-rodape>div>button:first-child .sidebar-texto>span{
   display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidebar-app .sidebar-rodape>div>button:first-child .sidebar-texto>span:first-child{font-size:13px}
+
+/* Rodape sem vazamento (Jon video 21:47): barra cronometro com
+   fundo SOLIDO (sem translucidez/blur sobre o texto), conteudo
+   desktop termina ACIMA da barra (margem inferior de volta:
+   barra 60 + 14 de respiro embaixo + 14 de folga) e respiro
+   interno menor. Sidebar footer enxuto: botoes 44 nos dois
+   estados, padding 8, gap 6. */
+.barra-rodape{background:#ffffff!important;backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important}
+html.dark .barra-rodape{background:#1b1433!important}
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{margin-bottom:88px!important}
+  .conteudo-interno{padding-bottom:24px!important}
+}
+.sidebar-app .sidebar-rodape{padding:8px;gap:6px}
+.sidebar-app .sidebar-rodape .sidebar-tema,
+.sidebar-app .sidebar-rodape>div>button,
+.sidebar-app .sidebar-rodape .sidebar-engrenagem{
+  height:44px;min-height:44px}
+.sidebar-app .sidebar-rodape .sidebar-engrenagem{width:44px}
+.sidebar-app .sidebar-rodape>div{gap:6px}
