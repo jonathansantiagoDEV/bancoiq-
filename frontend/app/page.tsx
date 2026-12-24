@@ -84,13 +84,14 @@ const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace
 // e o login Google quebrava na chamada externa. Repara scheme que
 // nao e http/https e apara aspas/espaco, sem tocar no host.
 const SUPABASE_URL = (() => {
-  let u = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/^["']|["']$/g, "").trim().replace(/\/+$/, "");
+  let u = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\s+/g, "").replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+  if (u.includes("supabase.com/dashboard/project/")) { const ref = u.split("supabase.com/dashboard/project/")[1].split("/")[0].split("?")[0]; if (ref) u = `https://${ref}.supabase.co`; }
   if (u.endsWith("/auth/v1")) u = u.slice(0, -"/auth/v1".length).replace(/\/+$/, "");
   if (u && !u.includes("://")) u = "https://" + u;
   else if (u && !/^https?:\/\//i.test(u)) u = "https://" + u.split("://").slice(1).join("://");
   return u;
 })();
-const SUPABASE_ANON = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+const SUPABASE_ANON = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").replace(/\s+/g, "");
 const GOOGLE_ATIVO = !!(SUPABASE_URL && SUPABASE_ANON);
 const LIMIT = 180;
 // Progresso é deste aparelho: um id aleatório guardado no navegador identifica o aluno.

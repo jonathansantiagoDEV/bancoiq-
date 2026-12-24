@@ -23,7 +23,7 @@ os.environ["BANCOIQ_BOOT_SYNC"] = "1"
 # com aspas,
 # espaco e sufixo /auth/v1; chave com espaco/quebra nas pontas.
 os.environ["SUPABASE_URL"] = ' "ttps://fake.supabase.co/auth/v1/" '
-os.environ["SUPABASE_ANON_KEY"] = " chave-falsa-de-teste\n"
+os.environ["SUPABASE_ANON_KEY"] = " chave-falsa-\nde-teste\n"
 
 import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

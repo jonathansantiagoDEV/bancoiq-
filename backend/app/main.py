@@ -649,8 +649,17 @@ def _supabase_base_e_chave():
     sem https://, com aspas/espaco nas pontas ou sufixo /auth/v1.
     Cru no httpx, isso levantava excecao (ou voltava 200 nao-JSON)
     e token apenas invalido respondia 503 em vez de 401."""
-    base = (settings.supabase_url or "").strip().strip("\"'").strip()
+    # Espaco/quebra em qualquer ponto (colar de PDF/chat quebra a
+    # linha no meio) nao faz parte de URL nem de chave.
+    base = "".join((settings.supabase_url or "").split()).strip("\"'")
     base = base.rstrip("/")
+    # URL do painel (supabase.com/dashboard/project/<ref>) colada no
+    # lugar da URL do projeto: reconstrói a base da API pelo ref.
+    if "supabase.com/dashboard/project/" in base:
+        _ref = base.split("supabase.com/dashboard/project/", 1)[1]
+        _ref = _ref.split("/")[0].split("?")[0]
+        if _ref:
+            base = f"https://{_ref}.supabase.co"
     if base.endswith("/auth/v1"):
         base = base[: -len("/auth/v1")].rstrip("/")
     if base and "://" not in base:
@@ -662,7 +671,7 @@ def _supabase_base_e_chave():
         _scheme, _resto = base.split("://", 1)
         if _scheme.lower() not in ("http", "https"):
             base = "https://" + _resto
-    chave = (settings.supabase_anon_key or "").strip().strip("\"'").strip()
+    chave = "".join((settings.supabase_anon_key or "").split()).strip("\"'")
     return base, chave
 
 class _SupabaseGoogleIn(_BaseModel):
