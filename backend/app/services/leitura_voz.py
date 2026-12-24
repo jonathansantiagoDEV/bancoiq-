@@ -37,10 +37,12 @@ def _cache_max_bytes() -> int:
 CACHE_MAX_BYTES = _cache_max_bytes()
 
 _ABREVIATURAS = [
-    (r"\bart\.\s*", "artigo "),
-    (r"\barts\.\s*", "artigos "),
+    # S-180: sem distinguir caixa — "Art." no inicio da frase e a forma
+    # mais comum no enunciado; "Lei n. 8.112"/"Lei No 8.112" idem.
+    (r"(?i:\barts\.\s*)", "artigos "),
+    (r"(?i:\bart\.\s*)", "artigo "),
     (r"§\s*(\d+)\s*[ºo]?", r"parágrafo \1"),
-    (r"\bn(?:º|o\.)\s*", "número "),
+    (r"(?i:\bn(?:º|o\.|\.)\s*)", "número "),
     (r"\bCF/88\b", "Constituição Federal de 1988"),
     (r"\bCF\b", "Constituição Federal"),
     (r"\bLC\s*(\d)", r"Lei Complementar \1"),

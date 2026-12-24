@@ -482,6 +482,10 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     oficiais = por_fonte.get("oficial_fcc", 0)
     oficiais_com_ano = sum(i["questoes"] for i in anos
                            if str(i["valor"]) not in ("", "None"))
+    # S-173 (L9): corte de assuntos avisado (campos aditivos), nao
+    # silencioso — quem consome sabe quantos ficaram fora da lista
+    assuntos = _contagens(db, owner, filtros, "assunto", preset=preset,
+                          ids_disciplina=ids_disciplina)
     return {
         "total": len(ids),
         "ids": ids,
@@ -493,13 +497,18 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
             "oficial_fcc": oficiais,
             "inedita": por_fonte.get("inedita", 0),
             "material_john": por_fonte.get("material_john", 0),
-            "sem_fonte": por_fonte.get("", 0),
+            # S-173 (L9): fonte legada/desconhecida conta em sem_fonte,
+            # senao por_fonte nao soma o total e a questao some da conta
+            "sem_fonte": sum(n for v, n in por_fonte.items()
+                             if v not in ("oficial_fcc", "inedita",
+                                          "material_john")),
         },
         "oficiais_fcc": oficiais,
         "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),
         "disciplinas": _itens_contagem(cont_disc),
-        "assuntos": _contagens(db, owner, filtros, "assunto", preset=preset,
-                           ids_disciplina=ids_disciplina)[:500],
+        "assuntos": assuntos[:500],
+        "assuntos_total": len(assuntos),
+        "assuntos_truncados": max(0, len(assuntos) - 500),
         "bancas": _contagens(db, owner, filtros, "banca", preset=preset,
                            ids_disciplina=ids_disciplina),
         "anos": anos,

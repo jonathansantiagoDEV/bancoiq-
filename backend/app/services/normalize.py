@@ -68,8 +68,12 @@ def normalize_text(text: str) -> str:
         line = re.sub(r"[ \t]+", " ", raw).strip()
         # negrito de Markdown em volta da alternativa: "**C) texto**" = gabarito destacado -> vira "C) ✓ texto"
         line = re.sub(r"^\*\*\s*([\(\[]?[A-Ea-e]\s*[\)\].])\s*", r"\1 ✓ ", line)
+        # S-177 (L20): fecha o negrito da alternativa ("**C) texto**"
+        # deixava o "**" final grudado no texto da opcao)
+        line = re.sub(r"\s*\*\*$", "", line) if re.match(r"^[A-Ea-e][\)\]] ✓ ", line) else line
         # bullets antes da alternativa: "• A) ..." / "- (A) ..."
-        line = re.sub(r"^[•\*·]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]])", "", line)
+        # (S-177: o hifen prometido no comentario faltava na regex)
+        line = re.sub(r"^[•\*·\-]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]])", "", line)
         qm = _Q_FORMS.match(line)
         if qm and not _MATRIX_LINE.match(line):  # "Q001: B" é gabarito, não questão
             line = f"QUESTÃO {int(qm.group(1))}{line[qm.end():]}"

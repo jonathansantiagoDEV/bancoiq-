@@ -538,27 +538,85 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
     if not accepted:
         return empty
     starts = sorted((c for ch in accepted for c in ch), key=lambda c: c[0])
-    chain_of = {c[0]: i for i, ch in enumerate(accepted) for c in ch}
+    # cadeias numeradas pela posição no arquivo (accepted vem ordenado
+    # por placar): a seção de comentários pareia com a cadeia da ordem
+    ordered = sorted(accepted, key=lambda ch: ch[0][0])
+    chain_of = {c[0]: i for i, ch in enumerate(ordered) for c in ch}
 
-    # seção de comentários: sequência "QUESTÃO n" sem alternativas, depois das questões
+    # seção de comentários: sequência "QUESTÃO n" sem alternativas.
+    # S-176 (L19): antes ligava só à cadeia 0 — arquivo com duas seções
+    # que recomeçam em 1 perdia a segunda seção de comentários e podia
+    # colar o comentário de uma seção na outra. Pareamento: comentário
+    # intercalado (antes da próxima seção) é da cadeia anterior; os do
+    # fim pareiam na ordem com as cadeias ainda sem comentários. Se
+    # sobra ambiguidade (uma seção de comentários para duas cadeias com
+    # os mesmos números), não inventa gabarito: Curadoria decide.
     comments: dict[tuple[int, int], dict] = {}
     comment_starts: list[int] = []
     if pattern is Q_KW:
-        last_q = starts[-1][0]
-        for ch in rejected:
-            if ch[0][0] > last_q and len(ch) >= max(3, len(starts) // 3):
-                for k, (idx, number, _sep, rest) in enumerate(ch):
-                    end = ch[k + 1][0] if k + 1 < len(ch) else len(lines)
-                    blk = [l for l in lines[idx + 1:end] if l and l != PART]
-                    joined = " ".join(blk)
-                    hm = HEADER_ANSWER.search(rest) or ANSWER_INLINE.search(joined[:80])
-                    expl = joined
-                    am = ANSWER_INLINE.match(expl)
-                    if am:
-                        expl = expl[am.end():]
-                    comments.setdefault((0, number), {"correct": _inline_value(hm),
-                                                      "explanation": expl.lstrip(" .:-–—").strip()})
-                    comment_starts.append(idx)
+        chain_numbers = [{c[1] for c in ch} for ch in ordered]
+        def _parece_comentario(ch):
+            # maioria dos blocos com gabarito ou texto de comentário:
+            # cadeia de menções "QUESTÃO n" no meio do texto não cola
+            bons = 0
+            for k, (idx, _n, _sep, rest) in enumerate(ch):
+                end = ch[k + 1][0] if k + 1 < len(ch) else min(len(lines), idx + 12)
+                joined = " ".join(l for l in lines[idx + 1:end] if l and l != PART)
+                if HEADER_ANSWER.search(rest) or ANSWER_INLINE.search(joined[:80]) \
+                        or len(joined) >= 40:
+                    bons += 1
+            return bons * 2 >= len(ch)
+
+        cand = [ch for ch in sorted(rejected, key=lambda ch: ch[0][0])
+                if len(ch) >= 3 and ch[0][0] > ordered[0][0][0]
+                and _parece_comentario(ch)]
+        assigned: dict[int, list] = {}
+        tail = []
+        for ch in cand:
+            before = [i for i, ach in enumerate(ordered) if ach[0][0] < ch[0][0]]
+            after = [i for i, ach in enumerate(ordered) if ach[0][0] > ch[0][0]]
+            if before and after and before[-1] not in assigned:
+                assigned[before[-1]] = ch  # intercalado: é da seção anterior
+            else:
+                tail.append(ch)
+        free = [i for i in range(len(ordered)) if i not in assigned]
+        if len(tail) == len(free):
+            assigned.update(zip(free, tail))
+        elif tail and len(free) == 1:
+            assigned[free[0]] = tail[0]
+        elif tail:
+            # menos seções de comentários que cadeias livres: só liga
+            # quando os números casam com uma única cadeia livre
+            for ch in tail:
+                nums = {c[1] for c in ch}
+                fits = [i for i in free if i not in assigned
+                        and len(nums & chain_numbers[i]) >= max(2, len(nums) * 2 // 3)
+                        and not any(len(nums & chain_numbers[j]) >= max(2, len(nums) * 2 // 3)
+                                    for j in free if j != i)]
+                if len(fits) == 1:
+                    assigned[fits[0]] = ch
+        # toda seção de comentários candidata é fronteira, mesmo a
+        # ambígua sem pareamento: senão ela vaza no bloco da última
+        # questão (gabarito/comentário colados nela)
+        comment_starts = [c[0] for ch in cand for c in ch]
+        all_starts = sorted({s[0] for s in starts} | set(comment_starts))
+        for chain_no, ch in assigned.items():
+            nums = {c[1] for c in ch}
+            if len(nums & chain_numbers[chain_no]) < max(2, len(nums) * 2 // 3):
+                continue  # números não casam com a cadeia: não é dela
+            for idx, number, _sep, rest in ch:
+                end = next((b for b in all_starts if b > idx), len(lines))
+                blk = [l for l in lines[idx + 1:end] if l and l != PART]
+                joined = " ".join(blk)
+                hm = HEADER_ANSWER.search(rest) or ANSWER_INLINE.search(joined[:80])
+                expl = joined
+                am = ANSWER_INLINE.match(expl)
+                if am:
+                    expl = expl[am.end():]
+                comments.setdefault((chain_no, number),
+                                    {"correct": _inline_value(hm),
+                                     "explanation": expl.lstrip(" .:-–—").strip()})
+                comment_starts.append(idx)
     boundaries = sorted({s[0] for s in starts} | set(comment_starts) | ({gab_idx} if gab_idx < len(lines) else set()))
 
     numbers = [s[1] for s in starts]
@@ -656,7 +714,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 inline = inline or _inline_value(am)
                 explanation = explanation[am.end():].lstrip(" .:-–—").strip()
         chain_no = chain_of.get(idx, 0)
-        c = comments.get((chain_no, number), {}) if chain_no == 0 else {}
+        c = comments.get((chain_no, number), {})
         correct = c.get("correct") or matrix.get(number) or table.get(number) or inline
         explanation = c.get("explanation") or explanation
 

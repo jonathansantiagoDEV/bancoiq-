@@ -1064,12 +1064,42 @@ _INDICE_TTL = 180
 # ainda estiver no teto, sai a mais antiga.
 _INDICE_CACHE_MAX = 32
 
+def _digital_indice(db: Session, dono: str) -> tuple:
+    # S-174 (L10): impressao digital barata do que o indice mostra.
+    # Escrita (importar/apagar/responder/destaque/mapa/lei atualizada)
+    # muda a digital e o indice remonta na hora, sem esperar o TTL;
+    # sem escrita, sao so agregados indexados, bem mais baratos que
+    # remontar questoes + reflow de todas as leis.
+    donos = _owners(db, dono)
+    q = db.query(func.count(Question.id), func.max(Question.id)).filter(
+        Question.owner_id.in_(donos)).one()
+    q_arq = db.query(func.count(Question.id)).filter(
+        Question.owner_id.in_(donos),
+        Question.arquivada.is_(True)).scalar()
+    q_rev = db.query(func.count(Question.id)).filter(
+        Question.owner_id.in_(donos),
+        Question.needs_review.is_(True)).scalar()
+    a = db.query(func.count(Attempt.id), func.max(Attempt.id)).filter(
+        Attempt.owner_id == dono).one()
+    d = db.query(func.count(DestaqueTexto.id),
+                 func.max(DestaqueTexto.atualizado_em)).filter(
+        DestaqueTexto.owner_id == dono).one()
+    m = db.query(func.count(MapaMental.id), func.max(MapaMental.id)).filter(
+        MapaMental.owner_id == dono).one()
+    leis = db.query(func.count(LegalText.id),
+                    func.max(LegalText.fetched_at)).filter(
+        LegalText.owner_id == OWNER_ACERVO).one()
+    return (tuple(donos), q, q_arq, q_rev, a, d, m, leis)
+
+
 def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     agora = time.monotonic()
     preset = preset_efetivo(db, dono, preset)
     chave_cache = (dono, preset)
+    digital = _digital_indice(db, dono)
     guardado = _INDICE_CACHE.get(chave_cache)
-    if guardado and agora - guardado[0] < _INDICE_TTL:
+    if (guardado and agora - guardado[0] < _INDICE_TTL
+            and guardado[2] == digital):
         return guardado[1]
     questoes, vistos = [], set()
     for q in (db.query(Question)
@@ -1128,11 +1158,12 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     topicos = [_topico_out(t, agora_dt)
                for t in _dados_topicos(db, dono, agora_dt, preset).values()]
     dados = {"questoes": questoes, "anotacoes": anotacoes, "mapas": mapas,
-             "leis": leis, "topicos": topicos}
-    for chave, (quando, _dados) in list(_INDICE_CACHE.items()):
-        if agora - quando >= _INDICE_TTL:
+             "leis": leis, "leis_truncadas": len(leis) >= 8000,
+             "topicos": topicos}
+    for chave, entrada in list(_INDICE_CACHE.items()):
+        if agora - entrada[0] >= _INDICE_TTL:
             del _INDICE_CACHE[chave]
     while len(_INDICE_CACHE) >= _INDICE_CACHE_MAX:
         del _INDICE_CACHE[min(_INDICE_CACHE, key=lambda c: _INDICE_CACHE[c][0])]
-    _INDICE_CACHE[chave_cache] = (agora, dados)
+    _INDICE_CACHE[chave_cache] = (agora, dados, digital)
     return dados

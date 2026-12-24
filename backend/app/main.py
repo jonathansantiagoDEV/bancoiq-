@@ -2783,8 +2783,11 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     by = [SubjectStat(subject=k, total=v[0], correct=v[1], wrong=v[0] - v[1])
           for k, v in sorted(agrupado.items())
           if not (preset == "dpe-pb" and curadoria.fora_do_edital_dpe(k))]
+    # S-173 (L9): media sobre a MESMA populacao das tentativas acima
+    # (corrigivel, fora de revisao, nao arquivada) — antes arquivada e
+    # tentativa sem correcao puxavam a media sem entrar na contagem
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
-           .filter(Attempt.owner_id == aluno, Question.needs_review.isnot(True)).scalar() or 0)
+           .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     attempts = sum(v[0] for v in agrupado.values()); correct = sum(v[1] for v in agrupado.values())
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -2803,9 +2806,11 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "quadro_erros")
     preset = cockpit_svc.preset_efetivo(db, aluno, preset)
+    # S-173 (L9): arquivada fora do quadro, igual a /stats e a lista —
+    # historico preservado no banco, so nao conta como erro atual
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
             .order_by(Attempt.id.asc()).all())
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}

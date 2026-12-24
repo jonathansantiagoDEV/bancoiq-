@@ -156,6 +156,29 @@ def _badge_letter(page, data, key, zoom: float) -> str | None:
     return None
 
 
+def _answer_of(analysis: list, head: str, n_opts: int = 0) -> str | None:
+    """Gabarito da resolução: dedução só com verdict de TODAS as
+    alternativas da questão (S-176 L19). Com análise parcial, a "única
+    incorreta/correta" pode ser artefato do corte de página — deduzir
+    inventava gabarito; sem dedução, a questão aguarda na Curadoria.
+    Declaração explícita no texto ("a alternativa correta é a X")
+    continua valendo."""
+    verdicts = {}
+    for a in analysis:
+        m = ANALYSIS.match(a)
+        if m and m.group(2):
+            verdicts[m.group(1).upper()] = m.group(2).lower() in ("correta", "certa")
+    if n_opts and set(LETTERS[:n_opts]) <= set(verdicts):
+        right = [L for L in LETTERS[:n_opts] if verdicts[L]]
+        wrong = [L for L in LETTERS[:n_opts] if not verdicts[L]]
+        if len(right) == 1:
+            return right[0]
+        if len(wrong) == 1 and len(right) == n_opts - 1:
+            return wrong[0]  # "assinale a INCORRETA": as outras são corretas
+    m = SAYS_ANSWER.search(head or "")
+    return m.group(1).upper() if m else None
+
+
 def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classificada") -> dict:
     """Monta as questões pela posição dos blocos. Com OCR disponível, lê também os
     números ("Questão 935") e liga cada resolução à questão certa, mesmo que o PDF
@@ -238,22 +261,10 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
         else:
             cur["opts"].append(t)
 
-    def answer_of(g):
+    def answer_of(g, n_opts=0):
         if g.get("badge"):
             return g["badge"]  # o próprio material diz "A alternativa correta é a X"
-        verdicts = {}
-        for a in g["analysis"]:
-            m = ANALYSIS.match(a)
-            if m and m.group(2):
-                verdicts[m.group(1).upper()] = m.group(2).lower() in ("correta", "certa")
-        right = [L for L, ok in verdicts.items() if ok]
-        wrong = [L for L, ok in verdicts.items() if not ok]
-        if len(right) == 1:
-            return right[0]
-        if len(right) > 1 and len(wrong) == 1:
-            return wrong[0]  # "assinale a INCORRETA": as outras foram marcadas como corretas
-        m = SAYS_ANSWER.search(" ".join(g["head"]))
-        return m.group(1).upper() if m else None
+        return _answer_of(g["analysis"], " ".join(g["head"]), n_opts)
 
     # Trava de segurança do vínculo resolução->questão: em PDF com páginas puladas,
     # a resolução seguinte nem sempre é da questão mais antiga sem gabarito (no arquivo
@@ -279,16 +290,23 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
     sizes = Counter(len(g["opts"]) for g in groups if g["kind"] != "R" and not g["cut"] and 2 <= len(g["opts"]) <= 5)
     usual = sizes.most_common(1)[0][0] if sizes else 2
     questions, by_number, pending = [], {}, []
-    answers: dict[int, tuple[str | None, str]] = {}
+    # S-176 (L19): número duplicado (OCR/seções) é ambíguo — a
+    # resolução não cola em nenhuma das questões com aquele número,
+    # em vez de sobrescrever by_number e colar na última.
+    ambiguous: set[int] = set()
+    answers: dict[int, tuple[dict, str]] = {}
     for g in groups:
         is_res = g["kind"] == "R" or (g["kind"] == "?" and g["analysis"] and not g["opts"])
         if is_res:
             expl = (" ".join(g["head"]) + "\n" + "\n".join(g["analysis"])).strip()
             if g["n"] is not None:
-                answers[g["n"]] = (answer_of(g), expl)
+                if g["n"] in answers:
+                    ambiguous.add(g["n"])  # duas resoluções, mesmo número
+                else:
+                    answers[g["n"]] = (g, expl)
             elif pending:
                 q = pending.pop(0)
-                a = answer_of(g)
+                a = answer_of(g, sum(1 for v in q["options"].values() if v))
                 if a and q["options"].get(a) and link_ok(q, expl):
                     q["correct"] = a
                     q["explanation"] = expl
@@ -308,11 +326,15 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
              "correct": badge if badge and opts.get(badge) else None,
              "explanation": "", "legal_basis": ""}
         questions.append(q)
-        by_number[number] = q
+        if number in by_number:
+            ambiguous.add(number)
+        else:
+            by_number[number] = q
         if g["n"] is None:
             pending.append(q)
-    for n, (a, expl) in answers.items():
-        q = by_number.get(n)
+    for n, (g, expl) in answers.items():
+        q = by_number.get(n) if n not in ambiguous else None
+        a = answer_of(g, sum(1 for v in q["options"].values() if v)) if q else None
         if q and a and q["options"].get(a) and link_ok(q, expl):
             q["correct"] = a
             q["explanation"] = expl

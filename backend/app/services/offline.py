@@ -204,8 +204,15 @@ def sincronizar(db: Session, dono: str, respostas: list[dict],
         raise ValueError(
             f"Lote grande demais ({len(respostas)} respostas). "
             f"Envie no máximo {MAX_RESPOSTAS_LOTE} por vez.")
-    ordenadas = sorted(respostas,
-                       key=lambda r: str(r.get("respondido_em") or ""))
+    # S-177 (L20): ordenar pelo INSTANTE, nao pela string — com fusos
+    # diferentes a ordem lexicografica troca a sequencia ("10:00-03:00"
+    # = 13:00Z vem depois de "12:00Z"). Sem data/invalida vai para o
+    # fim, estavel na ordem de chegada; _quando ja saneia a janela.
+    _agora_sync = datetime.utcnow()
+    ordenadas = sorted(
+        respostas,
+        key=lambda r: (_quando(r.get("respondido_em"), _agora_sync)
+                       if r.get("respondido_em") else datetime.max))
     resultados = [registrar_resposta(db, dono, item,
                                      autorizar_nova=autorizar_nova)
                   for item in ordenadas]

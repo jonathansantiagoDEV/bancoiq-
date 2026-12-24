@@ -139,9 +139,21 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "orgao": q.orgao or "", "cargo": q.cargo or "",
         }
         (vencidas if linha.vencimento <= agora else proximas).append(item)
-    concluidas = (db.query(RevisaoEspacada)
-                  .filter(RevisaoEspacada.owner_id == dono,
-                          RevisaoEspacada.concluida.is_(True)).count())
+    # S-177 (L20): concluidas com os MESMOS filtros da fila exibida
+    # (arquivada/curadoria/fora-do-edital no preset nao contam) —
+    # antes contava toda linha concluida e divergia de total_fila.
+    concluidas = 0
+    for _linha, q in (db.query(RevisaoEspacada, Question)
+                      .join(Question, Question.id == RevisaoEspacada.question_id)
+                      .filter(RevisaoEspacada.owner_id == dono,
+                              RevisaoEspacada.concluida.is_(True),
+                              Question.needs_review.isnot(True),
+                              Question.arquivada.isnot(True)).all()):
+        if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
+                curadoria.corrigir_disciplina(q.subject, q.topic,
+                                              q.statement)[0]):
+            continue
+        concluidas += 1
     return {
         "vencidas": len(vencidas),
         "total_fila": len(vencidas) + len(proximas),
