@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, cast, Integer
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
@@ -594,7 +595,14 @@ def registrar(data: RegistrarIn, request: Request, db: Session = Depends(get_db)
     user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha),
                 termos_versao=auth_svc.TERMOS_VERSAO if data.aceitou_termos else "",
                 termos_aceitos_em=datetime.utcnow() if data.aceitou_termos else None)
-    db.add(user); db.commit(); db.refresh(user)
+    try:
+        db.add(user); db.commit(); db.refresh(user)
+    except IntegrityError:
+        # S-157/L5: cadastro simultaneo com o mesmo e-mail passava na
+        # consulta acima e estourava a unicidade no commit (500). A
+        # corrida perdida e o mesmo duplicado comum: 409.
+        db.rollback()
+        raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
@@ -666,27 +674,50 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
         raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
     if r.status_code != 200:
         raise HTTPException(401, "Login com Google inválido ou expirado. Tente de novo.")
-    info = r.json() or {}
-    email = auth_svc.normalizar_email(info.get("email") or "")
+    # S-157/L4: resposta fora do schema (json quebrado, info nao-dict)
+    # e falha de validacao externa, igual a rede fora: 503 honesto,
+    # nunca 500 generico. Campo fora do tipo conta como ausente.
+    try:
+        info = r.json()
+    except Exception:
+        raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
+    if not isinstance(info, dict):
+        raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
+    email_bruto = info.get("email")
+    email = auth_svc.normalizar_email(email_bruto if isinstance(email_bruto, str) else "")
     if not auth_svc.email_valido(email):
         raise HTTPException(401, "A conta Google não informou um e-mail válido.")
     # P0.1: só aceita login que veio mesmo do Google, com e-mail confirmado.
-    app_meta = info.get("app_metadata") or {}
+    app_meta = info.get("app_metadata")
+    app_meta = app_meta if isinstance(app_meta, dict) else {}
+    identities = info.get("identities")
     providers = {str(app_meta.get("provider") or "").lower()}
     providers |= {str(i.get("provider") or "").lower()
-                  for i in (info.get("identities") or []) if isinstance(i, dict)}
+                  for i in (identities if isinstance(identities, list) else [])
+                  if isinstance(i, dict)}
     if "google" not in providers:
         raise HTTPException(401, "Este login não veio do Google. Use o botão Continuar com o Google ou entre com e-mail e senha.")
     if not (info.get("email_confirmed_at") or info.get("confirmed_at")):
         raise HTTPException(401, "O e-mail desta conta Google ainda não foi confirmado. Confirme o e-mail e tente de novo, ou entre com e-mail e senha.")
-    meta = info.get("user_metadata") or {}
+    meta = info.get("user_metadata")
+    meta = meta if isinstance(meta, dict) else {}
     nome = str(meta.get("full_name") or meta.get("name") or "").strip()[:80]
     user = db.query(User).filter_by(email=email).first()
     if user is None:
         user = User(email=email, name=nome, email_verificado=True,
                     password_hash=auth_svc.hash_senha(auth_svc.secrets.token_urlsafe(32)))
-        db.add(user); db.commit(); db.refresh(user)
-    elif not getattr(user, "email_verificado", False):
+        try:
+            db.add(user); db.commit(); db.refresh(user)
+        except IntegrityError:
+            # S-157/L5: outra requisicao criou a conta do mesmo e-mail
+            # entre a consulta e o commit. Entra na que venceu a
+            # corrida; se ela for conta de senha nao verificada, o
+            # vinculo P0.1 abaixo continua valendo.
+            db.rollback()
+            user = db.query(User).filter_by(email=email).first()
+            if user is None:
+                raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
+    if not getattr(user, "email_verificado", False):
         # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
         # Senha atual errada entra no mesmo freio do login (P1.6); pedir o
         # vínculo sem senha não conta como falha.
