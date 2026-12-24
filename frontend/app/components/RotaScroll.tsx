@@ -1,12 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 
 // S-113 (pedido do Jon, 2026-12-23): rota da landing que se desenha
 // conforme a rolagem — linha pontilhada atrás, linha cheia roxa
 // crescendo proporcional ao trecho já rolado da seção, marcador na
 // ponta e cada passo acendendo quando a ponta alcança.
-// Performance: listener passivo + rAF (no máximo 1 cálculo por frame).
+// Ciclo 21 (Jon 20:42: lenta ao descer): sem setState por quadro —
+// a rolagem só escreve transform/opacidade direto no DOM (linha em
+// scaleY, marcador em translateY), sem re-render nem layout.
 // prefers-reduced-motion: linha completa e passos acesos, sem animação.
 
 export type PassoRota = readonly [titulo: string, texto: string, Icon: LucideIcon];
@@ -23,22 +25,51 @@ export function passoAceso(progresso: number, indice: number, total: number): bo
   return progresso >= (indice + 0.5) / total;
 }
 
+const ICONE_BASE = "z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-colors duration-500 sm:h-11 sm:w-11 ";
+const ICONE_ACESO = ICONE_BASE + "border-violet-400 bg-violet-600 text-white";
+const ICONE_APAGADO = ICONE_BASE + "border-violet-400/40 bg-[#15151f] text-violet-300";
+
 export default function RotaScroll({ passos }: { passos: readonly PassoRota[] }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [progresso, setProgresso] = useState(0);
+  const linhaRef = useRef<HTMLDivElement>(null);
+  const marcadorRef = useRef<HTMLSpanElement>(null);
+  const srRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const raiz = ref.current;
     if (!raiz) return;
+    const itens = Array.from(raiz.querySelectorAll<HTMLElement>("[data-passo]"));
+    const icones = Array.from(raiz.querySelectorAll<HTMLElement>("[data-passo-icone]"));
+    let ultimoPct = -1;
+    const aplicar = (progresso: number) => {
+      if (linhaRef.current) linhaRef.current.style.transform = `translateX(-0.5px) scaleY(${progresso})`;
+      if (marcadorRef.current) {
+        const altura = raiz.clientHeight - 48; // 1.5rem topo + 1.5rem base
+        marcadorRef.current.style.transform = `translate(-50%, calc(-50% + ${Math.max(0, altura) * progresso}px))`;
+      }
+      itens.forEach((li, i) => {
+        const aceso = passoAceso(progresso, i, passos.length);
+        if (li.dataset.aceso !== String(aceso)) {
+          li.dataset.aceso = String(aceso);
+          li.style.opacity = aceso ? "1" : "0.78";
+          if (icones[i]) icones[i].className = aceso ? ICONE_ACESO : ICONE_APAGADO;
+        }
+      });
+      const pct = Math.round(progresso * 100);
+      if (srRef.current && pct !== ultimoPct) {
+        ultimoPct = pct;
+        srRef.current.textContent = `Rota do estudo em ${passos.length} passos, ${pct}% percorrida na rolagem.`;
+      }
+    };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setProgresso(1);
+      aplicar(1);
       return;
     }
     let agendado = false;
     const medir = () => {
       agendado = false;
       const r = raiz.getBoundingClientRect();
-      setProgresso(progressoRota(r.top, r.height, window.innerHeight));
+      aplicar(progressoRota(r.top, r.height, window.innerHeight));
     };
     const aoRolar = () => {
       if (!agendado) { agendado = true; window.requestAnimationFrame(medir); }
@@ -50,29 +81,23 @@ export default function RotaScroll({ passos }: { passos: readonly PassoRota[] })
       window.removeEventListener("scroll", aoRolar);
       window.removeEventListener("resize", aoRolar);
     };
-  }, []);
-
-  const pct = `${(progresso * 100).toFixed(2)}%`;
+  }, [passos.length]);
 
   return <div ref={ref} className="relative mx-auto mt-8 max-w-3xl">
     {/* trilho pontilhado (atrás) + linha cheia que cresce com a rolagem */}
     <div aria-hidden className="absolute bottom-6 left-[17px] top-6 w-0 border-l-2 border-dashed border-violet-400/30 sm:left-[21px]" />
-    <div aria-hidden className="absolute left-[17px] top-6 w-[3px] -translate-x-[0.5px] rounded-full bg-gradient-to-b from-violet-500 to-fuchsia-400 sm:left-[21px]"
-      style={{ height: `calc((100% - 3rem) * ${progresso.toFixed(4)})` }} />
+    <div ref={linhaRef} aria-hidden className="absolute bottom-6 left-[17px] top-6 w-[3px] origin-top rounded-full bg-gradient-to-b from-violet-500 to-fuchsia-400 will-change-transform sm:left-[21px]"
+      style={{ transform: "translateX(-0.5px) scaleY(0)" }} />
     {/* marcador viajando na ponta da linha */}
-    <span aria-hidden className="absolute left-[17px] z-10 grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-violet-400/60 bg-[#15151f] text-violet-300 shadow-[0_0_18px_rgba(139,92,246,.55)] sm:left-[21px]"
-      style={{ top: `calc(1.5rem + (100% - 3rem) * ${progresso.toFixed(4)})` }}>
+    <span ref={marcadorRef} aria-hidden className="absolute left-[17px] top-6 z-10 grid h-7 w-7 place-items-center rounded-full border border-violet-400/60 bg-[#15151f] text-violet-300 will-change-transform sm:left-[21px]"
+      style={{ transform: "translate(-50%, -50%)" }}>
       <ChevronDown size={15} strokeWidth={2.25} />
     </span>
     <ol className="relative">
-      {passos.map(([titulo, texto, Icon], i) => {
-        const aceso = passoAceso(progresso, i, passos.length);
-        return <li key={titulo} className="relative flex gap-4 py-5 pl-0 transition-opacity duration-500 sm:gap-5"
-          style={{ opacity: aceso ? 1 : 0.78 }}>
-          <span aria-hidden className={`z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-all duration-500 sm:h-11 sm:w-11 ${
-            aceso
-              ? "border-violet-400 bg-violet-600 text-white shadow-[0_0_20px_rgba(139,92,246,.55)]"
-              : "border-violet-400/40 bg-[#15151f] text-violet-300"}`}>
+      {passos.map(([titulo, texto, Icon], i) =>
+        <li key={titulo} data-passo data-aceso="false" className="relative flex gap-4 py-5 pl-0 transition-opacity duration-500 sm:gap-5"
+          style={{ opacity: 0.78 }}>
+          <span aria-hidden data-passo-icone className={ICONE_APAGADO}>
             <Icon size={17} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1 pt-1 sm:pt-2">
@@ -81,9 +106,8 @@ export default function RotaScroll({ passos }: { passos: readonly PassoRota[] })
             </h3>
             <p className="mt-1 max-w-xl text-sm leading-6 text-violet-100/70">{texto}</p>
           </div>
-        </li>;
-      })}
+        </li>)}
     </ol>
-    <span className="sr-only">Rota do estudo em {passos.length} passos, {Math.round(progresso * 100)}% percorrida na rolagem.</span>
+    <span ref={srRef} className="sr-only">Rota do estudo em {passos.length} passos, 0% percorrida na rolagem.</span>
   </div>;
 }

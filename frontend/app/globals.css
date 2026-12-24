@@ -343,30 +343,22 @@ pre, table { max-width: 100%; }
 }
 
 /* ===== Landing pública do BancoIQ (página inicial / sair da conta) ===== */
-.landing { background:
-  radial-gradient(1000px 560px at 88% -8%, rgba(124,58,237,.5), transparent 60%),
-  radial-gradient(800px 520px at -12% 32%, rgba(109,40,217,.32), transparent 60%),
-  radial-gradient(900px 600px at 50% 115%, rgba(192,38,211,.18), transparent 60%),
-  radial-gradient(700px 420px at 12% -6%, rgba(245,197,66,.16), transparent 60%),
-  #0a0a12; }
+/* Ciclo 21 (Jon 20:42: lenta ao descer): fundo solido + brilho so
+   no hero. Antes 4 gradientes radiais gigantes cobriam a pagina
+   inteira e repintavam a cada quadro de rolagem no celular. */
+.landing { background: #0a0a12; position: relative; isolation: isolate; }
+.landing::before { content: ""; position: absolute; inset: 0 0 auto 0;
+  height: 34rem; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42rem 24rem at 85% 0%, rgba(124,58,237,.42), transparent 65%),
+    radial-gradient(30rem 18rem at 8% 0%, rgba(245,197,66,.13), transparent 65%); }
+/* Secoes abaixo da dobra: navegador pula pintura ate chegarem perto */
+.landing-secao { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 .landing-revela { opacity: 0; transform: translateY(26px);
   transition: opacity .7s ease, transform .7s cubic-bezier(.22,1,.36,1); }
 .landing-revela.visivel { opacity: 1; transform: none; }
-@keyframes landingFlutua { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-.landing-flutua { animation: landingFlutua 5.5s ease-in-out infinite; }
-@keyframes landingPonto { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity:.75; }
-  50% { transform: translate(-50%,-50%) scale(1.55); opacity:1; } }
-.landing-ponto { position:absolute; width:9px; height:9px; border-radius:9999px;
-  background:#c4b5fd; box-shadow:0 0 14px 3px rgba(167,139,250,.75);
-  animation: landingPonto 2.8s ease-in-out infinite; }
-@keyframes landingAnel { from { stroke-dashoffset: 578; } to { stroke-dashoffset: 150; } }
-.landing-anel { animation: landingAnel 2.2s cubic-bezier(.22,1,.36,1) both;
-  filter: drop-shadow(0 0 10px rgba(167,139,250,.55)); }
-@keyframes landingBarra { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.landing-barra { transform-origin: left; animation: landingBarra 1.4s cubic-bezier(.22,1,.36,1) both; }
 @media (prefers-reduced-motion: reduce) {
   .landing-revela { opacity:1; transform:none; transition:none; }
-  .landing-flutua, .landing-ponto, .landing-anel, .landing-barra { animation:none; }
 }
 
 /* ===== Sidebar recolhível (só ícones) ===== */
@@ -848,13 +840,11 @@ html.dark .kpi-card,html.dark .card-interativo{border-color:var(--borda);}
    (claro ou automático seguindo sistema claro, classe aplicada antes da
    pintura) ganha versão clara completa — sem flash ilegível, pois é CSS
    puro, sem depender de JS. O escuro mantém o visual roxo original. */
-html:not(.dark) .landing{
+html:not(.dark) .landing{ background:#f6f7f9; color:#1c2433;}
+html:not(.dark) .landing::before{
   background:
-    radial-gradient(1000px 560px at 88% -8%,rgba(124,58,237,.18),transparent 60%),
-    radial-gradient(800px 520px at -12% 32%,rgba(109,40,217,.12),transparent 60%),
-    radial-gradient(900px 600px at 50% 115%,rgba(192,38,211,.08),transparent 60%),
-    #f6f7f9;
-  color:#1c2433;}
+    radial-gradient(42rem 24rem at 85% 0%,rgba(124,58,237,.16),transparent 65%),
+    radial-gradient(30rem 18rem at 8% 0%,rgba(245,197,66,.18),transparent 65%);}
 html:not(.dark) .landing .text-white{color:#1c2433;}
 html:not(.dark) .landing .bg-violet-600,
 html:not(.dark) .landing button.bg-violet-600{color:#fff;}
@@ -892,8 +882,6 @@ html:not(.dark) .landing .hover\:bg-violet-500\/10:hover{
   background-color:rgba(124,58,237,.12);}
 html:not(.dark) .landing .from-violet-600\/25{
   background-image:linear-gradient(135deg,rgba(124,58,237,.14),rgba(192,38,211,.07));}
-html:not(.dark) .landing-ponto{background:#7c3aed;
-  box-shadow:0 0 12px 2px rgba(124,58,237,.45);}
 /* conteúdo nunca preso invisível se o IntersectionObserver falhar */
 @keyframes landingRevelaReserva{to{opacity:1;}} /* só opacidade: não trava o hover/transform */
 @media(prefers-reduced-motion:reduce){.landing-revela{animation:none;}}
@@ -926,8 +914,6 @@ html:not(.dark) .bg-violet-100.hover\:text-white:hover{color:#4c1d95;}
 /* Landing: hero visível na primeira pintura, resto revela rápido */
 .landing-revela{transition:opacity .35s ease,transform .35s cubic-bezier(.22,1,.36,1);
   animation:landingRevelaReserva .01s linear .5s forwards;}
-.landing-anel{animation-duration:1.1s;}
-.landing-barra{animation-duration:.7s;}
 /* contraste do hero no tema claro */
 html:not(.dark) .landing h1{color:#17122a;}
 html:not(.dark) .landing .text-violet-100\/80{color:#3d3358;}

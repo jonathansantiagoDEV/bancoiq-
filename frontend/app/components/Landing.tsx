@@ -51,7 +51,7 @@ function QuestaoAmostra() {
   const [confirmou, setConfirmou] = useState(false);
   const [grifou, setGrifou] = useState(false);
   const acertou = confirmou && marcada === AMOSTRA.certa;
-  return <div className="landing-flutua relative mx-auto w-full max-w-xl rounded-[1.75rem] border border-amber-300/30 bg-[#15151f]/95 p-5 shadow-[0_30px_80px_-20px_rgba(124,58,237,.65)] sm:p-7">
+  return <div className="relative mx-auto w-full max-w-xl rounded-[1.75rem] border border-amber-300/30 bg-[#15151f] p-5 shadow-[0_16px_40px_-16px_rgba(124,58,237,.55)] sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500 px-3.5 py-1.5 text-[13px] font-bold text-white">Questão de exemplo</span>
       <span className="text-[13px] font-semibold text-amber-300">toque, corte e confirme</span>
@@ -155,9 +155,9 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     {/* topo: logo e nome grandes, como o produto merece */}
     <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-5 sm:px-6">
       <div className="flex min-w-0 flex-wrap items-center gap-3.5">
-        <img src="/icon.svg" alt="Logo do Editalize" width={60} height={60} className="h-[60px] w-[60px] shrink-0 rounded-2xl shadow-[0_12px_32px_-8px_rgba(245,197,66,.55)] ring-1 ring-amber-300/50" />
+        <img src="/icon.svg" alt="Logo do Editalize" width={60} height={60} decoding="async" className="h-[60px] w-[60px] shrink-0 rounded-2xl shadow-[0_8px_20px_-8px_rgba(245,197,66,.5)] ring-1 ring-amber-300/50" />
         <span className="text-[30px] font-extrabold leading-none tracking-tight sm:text-[34px]">Edital<span className="bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">ize</span></span>
-        <span className="inline-flex max-w-full flex-wrap items-center rounded-full border border-amber-300/40 bg-amber-300/10 px-3.5 py-1.5 text-[13px] font-semibold leading-5 text-amber-200 sm:ml-1">{concurso ? [concurso.nome, concurso.cargo].filter(Boolean).join(" · ") : "Qualquer concurso · seu edital"}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial)` : " · monte seu edital"}</span>
+        {concurso && <span className="inline-flex max-w-full flex-wrap items-center rounded-full border border-amber-300/40 bg-amber-300/10 px-3.5 py-1.5 text-[13px] font-semibold leading-5 text-amber-200 sm:ml-1">{[concurso.nome, concurso.cargo].filter(Boolean).join(" · ")}{temData ? ` · prova prevista em ${dataProvaTexto} (previsão, sem confirmação oficial)` : ""}</span>}
       </div>
       <nav aria-label="Acesso à conta" className="flex items-center gap-2.5">
         {logado
@@ -171,16 +171,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     <main>
     {/* hero premium: marca grande + amostra interativa */}
-    <section id="conteudo-landing" tabIndex={-1} className="relative mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-16 pt-8 outline-none sm:px-6 sm:pt-10 lg:grid-cols-[1.02fr_.98fr] lg:gap-14 lg:pb-20">
+    <section id="conteudo-landing" tabIndex={-1} className="landing-hero relative mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-16 pt-8 outline-none sm:px-6 sm:pt-10 lg:grid-cols-[1.02fr_.98fr] lg:gap-14 lg:pb-20">
       <div className="min-w-0">
-        <div className="flex items-center gap-5">
-          <img src="/icon.svg" alt="" aria-hidden width={120} height={120} className="h-24 w-24 shrink-0 rounded-[1.6rem] shadow-[0_24px_60px_-12px_rgba(245,197,66,.6)] ring-2 ring-amber-300/60 sm:h-[120px] sm:w-[120px]" />
-          <div className="min-w-0">
-            <p className="text-[13px] font-bold uppercase tracking-[.22em] text-amber-300">Estudo pelo seu edital</p>
-            <p className="mt-1.5 text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">Edital<span className="bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">ize</span></p>
-          </div>
-        </div>
-        <h1 className="mt-9 max-w-[20ch] text-balance text-[34px] font-extrabold leading-[1.12] tracking-tight sm:text-[44px] lg:text-[50px]">
+        <p className="text-[13px] font-bold uppercase tracking-[.22em] text-amber-300">Qualquer concurso · monte seu edital</p>
+        <h1 className="mt-5 max-w-[20ch] text-balance text-[34px] font-extrabold leading-[1.12] tracking-tight sm:text-[44px] lg:text-[50px]">
           Seu estudo para qualquer concurso,{" "}<span className="bg-gradient-to-r from-violet-400 via-fuchsia-300 to-amber-300 bg-clip-text text-transparent">um dia de cada vez</span>.
         </h1>
         <p className="mt-6 max-w-xl text-lg leading-8 text-violet-100/85 sm:text-xl sm:leading-9">
@@ -219,7 +213,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </section>
 
     {/* amostras do produto */}
-    <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+    <section className="landing-secao mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-[28px] font-extrabold tracking-tight sm:text-4xl">Veja por dentro, sem criar conta</h2>
       <p className="landing-revela mt-3 max-w-2xl text-base leading-7 text-violet-100/75 sm:text-lg">Amostras ilustrativas das telas que você usa todo dia. Na sua conta, tudo nasce do seu edital e do seu progresso.</p>
       <div className="mt-9 grid gap-5 md:grid-cols-3">
@@ -257,7 +251,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </section>
 
     {/* disciplinas */}
-    <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+    <section className="landing-secao mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-[28px] font-extrabold tracking-tight sm:text-4xl">Sem matéria padrão: você cadastra as suas</h2>
       <p className="landing-revela mt-3 max-w-2xl text-base leading-7 text-violet-100/75 sm:text-lg">O cronograma nasce só das matérias que você cadastrar — nada vem presumido.</p>
       <div className="landing-revela mt-9 grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
@@ -270,14 +264,14 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     </section>
 
     {/* rota */}
-    <section id="como-funciona" className="mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
+    <section id="como-funciona" className="landing-secao mx-auto w-full max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6">
       <h2 className="landing-revela text-[28px] font-extrabold tracking-tight sm:text-4xl">Como funciona</h2>
       <p className="landing-revela mt-3 max-w-2xl text-base leading-7 text-violet-100/75 sm:text-lg">Role a página e veja o caminho: do seu edital à reta final, um passo de cada vez.</p>
       <RotaScroll passos={ROTA} />
     </section>
 
     {/* módulos + score */}
-    <section className="mx-auto grid w-full max-w-6xl items-stretch gap-5 px-4 pb-14 sm:px-6 lg:grid-cols-2">
+    <section className="landing-secao mx-auto grid w-full max-w-6xl items-stretch gap-5 px-4 pb-14 sm:px-6 lg:grid-cols-2">
       <div className="landing-revela flex h-full flex-col rounded-[1.6rem] border border-white/10 bg-white/[.04] p-6 sm:p-7">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Módulos incluídos</h2>
         <div className="mt-6 flex flex-1 flex-col gap-5">
@@ -300,7 +294,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={a} className="flex items-baseline justify-between py-3.5"><span className="font-semibold">{a}</span><b className="text-lg text-amber-300">{b}</b></li>)}
         </ul>
         <div className="mt-6 flex items-center gap-4 rounded-2xl bg-black/25 p-4">
-          <img src="/icon.svg" alt="" aria-hidden width={56} height={56} className="h-14 w-14 shrink-0 rounded-2xl ring-1 ring-amber-300/50" />
+          <img src="/icon.svg" alt="" aria-hidden width={56} height={56} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-2xl ring-1 ring-amber-300/50" />
           <p className="text-base leading-6"><b>Pronto para começar do seu edital?</b><br /><span className="text-violet-100/75">Conta nova zerada, no seu ritmo.</span></p>
         </div>
         {!logado && <button aria-haspopup="dialog" onClick={onCriar} className="mt-5 inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-7 text-base font-bold text-white transition hover:brightness-110">Criar conta grátis <ArrowRight size={18} /></button>}
@@ -311,7 +305,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
     <footer className="border-t border-white/10">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-base text-violet-100/80 sm:px-6">
         <span className="flex items-center gap-3">
-          <img src="/icon.svg" alt="" aria-hidden width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl ring-1 ring-amber-300/40" />
+          <img src="/icon.svg" alt="" aria-hidden width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl ring-1 ring-amber-300/40" />
           <span><b className="text-lg text-white">Edital<span className="text-amber-300">ize</span></b> · para qualquer concurso<br />
           <a href="mailto:jonathansantiagodev@gmail.com" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200 underline-offset-4 hover:underline">Desenvolvido por jonathansantiagodev</a></span>
         </span>
