@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { snapLinha, tracoAtingido, caminhoSuave, type TracoCaptura } from "../lib/bussola";
+import { snapLinha, apagarDoTraco, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
@@ -1267,22 +1267,37 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     }
     linhasRef.current = linhas;
   };
-  /* Borracha rabiscando: apaga todo traço/área/nota que o arrasto
-     encostar (antes o apagador era só toque, um por um). */
+  /* Borracha localizada (Jon 2026-12-24 14:04: "tem que limpar a
+     onde eu tocar"): no traço, apaga só o trecho dentro do raio do
+     dedo — o resto fica, dividido em trechos, e os outros traços
+     nem são tocados. Área/nota só apaga encostando nela. Destaque
+     de texto continua só tocando nele (mark onClick). */
   const apagarNoPonto = (p: { x: number; y: number }) => {
     const pai = camadaRef.current?.parentElement; if (!pai) return;
     const largura = pai.getBoundingClientRect().width || 1;
     const ids: string[] = [];
+    const restos: Hl[] = [];
     for (const h of espaciais) {
       const g = lerGeo(h); const topo = topoDe(g); if (topo === null) continue;
       if (h.tipo === "desenho" && g.pontos) {
-        const ajustados = g.pontos.map(([x, y]) => [x, y + topo - g.y] as [number, number]);
-        if (tracoAtingido(ajustados, p, 16, largura)) ids.push(h.id);
+        const desloc = topo - g.y;
+        const ajustados = g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
+        const trechos = apagarDoTraco(ajustados, p, 14, largura);
+        if (trechos === null) continue; // não encostou: intacto
+        ids.push(h.id);
+        for (const trecho of trechos) {
+          const pontos = trecho.map(([x, y]) => [x, y - desloc] as [number, number]);
+          const id = novoId();
+          restos.push({ ...h, id, grupo: id, atualizado: agora(),
+            dados: JSON.stringify({ ...g, x: pontos[0][0], y: pontos[0][1],
+              dy: g.ancora ? (g.dy || 0) + (pontos[0][1] - g.y) : g.dy,
+              pontos }) });
+        }
       } else if (h.tipo === "area") {
-        if (p.x >= g.x - 2 && p.x <= g.x + (g.w || 0) + 2 && p.y >= topo - 8 && p.y <= topo + (g.h || 0) + 8) ids.push(h.id);
+        if (p.x >= g.x && p.x <= g.x + (g.w || 0) && p.y >= topo && p.y <= topo + (g.h || 0)) ids.push(h.id);
       } else if (Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28) ids.push(h.id);
     }
-    if (ids.length) aplicarMudanca([], ids);
+    if (ids.length) aplicarMudanca(restos, ids);
   };
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
@@ -1366,7 +1381,12 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   };
   const clicarEspacial = (h: Hl) => (e: React.MouseEvent) => {
     e.stopPropagation(); e.preventDefault();
-    if (ferramenta === "apagador") { aplicarMudanca([], [h.id]); return; }
+    if (ferramenta === "apagador") {
+      // traço: quem apaga é o apagarNoPonto, só onde o dedo encostou
+      // (clicar não pode remover o traço inteiro — Jon 14:04)
+      if (h.tipo !== "desenho") aplicarMudanca([], [h.id]);
+      return;
+    }
     if (ferramenta !== "selecionar") return;
     if (h.tipo === "nota" || h.tipo === "caixa" || h.tipo === "balao")
       setEditor({ id: h.id, tipo: h.tipo, geo: lerGeo(h), texto: h.texto });

@@ -108,6 +108,32 @@ export function tracoAtingido(
   return false;
 }
 
+/* Borracha localizada (Jon 2026-12-24 14:04: "tem que limpar a
+   onde eu tocar"): apaga só os pontos do traço dentro do raio do
+   dedo e devolve os trechos que sobram (o traço pode se partir
+   em dois). null = não encostou, traço intacto. [] = apagou o
+   traço inteiro porque o dedo passou por ele todo. Antes, tocar
+   num ponto removía o traço inteiro — "limpando tudo". */
+export function apagarDoTraco(
+  pontos: [number, number][], ponto: { x: number; y: number },
+  raio: number, larguraPx: number,
+): [number, number][][] | null {
+  if (!pontos.length) return null;
+  const px = (ponto.x / 100) * larguraPx, py = ponto.y;
+  const tocado = pontos.map(([x, y]) =>
+    Math.hypot((x / 100) * larguraPx - px, y - py) <= raio);
+  if (!tocado.some(Boolean)) return null;
+  const trechos: [number, number][][] = [];
+  let atual: [number, number][] = [];
+  pontos.forEach((pt, i) => {
+    if (tocado[i]) {
+      if (atual.length) { trechos.push(atual); atual = []; }
+    } else atual.push(pt);
+  });
+  if (atual.length) trechos.push(atual);
+  return trechos;
+}
+
 /* Borrão arrastável preso dentro da caixa do gabarito. */
 export function clampBorrao(
   pos: { x: number; y: number }, caixa: { w: number; h: number },
