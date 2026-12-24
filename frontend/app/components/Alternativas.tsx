@@ -67,7 +67,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
     e.preventDefault();
     if (cortada) onCortar(letra); else onMarcar(letra);
   };
-  return <div className="mt-4 w-full space-y-2">
+  return <div className="alternativas-ref mt-4 w-full space-y-2">
     {letras.map((letra) => {
       const cortada = cortadas.includes(letra);
       const isMarcada = marcada === letra;
@@ -93,7 +93,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           onKeyDown={tecla(letra, cortada)}
           className={`flex min-h-[52px] w-full min-w-0 items-center gap-3 rounded-xl border py-2.5 pl-[44px] pr-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
           <span className="sr-only">{resultado ? `Alternativa ${letra}${isRight ? ", gabarito" : ""}${isMine ? ", sua resposta" : ""}:` : cortada ? `Alternativa ${letra} eliminada, toque para restaurar:` : `Marcar alternativa ${letra}:`}</span>
-          <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] text-[13px] font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
+          <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
           <span className={`min-w-0 flex-1 cursor-text select-text break-words text-[15px] leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>
           {cortada && !resultado && <span className="ml-auto shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">eliminada</span>}
           {resultado && isRight && <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] font-bold text-green-700"><CheckCircle2 size={16} strokeWidth={1.8} aria-hidden /> Gabarito</span>}
@@ -123,7 +123,7 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
   onConfirmar: () => void;
   rotulo?: string;
 }) {
-  return <div className="mt-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+  return <div className="confirmar-ref mt-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2">
     <button type="button" disabled={!marcada} onClick={onConfirmar}
       className="min-h-[48px] flex-1 rounded-xl bg-violet-600 px-5 text-[15px] font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:min-w-[240px]">
       {rotulo || (marcada ? `Confirmar resposta ${marcada}` : "Confirmar resposta")}
