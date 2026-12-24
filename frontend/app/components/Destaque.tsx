@@ -783,6 +783,36 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
   const [corFiltro, setCorFiltro] = useState("");
   const [editandoNota, setEditandoNota] = useState<string | null>(null);
   const [notaTxt, setNotaTxt] = useState("");
+  /* Marcar na lei como no papel (Jon 2026-12-24 10:51): no painel
+     da lei (modoIcone), escolher a cor ATIVA o modo marcar sobre o
+     texto (marca-texto seguindo a linha ou caneta, traco de
+     caderno do S-159) — antes a cor so filtrava a lista e o
+     desenho ficava escondido na barra Comentarios. */
+  const [instrumento, setInstrumento] = useState<"marcador" | "desenho">("marcador");
+  const [marcando, setMarcando] = useState<{ cor: string;
+    instrumento: "marcador" | "desenho" } | null>(null);
+  const ativarMarcarNaLei = (cor: string) => {
+    superficieAtiva = `${prefixo}superficie`;
+    corAtiva = cor;
+    definirFerramenta(instrumento);
+    setMarcando({ cor, instrumento });
+    setAberto(false);
+  };
+  const sairDoMarcar = () => {
+    definirFerramenta("selecionar");
+    if (superficieAtiva === `${prefixo}superficie`) superficieAtiva = "";
+    setMarcando(null);
+  };
+  const marcandoAtivo = !!marcando && ferramenta === marcando.instrumento
+    && corAtiva === marcando.cor
+    && superficieAtiva === `${prefixo}superficie`;
+  useEffect(() => {
+    if (!marcandoAtivo) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") sairDoMarcar(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marcandoAtivo]);
   const grupos = new Map<string, Hl[]>();
   [...itens.values()].filter(h => h.scope.startsWith(prefixo))
     .sort((a, b) => a.scope.localeCompare(b.scope) || a.inicio - b.inicio)
@@ -849,6 +879,28 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         {historico.length > 0 && <button type="button" onClick={desfazer}
           className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Undo2 size={16} strokeWidth={1.75} /> Desfazer</button>}
       </div>
+      {modoIcone && <div data-marcar-na-lei className="mt-3 rounded-2xl border border-violet-200 bg-violet-50 p-3">
+        <p className="text-[13px] font-bold leading-5 text-violet-900">Marcar na lei, como no papel</p>
+        <p className="mt-0.5 text-[13px] leading-5 text-violet-800">Toque numa cor e arraste o dedo sobre o texto para marcar.</p>
+        <div className="mt-2 flex gap-2" role="group" aria-label="Instrumento para marcar">
+          <button type="button" aria-pressed={instrumento === "marcador"}
+            onClick={() => setInstrumento("marcador")}
+            className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition ${instrumento === "marcador" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
+            <Paintbrush size={16} strokeWidth={1.75} aria-hidden /> Marca-texto</button>
+          <button type="button" aria-pressed={instrumento === "desenho"}
+            onClick={() => setInstrumento("desenho")}
+            className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
+            <Pencil size={16} strokeWidth={1.75} aria-hidden /> Caneta</button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Cor para marcar na lei">
+          {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+            title={`Marcar de ${info.nome}`}
+            aria-label={`Marcar na lei de ${info.nome}`}
+            onClick={() => ativarMarcarNaLei(cor)}
+            className="h-11 w-11 rounded-full border-2 border-black/20 transition hover:scale-110"
+            style={{ background: info.solido }} />)}
+        </div>
+      </div>}
       <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por cor">
         <button type="button" onClick={() => setCorFiltro("")}
           className={`min-h-[44px] rounded-xl px-3 text-[13px] font-bold transition ${!corFiltro ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>Todas</button>
@@ -909,6 +961,15 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     const pos = posBotao || { x: 0, y: 180 };
     const painelAcima = typeof window !== "undefined" && pos.y > window.innerHeight * 0.55;
     return <div ref={painelRef} data-marcador-ui>
+    {marcandoAtivo && marcando && <div data-chip-marcando role="status"
+      className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-[#261847]/95 py-1.5 pl-4 pr-1.5 text-[13px] font-bold text-violet-50 shadow-lg ring-1 ring-violet-400/40">
+      <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
+        style={{ background: CORES[marcando.cor].solido }} />
+      <span className="truncate">Marcando de {CORES[marcando.cor].nome.split(" ·")[0].toLowerCase()} — arraste sobre a lei</span>
+      <button type="button" onClick={sairDoMarcar} aria-label="Sair do modo marcar"
+        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">
+        <X size={15} strokeWidth={1.75} aria-hidden /> Sair</button>
+    </div>}
     <button type="button" data-botao-anotacoes-arrastavel aria-expanded={aberto}
       title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas) — arraste para mover`}
       aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}. Arraste para mover o botão.`}
