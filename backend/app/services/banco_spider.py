@@ -22,14 +22,53 @@ _BANCO: list[dict] | None = None
 _CANONICA = {"cf88-b": "cf88"}
 
 
+_KINDS_PARTE = ("caput", "inciso", "paragrafo", "alinea")
+
+
+def _questao_valida(q) -> bool:
+    """S-172 (L17): item malformado do banco-spider.json e ignorado, nao
+    derruba a rota com KeyError. So entra questao com etiqueta e corpo
+    completos (id/lei/artigo/enunciado/alts/gab/comentario)."""
+    if not isinstance(q, dict):
+        return False
+    if not isinstance(q.get("id"), str) or not q["id"]:
+        return False
+    if not isinstance(q.get("lei"), str) or not q["lei"]:
+        return False
+    if not isinstance(q.get("artigo"), int) or isinstance(q["artigo"], bool):
+        return False
+    if not isinstance(q.get("enunciado"), str) or not q["enunciado"].strip():
+        return False
+    alts = q.get("alts")
+    if not isinstance(alts, dict) or not alts:
+        return False
+    if any(not isinstance(v, str) or not v.strip() for v in alts.values()):
+        return False
+    if q.get("gab") not in alts:
+        return False
+    if not isinstance(q.get("comentario"), str):
+        return False
+    parte = q.get("parte")
+    if parte is not None:
+        if not isinstance(parte, dict) or parte.get("kind") not in _KINDS_PARTE:
+            return False
+        if parte["kind"] != "caput" and parte.get("id") is None:
+            return False
+    return True
+
+
 def _carregar() -> list[dict]:
     global _BANCO
     if _BANCO is None:
         try:
-            _BANCO = json.loads(_DATA.read_text(encoding="utf-8"))
+            dados = json.loads(_DATA.read_text(encoding="utf-8"))
         except Exception:
-            _BANCO = []
-    return _BANCO
+            dados = []
+        _BANCO = [q for q in dados if _questao_valida(q)] \
+            if isinstance(dados, list) else []
+    if not isinstance(_BANCO, list):
+        return []
+    return [q for q in _BANCO if _questao_valida(q)]
 
 
 def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:

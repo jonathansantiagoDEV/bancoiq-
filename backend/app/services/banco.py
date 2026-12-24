@@ -14,6 +14,7 @@ depois nasce zerada para sempre, até ativar por vontade própria.
 Visitante antigo com respostas registradas também mantém a base.
 """
 from datetime import datetime
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..models import Attempt, BancoUsuario, Question, User
 from . import curadoria
@@ -46,7 +47,14 @@ def base_ativada(db: Session, dono: str) -> bool:
             Attempt.owner_id == dono).first() is not None:
         db.add(BancoUsuario(owner_id=dono, base_ativada=True,
                             ativado_em=datetime.utcnow()))
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # S-172 (L17): outra leitura simultanea gravou a mesma PK
+            # entre a checagem e o commit; reler em vez de estourar 500.
+            db.rollback()
+            linha = db.get(BancoUsuario, dono)
+            return bool(linha.base_ativada) if linha is not None else False
         return True
     return False
 

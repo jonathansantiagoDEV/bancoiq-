@@ -42,7 +42,12 @@ def detectar_tipo(dados: bytes) -> str | None:
         return "image/gif"
     if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
         return "image/webp"
-    if dados.startswith(b"BM"):
+    # S-172 (L17): "BM" solto nao e BMP (texto comecando com BM entrava);
+    # cabecalho BMP de verdade tem reservado zerado e offset dos pixels
+    # dentro do arquivo.
+    if (dados.startswith(b"BM") and len(dados) >= 14
+            and dados[6:10] == b"\x00\x00\x00\x00"
+            and 14 <= int.from_bytes(dados[10:14], "little") <= len(dados)):
         return "image/bmp"
     if dados.startswith((b"II*\x00", b"MM\x00*")):
         return "image/tiff"
@@ -58,7 +63,9 @@ def detectar_tipo(dados: bytes) -> str | None:
             return "image/heif"
     # SVG é texto: aceita com ou sem declaração XML, mas exige a tag <svg
     inicio = dados[:4096].decode("utf-8", errors="ignore").lstrip("\ufeff \t\r\n")
-    if inicio.startswith(("<svg", "<?xml", "<!DOCTYPE svg")) and "<svg" in inicio.lower():
+    # S-172 (L17): <SVG maiusculo e SVG valido; comparar sem caixa.
+    baixo = inicio.lower()
+    if baixo.startswith(("<svg", "<?xml", "<!doctype svg")) and "<svg" in baixo:
         return "image/svg+xml"
     return None
 
