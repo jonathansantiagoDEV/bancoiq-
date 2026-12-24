@@ -273,6 +273,7 @@ export default function TelasNovas(p:Props){
     revisao={revisao}/></Premium>;
 
   if(p.tela==="planejamento") return <Premium><Planejamento {...p} dias={dias}
+    topicosErro={topicosErro}
     disciplinasCockpit={topicosCockpit?.disciplinas ?? null}/></Premium>;
   if(p.tela==="sessoes") return <Premium><Sessoes {...p} acerto={acerto}/></Premium>;
   if(p.tela==="mural") return <Premium><Mural dono={p.dono} authToken={p.authToken} concurso={p.concurso}/></Premium>;
@@ -473,7 +474,7 @@ function Objetivos(p:Props & {dias:number;tentativas:number;acerto:number|null;t
 }
 
 
-function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
+function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null;topicosErro:boolean}){
   const [formatoSalvo,setFormato] = useLocal<string>(`bancoiq_plano_formato_${p.dono}`,"ciclo");
   const formato = formatoSalvo==="semana"||formatoSalvo==="dia" ? formatoSalvo : "ciclo";
   const [feitos,setFeitos] = useLocal<number[]>(`bancoiq_plano_feitos_${p.dono}`,[]);
@@ -563,36 +564,31 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
   // questoes estao classificadas nos subtemas: casar pelo bloco do
   // edital (disciplinaEditalDpe), senao o Planejamento contava 0.
   // Demais contas: nome exato, como antes.
-  const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number}>();
+  const pesoCache = new Map<string,{questoes:number;erros:number;pct:number;minutos:number|null}>();
   const pesoDe = (d:string)=>{
     const cache = pesoCache.get(d); if(cache) return cache;
-    // S-096 (M-006): mesma fonte de Disciplinas/Objetivos
-    // (/cockpit/topicos, disciplina efetiva + bloco unico) quando
-    // ela ja respondeu; subject cru do acervo local so como
-    // reserva enquanto carrega, senao as telas divergiam.
+    // S-096/S-154 (M-006): fonte unica /cockpit/topicos, igual
+    // Disciplinas/Objetivos. Sem resposta (carregando/erro) nada
+    // de numero do acervo local: minutos pelo peso desconhecido
+    // (null), so o principal mantem os 75 do cronograma. Com
+    // resposta, disciplina ausente da lista = 0 na mesma fonte.
     const doCockpit = (p.disciplinasCockpit ?? []).find(
       (x:any)=>nomeBloco(String(x?.disciplina ?? ""))===nomeBloco(d));
-    let questoes:number, erros:number, total:number;
-    if(doCockpit){
-      questoes = contagemOk(doCockpit.questoes);
-      erros = contagemOk(doCockpit.erros);
-      total = (p.disciplinasCockpit ?? []).reduce(
-        (n:number,x:any)=>n+contagemOk(x?.questoes),0);
-    } else {
-      const qs = ehDpe
-        ? p.questions.filter(q=>disciplinaEditalDpe(q.subject)===disciplinaEditalDpe(d))
-        : p.questions.filter(q=>q.subject===d);
-      const errosIds = new Set(p.history?.error_ids??[]);
-      questoes = qs.length;
-      erros = qs.filter(q=>errosIds.has(q.id)).length;
-      total = p.questions.length;
-    }
+    const questoes = doCockpit ? contagemOk(doCockpit.questoes) : 0;
+    const erros = doCockpit ? contagemOk(doCockpit.erros) : 0;
+    const total = (p.disciplinasCockpit ?? []).reduce(
+      (n:number,x:any)=>n+contagemOk(x?.questoes),0);
     const pct = total ? Math.round(questoes/total*100) : 0;
-    const minutos = nomeBloco(d)===nomeBloco(disciplinaHoje) ? 75
+    const minutos = p.disciplinasCockpit===null
+      ? (nomeBloco(d)===nomeBloco(disciplinaHoje) ? 75 : null)
+      : nomeBloco(d)===nomeBloco(disciplinaHoje) ? 75
       : questoes===0 ? 30 : pct>=18||erros>=8 ? 60 : pct>=8||erros>=3 ? 50 : 40;
     const peso = { questoes, erros, pct, minutos };
     pesoCache.set(d,peso); return peso;
   };
+  const textoPeso = p.topicosErro
+    ? "Não consegui conferir as questões do banco agora"
+    : "Conferindo as questões do banco…";
   if(!concursoValido(p.concurso)){
     return <div className="space-y-4">
       <div><h2 className={titulo}>Planejamento</h2>
@@ -624,9 +620,9 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>
       {atualNome && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-700 p-4 text-white">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{ordemCiclo.indexOf(atualNome)+1}</span>
-        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===nomeBloco(disciplinaHoje)?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"} · {pesoDe(atualNome).minutos} min</div>
+        <div className="min-w-0 flex-1 basis-48"><div className="text-[11px] font-bold uppercase tracking-wider text-violet-200">{atualNome===nomeBloco(disciplinaHoje)?"Próximo bloco · matéria de hoje":"Próximo bloco da fila"}{pesoDe(atualNome).minutos!==null ? ` · ${pesoDe(atualNome).minutos} min` : ""}</div>
           <div className="break-words font-extrabold leading-snug">{atualNome}</div>
-          <div className="mt-0.5 text-xs text-violet-100">{p.disciplinasCockpit===null ? "Conferindo as questões do banco…" : <>{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</>}</div></div>
+          <div className="mt-0.5 text-xs text-violet-100">{p.disciplinasCockpit===null ? textoPeso : <>{pesoDe(atualNome).questoes} {plural(pesoDe(atualNome).questoes,"questão","questões")} no banco ({pesoDe(atualNome).pct}%){pesoDe(atualNome).erros?` · ${pesoDe(atualNome).erros} ${plural(pesoDe(atualNome).erros,"erro seu","erros seus")}`:""}</>}</div></div>
         <button onClick={()=>estudar(atualNome)} className="min-h-[44px] rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Estudar agora</button>
         <button onClick={()=>alternarFeito(atualNome)} className="min-h-[44px] rounded-full border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">Concluir bloco</button>
       </div>}
@@ -643,11 +639,11 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${feito?"bg-emerald-500 text-white":ehAtual?"bg-violet-600 text-white":"bg-slate-100 text-slate-500"}`}>
             {feito?<Check size={18}/>:<span className="text-xs font-bold">{i+1}</span>}</button>
           <div className="min-w-0 flex-1"><div className="titulo-assunto titulo-assunto-2 text-sm font-semibold leading-snug" title={d}>{d}</div>
-          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"} · {pesoDe(d).minutos} min{p.disciplinasCockpit===null ? " · conferindo questões…" : <> · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</>}</div></div>
+          <div className="text-xs text-slate-500">{feito?"Concluído":"Pendente"}{pesoDe(d).minutos!==null ? ` · ${pesoDe(d).minutos} min` : ""}{p.disciplinasCockpit===null ? (p.topicosErro ? " · questões não conferidas" : " · conferindo questões…") : <> · {pesoDe(d).questoes} {plural(pesoDe(d).questoes,"questão","questões")} ({pesoDe(d).pct}%){pesoDe(d).erros?` · ${pesoDe(d).erros} ${plural(pesoDe(d).erros,"erro","erros")}`:""}</>}</div></div>
           <button onClick={()=>estudar(d)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-violet-200 px-3.5 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
-      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {(ordemCiclo.reduce((n,d)=>n+pesoDe(d).minutos,0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus).</p>
+      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {p.disciplinasCockpit===null ? (p.topicosErro ? "tempo da volta indisponível sem conferir o banco" : "tempo da volta conferindo…") : `${(ordemCiclo.reduce((n,d)=>n+(pesoDe(d).minutos ?? 0),0)/60).toFixed(1).replace(".",",")}h por volta`} (bloco maior onde há mais questões/erros seus).</p>
     </div>}
 
     {formato==="semana" && <div className="grid items-start gap-4 xl:grid-cols-[1fr_340px]">
