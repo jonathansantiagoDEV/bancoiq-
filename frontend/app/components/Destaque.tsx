@@ -1079,19 +1079,23 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
   { superficie: string; rotulo?: string; prefixoBusca: string; emFaixa?: boolean }) {
   usarVersao();
   const [aberto, setAberto] = useState(false);
+  const [grupoAtivo, setGrupoAtivo] = useState("Marcar");
   const [termo, setTermo] = useState("");
-  const [coresComentarios, setCoresComentarios] = useState(false);
   const [msg, setMsg] = useState("");
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
-  // trocou de questão/lei com ferramenta ativa: volta ao selecionar, para a
-  // seleção de texto nunca ficar bloqueada em silêncio numa tela nova
   useEffect(() => { if (superficieAtiva !== superficie) definirFerramenta("selecionar"); }, [superficie]);
   const fechar = () => { setAberto(false); setMsg(""); definirFerramenta("selecionar");
     if (superficieAtiva === superficie) superficieAtiva = ""; };
   const abrir = () => { setAberto(true); superficieAtiva = superficie; };
-  // S-169 (Jon 15:11 "Mano o que e isso aqui"): painel agrupado
-  // Marcar/Escrever/Apagar e buscar, icone + rotulo curto visivel,
-  // grade compacta; nenhuma ferramenta removida.
+  /* S-175 (Jon 16:53 "Velho isso ta muito ruim" + "tem intens que
+     n funcionam"): o painel nascia dentro da fileira estreita do
+     selo, espremido, rotulo cortado e cobrindo a questao — escolher
+     a ferramenta nao liberava a tela para usa-la. Agora: folha
+     inferior compacta em largura inteira no celular, abas
+     Marcar/Escrever/Apagar, rotulo inteiro sem corte, cores
+     visiveis sem toque extra; ao escolher, o painel recolhe para
+     um chip da ferramenta ativa (Trocar/Sair) e a questao fica
+     livre. Nada removido: 14 ferramentas + desfazer + cores. */
   const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; curto: string; Icone: any; cor: string }[] }[] = [
     { titulo: "Marcar", ferramentas: [
       { id: "destaque", rotulo: "Destaque", curto: "Destaque", Icone: Highlighter, cor: "text-amber-500" },
@@ -1105,75 +1109,77 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       { id: "caixa", rotulo: "Caixa de texto", curto: "Caixa", Icone: SquareDashed, cor: "text-indigo-500" },
       { id: "balao", rotulo: "Balão", curto: "Balão", Icone: MessageSquare, cor: "text-fuchsia-500" },
       { id: "desenho", rotulo: "Caneta", curto: "Caneta", Icone: Pencil, cor: "text-orange-500" } ] },
-    { titulo: "Apagar e buscar", ferramentas: [
+    { titulo: "Apagar", ferramentas: [
       { id: "apagador", rotulo: "Apagador", curto: "Borracha", Icone: Eraser, cor: "text-pink-500" },
       { id: "mao", rotulo: "Mão", curto: "Mão", Icone: Hand, cor: "text-sky-500" },
       { id: "selecionar", rotulo: "Selecionar", curto: "Cursor", Icone: MousePointer2, cor: "text-violet-500" },
       { id: "pesquisar", rotulo: "Pesquisar & destacar", curto: "Lupa", Icone: Search, cor: "text-blue-500" } ] },
   ];
+  const todas = grupos.flatMap(g => g.ferramentas);
+  const ativaInfo = todas.find(f => f.id === ferramenta);
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "marcador", "area", "pesquisar"].includes(ferramenta);
-  // fixa no topo enquanto rola a página/texto, sem sumir; fundo translúcido p/ não cobrir a leitura
+  const escolher = (id: Ferramenta) => {
+    superficieAtiva = superficie; setMsg(""); definirFerramenta(id);
+    if (id !== "pesquisar") setAberto(false); // recolhe: questao livre p/ usar
+  };
+  const cores = mostraCores && <div className="flex items-center gap-1" role="group" aria-label="Cor da ferramenta">
+    {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+      aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
+      onClick={() => { corAtiva = cor; avisar(); }}
+      className="grid h-10 min-w-0 flex-1 place-items-center rounded-lg transition hover:bg-white/10">
+      <span aria-hidden className={`h-6 w-6 rounded-full border-2 ${corAtiva === cor ? "border-white ring-2 ring-violet-300" : "border-white/25"}`}
+        style={{ background: info.fundo }} /></button>)}
+    {ferramenta === "desenho" && [2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
+      aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg transition ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
+      <span className="w-5 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
+    </button>)}
+  </div>;
+  const grupo = grupos.find(g => g.titulo === grupoAtivo) || grupos[0];
   return <div data-marcador-ui className={emFaixa ? "static z-40 shrink-0" : "sticky top-2 z-40 max-w-full"}>
     <div className="flex justify-end">
       <button type="button" aria-expanded={aberto} title="Comentários" aria-label="Comentários"
         onClick={() => aberto ? fechar() : abrir()}
-        className={`flex ${emFaixa ? "h-11 w-11 justify-center" : "h-11 w-11 justify-center"} items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
+        className={`flex h-11 w-11 justify-center items-center gap-1.5 rounded-xl text-sm font-bold shadow-sm transition ${
           aberto ? "bg-violet-600 text-white" : emFaixa ? "bg-white/10 text-violet-50 ring-1 ring-white/15 hover:bg-white/20" : "border border-violet-200 bg-white text-violet-800 hover:border-violet-300"}`}>
         <MessageSquareText size={15} strokeWidth={1.75} />
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} max-h-[70dvh] overflow-y-auto rounded-2xl bg-[#211539]/95 p-2 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
-      <div className="flex items-center justify-between gap-2 pb-1 pl-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Comentários</span>
+      className="fixed inset-x-2 bottom-[84px] z-50 max-h-[min(72dvh,540px)] overflow-y-auto rounded-2xl bg-[#211539]/97 p-3 shadow-2xl ring-1 ring-violet-400/30 backdrop-blur sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]">
+      <div className="flex items-center justify-between gap-2 pb-2">
+        <span className="text-[12px] font-bold uppercase tracking-wider text-violet-200">Comentários</span>
         <button type="button" onClick={fechar} title="Fechar" aria-label="Fechar comentários"
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
           <X size={16} strokeWidth={1.75} /></button>
       </div>
-      <div className="flex max-w-full flex-col gap-2 pb-1">
-        {grupos.map((g) => <div key={g.titulo} role="group" aria-label={g.titulo}>
-          <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-violet-300/70">{g.titulo}</div>
-          <div className="grid grid-cols-5 gap-1">
-          {g.ferramentas.map(({ id, rotulo: r, curto, Icone, cor }) => <button key={id} type="button"
-            aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
-            onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition ${
-              ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
-            <Icone size={16} strokeWidth={1.75} className={cor} />
-            <span className="max-w-full truncate text-[10px] font-semibold leading-3">{curto}</span>
-          </button>)}
-          {g.titulo === "Apagar e buscar" && <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
-            onClick={desfazer}
-            className="flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
-            <Undo2 size={16} strokeWidth={1.75} className="text-red-400" />
-            <span className="max-w-full truncate text-[10px] font-semibold leading-3">Desfazer</span>
-          </button>}
-          </div>
-        </div>)}
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/5 p-1" role="tablist" aria-label="Grupo de ferramentas">
+        {grupos.map(g => <button key={g.titulo} type="button" role="tab" aria-selected={grupoAtivo === g.titulo}
+          onClick={() => setGrupoAtivo(g.titulo)}
+          className={`min-h-[44px] rounded-lg px-2 text-[13px] font-bold transition ${grupoAtivo === g.titulo ? "bg-violet-600 text-white" : "text-violet-100/80 hover:bg-white/10"}`}>
+          {g.titulo}</button>)}
       </div>
-      {mostraCores && <div className="mt-2 flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-white/10 pt-2 [scrollbar-width:thin]">
-        <button type="button" title="Cor" aria-label="Cor" aria-expanded={coresComentarios}
-          onClick={() => setCoresComentarios(v => !v)}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-white/10 ${coresComentarios ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85"}`}>
-          <Palette size={17} strokeWidth={1.75} /><span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white/70" style={{ background: CORES[corAtiva].solido }} /></button>
-        {coresComentarios && <>
-        {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-          aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
-          onClick={() => { corAtiva = cor; avisar(); }}
-          className={`h-11 w-11 shrink-0 rounded-full border-2 ${corAtiva === cor ? "border-white" : "border-white/25"}`}
-          style={{ background: info.fundo }} />)}
-        {ferramenta === "desenho" && <span className="ml-2 flex shrink-0 items-center gap-1">
-          
-          {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
-            aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
-            className={`grid h-11 w-11 place-items-center rounded-xl transition ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
-            <span className="w-6 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
-          </button>)}
-        </span>}</>}
-      </div>}
+      <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label={grupo.titulo}>
+        {grupo.ferramentas.map(({ id, rotulo: r, curto, Icone, cor }) => <button key={id} type="button"
+          aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
+          onClick={() => escolher(id)}
+          className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition ${
+            ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "bg-white/5 text-violet-100/90 hover:bg-white/10"}`}>
+          <Icone size={18} strokeWidth={1.75} className={cor} />
+          <span className="text-center text-[11px] font-semibold leading-tight">{curto}</span>
+        </button>)}
+        {grupo.titulo === "Apagar" && <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
+          onClick={desfazer}
+          className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-white/5 px-1 py-1.5 text-violet-100/90 transition hover:bg-white/10 disabled:opacity-35">
+          <Undo2 size={18} strokeWidth={1.75} className="text-red-400" />
+          <span className="text-center text-[11px] font-semibold leading-tight">Desfazer</span>
+        </button>}
+      </div>
+      {mostraCores && <div className="mt-2 border-t border-white/10 pt-2">{cores}</div>}
       {ferramenta === "pesquisar" && <form className="mt-2 flex flex-nowrap items-center gap-2 border-t border-white/10 pt-2"
         onSubmit={e => { e.preventDefault();
+          if (termo.trim().length < 2) { setMsg("Digite pelo menos 2 letras para destacar."); return; }
           const n = pesquisarEDestacar(prefixoBusca, termo, corAtiva);
           setMsg(n ? `${n} ${n===1?'ocorrência destacada':'ocorrências destacadas'}. Desfazer volta atrás.`
                    : "Nenhuma ocorrência visível desse termo aqui."); }}>
@@ -1183,8 +1189,25 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
         <button type="submit" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">
           <Search size={16} strokeWidth={1.75} /> Destacar</button>
       </form>}
-      <p className="mt-2 truncate px-2 text-[13px] leading-5 text-violet-100/90" role="status" title={msg || DICAS[ferramenta]}>{msg || DICAS[ferramenta]}</p>
+      <p className="mt-2 px-1 text-[13px] leading-5 text-violet-100/90" role="status">{msg || DICAS[ferramenta]}</p>
     </div>}
+    {!aberto && superficieAtiva === superficie && ferramenta !== "selecionar" && ativaInfo &&
+      <div role="status" aria-label={`Ferramenta ativa: ${ativaInfo.rotulo}`}
+        className="fixed inset-x-2 bottom-[84px] z-50 rounded-2xl bg-[#211539]/97 p-2.5 shadow-2xl ring-1 ring-violet-400/30 backdrop-blur sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]">
+        <div className="flex items-center gap-2">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-600/40 ring-1 ring-violet-300">
+            <ativaInfo.Icone size={18} strokeWidth={1.75} className={ativaInfo.cor} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-bold leading-tight text-white">{ativaInfo.curto} ativo</span>
+            <span className="block text-[12px] leading-tight text-violet-100/85">{DICAS[ferramenta]}</span>
+          </span>
+          <button type="button" onClick={abrir}
+            className="min-h-[44px] shrink-0 rounded-xl bg-white/10 px-3 text-[13px] font-bold text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">Trocar</button>
+          <button type="button" onClick={fechar}
+            className="min-h-[44px] shrink-0 rounded-xl bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">Sair</button>
+        </div>
+        {mostraCores && <div className="mt-1.5 border-t border-white/10 pt-1.5">{cores}</div>}
+      </div>}
   </div>;
 }
 
@@ -1370,7 +1393,8 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const a = arrasto.current; arrasto.current = null;
     if (!a || ferramenta === "mao" || ferramenta === "apagador") { setRascunho(null); return; }
     const p = ponto(e);
-    if ((ferramenta === "desenho" || ferramenta === "marcador") && a.pontos.length > 1) {
+    if ((ferramenta === "desenho" || ferramenta === "marcador") && a.pontos.length >= 1) {
+      if (a.pontos.length === 1) a.pontos.push([a.pontos[0][0] + 0.4, a.pontos[0][1]]);
       adicionarEspacial(superficie, rotulo, "desenho", corAtiva,
         ferramenta === "marcador" ? "Marca-texto" : "Desenho à mão livre",
         { x: a.x, y: a.y, pontos: a.pontos,
@@ -1469,6 +1493,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         border: `2px solid ${CORES[corAtiva].borda}` }} />}
     {/* editor de nota/caixa/balão */}
     {editor && (() => { const topo = topoDe(editor.geo) ?? editor.geo.y; return <div
+      ref={el => { el?.scrollIntoView({ block: "center", behavior: "smooth" }); }}
       className="absolute z-30 w-[min(300px,86%)] rounded-2xl border border-slate-200 bg-white p-3 shadow-lg"
       style={{ left: `${Math.min(editor.geo.x, 52)}%`, top: topo + 14, pointerEvents: "auto" }}
       onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
