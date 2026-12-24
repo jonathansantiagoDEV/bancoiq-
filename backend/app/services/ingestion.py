@@ -131,33 +131,33 @@ def image_for_ai(path: Path) -> tuple[bytes, str]:
 
 
 def pdf_page_images(path: Path, pages: list[int], zoom: float = 1.6) -> list[tuple[bytes, str]]:
-    doc = fitz.open(path)
     out = []
-    for i in pages:
-        z = _zoom_com_teto(doc[i], zoom)  # S-062
-        pix = doc[i].get_pixmap(matrix=fitz.Matrix(z, z))
-        out.append((pix.tobytes("png"), "image/png"))
+    with fitz.open(path) as doc:  # S-121: fecha o PDF
+        for i in pages:
+            z = _zoom_com_teto(doc[i], zoom)  # S-062
+            pix = doc[i].get_pixmap(matrix=fitz.Matrix(z, z))
+            out.append((pix.tobytes("png"), "image/png"))
     return out
 
 
 def scanned_pdf_pages(path: Path) -> list[int]:
-    doc = fitz.open(path)
-    return [i for i, p in enumerate(doc) if len(p.get_text("text").strip()) < 40]
+    with fitz.open(path) as doc:  # S-121: fecha o PDF
+        return [i for i, p in enumerate(doc) if len(p.get_text("text").strip()) < 40]
 
 
 def _pdf(path: Path, ocr: bool = True) -> str:
-    doc = fitz.open(path)
     parts = []
-    for page in doc:
-        text = page.get_text("text", sort=True)  # ordem de leitura (ajuda em PDF de 2 colunas)
-        if ocr and len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
-            try:
-                z = _zoom_com_teto(page, 2.0)  # S-062
-                pix = page.get_pixmap(matrix=fitz.Matrix(z, z))  # ~144 dpi: bem mais rápido, mesma leitura
-                text = ocr_image(Image.open(io.BytesIO(pix.tobytes("png"))))
-            except Exception:
-                pass
-        parts.append(text)
+    with fitz.open(path) as doc:  # S-121: fecha o PDF
+        for page in doc:
+            text = page.get_text("text", sort=True)  # ordem de leitura (ajuda em PDF de 2 colunas)
+            if ocr and len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
+                try:
+                    z = _zoom_com_teto(page, 2.0)  # S-062
+                    pix = page.get_pixmap(matrix=fitz.Matrix(z, z))  # ~144 dpi: bem mais rápido, mesma leitura
+                    text = ocr_image(Image.open(io.BytesIO(pix.tobytes("png"))))
+                except Exception:
+                    pass
+            parts.append(text)
     return "\n\n".join(parts)
 
 

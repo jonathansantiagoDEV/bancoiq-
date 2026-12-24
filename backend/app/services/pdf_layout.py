@@ -18,6 +18,16 @@ import re
 from pathlib import Path
 
 LETTERS = "ABCDE"
+# S-120: mesmo teto de pixels do S-062 (ingestion). O OCR do layout
+# renderizava a pagina inteira em zoom 2.0 (e o circulo do gabarito
+# em z=8) sem teto: mediabox gigante virava pixmap de GB na RAM.
+_MAX_PIXELS = 60_000_000
+
+
+def _zoom_com_teto(largura: float, altura: float, zoom: float) -> float:
+    if largura > 0 and altura > 0 and (largura * zoom) * (altura * zoom) > _MAX_PIXELS:
+        return zoom * (_MAX_PIXELS / ((largura * zoom) * (altura * zoom))) ** 0.5
+    return zoom
 ANALYSIS = re.compile(r"^\(([A-E])\)\s*(Correta|Incorreta|Certa|Errada)?", re.IGNORECASE)
 SAYS_ANSWER = re.compile(r"\b(?:alternativa|letra|gabarito)\s*(?:correta\s*(?:é|e)\s*(?:a\s*)?)?\(?([A-E])\)?\b", re.IGNORECASE)
 
@@ -31,13 +41,14 @@ def fix_ligatures(text: str) -> str:
 def _blocks(path: Path) -> list[tuple[float, str]]:
     import fitz
     out = []
-    for page in fitz.open(path):
-        for b in page.get_text("blocks", sort=True):
-            if b[6] != 0:  # só blocos de texto
-                continue
-            txt = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
-            if txt:
-                out.append((round(b[0]), txt))
+    with fitz.open(path) as doc:  # S-121: fecha o PDF
+        for page in doc:
+            for b in page.get_text("blocks", sort=True):
+                if b[6] != 0:  # só blocos de texto
+                    continue
+                txt = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
+                if txt:
+                    out.append((round(b[0]), txt))
     return out
 
 
@@ -67,7 +78,7 @@ def _ocr_marks(page, lang: str) -> tuple[list[tuple[float, str, int]], int | Non
     import fitz
     import pytesseract
     from PIL import Image
-    zoom = 2.0
+    zoom = _zoom_com_teto(page.rect.width, page.rect.height, 2.0)  # S-120
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY)
     img = Image.open(io.BytesIO(pix.tobytes("png")))
     from PIL import ImageDraw
@@ -113,8 +124,8 @@ def _badge_letter(page, data, key, zoom: float) -> str | None:
     k = word[-1]  # mede pela palavra "correta" (o círculo é mais alto que o texto)
     top, h = data["top"][k] / zoom, data["height"][k] / zoom
     x0 = (data["left"][k] + data["width"][k]) / zoom
-    z = 8.0
     clip = fitz.Rect(x0, top - h * 1.5, x0 + h * 9, top + h * 2.5)
+    z = _zoom_com_teto(clip.width, clip.height, 8.0)  # S-120
     crop = Image.open(io.BytesIO(page.get_pixmap(matrix=fitz.Matrix(z, z), clip=clip, colorspace=fitz.csGRAY).tobytes("png")))
     tones = Counter(v for v in crop.getdata() if 60 < v < 215)
     if not tones:
@@ -150,27 +161,27 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
     números ("Questão 935") e liga cada resolução à questão certa, mesmo que o PDF
     tenha páginas puladas."""
     import fitz
-    doc = fitz.open(path)
     empty = {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
     events: list[tuple] = []  # ("gap",) | ("mark", tipo, n) | ("block", x, texto)
     last_book = None
-    for page in doc:
-        items = []
-        for b in page.get_text("blocks", sort=True):
-            if b[6] == 0:
-                t = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
-                if t:
-                    items.append((b[1], 1, ("block", round(b[0]), t)))
-        if ocr_lang:
-            try:
-                marks, book = _ocr_marks(page, ocr_lang)
-            except Exception:
-                marks, book = [], None
-            if book is not None and last_book is not None and book != last_book + 1:
-                events.append(("gap",))  # o PDF pulou páginas do material original
-            last_book = book if book is not None else (last_book + 1 if last_book is not None else None)
-            items += [(y, 0, ("mark", kind, n)) for y, kind, n in marks]
-        events += [it[2] for it in sorted(items, key=lambda i: (i[0], i[1]))]
+    with fitz.open(path) as doc:  # S-121: fecha o PDF
+        for page in doc:
+            items = []
+            for b in page.get_text("blocks", sort=True):
+                if b[6] == 0:
+                    t = re.sub(r"\s+", " ", fix_ligatures(b[4])).strip()
+                    if t:
+                        items.append((b[1], 1, ("block", round(b[0]), t)))
+            if ocr_lang:
+                try:
+                    marks, book = _ocr_marks(page, ocr_lang)
+                except Exception:
+                    marks, book = [], None
+                if book is not None and last_book is not None and book != last_book + 1:
+                    events.append(("gap",))  # o PDF pulou páginas do material original
+                last_book = book if book is not None else (last_book + 1 if last_book is not None else None)
+                items += [(y, 0, ("mark", kind, n)) for y, kind, n in marks]
+            events += [it[2] for it in sorted(items, key=lambda i: (i[0], i[1]))]
     blocks = [e for e in events if e[0] == "block"]
     if not blocks:
         return empty
