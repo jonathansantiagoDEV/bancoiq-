@@ -2802,19 +2802,23 @@ html.dark .barra-rodape{background:#1b1433!important}
    enunciado, alternativas cartoes largos letra em circulo,
    feedback largura toda, botao principal fixo embaixo. */
 @media(max-width:640px){
-  .questao-topo-ref{gap:8px;padding-top:4px;padding-bottom:4px}
-  .questao-cartao-ref{padding:14px;border-radius:18px}
-  .questao-selos-ref{gap:6px}
+  /* S-168 (Jon 15:09 "campos grandes demais"): proporcional,
+     alvo de toque 48-50px, organizacao do S-166 mantida. */
+  .questao-topo-ref{gap:8px;padding-top:2px;padding-bottom:2px}
+  .questao-cartao-ref{padding:12px;border-radius:16px}
+  .questao-selos-ref{gap:6px;margin-top:8px}
   .questao-selos-ref button{border-radius:999px}
-  .questao-cartao-ref .enunciado-questao{margin-top:12px;padding-top:12px}
-  .alternativas-ref{display:flex;flex-direction:column;gap:10px}
-  .alternativas-ref>div>div[role="button"]{min-height:56px;border-radius:14px}
-  .questao-feedback-ref{width:100%;min-width:0}
+  .questao-cartao-ref .enunciado-questao{margin-top:10px;padding-top:10px}
+  .alternativas-ref{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .alternativas-ref>div>div[role="button"]{min-height:50px;border-radius:12px;
+    padding-top:8px;padding-bottom:8px}
+  .questao-feedback-ref{width:100%;min-width:0;padding:12px}
   .confirmar-ref{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:20;
-    background:var(--background,#fff);padding:8px 0}
+    background:var(--background,#fff);padding:6px 0;margin-top:10px}
   html.dark .confirmar-ref{background:#17102b}
-  .confirmar-ref>button{width:100%;min-height:52px;border-radius:14px}
-  .questao-nav-ref{gap:8px}
+  .confirmar-ref>button{width:100%;min-height:50px;border-radius:12px}
+  .questao-nav-ref{gap:8px;margin-top:14px}
+  .questao-nav-ref button{min-height:48px;padding-top:10px;padding-bottom:10px}
   .questao-proxima-ref{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:20;
-    width:100%;min-height:52px;border-radius:14px}
+    width:100%;min-height:50px;border-radius:12px;padding-top:12px;padding-bottom:12px}
 }
