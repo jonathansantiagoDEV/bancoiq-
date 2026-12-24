@@ -494,6 +494,7 @@ export default function Home() {
  const [abrirTopico,setAbrirTopico] = useState<{disciplina:string;topico:string;nonce:number}|null>(null);
  const [abrirDisciplina,setAbrirDisciplina] = useState<{nome:string;nonce:number}|null>(null);
  const [revisoesVencidas,setRevisoesVencidas] = useState<number|null>(null);
+ const [flashcardsVencidos,setFlashcardsVencidos] = useState(0);
  const [proximoBloco,setProximoBloco] = useState<ProximoBloco|null>(null);
  const [emProvaSimulado,setEmProvaSimulado] = useState(false);
  const [timerSessao,setTimerSessao] = useState<EstadoTimer|null>(null);
@@ -1214,6 +1215,26 @@ export default function Home() {
  useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto) fecharConcurso(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,concursoForm,donoOffline,concurso]); // eslint-disable-line
  useEffect(()=>{ if(!visitanteEscolha && claimCount===null && !confirmEnd && !confirmVoltar && !confirmClear) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(visitanteEscolha) setVisitanteEscolha(null); else if(confirmClear) setConfirmClear(false); else if(confirmVoltar){ setConfirmVoltar(false); if(phase==="answering") setPaused(false); } else if(confirmEnd) setConfirmEnd(false); else if(claimCount!==null) setClaimCount(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[visitanteEscolha,claimCount,confirmEnd,confirmVoltar,confirmClear,phase]);
  useEffect(()=>{ buscarCache(`rev:${authToken||"v"}`,comAluno(`${API}/revisao/hoje`),authHeaders(),30000).then(d=>{ if(d) setRevisoesVencidas(d.vencidas??null); }); },[view,authToken,authHeaders,buscarCache]);
+ // S-126 (Jon 21:43): badge de Flashcards = vencidos da agenda real
+ // dos cards deste dono (manuais/IA + dos erros, sem ocultos), a mesma
+ // conta da tela Flashcards. Nao reusa o contador de Revisoes.
+ useEffect(()=>{
+   const contar=()=>{ try{
+     const ler=(k:string,padrao:any)=>{ try{ return JSON.parse(localStorage.getItem(k)||"null") ?? padrao; }catch{ return padrao; } };
+     const manuais=ler(`bancoiq_flash_manuais_${donoOffline}`,[]);
+     const agenda=ler(`bancoiq_flash_agenda_${donoOffline}`,{});
+     const ocultos=new Set(ler(`bancoiq_flash_ocultos_${donoOffline}`,[]));
+     const ids=new Set<string>((Array.isArray(manuais)?manuais:[])
+       .filter((c:any)=>c?.id && !/^TESTE AUDITORIA/i.test(c.frente||"")).map((c:any)=>String(c.id)));
+     const erros=new Set(historyEfetivo?.error_ids??[]);
+     base.forEach(q=>{ if(erros.has(q.id) && q.correct_option && !ocultos.has(`erro-${q.id}`)) ids.add(`erro-${q.id}`); });
+     const hoje=isoLocal();
+     setFlashcardsVencidos([...ids].filter(id=>(agenda?.[id]?.vence ?? "0000")<=hoje).length);
+   }catch{ setFlashcardsVencidos(0); } };
+   contar();
+   window.addEventListener("bancoiq:estado-sincronizado",contar);
+   return ()=>window.removeEventListener("bancoiq:estado-sincronizado",contar);
+ },[view,donoOffline,base,historyEfetivo]);
  useEffect(()=>{ if(view==="resolver"||view==="provas"||view==="desempenho") loadHistory(); if(view==="acervo"||view==="resolver"||view==="importar") loadSources(); if(view==="painel"||view==="desempenho") loadStats();
    if(view==="importar"&&!importStatus){ fetch(`${API}/imports/status`).then(r=>r.ok?r.json():null).then(setImportStatus).catch(()=>{}); } },[view,loadSources,loadStats,loadHistory,importStatus]);
 
@@ -2035,7 +2056,7 @@ export default function Home() {
          </div>
         </div>
         <ul className="mt-4 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-         {["Questões oficiais e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Cartões de revisão e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e pacote sem internet","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
+         {["Questões oficiais e inéditas","Lei seca com marcador e comentários","Planejamento, sessões e mural","Flashcards e revisão espaçada","Simulados no formato do edital","Estante, mapas mentais e pacote sem internet","Objetivos e revisão de véspera","Leitura das questões por IA"].map(item=>
           <li key={item} className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600"/>{item}</li>)}
         </ul>
        </section>
@@ -2336,6 +2357,8 @@ export default function Home() {
          <span className="grid w-6 shrink-0 place-items-center"><Icon size={18}/></span><span className="menu-nome min-w-0 flex-1 leading-tight">{item[1]}</span>
          {id==="revisoes" && revisoesVencidas!==null && revisoesVencidas>0 &&
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
+         {id==="flashcards" && flashcardsVencidos>0 &&
+          <span aria-label={`${flashcardsVencidos} flashcards vencidos`} className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{flashcardsVencidos}</span>}
         </button>); })}
       </div>
      </div>))}
@@ -2809,7 +2832,8 @@ export default function Home() {
      {navItems.filter(([id])=>!["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=>
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(true); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
-       <Icon size={18} className="shrink-0"/><span className="line-clamp-2 w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+       <span className="relative shrink-0"><Icon size={18}/>{id==="flashcards" && flashcardsVencidos>0 &&
+        <span aria-label={`${flashcardsVencidos} flashcards vencidos`} className="absolute -right-3 -top-2 rounded-full bg-violet-600 px-1.5 py-px text-[10px] font-extrabold leading-tight text-white">{flashcardsVencidos}</span>}</span><span className="line-clamp-2 w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}

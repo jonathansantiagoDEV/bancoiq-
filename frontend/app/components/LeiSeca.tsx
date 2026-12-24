@@ -1038,7 +1038,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
                 : "GERADAS POR IA · INÉDITAS — não são oficiais da banca"}</span>
             <span className="min-w-0 break-words text-xs font-semibold text-slate-500">{sessao.labels.map(nomeExibicao).join(" · ")}</span>
           </div>
-          <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Treino separado: não entra no acervo nem no seu progresso oficial.{cardsIa > 0 && <> <b className="text-violet-700">{fmtMilhar(cardsIa)} {cardsIa === 1 ? "flashcard criado" : "flashcards criados"} automaticamente</b> desta geração — frente pergunta, verso gabarito comentado, em Flashcards na revisão espaçada.</>}</p>
+          <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Questão gerada salva no seu banco marcada como gerada (selo próprio, nunca oficial) e fora da estatística de oficiais.{cardsIa > 0 && <> <b className="text-violet-700">{fmtMilhar(cardsIa)} {cardsIa === 1 ? "flashcard criado" : "flashcards criados"} automaticamente</b> desta geração — frente pergunta, verso gabarito comentado, em Flashcards na revisão espaçada.</>}</p>
           {gerarMsg && <p role="status" className="mt-2 flex flex-wrap items-center gap-2 text-[13px] font-semibold leading-5 text-amber-700">
             <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>
             {faltamGeradas > 0 && <button type="button" disabled={gerando}
