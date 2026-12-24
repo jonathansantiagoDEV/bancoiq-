@@ -37,6 +37,8 @@ export function textoSeloOrigem(x: OrigemQuestao): string {
       ano ? String(ano) : "", x.orgao || "", nivelLabel(x.nivel)]
       .filter(Boolean).join(" • ");
   }
+  if (x.fonte === "gerada_ia") return "GERADA POR IA";
+  if (x.fonte === "gerada_spider") return "GERADA PELO SPIDER";
   if (x.fonte === "inedita") return "INÉDITA";
   if (x.fonte === "material_john") return "MEU MATERIAL";
   return "ORIGEM NÃO CLASSIFICADA";
@@ -44,6 +46,7 @@ export function textoSeloOrigem(x: OrigemQuestao): string {
 
 export function classeSeloOrigem(x: OrigemQuestao): string {
   if (x.fonte === "oficial_fcc") return "selo-origem selo-origem-oficial";
+  if (x.fonte === "gerada_ia" || x.fonte === "gerada_spider") return "selo-origem selo-origem-inedita";
   if (x.fonte === "inedita") return "selo-origem selo-origem-inedita";
   if (x.fonte === "material_john") return "selo-origem selo-origem-material";
   return "selo-origem selo-origem-nao-classificada";
@@ -52,6 +55,8 @@ export function classeSeloOrigem(x: OrigemQuestao): string {
 const TITULO: Record<string, string> = {
   oficial_fcc: "Questão de prova oficial — já caiu em concurso",
   inedita: "Questão inédita, criada para treino — não caiu em prova",
+  gerada_ia: "Questão gerada por IA dos artigos selecionados — não é oficial, não caiu em prova",
+  gerada_spider: "Questão gerada pelo Spider dos artigos selecionados — não é oficial, não caiu em prova",
   material_john: "Questão do seu material importado",
 };
 

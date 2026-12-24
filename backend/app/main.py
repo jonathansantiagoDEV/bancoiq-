@@ -3196,6 +3196,62 @@ def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
     return entry, row
 
 
+def _assunto_da_lei(key: str) -> str:
+    for grupo in lei_seca.CATALOG:
+        for topico in grupo.get("topics", []):
+            if topico.get("key") == key:
+                return grupo.get("subject") or "Não classificada"
+    return "Não classificada"
+
+
+def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
+                             titulo: str, questions: list,
+                             fonte: str) -> int:
+    """S-124 (ordem John 21:28): questao gerada na Lei seca salva
+    tambem no banco da conta, fonte gerada_ia/gerada_spider (selo
+    proprio, nunca oficial, fora da estatistica de oficiais).
+    Dedup por enunciado normalizado na conta: gerar de novo/cache
+    nao duplica. Gabarito so o validado contra o trecho."""
+    import re as _re
+    dono = f"user:{user_id}"
+    existentes = {
+        _re.sub(r"\W+", "", (st or "").lower())[:160]
+        for (st,) in db.query(Question.statement).filter(
+            Question.owner_id == dono,
+            Question.fonte.in_(("gerada_ia", "gerada_spider"))).all()}
+    novas = 0
+    for q in questions or []:
+        if not isinstance(q, dict):
+            continue
+        enunciado = str(q.get("statement") or "").strip()
+        chave = _re.sub(r"\W+", "", enunciado.lower())[:160]
+        opts = q.get("options") or {}
+        resposta = str(q.get("answer") or "").strip().upper()
+        if (not enunciado or chave in existentes
+                or resposta not in ("A", "B", "C", "D", "E")
+                or any(not str(opts.get(L) or "").strip() for L in "ABCDE")):
+            continue
+        existentes.add(chave)
+        artigo = str(q.get("artigo") or "").strip()
+        db.add(Question(
+            owner_id=dono, subject=_assunto_da_lei(key),
+            topic=f"{titulo} — {artigo}" if artigo else titulo,
+            exam_board="", fonte=fonte, statement=enunciado,
+            option_a=str(opts["A"]), option_b=str(opts["B"]),
+            option_c=str(opts["C"]), option_d=str(opts["D"]),
+            option_e=str(opts["E"]), correct_option=resposta,
+            explanation=str(q.get("explanation") or ""),
+            legal_basis=artigo,
+            # IA comum passa pela conferencia cega; Spider, pela
+            # validacao deterministica do trecho (honesto: nao verificado)
+            answer_verified=(fonte == "gerada_ia"),
+            needs_review=False, arquivada=False))
+        novas += 1
+    if novas:
+        db.commit()
+    return novas
+
+
 @app.post("/lei-seca/{key}/questoes")
 async def legal_generate_questions(key: str, data: GerarQuestoesIn,
                                    user: User = Depends(_exigir_login),
@@ -3204,9 +3260,13 @@ async def legal_generate_questions(key: str, data: GerarQuestoesIn,
     _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
     entry, row = _lei_para_questoes(db, key, data)
     try:
-        return await run_in_threadpool(
+        resultado = await run_in_threadpool(
             questoes_geradas.generate, entry["title"], row.content,
             data.articles, data.quantidade, None, data.novo)
+        resultado["salvas_no_banco"] = _salvar_geradas_no_banco(
+            db, user.id, key, entry["title"],
+            resultado.get("questions") or [], "gerada_ia")
+        return resultado
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except Exception as exc:
@@ -3243,17 +3303,232 @@ def legal_generate_questions_stream(key: str, data: GerarQuestoesIn,
     titulo, conteudo = entry["title"], row.content
 
     def eventos():
-        try:
-            for evento in questoes_geradas.generate_stream(
-                    titulo, conteudo, data.articles, data.quantidade, novo=data.novo):
-                yield _json.dumps(evento, ensure_ascii=False) + "\n"
-        except Exception as exc:
-            yield _json.dumps({"tipo": "erro", "detail": str(exc)},
-                              ensure_ascii=False) + "\n"
+        # S-124: pulso a cada 10s enquanto a IA trabalha — stream mudo
+        # por 40s+ morria em proxy/restart e a tela mostrava generico
+        # sem causa. Se a IA estiver no limite (429) e nada tiver sido
+        # entregue, o banco de ineditas dos MESMOS artigos entra como
+        # reserva honesta (rotulado), nunca questao de outro artigo.
+        import queue as _queue
+        import threading as _threading
+        fila: _queue.Queue = _queue.Queue()
+
+        def produzir():
+            try:
+                for evento in questoes_geradas.generate_stream(
+                        titulo, conteudo, data.articles, data.quantidade,
+                        novo=data.novo):
+                    fila.put(evento)
+            except Exception as exc:
+                fila.put({"tipo": "erro", "detail": str(exc)})
+            finally:
+                fila.put(None)
+
+        _threading.Thread(target=produzir, daemon=True).start()
+        entregues = 0
+        coletadas: list = []
+        fonte_fim = ""
+        while True:
+            try:
+                evento = fila.get(timeout=10)
+            except _queue.Empty:
+                yield _json.dumps({"tipo": "pulso"}, ensure_ascii=False) + "\n"
+                continue
+            if evento is None:
+                break
+            if evento.get("tipo") == "questao":
+                entregues += 1
+                coletadas.append(evento.get("question"))
+            if evento.get("tipo") == "fim":
+                fonte_fim = evento.get("fonte") or ""
+            if (evento.get("tipo") == "erro" and entregues == 0
+                    and ("429" in evento.get("detail", "")
+                         or "limite" in evento.get("detail", "").lower())):
+                try:
+                    reserva = banco_spider.buscar(
+                        key, data.articles, data.quantidade, [])
+                except Exception:
+                    reserva = None
+                if reserva and reserva.get("questions"):
+                    for q in reserva["questions"]:
+                        yield _json.dumps({"tipo": "questao", "question": q},
+                                          ensure_ascii=False) + "\n"
+                    yield _json.dumps(
+                        {"tipo": "fim", "labels": reserva.get("labels", []),
+                         "missing": [], "provider": "banco-spider",
+                         "fonte": "banco", "pedidas": data.quantidade,
+                         "entregues": len(reserva["questions"]),
+                         "aviso": ("A IA está no limite da camada grátis agora; "
+                                   "trouxe estas do banco de inéditas dos "
+                                   "mesmos artigos. Toque em Gerar novas "
+                                   "daqui a 1 minuto para a IA tentar de novo."),
+                         "cache": False}, ensure_ascii=False) + "\n"
+                    continue
+            yield _json.dumps(evento, ensure_ascii=False) + "\n"
+        if coletadas and fonte_fim != "banco":
+            try:
+                from .database import SessionLocal as _SL
+                _db = _SL()
+                try:
+                    _salvar_geradas_no_banco(
+                        _db, user.id, key, titulo, coletadas, "gerada_ia")
+                finally:
+                    _db.close()
+            except Exception:
+                pass  # salvar no banco nunca derruba a entrega na tela
 
     return StreamingResponse(eventos(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store",
                                       "X-Accel-Buffering": "no"})
+
+
+# S-124 (ordem John 2026-12-23 21:26): Spider como gerador DENTRO do
+# espaco de questoes da Lei seca, igual as ineditas: selecionar
+# artigos -> pedir N -> fila (AgentTask type=question com trecho
+# exato/lei/conta/quantidade) -> Spider processa pela API de agentes
+# existente (claim/respond com a chave spider, na vistoria de 5 em
+# 5 min) -> questoes validadas contra o trecho no servidor e
+# entregues no mesmo espaco (flashcard automatico da sessao).
+# So a conta admin (John) pede; visitante/outros seguem a IA comum.
+_SPIDER_GERADOR_SENDER = "site-spider-gerador"
+
+
+def _spider_pedido_out(db: Session, tarefa) -> dict:
+    import json as _json
+    try:
+        pedido = _json.loads(tarefa.body or "{}")
+    except Exception:
+        pedido = {}
+    estado = {"pending": "enviado", "claimed": "gerando",
+              "done": "pronto", "blocked": "erro",
+              "failed": "erro"}.get(tarefa.status, tarefa.status)
+    out = {"task_id": tarefa.id, "estado": estado,
+           "lei": pedido.get("lei", ""), "titulo": pedido.get("titulo", ""),
+           "articles": pedido.get("articles", ""),
+           "quantidade": pedido.get("quantidade", 0),
+           "labels": pedido.get("labels", []),
+           "missing": pedido.get("missing", []),
+           "questions": [], "aviso": "", "erro": ""}
+    if estado == "enviado":
+        out["aviso"] = ("Pedido enviado ao Spider. Ele acorda na vistoria "
+                        "de 5 em 5 minutos e gera só do trecho selecionado; "
+                        "pode fechar e voltar que o pedido fica guardado.")
+    elif estado == "gerando":
+        out["aviso"] = "O Spider pegou o pedido e está gerando as questões do trecho."
+    elif estado == "erro":
+        out["erro"] = ("O Spider não conseguiu fechar este pedido. "
+                       "Peça de novo ou use a IA comum/banco de inéditas.")
+    elif estado == "pronto":
+        from .agents import AgentResponse
+        entrega = (db.query(AgentResponse)
+                   .filter(AgentResponse.task_id == tarefa.id,
+                           AgentResponse.kind == "entrega")
+                   .order_by(AgentResponse.id.desc()).first())
+        try:
+            dados = _json.loads(entrega.body if entrega else "{}")
+        except Exception:
+            dados = {}
+        brutas = dados.get("questions") if isinstance(dados, dict) else []
+        validas: list[dict] = []
+        questoes_geradas._validar(
+            brutas or [], validas, set(), pedido.get("quantidade", 0) or 20,
+            trecho=pedido.get("trecho", ""), labels=pedido.get("labels", []))
+        import random as _random
+        rng = _random.Random(tarefa.id)
+        out["questions"] = [questoes_geradas._balancear(q, i, rng)
+                            for i, q in enumerate(validas)]
+        out["entregues"] = len(validas)
+        if validas and pedido.get("user_id"):
+            out["salvas_no_banco"] = _salvar_geradas_no_banco(
+                db, pedido["user_id"], pedido.get("lei", ""),
+                pedido.get("titulo", ""), validas, "gerada_spider")
+        if len(validas) < (pedido.get("quantidade", 0) or 0):
+            out["aviso"] = (f"O Spider entregou {len(validas)} de "
+                            f"{pedido.get('quantidade', 0)} questões válidas "
+                            "do trecho (as demais foram descartadas na "
+                            "validação). Peça de novo para completar.")
+        if not validas:
+            out["estado"] = "erro"
+            out["erro"] = ("O Spider respondeu, mas nenhuma questão passou "
+                           "na validação do trecho. Peça de novo.")
+    return out
+
+
+@app.post("/lei-seca/{key}/questoes/spider", status_code=201)
+def legal_spider_pedir(key: str, data: GerarQuestoesIn,
+                       user: User = Depends(_exigir_login),
+                       db: Session = Depends(get_db)):
+    """Enfileira geração Spider dos artigos selecionados (só admin)."""
+    import json as _json
+    import uuid as _uuid
+    if not _eh_admin(db, f"user:{user.id}"):
+        raise HTTPException(
+            403, "A geração pelo Spider é só da conta do dono do acervo. "
+                 "Use a IA comum ou o banco de inéditas.")
+    _limitar_uso(user, "gerar_questoes")
+    entry, row = _lei_para_questoes(db, key, data)
+    if not (1 <= data.quantidade <= 20):
+        raise HTTPException(400, "Quantidade inválida: escolha 5, 10 ou 20.")
+    try:
+        trecho, labels, missing = questoes_geradas.extract_selected(
+            row.content, data.articles)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if not trecho.strip():
+        raise HTTPException(
+            400, f"Não encontrei os artigos selecionados neste texto "
+                 f"({', '.join(missing) or data.articles}).")
+    if len(trecho) > 90000:
+        raise HTTPException(
+            400, "Artigos demais para gerar de uma vez. Selecione menos "
+                 "artigos ou trechos menores.")
+    from .agents import AgentTask, _garantir as _garantir_agentes
+    _garantir_agentes(db)
+    pedido = {"kind": "gerar_questoes_lei", "user_id": user.id,
+              "lei": key, "titulo": entry["title"],
+              "articles": data.articles, "quantidade": data.quantidade,
+              "labels": labels, "missing": missing, "trecho": trecho,
+              "instrucao": ("Gere exatamente a quantidade pedida de "
+                            "questões inéditas padrão FCC SOMENTE sobre "
+                            "o trecho, 5 alternativas A-E, uma correta, "
+                            "explanation citando lei/artigo do trecho sem "
+                            "citar letra. Responda na entrega (result=done) "
+                            "APENAS JSON: {\"questions\":[{\"statement\":"
+                            "\"...\",\"options\":{\"A\":\"...\",\"B\":"
+                            "\"...\",\"C\":\"...\",\"D\":\"...\","
+                            "\"E\":\"...\"},\"answer\":\"A\","
+                            "\"explanation\":\"...\",\"artigo\":"
+                            "\"art. 5º\"}]}")}
+    tarefa = AgentTask(
+        sender=_SPIDER_GERADOR_SENDER,
+        idempotency_key=f"spider-gerador-{_uuid.uuid4().hex}",
+        type="question", priority="high", status="pending",
+        title=f"Gerar {data.quantidade} questões Spider: {entry['title']} "
+              f"({data.articles})"[:300],
+        body=_json.dumps(pedido, ensure_ascii=False))
+    db.add(tarefa)
+    db.commit()
+    db.refresh(tarefa)
+    return _spider_pedido_out(db, tarefa)
+
+
+@app.get("/lei-seca/questoes/spider/{task_id}")
+def legal_spider_status(task_id: int,
+                        user: User = Depends(_exigir_login),
+                        db: Session = Depends(get_db)):
+    """Estado honesto do pedido Spider (só quem pediu lê)."""
+    import json as _json
+    from .agents import AgentTask, _garantir as _garantir_agentes
+    _garantir_agentes(db)
+    tarefa = db.get(AgentTask, task_id)
+    if not tarefa or tarefa.sender != _SPIDER_GERADOR_SENDER:
+        raise HTTPException(404, "Pedido não encontrado.")
+    try:
+        pedido = _json.loads(tarefa.body or "{}")
+    except Exception:
+        pedido = {}
+    if pedido.get("user_id") != user.id:
+        raise HTTPException(404, "Pedido não encontrado.")
+    return _spider_pedido_out(db, tarefa)
 
 
 @app.put("/lei-seca/{key}")

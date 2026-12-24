@@ -83,6 +83,19 @@ def call_with_system(system: str, content: list[dict], max_tokens: int = 16000,
     return _call(content, system, max_tokens=max_tokens, timeout=timeout, rapido=rapido)
 
 
+def _espera_429(corpo: str, retry_after: str) -> float | None:
+    """Segundos que o Gemini pede para esperar no 429 (retryDelay do
+    corpo ou header Retry-After). S-124: ignorar a dica e repetir em
+    5s so queimava a cota de novo; sem dica, None (espera padrao)."""
+    m = re.search(r'"retryDelay"\s*:\s*"([0-9]+(?:\.[0-9]+)?)s"', corpo or "")
+    if m:
+        return float(m.group(1))
+    try:
+        return float(retry_after)
+    except (TypeError, ValueError):
+        return None
+
+
 def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16000,
                  timeout: int = 180, rapido: bool = False) -> dict:
     parts = []
@@ -102,9 +115,11 @@ def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16
     url = GEMINI_URL.format(model=modelo)
     headers = {"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"}
     last_err = None
-    # rapido (gerar questões): no máximo 2 tentativas — repetir 6x em 429
-    # dormindo até 20s era o que levava a geração a 282s ao vivo
-    for attempt in range(2 if rapido else 6):
+    # rapido (gerar questões): no máximo 3 tentativas — repetir 6x em 429
+    # dormindo até 20s era o que levava a geração a 282s ao vivo.
+    # S-124: a espera segue o retryDelay do Gemini (teto 35s); dica
+    # maior que 90s = cota longa, falha honesta sem martelar.
+    for attempt in range(3 if rapido else 6):
         try:
             r = httpx.post(url, headers=headers, json=body, timeout=timeout)
             if r.status_code in (400, 404) and modelo != settings.gemini_model:
@@ -115,14 +130,15 @@ def _call_gemini(content: list[dict], system: str = SYSTEM, max_tokens: int = 16
                 body["generationConfig"].pop("thinkingConfig")  # modelo não aceita desligar o raciocínio
                 continue
             if r.status_code in (429, 500, 503):
-                last_err = f"HTTP {r.status_code} (limite da camada grátis do Gemini?)"
-                try:
-                    wait = float(r.headers.get("retry-after", ""))
-                except ValueError:
-                    wait = 5 * (attempt + 1)
-                if rapido and attempt >= 1:
+                dica = _espera_429(r.text, r.headers.get("retry-after", ""))
+                last_err = (f"HTTP {r.status_code} (limite da camada grátis do Gemini"
+                            + (f"; tente de novo em {int(dica)}s" if dica else "") + ")")
+                if dica is not None and dica > 90:
                     raise RuntimeError(last_err)
-                time.sleep(min(8 if rapido else 60, max(1, wait)))
+                if rapido and attempt >= 2:
+                    raise RuntimeError(last_err)
+                wait = dica if dica is not None else 5 * (attempt + 1)
+                time.sleep(min(35 if rapido else 60, max(1, wait)))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Gemini recusou a requisição (HTTP {r.status_code}): {r.text[:300]}")

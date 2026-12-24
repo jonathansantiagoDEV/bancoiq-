@@ -220,7 +220,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const [zoom, setZoom] = useState(115);
   const [filtroAtivo, setFiltroAtivo] = useState("");
   const [qtdGeradas, setQtdGeradas] = useState(10);
-  const [menuQtd, setMenuQtd] = useState<"" | "banco" | "ia">("");
+  const [menuQtd, setMenuQtd] = useState<"" | "banco" | "ia" | "spider">("");
   const [gerando, setGerando] = useState(false);
   const [gerandoSeg, setGerandoSeg] = useState(0);
   const [geradasChegaram, setGeradasChegaram] = useState(0);
@@ -667,7 +667,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     buscaLeiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     window.setTimeout(() => buscaLeiRef.current?.focus({ preventScroll: true }), 250);
   };
-  const gerarQuestoes = async (completar = false, novo = false, qtdOverride?: number) => {
+  const gerarQuestoes = async (completar = false, novo = false, qtdOverride?: number, retentou = false) => {
     if (!law || !selecaoGeracao) return;
     if (!cabecalhoAuth().Authorization) {
       setBancoSemQuestao(false);
@@ -727,10 +727,21 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       }
       if (resto.trim()) tratar(resto);
       if (!vigente()) return;
-      if (!recebidas.length) throw new Error("A IA não devolveu questões desta vez. Tente de novo.");
+      // S-124: stream que acaba sem fim/erro = conexao caiu no meio
+      // (servidor reiniciou/deploy). Retenta 1x sozinho; depois,
+      // mensagem honesta com a causa, nunca generico sem saida.
+      if (!recebidas.length && !fim && !retentou) {
+        window.clearInterval(relogio);
+        return gerarQuestoes(completar, novo, qtdOverride, true);
+      }
+      if (!recebidas.length) throw new Error(fim
+        ? "A IA terminou sem entregar questão válida desta vez. Tente de novo ou selecione outros artigos."
+        : "A conexão caiu no meio da geração (o servidor pode ter reiniciado). Toque em Gerar IA de novo — ou use Inéditas/Gerar Spider.");
       if (Array.isArray(fim?.labels) && fim.labels.length)
         setSessao(prev => prev ? { ...prev,
           labels: fim.labels.filter((l: any) => typeof l === "string") } : prev);
+      if (fim?.fonte === "banco")
+        setSessao(prev => prev ? { ...prev, fonte: "banco" } : prev);
       const entregues = fim?.entregues ?? recebidas.length;
       setFaltamGeradas(Math.max(0, pedir - entregues));
       const avisos = [fim?.aviso || "", fim?.cache ? "Questões da última geração desta seleção (cache). Toque em Gerar novas para outras." : "",
@@ -744,6 +755,69 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     }
     window.clearInterval(relogio);
     if (vigente()) setGerando(false);
+  };
+  // S-124 (ordem John 21:26): Spider gerador neste mesmo espaco.
+  // Pedido entra em fila; estado honesto enviado/gerando/pronto/erro
+  // com polling; questoes chegam aqui e viram flashcard automatico.
+  const gerarSpider = async (qtdOverride?: number) => {
+    if (!law || !selecaoGeracao) return;
+    if (!cabecalhoAuth().Authorization) {
+      setGerarMsg("Gerar pelo Spider pede a conta do dono do acervo. Entre e tente de novo.");
+      return;
+    }
+    const pedir = qtdOverride ?? qtdGeradas;
+    const operacao = ++operacaoLeiRef.current;
+    const vigente = () => operacaoLeiRef.current === operacao;
+    setGerando(true); setGerarMsg("Enviando pedido ao Spider…");
+    setGerandoSeg(0); setGeradasChegaram(0); setBancoSemQuestao(false);
+    const inicio = Date.now();
+    const relogio = window.setInterval(
+      () => { if (vigente()) setGerandoSeg(Math.floor((Date.now() - inicio) / 1000)); }, 500);
+    try {
+      const r = await fetch(`${api}/lei-seca/${law.key}/questoes/spider`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...cabecalhoAuth() },
+        body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || "Falha ao enviar o pedido ao Spider");
+      const taskId = j.task_id;
+      // polling ate pronto/erro (teto ~12 min; pedido fica guardado)
+      for (let i = 0; i < 144; i++) {
+        if (!vigente()) return;
+        const rs = await fetch(`${api}/lei-seca/questoes/spider/${taskId}`,
+          { headers: cabecalhoAuth() });
+        const st = await rs.json().catch(() => ({}));
+        if (!rs.ok) throw new Error(st.detail || "Falha ao conferir o pedido");
+        if (st.estado === "pronto") {
+          const questoes = (Array.isArray(st.questions) ? st.questions : [])
+            .filter(questaoGeradaOk);
+          if (!questoes.length) throw new Error(st.erro || "O Spider não entregou questão válida.");
+          setSessao({ id: `${law.key}-spider-${taskId}`,
+            labels: Array.isArray(st.labels) ? st.labels : [],
+            questions: questoes, fonte: "ia" });
+          setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({});
+          setCortadasGeradas({}); setComentarioLiberado({});
+          setGeradasChegaram(questoes.length);
+          setFaltamGeradas(Math.max(0, pedir - questoes.length));
+          setGerarMsg([st.aviso || "",
+            "Questões do Spider salvas também no seu banco (selo GERADA PELO SPIDER)."]
+            .filter(Boolean).join(" · "));
+          return;
+        }
+        if (st.estado === "erro") throw new Error(st.erro || "O Spider não conseguiu gerar.");
+        setGerarMsg(st.aviso || (st.estado === "gerando"
+          ? "O Spider está gerando as questões do trecho…"
+          : "Pedido enviado ao Spider — ele acorda de 5 em 5 minutos."));
+        await new Promise(res => setTimeout(res, 5000));
+      }
+      setGerarMsg("O pedido continua na fila do Spider (guardado). Volte daqui a pouco e peça de novo para conferir — ou use Inéditas/Gerar IA agora.");
+    } catch (e: any) {
+      if (vigente()) setGerarMsg(e instanceof TypeError
+        ? "Não foi possível conectar ao servidor. Tente de novo."
+        : (e?.message || String(e)));
+    } finally {
+      window.clearInterval(relogio);
+      if (vigente()) setGerando(false);
+    }
   };
   // Banco do Spider: pré-geradas e etiquetadas por artigo, instantâneo.
   // Só entrega questão do artigo/trecho selecionado; se faltar, avisa e
@@ -841,7 +915,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="min-h-[44px] shrink-0 rounded-xl px-2 text-xs font-semibold text-violet-100 transition hover:bg-white/10">desmarcar</button>}
-        {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-white/10 ring-1 ring-white/20"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"]] as const).map(([tipo,rotulo,titulo,cor]) => (
+        {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-white/10 ring-1 ring-white/20"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"], ["spider","Gerar Spider","Spider gera dos artigos selecionados: clique e escolha a quantidade (5, 10 ou 20). Entra em fila e ele acorda de 5 em 5 minutos.","bg-violet-800 ring-1 ring-violet-300/40"]] as const).map(([tipo,rotulo,titulo,cor]) => (
           <span key={tipo} className="relative flex-1 sm:flex-none" onBlur={e => { if (menuQtd === tipo && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenuQtd(""); }}>
             <button type="button" ref={el => { menuQtdBtnRefs.current[tipo] = el; }} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
               onClick={() => { if (gerando) { setDicaLei("Já estou criando as questões… aguarde terminar."); return; } setMenuLei(false); setMenuQtd(menuQtd === tipo ? "" : tipo); }}
@@ -851,7 +925,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               {tipo === "banco" ? <Library size={16} strokeWidth={1.75} /> : <Sparkles size={16} strokeWidth={1.75} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={16} strokeWidth={1.75} /></button>
             {menuQtd === tipo && <><div aria-hidden onClick={() => setMenuQtd("")} className="fixed inset-0 z-30 cursor-default" /><span role="menu" aria-label="Quantidade de questões" className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-2xl bg-[#261847] p-1.5 shadow-lg ring-1 ring-violet-400/30 sm:left-0 sm:right-auto">
               {[5, 10, 20].map(n => <button key={n} type="button" role="menuitemradio" aria-checked={qtdGeradas === n} aria-label={`${n} questões`} title={`${n} questões`}
-                onClick={() => { setQtdGeradas(n); setMenuQtd(""); menuQtdBtnRefs.current[tipo]?.focus(); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else gerarQuestoes(false, false, n); }}
+                onClick={() => { setQtdGeradas(n); setMenuQtd(""); menuQtdBtnRefs.current[tipo]?.focus(); if (!selecaoGeracao) { pedirArtigo(tipo === "banco" ? `Inéditas (${n} questões)` : tipo === "spider" ? `Gerar Spider (${n} questões)` : `Gerar IA (${n} questões)`); return; } setDicaLei(""); if (tipo === "banco") buscarBanco(false, n); else if (tipo === "spider") gerarSpider(n); else gerarQuestoes(false, false, n); }}
                 className={`h-11 min-w-[44px] rounded-xl px-2 text-sm font-bold ${qtdGeradas === n ? "bg-violet-600 text-white" : "text-violet-100 hover:bg-white/10"}`}>{n}</button>)}
             </span></>}
           </span>))}

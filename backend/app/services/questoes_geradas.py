@@ -685,18 +685,22 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
         while usado < len(ordem) and len(trecho) < 6000:
             trecho += ("\n" if trecho else "") + fatias[ordem[(lote_idx + usado) % len(ordem)]]
             usado += 1
-        prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente {pedir} questões "
+        # S-124: candidatas extras na MESMA chamada (cota gratis baixa):
+        # validacao/conferencia reprovarem algumas nao pode custar um
+        # lote inteiro de chamadas novas nem entregar zero.
+        candidatas_pedir = min(pedir + 3, 8)
+        prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente {candidatas_pedir} questões "
                   f"inéditas padrão FCC somente sobre o trecho abaixo, cada uma sobre um ponto "
                   f"específico diferente dele.\n\n--- TRECHO ---\n{trecho[:6500]}")
         try:
             data = ai_extract.call_with_system(
                 SYSTEM, [{"type": "text", "text": prompt}],
-                max_tokens=700 * pedir, timeout=75, rapido=True)
+                max_tokens=700 * candidatas_pedir, timeout=75, rapido=True)
             antes = len(questions)
             candidatas: list[dict] = []
-            _validar(data.get("questions") or [], candidatas, seen, faltam,
-                     trecho=texto, labels=labels)
-            questions.extend(_conferir(trecho[:6500], candidatas))
+            _validar(data.get("questions") or [], candidatas, seen,
+                     candidatas_pedir, trecho=texto, labels=labels)
+            questions.extend(_conferir(trecho[:6500], candidatas)[:faltam])
             for i, q in enumerate(questions[antes:], start=antes):
                 yield {"tipo": "questao", "question": _balancear(q, i, rng)}
             if len(questions) == antes:
