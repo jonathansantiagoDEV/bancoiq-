@@ -25,6 +25,7 @@ importar na mão. O desenho honesto disso:
 """
 import json
 import os
+import time
 import unicodedata
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -41,6 +42,9 @@ SUFIXOS_PERMITIDOS = (".gov.br", ".jus.br", ".def.br", ".mp.br", ".leg.br")
 
 USER_AGENT = "Editalize/1.0 (estudo pessoal DPE-PB; provas oficiais FCC)"
 TIMEOUT_S = 45
+# S-171 (L13): teto TOTAL do download; o timeout httpx e por leitura,
+# servidor pingando bytes segurava a thread sem fim.
+TIMEOUT_TOTAL_S = 120
 MAX_DOWNLOAD_MB = 25
 
 
@@ -65,11 +69,15 @@ def url_permitida(url: str) -> bool:
 def carregar_catalogo() -> list[dict]:
     try:
         dados = json.loads(CATALOGO_PATH.read_text(encoding="utf-8"))
-        provas = dados.get("provas", [])
+        provas = dados.get("provas", []) if isinstance(dados, dict) else []
     except Exception:
         return []
-    # Defesa em profundidade: item com URL fora da allowlist nem aparece.
-    return [p for p in provas if url_permitida(p.get("url_prova", ""))
+    if not isinstance(provas, list):
+        return []
+    # Defesa em profundidade: item malformado ou com URL fora da
+    # allowlist nem aparece (S-171 L13: item nao-dict quebrava a rota).
+    return [p for p in provas if isinstance(p, dict)
+            and url_permitida(p.get("url_prova", ""))
             and url_permitida(p.get("url_gabarito", ""))]
 
 
@@ -89,15 +97,21 @@ def filtrar(provas: list[dict], q: str = "", nivel: str = "", ano: str = "") -> 
     termos = [t for t in _sem_acento(q).split() if t]
     saida = []
     for p in provas:
+        if not isinstance(p, dict):
+            continue
         if nivel and p.get("nivel") != nivel:
             continue
         if ano and str(p.get("ano")) != str(ano):
             continue
         if termos:
-            disciplinas = " ".join(d.get("nome", "") for d in p.get("disciplinas", []))
+            brutas = p.get("disciplinas", [])
+            disciplinas = " ".join(
+                str(d.get("nome", "")) for d in brutas if isinstance(d, dict)
+            ) if isinstance(brutas, list) else ""
             texto = _sem_acento(" ".join([
-                str(p.get("banca", "")), str(p.get("ano", "")), p.get("orgao", ""),
-                p.get("cargo", ""), p.get("nivel", ""), disciplinas]))
+                str(p.get("banca", "")), str(p.get("ano", "")),
+                str(p.get("orgao", "")), str(p.get("cargo", "")),
+                str(p.get("nivel", "")), disciplinas]))
             if not all(t in texto for t in termos):
                 continue
         saida.append(p)
@@ -115,6 +129,7 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
             "Esta prova aponta para um endereço fora da lista de fontes oficiais "
             "permitidas, então não vou buscar. Avise para o catálogo ser corrigido.")
     limite = MAX_DOWNLOAD_MB * 1024 * 1024
+    prazo = time.monotonic() + TIMEOUT_TOTAL_S
     inicio, total = b"", 0
     try:
         # Proxy válido do ambiente é usado explicitamente; trust_env=False
@@ -132,6 +147,11 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
                           headers={"User-Agent": USER_AGENT}) as client:
             atual = url
             for _salto in range(6):
+                if time.monotonic() > prazo:
+                    raise DownloadOficialError(
+                        "O site oficial demorou demais para entregar o "
+                        "arquivo (tempo total esgotado); nada foi "
+                        "importado. Tente de novo mais tarde.")
                 with client.stream("GET", atual) as r:
                     if r.status_code in (301, 302, 303, 307, 308):
                         destino = urljoin(atual, r.headers.get("location", ""))
@@ -150,6 +170,11 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
                     # gabarito, até 25 MB cada) ficavam residentes na RAM do
                     # Render (512 MB) só para serem medidos e jogados fora.
                     for chunk in r.iter_bytes(64 * 1024):
+                        if time.monotonic() > prazo:
+                            raise DownloadOficialError(
+                                "O site oficial demorou demais para entregar "
+                                "o arquivo (tempo total esgotado); nada foi "
+                                "importado. Tente de novo mais tarde.")
                         if len(inicio) < 8:
                             inicio = (inicio + chunk)[:8]
                         total += len(chunk)

@@ -72,26 +72,33 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
                  Question.correct_option.isnot(None)))
     if nivel:
         q = q.filter(Question.nivel == nivel)
-    linhas = q.order_by(Question.id.asc()).all()
     # S-009: filtro de disciplina e corte fora-do-edital pela disciplina
     # EFETIVA (prefixo explicito), igual as outras telas — o subject
     # gravado contaminado nao decide o pacote.
     from . import curadoria as _cur
-    if disciplina:
-        alvo = _cur.disciplina_canonica(disciplina)
-        linhas = [x for x in linhas
-                  if _cur.disciplina_canonica(_cur.corrigir_disciplina(
-                      x.subject, x.topic, x.statement)[0]) == alvo]
-    if preset == "dpe-pb":
-        linhas = [x for x in linhas if not _cur.fora_do_edital_dpe(
-            _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0])]
-    questoes = [_questao_dict(x) for x in linhas]
-    tamanho = len(json.dumps(questoes, ensure_ascii=False).encode("utf-8"))
-    if len(questoes) > MAX_QUESTOES_PACOTE or tamanho > MAX_BYTES_PACOTE:
-        raise ValueError(
-            f"Esse pacote teria {len(questoes)} questões "
-            f"(~{tamanho / 1024 / 1024:.1f} MB), acima do limite seguro do "
-            "aparelho. Escolha uma disciplina para baixar por partes.")
+    alvo = _cur.disciplina_canonica(disciplina) if disciplina else None
+    # S-171 (L12): fluxo com aborto no teto — antes carregava e
+    # serializava TODAS as questoes so para medir e recusar depois.
+    # Tamanho exato do JSON final: 2 (colchetes) + itens + virgulas.
+    questoes: list[dict] = []
+    tamanho = 2
+    for x in q.order_by(Question.id.asc()).yield_per(500):
+        if alvo is not None and _cur.disciplina_canonica(
+                _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]) != alvo:
+            continue
+        if preset == "dpe-pb" and _cur.fora_do_edital_dpe(
+                _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]):
+            continue
+        item = _questao_dict(x)
+        tamanho += len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+        tamanho += 2 if questoes else 0  # separador ", " do json.dumps
+        questoes.append(item)
+        if len(questoes) > MAX_QUESTOES_PACOTE or tamanho > MAX_BYTES_PACOTE:
+            raise ValueError(
+                "Esse pacote passa do limite seguro do aparelho "
+                f"({MAX_QUESTOES_PACOTE} questões / "
+                f"~{MAX_BYTES_PACOTE / 1024 / 1024:.0f} MB). "
+                "Escolha uma disciplina para baixar por partes.")
     return {
         "disciplina": disciplina, "nivel": nivel,
         "total": len(questoes), "tamanho_bytes": tamanho,
