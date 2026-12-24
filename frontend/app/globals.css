@@ -2747,3 +2747,29 @@ html[data-luz-azul="1"] body::after{z-index:45;}
    na caixa do texto, sem vazar sobre letras/acentos vizinhos. */
 mark[data-destaque-id]{box-decoration-break:clone;
   -webkit-box-decoration-break:clone;background-clip:padding-box;}
+
+/* Rodape sidebar proporcional (Jon 21:19): tema/foto/engrenagem
+   mesmo tamanho e espacamento expandida e recolhida. Expandida:
+   tema 48 em cima, conta 48 + engrenagem 48x48 embaixo, gap 8,
+   mesmo raio. Recolhida: os tres 44x44 centrados, gap 8. */
+.sidebar-app .sidebar-rodape{display:flex;flex-direction:column;
+  align-items:stretch;gap:8px;margin:0 12px 12px;padding:10px}
+.sidebar-app .sidebar-rodape .sidebar-tema{width:100%;height:48px;
+  min-height:48px;flex:none;border-radius:14px;padding:0 12px}
+.sidebar-app .sidebar-rodape>div{display:flex;gap:8px;align-items:stretch}
+.sidebar-app .sidebar-rodape>div>button{height:48px;min-height:48px;
+  border-radius:14px;padding-top:0;padding-bottom:0}
+.sidebar-app .sidebar-rodape .sidebar-engrenagem{width:48px;height:48px;flex:none}
+.sidebar-app .sidebar-rodape .sidebar-texto{min-width:0}
+.sidebar-app.sidebar-recolhida .sidebar-rodape{align-items:center;
+  margin:0 8px 10px;padding:8px 6px;gap:8px}
+.sidebar-app.sidebar-recolhida .sidebar-rodape .sidebar-tema,
+.sidebar-app.sidebar-recolhida .sidebar-rodape>div>button,
+.sidebar-app.sidebar-recolhida .sidebar-rodape .sidebar-engrenagem{
+  width:44px;height:44px;min-height:44px;flex:none;border-radius:14px}
+.sidebar-app.sidebar-recolhida .sidebar-rodape>div{
+  flex-direction:column;align-items:center;gap:8px}
+.sidebar-app .sidebar-rodape>*{margin-top:0!important;margin-bottom:0!important}
+.sidebar-app .sidebar-rodape>div>button:first-child .sidebar-texto>span{
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-app .sidebar-rodape>div>button:first-child .sidebar-texto>span:first-child{font-size:13px}
