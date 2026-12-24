@@ -22,7 +22,19 @@ VERSAO_VOZ = "leitura-1"            # entra na chave do cache
 RITMO_EDGE = "-2%"                  # leitura pausada e inteligível
 MAX_CHARS = 6000
 TIMEOUT_S = 30
-CACHE_MAX_BYTES = int(os.environ.get("LEITURA_CACHE_MAX_MB", "60")) * 1024 * 1024
+def _cache_max_bytes() -> int:
+    # S-155 (L6): variavel invalida nao derruba o processo no import;
+    # ausente/invalida/<=0 volta ao padrao, absurda ganha teto.
+    try:
+        mb = int(os.environ.get("LEITURA_CACHE_MAX_MB", "60"))
+    except (TypeError, ValueError):
+        mb = 60
+    if mb <= 0:
+        mb = 60
+    return min(mb, 10240) * 1024 * 1024
+
+
+CACHE_MAX_BYTES = _cache_max_bytes()
 
 _ABREVIATURAS = [
     (r"\bart\.\s*", "artigo "),

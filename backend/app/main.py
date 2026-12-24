@@ -450,7 +450,7 @@ async def leitura_ler(data: _LerIn, user: User = Depends(_exigir_login)):
     except RuntimeError:
         raise HTTPException(503, "Leitura em áudio indisponível agora. Tente novamente em instantes.")
     return Response(content=audio, media_type=media,
-                    headers={"Cache-Control": "public, max-age=86400"})
+                    headers={"Cache-Control": "private, no-store"})  # S-155 (L14): audio de texto do usuario
 
 OWNER = "local-dev"  # acervo base compartilhado (catálogo opcional)
 
@@ -775,12 +775,27 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
-    return user
+    return _usuario_out(user)  # S-155 (L15): concurso na resposta
 
 @app.get("/auth/eu", response_model=UsuarioOut)
 def eu(user: User = Depends(usuario_atual)):
     _limitar_uso(user, "auth_eu")  # S-051: 1x por carga da pagina
     return _usuario_out(user)
+
+def _data_prova_valida(valor) -> str:
+    # S-155 (L7): data preenchida precisa ser data real AAAA-MM-DD;
+    # vazia segue permitida (a definir). Legado ja gravado nao muda.
+    texto = str(valor or "").strip()
+    if not texto:
+        return ""
+    try:
+        if len(texto) != 10:
+            raise ValueError
+        datetime.strptime(texto, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(400, "Data da prova inválida. Use uma data real no formato AAAA-MM-DD.")
+    return texto
+
 
 @app.put("/auth/preferencias", response_model=UsuarioOut)
 def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -852,7 +867,7 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             "nome": str(c.get("nome") or "").strip()[:80],
             "cargo": str(c.get("cargo") or "").strip()[:80],
             "banca": str(c.get("banca") or "").strip()[:40],
-            "dataProva": str(c.get("dataProva") or "").strip()[:10],
+            "dataProva": _data_prova_valida(c.get("dataProva")),
             "materias": materias,
             "preset": preset,
             **({"horasDia": min(24.0, horas)} if horas > 0 else {}),
