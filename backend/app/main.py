@@ -644,6 +644,20 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
+def _supabase_base_e_chave():
+    """S-162: SUPABASE_URL/ANON_KEY do painel vem como humano cola:
+    sem https://, com aspas/espaco nas pontas ou sufixo /auth/v1.
+    Cru no httpx, isso levantava excecao (ou voltava 200 nao-JSON)
+    e token apenas invalido respondia 503 em vez de 401."""
+    base = (settings.supabase_url or "").strip().strip("\"'").strip()
+    base = base.rstrip("/")
+    if base.endswith("/auth/v1"):
+        base = base[: -len("/auth/v1")].rstrip("/")
+    if base and "://" not in base:
+        base = "https://" + base
+    chave = (settings.supabase_anon_key or "").strip().strip("\"'").strip()
+    return base, chave
+
 class _SupabaseGoogleIn(_BaseModel):
     # S-135: JWT real tem ~1-2 mil caracteres; sem teto, token
     # gigante ia inteiro no header da chamada externa ao Supabase.
@@ -667,7 +681,8 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     estranho pode ter cadastrado o e-mail alheio): pede a senha atual uma
     vez para vincular (409 "VINCULAR: ..."); com a senha certa, marca
     verificado e entra na MESMA conta."""
-    if not settings.supabase_url or not settings.supabase_anon_key:
+    _supabase_base, _supabase_chave = _supabase_base_e_chave()
+    if not _supabase_base or not _supabase_chave:
         raise HTTPException(501, "Login com Google ainda não ativado no servidor. Use e-mail e senha por enquanto.")
     # S-040: sem teto aqui, cada chamada (mesmo com token invalido)
     # forcava um GET externo ao Supabase e token valido repetido
@@ -678,13 +693,24 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     _limitar_uso_dono(f"ip:{_ip_real(request)}", "entrar_google")
     import httpx as _httpx
     try:
-        r = _httpx.get(settings.supabase_url.rstrip("/") + "/auth/v1/user",
-                       headers={"apikey": settings.supabase_anon_key,
+        r = _httpx.get(_supabase_base + "/auth/v1/user",
+                       headers={"apikey": _supabase_chave,
                                 "Authorization": f"Bearer {data.access_token}"}, timeout=15)
-    except Exception:
+    except Exception as _exc:
+        # So a classe da excecao no log (nunca token/chave): sem isso,
+        # URL/chave malformada no env vira 503 mudo impossivel de
+        # diagnosticar de fora. S-162.
+        logging.warning("Validacao Google falhou na chamada externa: %s",
+                        type(_exc).__name__)
         raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
-    if r.status_code != 200:
+    if r.status_code in (401, 403):
         raise HTTPException(401, "Login com Google inválido ou expirado. Tente de novo.")
+    if r.status_code != 200:
+        # S-162: 5xx/404 do Supabase e queda ou config errada do
+        # servidor, nao token invalido da pessoa.
+        logging.warning("Validacao Google: Supabase respondeu %s",
+                        r.status_code)
+        raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
     # S-157/L4: resposta fora do schema (json quebrado, info nao-dict)
     # e falha de validacao externa, igual a rede fora: 503 honesto,
     # nunca 500 generico. Campo fora do tipo conta como ausente.
