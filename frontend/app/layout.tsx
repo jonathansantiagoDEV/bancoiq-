@@ -3,7 +3,7 @@ import RegistrarOffline from "./components/RegistrarOffline";
 import FocoModais from "./components/FocoModais";
 import RevelaRolagem from "./components/RevelaRolagem";
 import TransicaoPaginas from "./components/TransicaoPaginas";
-export const metadata = { title: "Editalize — qualquer concurso, um dia de cada vez", description: "Editalize: monte seu edital e estude com questões comentadas, lei seca, revisões e simulados para qualquer concurso. Grátis no acesso atual, sem plano.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Editalize", statusBarStyle: "black-translucent" }, icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon", sizes: "512x512", type: "image/png" }], apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }] } };
+export const metadata = { title: "Editalize — qualquer concurso, um dia de cada vez", description: "Editalize: monte seu edital e estude com questões comentadas, lei seca, revisões e simulados para qualquer concurso. Grátis no acesso atual, sem plano.", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Editalize", statusBarStyle: "black-translucent" }, icons: { icon: [{ url: "/icon.svg?v=logo20261224", type: "image/svg+xml" }, { url: "/icon?v=logo20261224", sizes: "512x512", type: "image/png" }], apple: [{ url: "/apple-icon?v=logo20261224", sizes: "180x180", type: "image/png" }] } };
 export const viewport = { width: "device-width", initialScale: 1, themeColor: "#6d28d9" };
 // Aplica tema e menu lateral salvos ANTES da primeira pintura (sem flash):
 // preferência no aparelho (claro|escuro|automatico); automático segue o sistema.

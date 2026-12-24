@@ -6,8 +6,8 @@
 // - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v50";
-const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_APP = "bancoiq-app-v51";
+const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg?v=logo20261224"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
