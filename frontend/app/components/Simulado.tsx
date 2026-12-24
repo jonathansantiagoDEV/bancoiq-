@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import { rolarParaTopo } from "../lib/rolagem";
 import SeloOrigem from "./SeloOrigem";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
@@ -199,7 +200,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
       const r = await fetchComTimeout(url(`/simulados/${simulado.id}/entregar`),
         { method: "POST", headers: headers() });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.detail || "Não foi possível entregar o simulado.");
+      if (!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível entregar o simulado."));
       setSimulado(data); setVerErros(false); setIdx(0);
       loadHistorico(); onEntregueRef.current?.();
       rolarParaTopo({ top: 0 });
@@ -227,7 +228,7 @@ export default function Simulado({ api, authToken, onRevisarErros, onEntregue, o
         body: JSON.stringify({}),
       }, 60000);
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.detail || "Não foi possível montar o simulado.");
+      if (!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível montar o simulado."));
       setSimulado(data); setIdx(0); setVerErros(false); setPendentes({}); setCortadasSim({}); naoSalvasRef.current.clear();
       rolarParaTopo({ top: 0 });
     } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível montar o simulado."); }

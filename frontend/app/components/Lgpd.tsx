@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import { chaveLocalDaConta } from "../lib/estadoConta";
 import { apagarOfflineDoDono } from "../lib/offline";
 import { Download, ShieldCheck, Trash2 } from "lucide-react";
@@ -122,7 +123,7 @@ export default function PainelLgpd({
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
-        throw new Error(d.detail || "Não consegui gerar o arquivo agora.");
+        throw new Error(mensagemErro(d.detail, "Não consegui gerar o arquivo agora."));
       }
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
@@ -163,7 +164,7 @@ export default function PainelLgpd({
         }),
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.detail || "Não consegui excluir agora. Nada foi apagado.");
+      if (!r.ok) throw new Error(mensagemErro(d.detail, "Não consegui excluir agora. Nada foi apagado."));
       // Conta apagada no servidor: limpa a sessão e as chaves locais
       // DESTA conta neste aparelho (outras contas/visitante ficam).
       try {

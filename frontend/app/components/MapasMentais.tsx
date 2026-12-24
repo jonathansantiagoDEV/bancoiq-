@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import { Brain, CheckCircle2, Download, ExternalLink, FileImage, FileText, ImagePlus, Loader2, Minus, Plus, Search, Trash2, X } from "lucide-react";
 
 /* Biblioteca pessoal de mapas mentais (imagem ou PDF), separada do
@@ -151,7 +152,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
       data.append("disciplina", disciplina);
       const r = await fetch(comAluno(`${api}/mapas`), { method: "POST", headers: headers(), body: data });
       const result = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(result.detail || "Falha ao enviar o mapa. Tente de novo.");
+      if (!r.ok) throw new Error(mensagemErro(result.detail, "Falha ao enviar o mapa. Tente de novo."));
       setAviso({ tipo: result.duplicado ? "dup" : "ok", texto: result.message || "Mapa guardado." });
       setArquivo(null); setTitulo(""); setDisciplina("");
       if (inputRef.current) inputRef.current.value = "";
@@ -181,7 +182,7 @@ export default function MapasMentais({ api, authToken, logado, disciplinas, onEn
     try {
       const r = await fetch(comAluno(`${api}/mapas/${m.id}`), { method: "DELETE", headers: headers() });
       const result = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(result.detail || "Falha ao excluir.");
+      if (!r.ok) throw new Error(mensagemErro(result.detail, "Falha ao excluir."));
       if (urlsRef.current[m.id]) { URL.revokeObjectURL(urlsRef.current[m.id]); const n = { ...urlsRef.current }; delete n[m.id]; urlsRef.current = n; setUrls(n); }
       setConfirmarExcluir(null); if (aberto?.id === m.id) setAberto(null);
       setAviso({ tipo: "ok", texto: result.message || "Mapa excluído." });

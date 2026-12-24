@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
@@ -643,7 +644,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null;topic
           <button onClick={()=>estudar(d)} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-violet-200 px-3.5 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Estudar</button>
         </div>;})}</div>
       <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-600 transition-all" style={{width:`${ordemCiclo.length?feitosNaVolta/ordemCiclo.length*100:0}%`,minWidth:feitosNaVolta>0?6:0}}/></div>
-      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {p.disciplinasCockpit===null ? (p.topicosErro ? "tempo da volta indisponível sem conferir o banco" : "tempo da volta conferindo…") : `${(ordemCiclo.reduce((n,d)=>n+(pesoDe(d).minutos ?? 0),0)/60).toFixed(1).replace(".",",")}h por volta`} (bloco maior onde há mais questões/erros seus).</p>
+      <p className="mt-2 text-xs font-medium text-slate-600">{feitosNaVolta} de {ordemCiclo.length} {plural(ordemCiclo.length,"bloco","blocos")} nesta volta · {p.disciplinasCockpit===null ? (p.topicosErro ? "tempo da volta indisponível sem conferir o banco" : "tempo da volta conferindo…") : `${(ordemCiclo.reduce((n,d)=>n+(pesoDe(d).minutos ?? 0),0)/60).toFixed(1).replace(".",",")}h por volta (bloco maior onde há mais questões/erros seus)`}.</p>
     </div>}
 
     {formato==="semana" && <div className="grid items-start gap-4 xl:grid-cols-[1fr_340px]">
@@ -1372,7 +1373,7 @@ function Flashcards(p:Props){
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({articles:artigoIa.trim(),quantidade:qtdIa})});
       const j = await r.json().catch(()=>({}));
-      if(!r.ok) throw new Error(j.detail||"Não consegui gerar agora.");
+      if(!r.ok) throw new Error(mensagemErro(j.detail, "Não consegui gerar agora."));
       const qs = j.questions||j.questoes||[];
       if(!qs.length) throw new Error(j.aviso||"Nenhum card para esse artigo. Tente outro artigo.");
       const nomeLei = leisIa.find(([k])=>k===leiIa)?.[1]||"Lei seca";

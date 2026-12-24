@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, alternarMarcaAmarela, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
@@ -423,7 +424,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         r = await fetch(urlCall, initTeto);
       }
       let j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "Falha");
+      if (!r.ok) throw new Error(mensagemErro(j.detail, "Falha"));
       // cópia do servidor ainda com histórico: refresh automático, sem clique
       if (!path && j?.text && textoComHistorico(j.text)) {
         try {
@@ -691,7 +692,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir, novo }) });
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));
-        throw new Error(j.detail || "Falha ao gerar questões");
+        throw new Error(mensagemErro(j.detail, "Falha ao gerar questões"));
       }
       const leitor = r.body.getReader();
       const dec = new TextDecoder();
@@ -715,7 +716,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           }));
           if (!completar && recebidas.length === 1) { setQAtual(0); setRespostasGeradas({}); setMarcadasGeradas({}); setCortadasGeradas({}); setComentarioLiberado({}); }
         } else if (ev.tipo === "fim") fim = ev;
-        else if (ev.tipo === "erro") throw new Error(ev.detail || "Falha ao gerar questões");
+        else if (ev.tipo === "erro") throw new Error(mensagemErro(ev.detail, "Falha ao gerar questões"));
       };
       for (;;) {
         const { done, value } = await leitor.read();
@@ -778,7 +779,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         method: "POST", headers: { "Content-Type": "application/json", ...cabecalhoAuth() },
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: pedir }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.detail || "Falha ao enviar o pedido ao Spider");
+      if (!r.ok) throw new Error(mensagemErro(j.detail, "Falha ao enviar o pedido ao Spider"));
       const taskId = j.task_id;
       // polling ate pronto/erro (teto ~12 min; pedido fica guardado)
       for (let i = 0; i < 144; i++) {
@@ -786,7 +787,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         const rs = await fetch(`${api}/lei-seca/questoes/spider/${taskId}`,
           { headers: cabecalhoAuth() });
         const st = await rs.json().catch(() => ({}));
-        if (!rs.ok) throw new Error(st.detail || "Falha ao conferir o pedido");
+        if (!rs.ok) throw new Error(mensagemErro(st.detail, "Falha ao conferir o pedido"));
         if (st.estado === "pronto") {
           const questoes = (Array.isArray(st.questions) ? st.questions : [])
             .filter(questaoGeradaOk);
@@ -834,7 +835,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         body: JSON.stringify({ articles: selecaoGeracao, quantidade: qtdOverride ?? qtdGeradas, excluir_ids: excluir }) });
       const j = await r.json().catch(() => ({}));
       if (!vigente()) return;
-      if (!r.ok) throw new Error(j.detail || "Falha ao buscar no banco");
+      if (!r.ok) throw new Error(mensagemErro(j.detail, "Falha ao buscar no banco"));
       const questoesBanco: QuestaoGerada[] = (Array.isArray(j.questions) ? j.questions : [])
         .filter(questaoGeradaOk).map((q: any) => ({ ...q,
           explanation: typeof q.explanation === "string" ? q.explanation : "",

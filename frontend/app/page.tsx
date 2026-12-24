@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mensagemErro } from "./lib/erroApi";
 import { ArrowLeft, BookOpen, Clock3, FileUp, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import ErrorBoard from "./components/ErrorBoard";
@@ -1060,7 +1061,7 @@ export default function Home() {
    // tela/conta (principal preservada, sem fingir que salvou).
    if(authToken){
      const r=await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({concurso:limpo})});
-     if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.detail||"Não consegui salvar seu concurso agora."); }
+     if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(mensagemErro(j.detail, "Não consegui salvar seu concurso agora.")); }
    }
    onboardingAbertoRef.current = false;
    try{ localStorage.removeItem(`bancoiq_onboarding_depois_${donoOffline}`);
@@ -1507,7 +1508,7 @@ export default function Home() {
      try{
        const r = await fetch(`${API}/auth/supabase-google`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:sbToken})});
        const data = await r.json().catch(()=>({}));
-       if(!r.ok) throw new Error(data.detail || "Não foi possível entrar com o Google.");
+       if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível entrar com o Google."));
        depoisDeEntrar(data.token, data.usuario, false);
      }catch(e){ setAuthMode("entrar"); setAuthModal(true);
        const msg = e instanceof Error ? e.message : "Não foi possível entrar com o Google. Tente e-mail e senha.";
@@ -1524,7 +1525,7 @@ export default function Home() {
      const r = await fetch(`${API}/auth/supabase-google`,{method:"POST",headers:{"Content-Type":"application/json"},
        body:JSON.stringify({access_token:googleVinculo,senha_atual:authSenha})});
      const data = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(String(data.detail || "Não foi possível vincular. Confira a senha atual.").replace(/^VINCULAR:\s*/,""));
+     if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível vincular. Confira a senha atual.").replace(/^VINCULAR:\s*/,""));
      setGoogleVinculo("");
      depoisDeEntrar(data.token, data.usuario, false);
    }catch(e){ setAuthErro(e instanceof Error ? e.message : "Não foi possível vincular. Confira a senha atual."); }
@@ -1545,7 +1546,7 @@ export default function Home() {
        const r = await fetch(`${API}/auth/${authMode==="criar"?"registrar":"entrar"}`,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctrl.signal,
          body:JSON.stringify(authMode==="criar"?{email:authEmail,senha:authSenha,nome:authNome}:{email:authEmail,senha:authSenha})});
        const data = await r.json().catch(()=>({}));
-       if(!r.ok) throw new Error(data.detail || "Não foi possível continuar. Tente de novo.");
+       if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível continuar. Tente de novo."));
        return data;
      }finally{ window.clearTimeout(limite); }
    };
@@ -1639,13 +1640,16 @@ export default function Home() {
      localStorage.setItem("bancoiq_aluno", novo);
      localStorage.setItem("bancoiq_visitante","1");
    }catch{}
+   // Sem trocar o hash, o reload caia em #/inicio e a landing
+   // voltava (parecia que o clique nao fez nada) — ciclo 27.
+   try{ window.history.replaceState(null,"","#/hoje"); }catch{}
    window.location.reload();
  };
  const trazerProgresso = async () => {
    try{
      const r = await fetch(`${API}/auth/reivindicar`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({aluno:alunoId()})});
      const data = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(data.detail || "Não foi possível trazer o progresso.");
+     if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível trazer o progresso."));
      setClaimMsg(data.message || "Progresso trazido para a sua conta.");
    }catch(e){ setClaimMsg(e instanceof Error ? e.message : "Não foi possível trazer o progresso."); }
    setClaimCount(null); loadStats(); loadHistory();
@@ -1658,7 +1662,7 @@ export default function Home() {
    try{
      const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({nome:nomeConta.trim()})});
      const data = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(data.detail || "Não foi possível salvar o nome.");
+     if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível salvar o nome."));
      setUsuario(data);
      try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(data)); }catch{}
      setContaMsg("Nome atualizado.");
@@ -1673,7 +1677,7 @@ export default function Home() {
    try{
      const r = await fetch(`${API}/auth/preferencias`,{method:"PUT",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({foto})});
      const data = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(data.detail || "Não foi possível salvar a foto.");
+     if(!r.ok) throw new Error(mensagemErro(data.detail, "Não foi possível salvar a foto."));
      setUsuario(data);
      try{ localStorage.setItem("bancoiq_usuario", JSON.stringify(data)); }catch{}
      setContaMsg(foto ? "Foto de perfil atualizada." : "Foto removida.");
@@ -1721,7 +1725,7 @@ export default function Home() {
      if(nivel) params.set("nivel", nivel);
      params.set("aluno", alunoId()); if(presetAtual) params.set("preset",presetAtual); const r = await fetch(`${API}/offline/pacote?${params.toString()}`,{headers:authHeaders()});
      const dados = await r.json().catch(()=>({}));
-     if(!r.ok) throw new Error(dados.detail || "Não consegui baixar o pacote agora.");
+     if(!r.ok) throw new Error(mensagemErro(dados.detail, "Não consegui baixar o pacote agora."));
      if(!dados.questoes?.length) throw new Error("Nenhuma questão com gabarito neste filtro para baixar.");
      await salvarPacote({ dono:donoOffline, disciplina:dados.disciplina||"", nivel:dados.nivel||"",
        total:dados.total, tamanhoBytes:dados.tamanho_bytes, baixadoEm:dados.baixado_em, questoes:dados.questoes });
@@ -1774,7 +1778,7 @@ export default function Home() {
        }
        const r = await fetch(comAluno(`${API}/imports`),{method:"POST",body:data,headers:authHeaders()});
        const result = await r.json();
-       if(!r.ok) throw new Error(`${f.name}: ${result.detail || "Falha no envio"}`);
+       if(!r.ok) throw new Error(`${f.name}: ${mensagemErro(result.detail, "Falha no envio")}`);
        results.push({...result, sent_name:f.name});
        setLastImport(result);
      }
@@ -1797,7 +1801,7 @@ export default function Home() {
    try {
      const r = await fetch(comAluno(`${API}/imports/${id}/parse`),{method:"POST",headers:authHeaders()});
      const result = await r.json();
-     if(!r.ok) throw new Error(result.detail || "Falha ao reprocessar");
+     if(!r.ok) throw new Error(mensagemErro(result.detail, "Falha ao reprocessar"));
      setUploadMessage(result.message);
      await loadQuestions(); await loadSources();
    } catch(e) { setUploadMessage(errMsg(e)); }
@@ -1809,7 +1813,7 @@ export default function Home() {
    try {
      const r = await fetch(comAluno(`${API}/imports/${id}${kind==="noanswer"?"/sem-gabarito":""}`),{method:"DELETE",headers:authHeaders()});
      const result = await r.json();
-     if(!r.ok) throw new Error(result.detail || "Falha ao excluir");
+     if(!r.ok) throw new Error(mensagemErro(result.detail, "Falha ao excluir"));
      setUploadMessage(result.message);
      await loadQuestions(); await loadSources();
    } catch(e) { setUploadMessage(errMsg(e)); }
@@ -2466,7 +2470,7 @@ export default function Home() {
          <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{disciplinaDoDia || proximoBloco.disciplina}</div>
          <p className="mt-0.5 text-xs leading-5 text-slate-500">{concurso?.preset==="dpe-pb" && proximoBloco.cronograma
            ? proximoBloco.cronograma.data===isoLocal()
-             ? `${proximoBloco.cronograma.fase} · bloco de hoje do cronograma${proximoBloco.pendencia?` · pendência de ${proximoBloco.pendencia.data.slice(8)}/${proximoBloco.pendencia.data.slice(5,7)} abaixo, não é o bloco de hoje`:""}`
+             ? `${proximoBloco.cronograma.fase} · bloco de hoje do cronograma${proximoBloco.pendencia?` · pendência de ${proximoBloco.pendencia.data.slice(8)}/${proximoBloco.pendencia.data.slice(5,7)} abaixo`:""}`
              : `${proximoBloco.cronograma.fase} · próximo bloco do cronograma (hoje já respondido)${proximoBloco.pendencia?` · pendência de ${proximoBloco.pendencia.data.slice(8)}/${proximoBloco.pendencia.data.slice(5,7)} abaixo`:""}`
            : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Configure seu concurso para a matéria do dia sair do seu edital."}</p>
         </div>

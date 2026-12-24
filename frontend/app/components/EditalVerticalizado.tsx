@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { mensagemErro } from "../lib/erroApi";
 import { BookOpenCheck, FileUp, Layers, ListTree, Paperclip, Plus, Sparkles, Trash2 } from "lucide-react";
 import { blocosDoConcurso, materiasDoConcurso, type BlocoEdital, type Concurso } from "../lib/concurso";
 
@@ -44,7 +45,7 @@ export function ImportarEdital({ api, logado, concurso, authHeaders, onSalvar, o
       if (arquivo) dados.append("file", arquivo);
       const r = await fetch(`${api}/edital/mapear`, { method: "POST", body: dados, headers: authHeaders() });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.detail || "Não consegui mapear este edital agora.");
+      if (!r.ok) throw new Error(mensagemErro(j.detail, "Não consegui mapear este edital agora."));
       const blocos = (j.blocos || []).map((b: any) => ({
         nome: b.nome || "Edital",
         materias: (b.materias || []).map((m: any) => ({
