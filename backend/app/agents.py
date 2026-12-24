@@ -17,8 +17,9 @@ import time
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, inspect, text
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -38,6 +39,11 @@ ESCOPOS = {
     "spider": "tasks:read tasks:claim tasks:respond",
     "mengao": "tasks:create tasks:read tasks:audit",
 }
+
+# S-144: id de caminho com faixa (padrao S-137 do main.py): inteiro
+# acima do bigint ia direto a query e estourava no Postgres (500)
+# em vez do 404 amigavel. Gigante recusa 422 antes do handler.
+_IdPath = Annotated[int, Path(ge=1, le=9223372036854775807)]
 
 
 class AgentKey(Base):
@@ -172,8 +178,10 @@ def _ip_real(request: Request) -> str:
     # proxy); o começo da cadeia pode ser forjado pelo cliente. Só
     # request.client.host era o IP do proxy: um balde único para todo
     # mundo, que spam sem chave podia esgotar travando os agentes.
+    # S-143: so a cauda importa (ultimo item, do proxy); cadeia
+    # forjada gigante nao e dividida inteira.
     partes = [p.strip() for p in
-              request.headers.get("x-forwarded-for", "").split(",")
+              request.headers.get("x-forwarded-for", "")[-512:].split(",")
               if p.strip()]
     if partes:
         return partes[-1][:60]
@@ -270,7 +278,7 @@ router = APIRouter(prefix="/agents", tags=["agents"])
 
 @router.get("/health")
 def health(request: Request, db: Session = Depends(get_db),
-           x_agent_key: str | None = Header(default=None)):
+           x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     return {"ok": True, "agent": k.agent, "api": "agents-v1",
             "version": "v17.16f", "schema_version": SCHEMA_VERSION}
@@ -278,7 +286,7 @@ def health(request: Request, db: Session = Depends(get_db),
 
 @router.post("/tasks")
 async def criar(request: Request, db: Session = Depends(get_db),
-                x_agent_key: str | None = Header(default=None)):
+                x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:create")
     dados = await _payload(request)
@@ -321,9 +329,11 @@ async def criar(request: Request, db: Session = Depends(get_db),
 
 
 @router.get("/tasks")
-def listar(request: Request, status: str = "pending", since: int = 0,
+def listar(request: Request,
+           status: Annotated[str, Query(max_length=32)] = "pending",
+           since: Annotated[int, Query(ge=0, le=9223372036854775807)] = 0,
            db: Session = Depends(get_db),
-           x_agent_key: str | None = Header(default=None)):
+           x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:read")
     _expirar(db)
@@ -336,8 +346,8 @@ def listar(request: Request, status: str = "pending", since: int = 0,
 
 
 @router.get("/tasks/{task_id}")
-def detalhe(task_id: int, request: Request, db: Session = Depends(get_db),
-            x_agent_key: str | None = Header(default=None)):
+def detalhe(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
+            x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:read")
     _expirar(db)
@@ -355,8 +365,8 @@ def detalhe(task_id: int, request: Request, db: Session = Depends(get_db),
 
 
 @router.post("/tasks/{task_id}/claim")
-def claim(task_id: int, request: Request, db: Session = Depends(get_db),
-          x_agent_key: str | None = Header(default=None)):
+def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
+          x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:claim")
     _expirar(db)
@@ -381,8 +391,8 @@ def claim(task_id: int, request: Request, db: Session = Depends(get_db),
 
 
 @router.post("/tasks/{task_id}/heartbeat")
-def heartbeat(task_id: int, request: Request, db: Session = Depends(get_db),
-              x_agent_key: str | None = Header(default=None)):
+def heartbeat(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
+              x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:claim")
     _expirar(db)  # lease vencido não revive por heartbeat
@@ -397,8 +407,8 @@ def heartbeat(task_id: int, request: Request, db: Session = Depends(get_db),
 
 
 @router.post("/tasks/{task_id}/responses")
-async def responder(task_id: int, request: Request, db: Session = Depends(get_db),
-                    x_agent_key: str | None = Header(default=None)):
+async def responder(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
+                    x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:respond")
     dados = await _payload(request)
@@ -433,8 +443,8 @@ async def responder(task_id: int, request: Request, db: Session = Depends(get_db
 
 
 @router.post("/tasks/{task_id}/audit")
-async def auditar(task_id: int, request: Request, db: Session = Depends(get_db),
-                  x_agent_key: str | None = Header(default=None)):
+async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
+                  x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:audit")
     dados = await _payload(request)

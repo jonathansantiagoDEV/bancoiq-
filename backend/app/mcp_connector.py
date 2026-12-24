@@ -25,10 +25,11 @@ import time
 import unicodedata
 from collections import defaultdict, deque
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -39,6 +40,11 @@ from .services import banco as banco_svc
 from .services import lei_seca
 
 router = APIRouter(tags=["mcp"])
+
+# S-144: id de caminho com faixa (padrao S-137 do main.py): inteiro
+# acima do bigint ia direto a query e estourava no Postgres (500)
+# em vez do 404 amigavel. Gigante recusa 422 antes do handler.
+_IdPath = Annotated[int, Path(ge=1, le=9223372036854775807)]
 
 OWNER_BASE = "local-dev"
 MAX_CHAVES_ATIVAS = 5
@@ -137,8 +143,10 @@ def _ip(request: Request) -> str:
     # o IP real é o ÚLTIMO do X-Forwarded-For (acrescentado pelo
     # proxy); o começo da cadeia pode ser forjado pelo cliente e
     # zerava o balde do rate limit por IP / forjava a auditoria.
+    # S-143: so a cauda importa (ultimo item, do proxy); cadeia
+    # forjada gigante nao e dividida inteira.
     partes = [p.strip() for p in
-              request.headers.get("x-forwarded-for", "").split(",")
+              request.headers.get("x-forwarded-for", "")[-512:].split(",")
               if p.strip()]
     if partes:
         return partes[-1][:60]
@@ -153,7 +161,7 @@ def _rate_ip(request: Request):
         _limitar_chaves_hits_ip()
 
 
-def _usuario_sessao(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+def _usuario_sessao(authorization: str = Header("", max_length=512), db: Session = Depends(get_db)) -> User:
     cab = (authorization or "").strip()
     token = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
     user = auth_svc.usuario_do_token(db, token) if token else None
@@ -172,7 +180,9 @@ def _chave_out(k: McpKey) -> dict:
 
 
 class NovaChaveIn(BaseModel):
-    nome: str = "Minha IA"
+    # S-145: teto generoso (handler trunca em 80); sem ele nome
+    # gigante era stripado inteiro antes da truncagem.
+    nome: str = Field(default="Minha IA", max_length=1000)
 
 
 @router.get("/mcp/chaves")
@@ -209,7 +219,7 @@ def gerar_chave(data: NovaChaveIn, request: Request,
 
 
 @router.delete("/mcp/chaves/{chave_id}")
-def revogar_chave(chave_id: int, request: Request,
+def revogar_chave(chave_id: _IdPath, request: Request,
                   user: User = Depends(_usuario_sessao),
                   db: Session = Depends(get_db)):
     _rate_ip(request)  # S-059: revogar tambem tinha loop sem teto
@@ -229,6 +239,8 @@ def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
     cab = (request.headers.get("authorization") or "").strip()
     bruto = cab[7:].strip() if cab.lower().startswith("bearer ") else ""
     bruto = bruto or (request.headers.get("x-editalize-key") or "").strip()
+    if len(bruto) > 512:  # S-142: gigante recusa antes de regex/hash
+        raise HTTPException(401, "unauthorized")
     m = re.fullmatch(r"edt_([0-9a-f]{12})\.([A-Za-z0-9_\-]{20,})", bruto or "")
     if not m:
         raise HTTPException(401, "unauthorized")

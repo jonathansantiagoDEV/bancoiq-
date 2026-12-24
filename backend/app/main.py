@@ -1,10 +1,13 @@
 from pathlib import Path
+from typing import Annotated
 import hashlib
 import logging
 import os
 import shutil
 import tempfile
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query, Request, Header
+from fastapi.exceptions import RequestValidationError
+from fastapi import Path as _FPath  # Path ja e o do pathlib
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
@@ -14,7 +17,16 @@ from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado, EstadoConta
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn, detalhe_validacao_seguro
+
+# S-137: id de caminho fora do bigint estoura na query do Postgres
+# (500) em vez do 404 amigavel — mesma classe do S-134. Faixa
+# generosa: id real e positivo e cabe folgado no bigint.
+_IdPath = Annotated[int, _FPath(ge=1, le=9223372036854775807)]
+# S-146: chave de caminho em texto (prova_id, key da Lei seca)
+# sem teto era varrida inteira no catalogo e na query; a real e
+# slug curto. Teto generoso: gigante recusa 422, 404 segue igual.
+_ChavePath = Annotated[str, _FPath(max_length=128)]
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -158,6 +170,14 @@ app = FastAPI(
     redoc_url="/redoc" if _DOCS else None,
     openapi_url="/openapi.json" if _DOCS else None,
 )
+
+# S-153: 422 sem ecoar o input (NaN/Infinity no eco quebrava a
+# serializacao do proprio erro e virava 500).
+@app.exception_handler(RequestValidationError)
+async def _validacao_segura(request, exc):
+    return JSONResponse(
+        {"detail": detalhe_validacao_seguro(exc.errors())},
+        status_code=422)
 
 # API de agentes spider x mengão (v17.16e): tabelas novas aditivas,
 # chave só como hash; sem AGENT_KEY_* no ambiente responde 401.
@@ -337,10 +357,13 @@ def health():
 # ------------------------------------------------- leitura em áudio
 # Narrador neutro gerado no servidor (voz neural pt-BR), igual em
 # qualquer aparelho. Opcional: só sintetiza quando o aluno pede.
-from pydantic import BaseModel as _BaseModel
+from pydantic import BaseModel as _BaseModel, Field as _Field
 
 class _LerIn(_BaseModel):
-    texto: str
+    # S-135: o servico de voz roda regex no texto inteiro e so
+    # depois corta em 6000 caracteres; teto generoso evita varrer
+    # texto gigante a cada pedido.
+    texto: str = _Field(max_length=20000)
 
 # P0.2: recurso pago/limitado (áudio, IA, download de lei) só com login e
 # com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
@@ -384,7 +407,9 @@ def _limitar_chaves_uso() -> None:
     for chave in ordenadas[:len(_uso_recente) - alvo]:
         del _uso_recente[chave]
 
-def _exigir_login(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+# S-141: Authorization com teto generoso (512) nos 6 pontos do main.py;
+# token real tem dezenas de caracteres, gigante recusa 422 antes do hash.
+def _exigir_login(authorization: str = Header("", max_length=512), db: Session = Depends(get_db)) -> User:
     h = (authorization or "").strip()
     token = h[7:].strip() if h.lower().startswith("bearer ") else ""
     user = auth_svc.usuario_do_token(db, token) if token else None
@@ -466,7 +491,7 @@ def _eh_admin(db: Session, dono: str) -> bool:
     primeiro = db.query(func.min(User.id)).scalar()
     return primeiro is not None and uid == primeiro
 
-def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(""),
+def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header("", max_length=512),
              db: Session = Depends(get_db)) -> str:
     """Dono do progresso: logado (Bearer válido) = a conta, em qualquer
     dispositivo; visitante = id aleatório do aparelho em ?aluno=.
@@ -544,7 +569,7 @@ def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
     return h[7:].strip() if h.lower().startswith("bearer ") else ""
 
-def usuario_atual(authorization: str = Header(""), db: Session = Depends(get_db)) -> User:
+def usuario_atual(authorization: str = Header("", max_length=512), db: Session = Depends(get_db)) -> User:
     user = auth_svc.usuario_do_token(db, _token_do_header(authorization))
     if not user:
         raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
@@ -577,10 +602,12 @@ def _ip_real(request: Request) -> str:
     # Atrás do proxy do Render, o IP real é o ÚLTIMO do X-Forwarded-For
     # (acrescentado pelo proxy); o começo da cadeia pode ser forjado pelo
     # cliente. Sem o header (local), vale o IP direto da conexão. P1.6.
-    xff = request.headers.get("x-forwarded-for", "")
+    # S-143: so a cauda importa (ultimo item, do proxy); cadeia
+    # forjada gigante nao e dividida inteira nem vira chave gigante.
+    xff = request.headers.get("x-forwarded-for", "")[-512:]
     partes = [p.strip() for p in xff.split(",") if p.strip()]
     if partes:
-        return partes[-1]
+        return partes[-1][:60]
     return request.client.host if request.client else "?"
 
 
@@ -599,10 +626,12 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
 class _SupabaseGoogleIn(_BaseModel):
-    access_token: str
+    # S-135: JWT real tem ~1-2 mil caracteres; sem teto, token
+    # gigante ia inteiro no header da chamada externa ao Supabase.
+    access_token: str = _Field(max_length=8192)
     # Só no vínculo (conta com senha e e-mail ainda não verificado): a senha
     # atual prova que a conta local é da mesma pessoa do Google. P0.1.
-    senha_atual: str = ""
+    senha_atual: str = _Field(default="", max_length=10240)  # S-152: 10x SENHA_MAX
 
 @app.post("/auth/supabase-google", response_model=AuthOut)
 def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Session = Depends(get_db)):
@@ -680,7 +709,7 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
 @app.post("/auth/sair")
-def sair(request: Request, authorization: str = Header(""), db: Session = Depends(get_db)):
+def sair(request: Request, authorization: str = Header("", max_length=512), db: Session = Depends(get_db)):
     # S-050: loop sem token repetia delete+commit sem teto; cota
     # pelo IP real (sair legitimo e raro, 600/h nao aperta NAT).
     _limitar_uso_dono(f"ip:{_ip_real(request)}", "sair")
@@ -838,7 +867,7 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
     return _usuario_out(user)
 
 @app.post("/edital/mapear")
-async def edital_mapear(texto: str = Form(""), file: UploadFile | None = File(None),
+async def edital_mapear(texto: str = Form("", max_length=1_000_000), file: UploadFile | None = File(None),  # S-140
                         user: User = Depends(usuario_atual)):
     """Mapeia o edital da conta (colar ou anexar) e devolve PRÉVIA
     verticalizada para revisão. Não salva nada: salvar é a confirmação
@@ -1552,12 +1581,12 @@ def _backfill_hashes(db: Session, dono: str = OWNER) -> None:
 
 @app.post("/imports", response_model=ImportOut)
 async def import_file(request: Request, file: UploadFile = File(...),
-                      banca: str = Form(""), ano: str = Form(""),
-                      orgao: str = Form(""), cargo: str = Form(""),
-                      nivel: str = Form(""), fonte: str = Form(""),
+                      banca: str = Form("", max_length=500), ano: str = Form("", max_length=32),
+                      orgao: str = Form("", max_length=1000), cargo: str = Form("", max_length=1000),
+                      nivel: str = Form("", max_length=100), fonte: str = Form("", max_length=100),  # S-140
                       prova_oficial: bool = Form(False),
                       aluno: str = Query("", max_length=64),
-                      authorization: str = Header(""),
+                      authorization: str = Header("", max_length=512),
                       db: Session = Depends(get_db)):
     dono = aluno_id(aluno, authorization, db)
     # Metadados de prova opcionais (Fase 1): etiquetam todas as questões do
@@ -1808,7 +1837,7 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
 
 
 @app.post("/provas/catalogo/{prova_id}/importar", response_model=ImportOut)
-async def importar_prova_catalogo(prova_id: str, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+async def importar_prova_catalogo(prova_id: _ChavePath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     prova = catalogo.buscar_prova(prova_id)
     if not prova:
         raise HTTPException(404, "Prova não encontrada no catálogo. Atualize a lista e tente de novo.")
@@ -1873,7 +1902,7 @@ def _arquivo_gerenciavel(db: Session, file_id: int, dono: str) -> SourceFile:
     return f
 
 @app.delete("/imports/{file_id}")
-def delete_import(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def delete_import(file_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Exclui o arquivo do seu banco junto com todas as questões dele."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_apagar")  # S-050, 404 nao queima
@@ -1898,7 +1927,7 @@ def delete_import(file_id: int, request: Request, aluno: str = Depends(aluno_id)
 
 
 @app.delete("/imports/{file_id}/sem-gabarito")
-def delete_unanswered(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def delete_unanswered(file_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
@@ -1911,7 +1940,7 @@ def delete_unanswered(file_id: int, request: Request, aluno: str = Depends(aluno
     return {"deleted_questions": n, "message": f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."}
 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
-async def reparse(file_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+async def reparse(file_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     f = _arquivo_gerenciavel(db, file_id, aluno)
     permitir_ia = aluno.startswith("user:")  # P0.2: IA só logado
     if permitir_ia:
@@ -1926,7 +1955,7 @@ async def reparse(file_id: int, request: Request, aluno: str = Depends(aluno_id)
     return _import_out(f, parsed)
 
 @app.get("/imports/{file_id}/preview")
-def preview(file_id: int, request: Request, start: int = 0, chars: int = 3000, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def preview(file_id: _IdPath, request: Request, start: int = Query(0, ge=0, le=2147483646), chars: int = Query(3000, ge=0, le=20000), aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # S-049: conferir dono so pelo id (antes carregava a linha
     # inteira, extracted_text incluido); teto apos achar, 404
     # nao queima cota.
@@ -1988,8 +2017,8 @@ def _mapa_out(m: MapaMental, duplicado: bool = False, message: str = "") -> Mapa
 
 
 @app.post("/mapas", response_model=MapaOut)
-async def enviar_mapa(request: Request, file: UploadFile = File(...), titulo: str = Form(""),
-                      disciplina: str = Form(""),
+async def enviar_mapa(request: Request, file: UploadFile = File(...), titulo: str = Form("", max_length=1000),
+                      disciplina: str = Form("", max_length=500),  # S-140
                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # Fluxo com teto durante a leitura (antes: até 15 MB inteiros na RAM
     # antes de conferir o limite). Os bytes finais vão para o Supabase,
@@ -2048,17 +2077,36 @@ def listar_mapas(request: Request, aluno: str = Depends(aluno_id), db: Session =
     return [_mapa_out(m) for m in mapas]
 
 
+def _content_disposition(nome_original) -> str:
+    # S-138 (L2): nome com emoji/fora do latin-1 estourava a
+    # codificacao do cabecalho (500) com o arquivo integro no
+    # banco. filename ASCII de reserva + filename* UTF-8
+    # (RFC 5987) preservando o nome real.
+    import unicodedata
+    from urllib.parse import quote
+    nome = "".join(c for c in (nome_original or "mapa")
+                   if c not in '"\\/\r\n')[:120].strip() or "mapa"
+    sem_acento = unicodedata.normalize("NFKD", nome)
+    reserva = "".join(c for c in sem_acento
+                      if ord(c) < 128 and c not in '"\\/;').strip()
+    if reserva in ("", "."):
+        reserva = "mapa"
+    elif reserva.startswith("."):
+        reserva = "mapa" + reserva
+    return (f'inline; filename="{reserva}"; '
+            f"filename*=UTF-8''{quote(nome, safe='')}")
+
+
 @app.get("/mapas/{mapa_id}/arquivo")
-def arquivo_mapa(mapa_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def arquivo_mapa(mapa_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # S-049: ate 15 MB em fluxo por chamada, sem teto; teto apos
     # achar o mapa, 404 nao queima cota.
     mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
     if not mapa:
         raise HTTPException(404, "Mapa não encontrado no seu acervo.")
     _limitar_uso_dono(_dono_cota(request, aluno), "mapa_arquivo")
-    nome_seguro = "".join(c for c in (mapa.nome_original or "mapa") if c not in '"\\/\r\n')[:120] or "mapa"
     headers = {
-        "Content-Disposition": f'inline; filename="{nome_seguro}"',
+        "Content-Disposition": _content_disposition(mapa.nome_original),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
     }
@@ -2088,7 +2136,7 @@ def arquivo_mapa(mapa_id: int, request: Request, aluno: str = Depends(aluno_id),
 
 
 @app.delete("/mapas/{mapa_id}")
-def excluir_mapa(mapa_id: int, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def excluir_mapa(mapa_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     mapa = db.query(MapaMental).filter_by(id=mapa_id, owner_id=aluno).first()
     if not mapa:
         raise HTTPException(404, "Mapa não encontrado no seu acervo.")
@@ -2107,24 +2155,32 @@ _TIPOS_ANOTACAO = {"destaque", "sublinhado", "tachado", "ondulado",
                    "nota", "caixa", "balao", "desenho", "area"}
 
 class _DestaqueIn(_BaseModel):
-    client_id: str
-    grupo: str = ""
-    scope: str
-    rotulo: str = ""
+    # S-139: tetos generosos acima das truncagens do sync
+    # (client_id/grupo 80, scope 160, rotulo 200, texto 4000,
+    # contextos 80, nota 2000); dados 200000 preserva a recusa
+    # do handler acima de 80000 sem truncar o desenho.
+    client_id: str = _Field(max_length=500)
+    grupo: str = _Field(default="", max_length=500)
+    scope: str = _Field(max_length=1000)
+    rotulo: str = _Field(default="", max_length=1000)
     inicio: int = 0
     fim: int = 0
-    cor: str = "amarelo"
-    texto: str = ""
-    contexto_antes: str = ""
-    contexto_depois: str = ""
-    nota: str = ""
-    tipo: str = "destaque"  # barra "Comentários"; antigo sem tipo = destaque
-    dados: str = ""  # JSON livre (geometria); teto validado no sync
-    atualizado_em: str = ""  # ISO do aparelho; o mais novo vence
+    cor: str = _Field(default="amarelo", max_length=64)
+    texto: str = _Field(default="", max_length=20000)
+    contexto_antes: str = _Field(default="", max_length=1000)
+    contexto_depois: str = _Field(default="", max_length=1000)
+    nota: str = _Field(default="", max_length=10000)
+    # barra "Comentários"; antigo sem tipo = destaque
+    tipo: str = _Field(default="destaque", max_length=64)
+    dados: str = _Field(default="", max_length=200000)  # JSON livre (geometria)
+    atualizado_em: str = _Field(default="", max_length=64)  # ISO; o mais novo vence
 
 class _DestaquesSyncIn(_BaseModel):
-    itens: list[_DestaqueIn] = []
-    removidos: list[str] = []
+    # S-147: teto de 10x o limite do handler (413 acima de 2000,
+    # preservado); sem ele lista gigante era parseada inteira.
+    itens: list[_DestaqueIn] = _Field(default=[], max_length=20000)
+    removidos: list[Annotated[str, _Field(max_length=500)]] = _Field(
+        default=[], max_length=20000)
 
 def _destaque_out(d: DestaqueTexto) -> dict:
     return {"client_id": d.client_id, "grupo": d.grupo or d.client_id, "scope": d.scope,
@@ -2176,8 +2232,12 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
         scope = (item.scope or "").strip()[:160]
         texto = (item.texto or "")[:4000]
         dados = item.dados or ""
+        # S-136: inicio/fim sao Integer (int4) no banco; posicao acima
+        # do teto estourava no commit e derrubava o lote inteiro.
+        # Pula so o item invalido, como os demais, sem 422 no sync todo.
         if (not client_id or not scope or not texto or item.fim <= item.inicio
-                or item.inicio < 0 or len(dados) > 80000):
+                or item.inicio < 0 or item.fim > 2147483647
+                or len(dados) > 80000):
             continue  # dados gigante não entra truncado (corromperia o desenho)
         if client_id in vistos:
             continue  # duplicado no mesmo lote nao duplica linha (S-023)
@@ -2240,7 +2300,8 @@ def revisao_hoje(request: Request, preset: str = Query("", max_length=20),
 
 
 @app.get("/stats/assuntos")
-def stats_assuntos(request: Request, fonte: str = Query(""), nivel: str = Query(""),
+def stats_assuntos(request: Request, fonte: str = Query("", max_length=40),
+                   nivel: str = Query("", max_length=20),
                    preset: str = Query("", max_length=20),
                    aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Desempenho por disciplina e assunto, mais fracos primeiro (assuntos
@@ -2315,9 +2376,11 @@ def cockpit_topico(request: Request, disciplina: str = Query(..., max_length=120
 
 
 class _NotaTopicoIn(_BaseModel):
-    disciplina: str
-    topico: str
-    texto: str = ""
+    # S-139: handler trunca disciplina 120/topico 160; tetos
+    # generosos evitam varrer texto gigante a cada pedido.
+    disciplina: str = _Field(max_length=500)
+    topico: str = _Field(max_length=500)
+    texto: str = _Field(default="", max_length=20000)
 
 
 @app.put("/cockpit/nota")
@@ -2334,10 +2397,11 @@ def cockpit_nota(data: _NotaTopicoIn, request: Request,
 
 
 class _ItemGrifoIn(_BaseModel):
-    ref: str
-    titulo: str = ""
-    disciplina: str = ""
-    topico: str = ""
+    # S-139: idem _NotaTopicoIn (tetos generosos, uso real curto).
+    ref: str = _Field(max_length=2000)
+    titulo: str = _Field(default="", max_length=1000)
+    disciplina: str = _Field(default="", max_length=500)
+    topico: str = _Field(default="", max_length=500)
 
 
 @app.post("/revisao/itens")
@@ -2356,7 +2420,7 @@ def criar_item_revisao(data: _ItemGrifoIn, request: Request,
 
 
 @app.post("/revisao/itens/{item_id}/concluir")
-def concluir_item_revisao(item_id: int, request: Request, aluno: str = Depends(aluno_id),
+def concluir_item_revisao(item_id: _IdPath, request: Request, aluno: str = Depends(aluno_id),
                           db: Session = Depends(get_db)):
     if not db.query(ItemRevisao.id).filter_by(id=item_id, owner_id=aluno).scalar():
         raise HTTPException(404, "Item de revisão não encontrado.")
@@ -2416,7 +2480,7 @@ def iniciar_sessao_estudo(data: SessaoEstudoIniciarIn, request: Request,
     return {**sessoes_svc.sessao_out(sessao), "retomada": retomada}
 
 @app.post("/sessoes-estudo/{sessao_id}/encerrar")
-def encerrar_sessao_estudo(sessao_id: int, data: SessaoEstudoEncerrarIn,
+def encerrar_sessao_estudo(sessao_id: _IdPath, data: SessaoEstudoEncerrarIn,
                            request: Request,
                            aluno: str = Depends(aluno_id),
                            db: Session = Depends(get_db)):
@@ -2512,7 +2576,7 @@ def simulados_historico(request: Request, aluno: str = Depends(aluno_id), db: Se
 
 
 @app.get("/simulados/{simulado_id}")
-def obter_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
+def obter_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depends(aluno_id),
                    db: Session = Depends(get_db)):
     simulado = _simulado_do_dono(db, simulado_id, aluno)
     # S-049: detalhe completo; teto apos achar, 404 nao queima
@@ -2525,7 +2589,7 @@ def obter_simulado(simulado_id: int, request: Request, aluno: str = Depends(alun
 
 
 @app.put("/simulados/{simulado_id}/questoes/{ordem}")
-def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
+def responder_simulado(simulado_id: _IdPath, ordem: Annotated[int, _FPath(ge=1, le=2147483647)], data: SimuladoRespostaIn,
                        request: Request,
                        aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Salva (ou troca/desmarca) a resposta e a marcação de revisar.
@@ -2557,7 +2621,7 @@ def responder_simulado(simulado_id: int, ordem: int, data: SimuladoRespostaIn,
 
 
 @app.post("/simulados/{simulado_id}/entregar")
-def entregar_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
+def entregar_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depends(aluno_id),
                       db: Session = Depends(get_db)):
     """Entrega e corrige. Repetir a entrega devolve o mesmo resultado,
     sem duplicar tentativas. Prazo já zerado = tempo esgotado."""
@@ -2574,7 +2638,7 @@ def entregar_simulado(simulado_id: int, request: Request, aluno: str = Depends(a
 
 
 @app.post("/simulados/{simulado_id}/abandonar")
-def abandonar_simulado(simulado_id: int, request: Request, aluno: str = Depends(aluno_id),
+def abandonar_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depends(aluno_id),
                        db: Session = Depends(get_db)):
     """Abandona sem registrar tentativa (a tela confirma antes)."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
@@ -2670,12 +2734,18 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     notebooks.sort(key=lambda n: -n.open_questions)
     return ErrorsOut(topics=topic_out, notebooks=notebooks)
 
-def filtros_prova(disciplina: str = Query(""), assunto: str = Query(""),
-                  banca: str = Query(""), ano: str = Query(""),
-                  orgao: str = Query(""), cargo: str = Query(""),
-                  nivel: str = Query(""), fonte: str = Query(""),
-                  subject: str = Query(""), topic: str = Query(""),
-                  exam_board: str = Query(""), year: str = Query("")) -> dict:
+def filtros_prova(disciplina: str = Query("", max_length=120),
+                  assunto: str = Query("", max_length=160),
+                  banca: str = Query("", max_length=120),
+                  ano: str = Query("", max_length=4),
+                  orgao: str = Query("", max_length=160),
+                  cargo: str = Query("", max_length=160),
+                  nivel: str = Query("", max_length=20),
+                  fonte: str = Query("", max_length=40),
+                  subject: str = Query("", max_length=120),
+                  topic: str = Query("", max_length=160),
+                  exam_board: str = Query("", max_length=120),
+                  year: str = Query("", max_length=4)) -> dict:
     """Filtros de prova (Fase 1). Aceita nomes em português e os aliases em
     inglês do modelo. nivel=medio|superior; fonte=oficial_fcc|inedita|
     material_john. Sem filtro nenhum, o comportamento é o de antes."""
@@ -2758,10 +2828,10 @@ def questions_facetas(request: Request, filtros: dict = Depends(filtros_prova), 
 def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
                      tamanho: int = Query(20, ge=0, le=5000),
                      embaralhar: bool = Query(True),
-                     modo: str = Query("all"),
+                     modo: str = Query("all", max_length=10),
                      preset: str = Query("", max_length=20),
                      aluno: str = Query("", max_length=64),
-                     authorization: str = Header(""),
+                     authorization: str = Header("", max_length=512),
                      db: Session = Depends(get_db)):
     """Monta uma sessão já filtrada (provas anteriores): só traz questões do
     filtro. tamanho=0 = todas. modo=all|erros|nao (só-erros/só-não-respondidas
@@ -2896,7 +2966,7 @@ def acervo_problemas(request: Request, aluno: str = Depends(aluno_id), db: Sessi
 
 
 @app.post("/acervo/problemas/{question_id}/gabarito")
-def marcar_gabarito(question_id: int, data: GabaritoIn, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def marcar_gabarito(question_id: _IdPath, data: GabaritoIn, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     """Curadoria com 1 clique: o John marca a alternativa correta de uma questão
     que veio sem gabarito. Se era só isso que faltava, ela entra no acervo na hora."""
     letra = (data.letra or "").strip().upper()
@@ -3130,7 +3200,7 @@ def legal_catalog(request: Request, db: Session = Depends(get_db)):
     return out
 
 @app.get("/lei-seca/{key}")
-def legal_text(key: str, request: Request, db: Session = Depends(get_db)):
+def legal_text(key: _ChavePath, request: Request, db: Session = Depends(get_db)):
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
@@ -3162,7 +3232,7 @@ def legal_text(key: str, request: Request, db: Session = Depends(get_db)):
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": warning}
 
 @app.post("/lei-seca/{key}/refresh")
-def legal_refresh(key: str, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):
+def legal_refresh(key: _ChavePath, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):
     # P0.2: baixar a lei de novo força download no servidor e muda o texto
     # compartilhado — só o dono do acervo (mesma regra do PUT /lei-seca).
     if not _eh_admin(db, f"user:{user.id}"):
@@ -3253,7 +3323,7 @@ def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
 
 
 @app.post("/lei-seca/{key}/questoes")
-async def legal_generate_questions(key: str, data: GerarQuestoesIn,
+async def legal_generate_questions(key: _ChavePath, data: GerarQuestoesIn,
                                    user: User = Depends(_exigir_login),
                                    db: Session = Depends(get_db)):
     """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
@@ -3274,7 +3344,7 @@ async def legal_generate_questions(key: str, data: GerarQuestoesIn,
 
 
 @app.post("/lei-seca/{key}/questoes/banco")
-def legal_bank_questions(key: str, data: GerarQuestoesIn, request: Request):
+def legal_bank_questions(key: _ChavePath, data: GerarQuestoesIn, request: Request):
     """Banco do Spider: questões pré-geradas e etiquetadas por artigo.
     Instantâneo, sem IA. Só entrega questão do artigo/trecho selecionado;
     se faltar, avisa quantas faltam para completar por IA."""
@@ -3292,7 +3362,7 @@ def legal_bank_questions(key: str, data: GerarQuestoesIn, request: Request):
         raise HTTPException(400, str(exc))
 
 @app.post("/lei-seca/{key}/questoes/stream")
-def legal_generate_questions_stream(key: str, data: GerarQuestoesIn,
+def legal_generate_questions_stream(key: _ChavePath, data: GerarQuestoesIn,
                                     user: User = Depends(_exigir_login),
                                     db: Session = Depends(get_db)):
     """Mesma geração, em streaming NDJSON: cada questão chega assim que
@@ -3454,7 +3524,7 @@ def _spider_pedido_out(db: Session, tarefa) -> dict:
 
 
 @app.post("/lei-seca/{key}/questoes/spider", status_code=201)
-def legal_spider_pedir(key: str, data: GerarQuestoesIn,
+def legal_spider_pedir(key: _ChavePath, data: GerarQuestoesIn,
                        user: User = Depends(_exigir_login),
                        db: Session = Depends(get_db)):
     """Enfileira geração Spider dos artigos selecionados (só admin)."""
@@ -3512,7 +3582,7 @@ def legal_spider_pedir(key: str, data: GerarQuestoesIn,
 
 
 @app.get("/lei-seca/questoes/spider/{task_id}")
-def legal_spider_status(task_id: int,
+def legal_spider_status(task_id: _IdPath,
                         user: User = Depends(_exigir_login),
                         db: Session = Depends(get_db)):
     """Estado honesto do pedido Spider (só quem pediu lê)."""
@@ -3532,7 +3602,7 @@ def legal_spider_status(task_id: int,
 
 
 @app.put("/lei-seca/{key}")
-def legal_set_source(key: str, data: LegalSource, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+def legal_set_source(key: _ChavePath, data: LegalSource, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     if not _eh_admin(db, aluno):
         raise HTTPException(403, "O texto oficial da lei é compartilhado e só pode ser alterado pelo dono do acervo.")
     entry = lei_seca.find_entry(key)

@@ -25,7 +25,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -73,7 +73,7 @@ _CAMPOS_JSON = {"concurso_json", "valor_json", "estado_json", "datas",
                 "composicao"}
 
 
-def _usuario_atual(authorization: str = Header(""),
+def _usuario_atual(authorization: str = Header("", max_length=512),
                    db: Session = Depends(get_db)) -> User:
     # Mesmo critério do main.usuario_atual, sem importar o main
     # (evita import circular: o main é quem inclui este router).
@@ -264,17 +264,24 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
 
 
 class ExcluirContaIn(BaseModel):
-    confirmacao: str = ""   # precisa ser exatamente "EXCLUIR"
-    senha: str = ""         # senha atual da conta
-    email: str = ""         # alternativa só p/ conta Google verificada
+    # S-145: tetos generosos (confirmacao real e "EXCLUIR", email
+    # idem schemas de auth S-132); sem eles texto gigante era
+    # stripado/normalizado inteiro antes da comparacao. S-152: senha
+    # com teto generoso de 10240 (10x o SENHA_MAX 1024), preservando
+    # a recusa de conferir_senha no intermediario.
+    confirmacao: str = Field(default="", max_length=32)
+    senha: str = Field(default="", max_length=10240)  # senha atual
+    email: str = Field(default="", max_length=320)
 
 
 def _ip_real(request: Request) -> str:
     # Mesmo critério do login (P1.6): último item do X-Forwarded-For.
-    xff = request.headers.get("x-forwarded-for", "")
+    # S-143: so a cauda importa (ultimo item, do proxy); cadeia
+    # forjada gigante nao e dividida inteira nem vira chave gigante.
+    xff = request.headers.get("x-forwarded-for", "")[-512:]
     partes = [p.strip() for p in xff.split(",") if p.strip()]
     if partes:
-        return partes[-1]
+        return partes[-1][:60]
     return request.client.host if request.client else "?"
 
 

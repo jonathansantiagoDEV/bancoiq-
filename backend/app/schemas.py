@@ -1,5 +1,43 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional
+import math
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated, Optional
+
+def _recusar_se_absurdo(valor, teto: int, mensagem: str):
+    # Estimativa iterativa com saida cedo, sem montar a string
+    # serializada: cada no custa base + texto das strings/chaves.
+    total = 0
+    pilha = [valor]
+    while pilha:
+        no = pilha.pop()
+        total += 4
+        # S-153: NaN/Infinity nao sao JSON valido; gravados com
+        # json.dumps voltavam crus na leitura e o JSON.parse do
+        # navegador recusava o corpo inteiro (sync quebrada).
+        if isinstance(no, float) and not math.isfinite(no):
+            raise ValueError(mensagem)
+        if isinstance(no, str):
+            total += len(no)
+        elif isinstance(no, dict):
+            for chave, item in no.items():
+                if isinstance(chave, str):
+                    total += len(chave)
+                pilha.append(item)
+        elif isinstance(no, (list, tuple)):
+            pilha.extend(no)
+        if total > teto:
+            raise ValueError(mensagem)
+    return valor
+
+def detalhe_validacao_seguro(erros):
+    # S-153: o erro de validacao padrao ecoa o input recebido; com
+    # NaN/Infinity dentro, serializar esse eco quebra e o 422 vira
+    # 500. So loc/msg/type voltam (o front nao usa o eco).
+    return [{"loc": list(e.get("loc") or ()),
+             "msg": str(e.get("msg") or "Valor inválido."),
+             "type": str(e.get("type") or "value_error")}
+            for e in erros]
+
 
 class QuestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -28,17 +66,28 @@ class QuestionOut(BaseModel):
     fonte: str = ""  # oficial_fcc | inedita | material_john | ""
 
 class AttemptIn(BaseModel):
-    question_id: int
-    selected_option: Optional[str] = None
-    elapsed_seconds: int = 0
+    # S-134: faixa do id (positivo, dentro do bigint do Postgres);
+    # sem ela inteiro gigante ia direto a query e estourava a
+    # comparacao (500) em vez da recusa amigavel de questao ausente.
+    question_id: int = Field(ge=1, le=9223372036854775807)
+    # S-130: tetos generosos (uso real: letra A-E, client_id ate 64
+    # pela regex do servico, respondido_em ISO); sem eles texto
+    # gigante era ecoado na resposta e usado como chave de ordenacao.
+    selected_option: Optional[str] = Field(default=None, max_length=8)
+    # S-148: faixa generosa (servico corta em 0..86400); sem ela
+    # inteiro absurdo era parseado inteiro antes desse corte.
+    elapsed_seconds: int = Field(default=0, ge=-864000, le=864000)
     timed_out: bool = False
     # Modo offline: id gerado no aparelho (idempotência) e o instante em
     # que a resposta foi dada sem internet.
-    client_id: Optional[str] = None
-    respondido_em: Optional[str] = None
+    client_id: Optional[str] = Field(default=None, max_length=64)
+    respondido_em: Optional[str] = Field(default=None, max_length=40)
 
 class SincronizarIn(BaseModel):
-    respostas: list[AttemptIn] = []
+    # S-130: 10x o lote legitimo (MAX_RESPOSTAS_LOTE=500 no servico,
+    # cujo 413 amigavel segue valendo de 501 a 5000); sem teto a
+    # lista gigante era parseada inteira antes dessa recusa.
+    respostas: list[AttemptIn] = Field(default=[], max_length=5000)
 
 class ImportOut(BaseModel):
     id: int
@@ -65,7 +114,9 @@ class ImportOut(BaseModel):
     fonte: str = ""
 
 class GabaritoIn(BaseModel):
-    letra: str
+    # S-131: handler so aceita uma letra A-E; teto generoso evita
+    # parsear/normalizar texto gigante a cada pedido.
+    letra: str = Field(max_length=8)
 
 class SourceOut(BaseModel):
     id: int
@@ -132,25 +183,39 @@ class ErrorsOut(BaseModel):
     notebooks: list[Notebook]
 
 class LegalSource(BaseModel):
-    url: Optional[str] = None
+    # S-133: url com teto generoso (allowlist de host segue no
+    # handler); content sem teto de proposito (texto oficial
+    # inteiro, rota so admin).
+    url: Optional[str] = Field(default=None, max_length=2048)
     content: Optional[str] = None
 
 class GerarQuestoesIn(BaseModel):
-    articles: str = ""
-    quantidade: int = 10
+    # S-127: tetos generosos (selecao real cabe folgada); sem eles a
+    # rota publica do banco varria selecao/lista gigante a cada pedido.
+    articles: str = Field(default="", max_length=4000)
+    # S-148: faixa generosa (servicos recusam fora de 1..20 com
+    # mensagem amigavel, preservada de 21 a 200).
+    quantidade: int = Field(default=10, ge=-200, le=200)
     novo: bool = False  # True = ignorar cache e gerar questões novas
-    excluir_ids: list[str] = []  # banco do Spider: não repetir as já vistas
+    # banco do Spider: não repetir as já vistas
+    excluir_ids: list[Annotated[str, Field(max_length=64)]] = Field(
+        default=[], max_length=2000)
 
 class RegistrarIn(BaseModel):
-    email: str = ""
-    senha: str = ""
-    nome: Optional[str] = None
+    # S-132: tetos generosos (email_valido ja recusa >254, nome e
+    # truncado em 80 e termos_versao e ignorado no cadastro). S-152:
+    # senha com teto generoso de 10240 (10x o SENHA_MAX 1024); o
+    # intermediario preserva a recusa amigavel do handler e o absurdo
+    # nao e parseado inteiro antes dela.
+    email: str = Field(default="", max_length=320)
+    senha: str = Field(default="", max_length=10240)
+    nome: Optional[str] = Field(default=None, max_length=1000)
     aceitou_termos: bool = False
-    termos_versao: Optional[str] = None
+    termos_versao: Optional[str] = Field(default=None, max_length=32)
 
 class EntrarIn(BaseModel):
-    email: str = ""
-    senha: str = ""
+    email: str = Field(default="", max_length=320)  # S-132
+    senha: str = Field(default="", max_length=10240)  # S-152: 10x SENHA_MAX
 
 class UsuarioOut(BaseModel):
     id: int
@@ -169,35 +234,89 @@ class AuthOut(BaseModel):
     expira_em: str
 
 class ReivindicarIn(BaseModel):
-    aluno: str = ""  # id local do aparelho (sem o prefixo 'aluno:')
+    # S-133: handler ja exige regex 8-64; teto evita regex em gigante.
+    aluno: str = Field(default="", max_length=64)  # id local (sem 'aluno:')
 
 class CronogramaIn(BaseModel):
-    datas: list[str] = []
+    # S-129: teto generoso (uso real: dezenas de datas "AAAA-MM-DD");
+    # sem ele lista gigante era varrida/ordenada a cada PUT /cronograma.
+    datas: list[Annotated[str, Field(max_length=10)]] = Field(
+        default=[], max_length=1000)
 
 class CronometroIn(BaseModel):
-    estado: Optional[dict] = None  # None = encerrado (túmulo, não ressuscita)
-    atualizadoEm: int = 0
+    # S-149: teto generoso de chaves (uso real: poucas; handler recusa
+    # serializado >20000 com 400 amigavel, preservado no intermediario).
+    estado: Optional[dict] = Field(default=None, max_length=200)  # None = encerrado (túmulo, não ressuscita)
+    # S-148: ms ate 9999-12-31 (handler corta em agora+5min);
+    # absurdo recusa 422 em vez de ser convertido inteiro.
+    atualizadoEm: int = Field(default=0, ge=-253402300799999,
+                              le=253402300799999)
+
+    @field_validator("estado")
+    @classmethod
+    def _estado_sem_absurdo(cls, valor):
+        # S-151: teto de 10x o limite do handler (400 acima de 20000
+        # serializado, preservado no intermediario); sem ele estado
+        # absurdo era serializado inteiro no handler antes da recusa.
+        if valor is None:
+            return valor
+        return _recusar_se_absurdo(
+            valor, 200_000, "Estado do cronômetro inválido.")
 
 class EstadoItemIn(BaseModel):
     valor: object = None
-    atualizadoEm: int = 0
+    atualizadoEm: int = Field(default=0, ge=-253402300799999,
+                              le=253402300799999)  # S-148: idem acima
+
+    @field_validator("valor")
+    @classmethod
+    def _valor_sem_absurdo(cls, valor):
+        # S-150: teto generoso de 10x o limite do handler (400 acima
+        # de 400 mil serializado, preservado no intermediario); sem
+        # ele valor absurdo era serializado inteiro no handler antes
+        # da recusa.
+        return _recusar_se_absurdo(
+            valor, 4_000_000, "Item grande demais para sincronizar.")
 
 class EstadoIn(BaseModel):
-    itens: dict[str, EstadoItemIn] = {}
+    # S-147: teto de 10x o limite do handler (400 acima de 80,
+    # preservado); sem ele dicionario gigante era parseado inteiro.
+    # S-150: chave real tem ate 88 caracteres ("bancoiq_" + 80);
+    # teto de 10x, chave invalida curta segue ignorada no handler.
+    itens: dict[Annotated[str, Field(max_length=880)],
+                EstadoItemIn] = Field(default={}, max_length=800)
 
 class PreferenciasIn(BaseModel):
-    tema: Optional[str] = None
-    nome: Optional[str] = None
-    foto: Optional[str] = None  # data URL JPEG/PNG pequena; "" remove
-    concurso: Optional[dict] = None  # concurso configurável da conta
+    # S-133: tetos generosos (tema em lista, nome truncado em 80,
+    # foto recusada >400 mil com mensagem amigavel no handler --
+    # teto de 500 mil preserva essa mensagem).
+    tema: Optional[str] = Field(default=None, max_length=32)
+    nome: Optional[str] = Field(default=None, max_length=1000)
+    foto: Optional[str] = Field(default=None, max_length=500_000)  # data URL; "" remove
+    # S-149: idem CronometroIn.estado (handler le ~8 chaves e trunca).
+    concurso: Optional[dict] = Field(default=None, max_length=100)  # concurso configurável da conta
+
+    @field_validator("concurso")
+    @classmethod
+    def _concurso_sem_absurdo(cls, valor):
+        # S-151: interior livre era varrido inteiro (materias/blocos/
+        # topicos item a item) antes das truncagens do handler; teto
+        # acima de qualquer corpo legitimo (2 MB), so absurdo recusa.
+        if valor is None:
+            return valor
+        return _recusar_se_absurdo(
+            valor, 4_000_000, "Concurso grande demais.")
 
 class SimuladoIn(BaseModel):
     # Só para teste interno (cronômetro/entrega automática); a tela nunca
     # envia — o padrão é 3h do edital e valores acima disso são cortados.
-    duracao_segundos: Optional[int] = None
+    # S-148: faixa generosa (servico corta em 5..10800).
+    duracao_segundos: Optional[int] = Field(default=None, ge=-108000,
+                                            le=108000)
 
 class SimuladoRespostaIn(BaseModel):
-    resposta: Optional[str] = None  # A-E, ou null para desmarcar (voltar ao branco)
+    # S-131: idem GabaritoIn (uma letra A-E ou null).
+    resposta: Optional[str] = Field(default=None, max_length=8)  # A-E, ou null para desmarcar (voltar ao branco)
     marcada_revisar: Optional[bool] = None
 
 class MapaOut(BaseModel):
@@ -212,24 +331,31 @@ class MapaOut(BaseModel):
     message: str = ""
 
 class RecuperarSenhaIn(BaseModel):
-    email: str = ""
+    email: str = Field(default="", max_length=320)  # S-132
 
 class RedefinirSenhaIn(BaseModel):
-    token: str = ""
-    nova_senha: str = ""
+    # S-132: token real tem 64 caracteres (token_urlsafe(48)); sem
+    # teto, texto gigante era hasheado e consultado no banco.
+    token: str = Field(default="", max_length=256)
+    nova_senha: str = Field(default="", max_length=10240)  # S-152
 
 class AceitarTermosIn(BaseModel):
-    versao: Optional[str] = None
+    # S-131: versao enviada e ignorada no aceite (grava a do servidor).
+    versao: Optional[str] = Field(default=None, max_length=32)
 
 class SessaoEstudoIniciarIn(BaseModel):
-    client_id: Optional[str] = None  # id do aparelho: iniciar idempotente
-    tipo: str = "cronometro"
-    disciplina: str = ""
-    topico: str = ""
-    meta_segundos: Optional[int] = None
-    iniciado_em: Optional[str] = None  # ISO com fuso; sem fuso é ignorado
+    # S-133: tetos generosos acima das truncagens do servico.
+    client_id: Optional[str] = Field(default=None, max_length=128)  # idempotente
+    tipo: str = Field(default="cronometro", max_length=32)
+    disciplina: str = Field(default="", max_length=500)
+    topico: str = Field(default="", max_length=500)
+    # S-148: faixa generosa (servico corta em 0..43200).
+    meta_segundos: Optional[int] = Field(default=None, ge=-432000,
+                                         le=432000)
+    iniciado_em: Optional[str] = Field(default=None, max_length=64)  # ISO c/ fuso
 
 class SessaoEstudoEncerrarIn(BaseModel):
-    pausas_segundos: int = 0
-    encerrado_em: Optional[str] = None  # ISO com fuso; sem fuso é ignorado
+    # S-148: faixa generosa (servico corta em 0..duracao bruta).
+    pausas_segundos: int = Field(default=0, ge=-432000, le=432000)
+    encerrado_em: Optional[str] = Field(default=None, max_length=64)  # ISO c/ fuso
     abandonada: bool = False
