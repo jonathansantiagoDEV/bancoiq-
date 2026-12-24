@@ -603,7 +603,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
     </div>;
   }
   return <div className="space-y-4">
-    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias<0?"A data prevista da prova já passou":p.dias===0?"Prova prevista para hoje":p.dias===1?"Falta 1 dia para a prova prevista":`Faltam ${p.dias} dias para a prova prevista`}.</b> (previsão, sem confirmação oficial da banca) </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (empurrado)":""}</>:""}.</p></div>
+    <div><h2 className={titulo}>Planejamento</h2><p className={sub}>{p.concurso?.dataProva?<><b>{p.dias<0?"A data prevista da prova já passou":p.dias===0?"Prova prevista para hoje":p.dias===1?"Falta 1 dia para a prova prevista":`Faltam ${p.dias} dias para a prova prevista`}.</b> (previsão, sem confirmação oficial da banca) </>:"Configure a data da prova para ver a contagem. "}Hoje é <b>{dataCompleta(isoLocal())}</b>{_vigente?<> · cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b>{_vigente.data!==isoLocal()?" (próximo bloco)":""}</>:""}.</p></div>
     <div className="grid gap-3 min-[900px]:grid-cols-3" role="group" aria-label="Formato do planejamento">{formatos.map(([id,nome,pro,contra])=>
       <button key={id} type="button" aria-pressed={formato===id} onClick={()=>setFormato(id)}
         className={`!flex !flex-col !items-stretch !justify-start rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 ${formato===id?"border-violet-700 bg-violet-700 text-white":"border-slate-300 bg-white hover:border-violet-400 hover:bg-violet-50"}`}>
@@ -618,7 +618,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null}){
         <p className="mt-0.5 text-xs text-slate-500">Concluir avança a fila.</p></div>
         <button onClick={()=>{setFeitos([]);setFeitosNomes([]);}} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-violet-600 underline">Reiniciar a volta</button></div>
       <p className="mt-3 rounded-xl bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-slate-700">
-        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (empurrado)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""}.
+        Hoje, <b>{dataCompleta(isoLocal())}</b>, na grade: <b>{disciplinaHoje}</b>{_vigente&&_vigente.data!==isoLocal()?<>, do cronograma de 76 dias iniciado em 14/12: dia {numeroDiaCronograma(_vigente.data)}, <b>{dataCompleta(_vigente.data)}</b> (próximo bloco)</>:_vigente?<>, dia {numeroDiaCronograma(_vigente.data)} do cronograma de 76 dias iniciado em 14/12</>:""}.
         {ehDpe ? <> Próximo bloco principal de <b>75 min</b>, dentro das suas 3h (30 Português + 75 principal + 60 manutenção + 15 erros).</>
           : <> Grade montada só das matérias cadastradas nesta conta{p.concurso?.horasDia?<> · meta de <b>{String(p.concurso.horasDia).replace(".",",")}h por dia</b></>:" · sem meta de horas definida"}.</>}
         O ciclo gira a partir dela — grade, ciclo e tela Hoje apontam para a mesma matéria.</p>

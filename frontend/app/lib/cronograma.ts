@@ -933,24 +933,28 @@ export type RegistroNaoEstudou={data:string;registradoEm:number;voltaApos:string
  *  outro dia, não some). Null se não há bloco livre depois. */
 export function voltaAposNaoEstudou(dataDia:string,concluidos:string[]=[],naoEstudou:string[]=[]):string|null{
  const respondidos=new Set([...concluidos,...naoEstudou]);
- return CRONOGRAMA.find(r=>r.data!==dataDia&&!respondidos.has(r.data))?.data ?? null;
+ // Volta depois do próximo bloco AINDA POR VIR (nunca ancorado num
+ // dia passado pendente, que já tem a própria fila um por vez).
+ return CRONOGRAMA.find(r=>r.data>dataDia&&!respondidos.has(r.data))?.data
+   ?? CRONOGRAMA.find(r=>r.data!==dataDia&&!respondidos.has(r.data))?.data ?? null;
 }
-/** Dia vigente: responder no Hoje sempre passa pro próximo bloco
- *  (ordem do Jon 2026-12-23): "Sim" conclui e entra na evolução
- *  (concluidos); "Não" NÃO conclui nem entra na evolução, avança —
- *  e o bloco pulado VOLTA em outro dia, depois do próximo bloco,
- *  um por vez, sem dobrar a carga e sem duplicar (09:31). Antes o
- *  "Não" deixava o mesmo dia vigente por dias escondendo Sim/Não
- *  (S-053) e depois o pulado sumia da fila (S-057).
- *  Sem resposta, o dia passado continua vigente (pergunta, não pula
- *  sozinho nem dobra a carga). */
-export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
+/** Pendência do cronograma: dia passado sem resposta, ou matéria
+ *  pulada que já voltou (depois do próximo bloco, outro dia, uma
+ *  por vez — regra do Jon 2026-12-23 09:31). Ela NÃO é o bloco
+ *  de hoje: aparece em cartão próprio rotulado, com Sim/Não.
+ *  Antes ela substituía o Hoje (S-128: 21/12 Direito
+ *  Administrativo II aparecia como bloco de 23/12, escondendo
+ *  Adm. Pública aplicada/LAI, em que Administrativo é só
+ *  manutenção). */
+export function pendenciaCronograma(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
  const feitos=new Set(concluidos);
  const pulados=new Set(naoEstudou.filter(d=>!feitos.has(d)));
  const semResposta=CRONOGRAMA.filter(r=>!feitos.has(r.data)&&!pulados.has(r.data));
+ const passada=semResposta.find(r=>r.data<hoje);
+ if(passada) return passada;
  const porData=new Map<string,RegistroNaoEstudou>();
  const fonte=registros.length?registros:[...pulados].map(data=>({data,registradoEm:0,voltaApos:null}));
- for(const r of fonte) if(pulados.has(r.data)) porData.set(r.data,r);
+ for(const r of fonte) if(pulados.has(r.data)&&r.data<hoje) porData.set(r.data,r);
  const retornos=[...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
  for(const r of retornos){
   const idx=CRONOGRAMA.findIndex(x=>x.data===r.data);
@@ -958,12 +962,23 @@ export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:str
   const bloqueador=voltaApos?semResposta.find(x=>x.data<=voltaApos):undefined;
   const registradoDia=r.registradoEm?isoLocal(new Date(r.registradoEm)):null;
   const outroDia=!registradoDia||hoje>registradoDia;
-  if(bloqueador&&(bloqueador.data<=hoje||!outroDia)) return bloqueador;
   if(!bloqueador&&outroDia&&idx>=0) return CRONOGRAMA[idx];
-  if(bloqueador) return bloqueador;
  }
- return semResposta.find(r=>r.data<=hoje) || semResposta[0]
-   || (retornos[0]?CRONOGRAMA.find(r=>r.data===retornos[0].data)??null:null);
+ return null;
+}
+/** Dia vigente = bloco do CALENDÁRIO de hoje (ou o próximo, se
+ *  hoje já foi respondido Sim/Não — responder sempre avança, sem
+ *  dobrar). Pendência passada nunca rouba o Hoje (S-128); ela
+ *  vive em pendenciaCronograma, rotulada. "Sim" conclui e entra
+ *  na evolução; "Não" não conclui nem entra, e a matéria volta
+ *  outro dia como pendência. */
+export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
+ const feitos=new Set(concluidos);
+ const pulados=new Set(naoEstudou.filter(d=>!feitos.has(d)));
+ const semResposta=CRONOGRAMA.filter(r=>!feitos.has(r.data)&&!pulados.has(r.data));
+ return semResposta.find(r=>r.data>=hoje)
+   || pendenciaCronograma(hoje,concluidos,naoEstudou,registros)
+   || semResposta[0] || null;
 }
 /** Registros "Não estudei" (parciais com naoEstudou), na ordem em
  *  que foram pulados: avançam o bloco sem contar como concluídos/

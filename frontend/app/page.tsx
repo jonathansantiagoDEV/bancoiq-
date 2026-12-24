@@ -22,7 +22,7 @@ import Landing from "./components/Landing";
 import { ImportarEdital, TelaEditalVerticalizado } from "./components/EditalVerticalizado";
 import PainelLgpd, { LinksLegais } from "./components/Lgpd";
 import TourGuiado from "./components/TourGuiado";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, voltaAposNaoEstudou, marcarDiaCronograma, diasAnterioresPendentes, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
+import { CRONOGRAMA, diaVigente, pendenciaCronograma, concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, voltaAposNaoEstudou, marcarDiaCronograma, diasAnterioresPendentes, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta, lerPrefDono, gravarPrefDono } from "./lib/estadoConta";
 import { CONCURSO_DPE, concursoValido, materiasEditalDpe, materiasDoConcurso, gradeSemanaConta, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
@@ -198,7 +198,8 @@ const statusAmigavel = (st?:string) => ({done:"importado",completed:"importado",
 // de outro concurso (era a GRADE_PADRAO DPE vazando p/ todo mundo).
 const DIAS_SEMANA = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"];
 type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?: import("./lib/cronograma").DiaCronograma;
-  atrasados:number; hojeCronograma?: import("./lib/cronograma").DiaCronograma; retornado?:boolean };
+  atrasados:number; hojeCronograma?: import("./lib/cronograma").DiaCronograma; retornado?:boolean;
+  pendencia?: import("./lib/cronograma").DiaCronograma|null };
 function lerProximoBloco(dono:string, concurso?:Concurso|null):ProximoBloco{
   const hoje = isoLocal();
   const indice = (new Date().getDay()+6)%7;
@@ -208,12 +209,15 @@ function lerProximoBloco(dono:string, concurso?:Concurso|null):ProximoBloco{
   if(concurso?.preset==="dpe-pb"){
     const concluidos = concluidosCronograma(dono);
     const naoEstudou = naoEstudouCronograma(dono);
-    const dia = diaVigente(hoje, concluidos, naoEstudou, registrosNaoEstudouCronograma(dono));
+    const registros = registrosNaoEstudouCronograma(dono);
+    const dia = diaVigente(hoje, concluidos, naoEstudou, registros);
+    const pendencia = pendenciaCronograma(hoje, concluidos, naoEstudou, registros);
     const hojeCronograma = CRONOGRAMA.find(r=>r.data===hoje);
     if(dia) return { disciplina: dia.disciplinaPrincipal || dia.principal.split(" — ")[0],
-      dia: dia.data===hoje ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (empurrado)`,
+      dia: dia.data===hoje ? DIAS_SEMANA[indice] : `${dia.dia} ${dia.data.slice(8)}/${dia.data.slice(5,7)} (próximo)`,
       indice, cronograma: dia, atrasados: diasAnterioresPendentes(hoje, concluidos, naoEstudou).length,
-      hojeCronograma, retornado: naoEstudou.includes(dia.data) && !concluidos.includes(dia.data) } as ProximoBloco;
+      hojeCronograma, pendencia,
+      retornado: !!pendencia && naoEstudou.includes(pendencia.data) && !concluidos.includes(pendencia.data) } as ProximoBloco;
     return { disciplina:"", dia:DIAS_SEMANA[indice], indice, atrasados:0, hojeCronograma };
   }
   const grade = gradeSemanaConta(concurso ?? null);
@@ -2462,8 +2466,8 @@ export default function Home() {
          <div className="mt-0.5 break-words text-lg font-extrabold leading-snug text-slate-900">{disciplinaDoDia || proximoBloco.disciplina}</div>
          <p className="mt-0.5 text-xs leading-5 text-slate-500">{concurso?.preset==="dpe-pb" && proximoBloco.cronograma
            ? proximoBloco.cronograma.data===isoLocal()
-             ? proximoBloco.cronograma.fase
-             : `${proximoBloco.cronograma.fase} · empurrado para hoje`
+             ? `${proximoBloco.cronograma.fase} · bloco de hoje do cronograma${proximoBloco.pendencia?` · pendência de ${proximoBloco.pendencia.data.slice(8)}/${proximoBloco.pendencia.data.slice(5,7)} abaixo, não é o bloco de hoje`:""}`
+             : `${proximoBloco.cronograma.fase} · próximo bloco do cronograma (hoje já respondido)${proximoBloco.pendencia?` · pendência de ${proximoBloco.pendencia.data.slice(8)}/${proximoBloco.pendencia.data.slice(5,7)} abaixo`:""}`
            : concurso ? `Matéria de hoje do seu concurso (${rotuloConcurso(concurso)}), girando as disciplinas do edital.` : "Configure seu concurso para a matéria do dia sair do seu edital."}</p>
         </div>
         <div className="flex gap-4 text-center sm:gap-5" role="group" aria-label="Tempo de estudo registrado">
@@ -2486,29 +2490,26 @@ export default function Home() {
          <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
          <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Cronômetro</b> é só a sessão encerrada neste aparelho. <b>Tempo em questões</b> (cartão abaixo) vem das questões/sessões registradas — são fontes diferentes, <b>não somam</b>. <b>Blocos do dia</b> é o cronograma; <b>Fila do dia</b> é o plano de revisões e pontos fracos dentro da sua meta. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
-       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && proximoBloco.cronograma.data < isoLocal() && (()=>{ const cron=proximoBloco.cronograma!;
-         const atrasado = cron.data < isoLocal();
+       {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && [proximoBloco.pendencia, proximoBloco.cronograma.data===isoLocal()?proximoBloco.cronograma:null].filter(Boolean).map((cron:any)=>{ const atrasado = cron.data < isoLocal();
          const disciplinaHoje = proximoBloco.hojeCronograma
            ? (proximoBloco.hojeCronograma.disciplinaPrincipal || proximoBloco.hojeCronograma.principal.split(" — ")[0]) : "";
-         return <div className={`mt-3 rounded-xl border p-3 ${atrasado?"border-amber-300 bg-amber-50":"border-slate-200 bg-slate-50"}`}>
-          <p className="text-sm leading-6 text-slate-700">{proximoBloco.retornado
-            ? <>Matéria que você pulou voltou pra fila, sem ter entrado na evolução. Você estudou este dia?</>
-            : atrasado
-            ? <>Este dia ficou para trás{proximoBloco.atrasados>1?` (${proximoBloco.atrasados} dias pendentes)`:""}. Você estudou este dia?</>
-            : <>Você estudou hoje?</>}</p>
+         return <div key={cron.data} className={`mt-3 rounded-xl border p-3 ${atrasado?"border-amber-300 bg-amber-50":"border-slate-200 bg-slate-50"}`}>
+          <p className="text-sm leading-6 text-slate-700">{atrasado
+            ? <><b>Pendência do cronograma — {cron.dia} {cron.data.slice(8)}/{cron.data.slice(5,7)} · {cron.principal.split(" — ")[0]}.</b> {proximoBloco.retornado?"Matéria que você pulou voltou pra fila, sem ter entrado na evolução. ":"Este dia ficou para trás e não é o bloco de hoje. "}{proximoBloco.atrasados>1?`(${proximoBloco.atrasados} dias pendentes, um por vez.) `:""}Você estudou este dia?</>
+            : <>Você estudou hoje? <b>{cron.principal.split(" — ")[0]}</b></>}</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-           <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado na sua evolução: dia ${numeroDiaCronograma(cron.data)} concluído. Já passei para o próximo bloco, sem dobrar a carga.`);}}
+           <button onClick={()=>{zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado na sua evolução: dia ${numeroDiaCronograma(cron.data)} concluído${atrasado?", sem mexer no bloco de hoje":" e já passei para o próximo bloco"}, sem dobrar a carga.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"><CheckCircle2 size={16}/> Sim</button>
-           <button onClick={()=>{registrarNaoEstudou(cron.data); setDesfazerNao(cron.data); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado: não estudou. Não entrou na sua evolução, já passei para o próximo bloco e esta matéria volta em outro dia, depois dele, sem dobrar a carga. Se foi clique acidental, use Desfazer.`);}}
+           <button onClick={()=>{registrarNaoEstudou(cron.data); setDesfazerNao(cron.data); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Registrado: não estudou. Não entrou na sua evolução${atrasado?" e o bloco de hoje segue o do cronograma":"; já passei para o próximo bloco"} e esta matéria volta em outro dia como pendência, sem dobrar a carga. Se foi clique acidental, use Desfazer.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">Não</button>
-           <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo. Já passei para o próximo bloco.`);}}
+           <button onClick={()=>{const reg=registrarParcial(cron.data); zerarParaDiaNovo(); sincronizarCronograma(marcarDiaCronograma(donoOffline,cron.data,true)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dia ${numeroDiaCronograma(cron.data)} registrado como PARCIAL (${reg?`${reg.blocosFeitos.length} bloco(s) feito(s), ${reg.minutosRegistrados} min registrados`:"sem blocos/tempo registrados"}), sem fingir completo${atrasado?", sem mexer no bloco de hoje":". Já passei para o próximo bloco"}.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Estudei parcialmente</button>
            {proximoBloco.atrasados>1 && <button onClick={()=>{diasAnterioresPendentes(isoLocal(),concluidosCronograma(donoOffline),naoEstudouCronograma(donoOffline)).forEach(d=>registrarNaoEstudou(d.data)); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg(`Dias atrasados registrados como não estudados, sem entrar na evolução. Eles voltam na fila, um por vez, sem dobrar a carga. Você está no bloco de hoje${disciplinaHoje?` · ${disciplinaHoje}`:""}.`);}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Pular atrasados sem contar evolução</button>}
            {desfazerNao && <button onClick={()=>{removerNaoEstudou(desfazerNao); setDesfazerNao(null); setProximoBloco(lerProximoBloco(donoOffline, concurso)); setSessaoMsg("Registro desfeito. O bloco voltou, do jeito que estava.");}}
              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-blue-700 bg-white px-4 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-50"><RotateCcw size={16}/> Desfazer — foi clique acidental</button>}
           </div>
-         </div>; })()}
+         </div>; })}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <><h3 className="mt-4 text-sm font-extrabold text-slate-900">Blocos do dia</h3>
        <div className="mt-2 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">
         <div className="col-span-2 rounded-xl border border-slate-200/80 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>

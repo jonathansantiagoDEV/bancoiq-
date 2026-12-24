@@ -17,5 +17,5 @@ assert.doesNotMatch(lei, /não entra no acervo nem no seu progresso oficial/);
 assert.match(lei, /salva no seu banco marcada como gerada/);
 assert.match(lei, /fora da estatística de oficiais/);
 // Cache novo força atualização
-assert.match(sw, /bancoiq-app-v47/);
+assert.match(sw, /bancoiq-app-v49/);
 console.log("S-126 OK");
