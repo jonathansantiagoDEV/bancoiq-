@@ -655,6 +655,13 @@ def _supabase_base_e_chave():
         base = base[: -len("/auth/v1")].rstrip("/")
     if base and "://" not in base:
         base = "https://" + base
+    elif base:
+        # Env real 2026-12-24: "ttps://..." (perdeu o h ao colar).
+        # Scheme que nao e http/https nao serve para o httpx:
+        # repara para https mantendo o host como esta.
+        _scheme, _resto = base.split("://", 1)
+        if _scheme.lower() not in ("http", "https"):
+            base = "https://" + _resto
     chave = (settings.supabase_anon_key or "").strip().strip("\"'").strip()
     return base, chave
 

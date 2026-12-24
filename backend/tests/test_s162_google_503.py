@@ -19,9 +19,10 @@ _tmp = tempfile.mkdtemp(prefix="bancoiq-s162-")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/teste.db"
 os.environ["SEED_ACERVO"] = "false"
 os.environ["BANCOIQ_BOOT_SYNC"] = "1"
-# Env do jeito que um humano cola no painel: sem scheme, com aspas,
+# Env real achado no bundle 2026-12-24: "ttps://..." sem o h,
+# com aspas,
 # espaco e sufixo /auth/v1; chave com espaco/quebra nas pontas.
-os.environ["SUPABASE_URL"] = ' "fake.supabase.co/auth/v1/" '
+os.environ["SUPABASE_URL"] = ' "ttps://fake.supabase.co/auth/v1/" '
 os.environ["SUPABASE_ANON_KEY"] = " chave-falsa-de-teste\n"
 
 import httpx  # noqa: E402
