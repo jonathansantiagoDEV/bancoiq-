@@ -790,12 +790,22 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      desenho ficava escondido na barra Comentarios. */
   const [instrumento, setInstrumento] = useState<"marcador" | "desenho">("marcador");
   const [marcando, setMarcando] = useState<{ cor: string;
-    instrumento: "marcador" | "desenho" } | null>(null);
+    instrumento: "marcador" | "desenho" | "apagador" } | null>(null);
   const ativarMarcarNaLei = (cor: string) => {
     superficieAtiva = `${prefixo}superficie`;
     corAtiva = cor;
     definirFerramenta(instrumento);
     setMarcando({ cor, instrumento });
+    setAberto(false);
+  };
+  /* Borracha visivel no modo marcar (Jon 2026-12-24 10:59): a
+     ferramenta apagador existia so na BarraComentarios. Aqui ela
+     ativa direto, sem precisar escolher cor, e apaga o traco ao
+     arrastar sobre ele (destaque de texto so tocando nele). */
+  const ativarBorrachaNaLei = () => {
+    superficieAtiva = `${prefixo}superficie`;
+    definirFerramenta("apagador");
+    setMarcando({ cor: corAtiva || "amarelo", instrumento: "apagador" });
     setAberto(false);
   };
   const sairDoMarcar = () => {
@@ -881,7 +891,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       </div>
       {modoIcone && <div data-marcar-na-lei className="mt-3 rounded-2xl border border-violet-200 bg-violet-50 p-3">
         <p className="text-[13px] font-bold leading-5 text-violet-900">Marcar na lei, como no papel</p>
-        <p className="mt-0.5 text-[13px] leading-5 text-violet-800">Toque numa cor e arraste o dedo sobre o texto para marcar.</p>
+        <p className="mt-0.5 text-[13px] leading-5 text-violet-800">Toque numa cor e arraste o dedo sobre o texto para marcar. Para apagar, toque em Borracha e arraste sobre o traço.</p>
         <div className="mt-2 flex gap-2" role="group" aria-label="Instrumento para marcar">
           <button type="button" aria-pressed={instrumento === "marcador"}
             onClick={() => setInstrumento("marcador")}
@@ -891,6 +901,11 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             onClick={() => setInstrumento("desenho")}
             className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
             <Pencil size={16} strokeWidth={1.75} aria-hidden /> Caneta</button>
+          <button type="button" data-borracha-na-lei
+            aria-label="Borracha: apagar traço arrastando sobre ele"
+            onClick={ativarBorrachaNaLei}
+            className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 text-[13px] font-bold text-violet-800 transition">
+            <Eraser size={16} strokeWidth={1.75} aria-hidden /> Borracha</button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Cor para marcar na lei">
           {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
@@ -963,9 +978,17 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     return <div ref={painelRef} data-marcador-ui>
     {marcandoAtivo && marcando && <div data-chip-marcando role="status"
       className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-[#261847]/95 py-1.5 pl-4 pr-1.5 text-[13px] font-bold text-violet-50 shadow-lg ring-1 ring-violet-400/40">
-      <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
-        style={{ background: CORES[marcando.cor].solido }} />
-      <span className="truncate">Marcando de {CORES[marcando.cor].nome.split(" ·")[0].toLowerCase()} — arraste sobre a lei</span>
+      {marcando.instrumento === "apagador"
+        ? <Eraser size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+        : <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
+            style={{ background: CORES[marcando.cor].solido }} />}
+      <span className="truncate">{marcando.instrumento === "apagador"
+        ? "Borracha — arraste sobre o traço para apagar"
+        : `Marcando de ${CORES[marcando.cor].nome.split(" ·")[0].toLowerCase()} — arraste sobre a lei`}</span>
+      {marcando.instrumento !== "apagador" && <button type="button" data-chip-borracha
+        onClick={ativarBorrachaNaLei} aria-label="Trocar para a borracha e apagar traço"
+        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 text-[13px] font-bold text-violet-50 transition hover:bg-white/25">
+        <Eraser size={15} strokeWidth={1.75} aria-hidden /> Borracha</button>}
       <button type="button" onClick={sairDoMarcar} aria-label="Sair do modo marcar"
         className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">
         <X size={15} strokeWidth={1.75} aria-hidden /> Sair</button>
