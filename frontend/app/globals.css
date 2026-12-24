@@ -2794,3 +2794,10 @@ html.dark .barra-rodape{background:#1b1433!important}
   height:44px;min-height:44px}
 .sidebar-app .sidebar-rodape .sidebar-engrenagem{width:44px}
 .sidebar-app .sidebar-rodape>div{gap:6px}
+
+/* Sem barra do cronometro (Jon 22:01): so bolinha livre; rodape
+   limpo, conteudo usa a altura toda sem nada atras. */
+@media(min-width:1024px){
+  main.app-shell>.conteudo-app{margin-bottom:0!important}
+  .conteudo-interno{padding-bottom:24px!important}
+}
