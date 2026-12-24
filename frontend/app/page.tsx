@@ -478,7 +478,12 @@ export default function Home() {
  const [sidebarHover,setSidebarHover] = useState(false);
  const sidebarTimer = useRef<number|null>(null);
  const cancelarRecolherSidebar = ()=>{ if(sidebarTimer.current){ window.clearTimeout(sidebarTimer.current); sidebarTimer.current=null; } };
- const alternarSidebar = () => { cancelarRecolherSidebar(); setSidebarHover(false);
+ const alternarSidebar = () => { cancelarRecolherSidebar();
+   // Recolhida manual + hover expandiu visual: 1 clique ENCOLHE visual
+   // mantendo recolhida manual (Jon 21:03: antes alternava p/ expandida
+   // manual, nada mudava na tela e so o 2o clique encolhia).
+   if(sidebarRecolhida && sidebarHover){ setSidebarHover(false); return; }
+   setSidebarHover(false);
    setSidebarRecolhida(v=>{ gravarPrefDono("bancoiq_sidebar_recolhida", v?"0":"1"); return !v; }); };
  const sidebarVisualRecolhida = sidebarRecolhida && !sidebarHover;
  // M-030: apos hidratar, o estado React assume a largura do menu;

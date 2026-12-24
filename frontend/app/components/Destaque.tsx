@@ -272,6 +272,14 @@ let corAtiva = "amarelo";
 let espessura = 3;
 let superficieAtiva = "";
 function definirFerramenta(f: Ferramenta) { ferramenta = f; if (f !== "selecionar") barra = null; avisar(); }
+/* Marca amarela livre da Lei expandida (Jon 21:11): ativa o destaque
+   amarelo nesta superficie; tocar de novo volta ao selecionar. */
+export function alternarMarcaAmarela(superficie: string): boolean {
+  superficieAtiva = superficie; corAtiva = "amarelo";
+  const ativar = ferramenta !== "destaque";
+  definirFerramenta(ativar ? "destaque" : "selecionar");
+  return ativar;
+}
 
 function offsetNoElemento(el: HTMLElement, node: Node, off: number) {
   let total = 0; const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -522,8 +530,8 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
           grupoExistente: principal.grupo, ...posicaoBarra(r) };
         avisar(); }}
       style={{ background: dest ? infoCor(dest.cor).fundo : "transparent",
-        color: "inherit", borderRadius: 3, padding: "0 1px", cursor: "pointer",
-        borderBottom: dest ? `2px solid ${infoCor(dest.cor).borda}` : undefined,
+        color: "inherit", borderRadius: 3, padding: 0, margin: 0, cursor: "pointer",
+        boxShadow: dest ? `inset 0 -2px 0 ${infoCor(dest.cor).borda}` : undefined,
         textDecorationLine: decoracoes.length ? decoracoes.join(" ") : undefined,
         textDecorationStyle: ond ? "wavy" : undefined,
         textDecorationColor: coresDecor[0], textDecorationThickness: "2px",

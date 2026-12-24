@@ -1099,9 +1099,7 @@ main.app-shell.em-prova>.conteudo-app{margin-bottom:0;}
 .barra-rodape>div:last-child{border-radius:22px;overflow:hidden;}
 .barra-rodape button{flex-shrink:0;}
 .barra-rodape button svg{flex-shrink:0;}
-@media(min-width:1024px){
-  main.app-shell:has(aside.sidebar-recolhida) .barra-rodape{left:88px;}
-}
+
 /* centro útil: conteúdo não estica sem fim em monitor largo */
 /* gráfico de disciplinas: hover legível nos dois temas */
 .grafico-disciplina:hover{background-color:#f1eafd;}
@@ -2730,3 +2728,22 @@ main.app-shell>.conteudo-app{margin-bottom:0!important;}
 html[data-luz-azul="1"] body::after{z-index:45;}
 @media(min-width:1024px) and (max-width:1279px){.conteudo-interno .lg\:grid-cols-3{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 .acervo-aba,.conteudo-interno [class*="acervo-"]{min-height:44px;}
+
+/* Ciclo 22 (Jon 21:03 barra vazando + ordem suprema nao estragar):
+   barra do cronometro contida na area de conteudo nos dois estados
+   da sidebar e animando no MESMO tempo dela (.32s) — antes
+   transition-all 500ms atrasava a barra sobre sidebar/conteudo
+   durante hover/clique. Geometria left/right ja vem do calc com
+   --sidebar-w (72 recolhida / 272 expandida) + padding do conteudo. */
+@media(min-width:1024px){
+  .barra-rodape{transition-property:left,right,transform!important;
+    transition-duration:.32s,.32s,.5s!important;
+    transition-timing-function:cubic-bezier(.22,1,.36,1)!important;
+    max-width:calc(100vw - var(--sidebar-w) - 40px);}
+  .barra-rodape>div:last-child{min-width:0;}
+  .barra-rodape .cronometro-barra-select{min-width:0;}
+}
+/* Grifo Lei seca (Jon 21:09 acentos sobrepostos): pintura contida
+   na caixa do texto, sem vazar sobre letras/acentos vizinhos. */
+mark[data-destaque-id]{box-decoration-break:clone;
+  -webkit-box-decoration-break:clone;background-clip:padding-box;}

@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, type Hl } from "./Destaque";
+import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, alternarMarcaAmarela, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
 import { AtalhosQuestao, DicaAtalhos, RiscarPdf } from "./BussolaQuestao";
 import { lerPrefDono, gravarPrefDono } from "../lib/estadoConta";
-import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen, Menu, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronLeft, ExternalLink, RefreshCw, Search, Scale, FileDown, X, Sparkles, CheckCircle2, XCircle, ArrowLeft, Library, BookOpen, Menu, Maximize2, Minimize2, Highlighter } from "lucide-react";
 
 type Item = { key: string; title: string; url: string | null; note: string; downloaded: boolean; fetched_at: string | null };
 type Group = { group: string; subject: string; topics: Item[] };
@@ -263,6 +263,11 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
   const menuLeiBtnRef = useRef<HTMLButtonElement | null>(null);
   const menuQtdBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [telaInteira, setTelaInteira] = useState(false);
+  // Marca amarela livre (Jon 21:11): arrastavel como a bolinha do
+  // cronometro, SOMENTE dentro da Lei expandida e contida nela.
+  const [marcaPos, setMarcaPos] = useState<{x:number;y:number}|null>(null);
+  const [marcaAtiva, setMarcaAtiva] = useState(false);
+  const marcaArrasto = useRef<{dx:number;dy:number;moveu:boolean}|null>(null);
   useEffect(() => { const f = () => setTelaInteira(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f); }, []);
@@ -1049,6 +1054,27 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           className="lei-expandir absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-xl bg-white/90 text-slate-600 shadow-sm ring-1 ring-slate-200 backdrop-blur transition hover:bg-white">
           {telaInteira ? <Minimize2 size={17} strokeWidth={1.75} /> : <Maximize2 size={17} strokeWidth={1.75} />}
         </button>
+      {telaInteira && law && <button type="button" data-marca-amarela
+        aria-label={marcaAtiva ? "Desligar marca amarela" : "Ligar marca amarela: selecione o trecho para grifar"}
+        aria-pressed={marcaAtiva}
+        title="Marca amarela livre: arraste para onde quiser; toque para ligar/desligar"
+        onPointerDown={e => { const caixa = leituraRef.current?.getBoundingClientRect();
+          const r = e.currentTarget.getBoundingClientRect();
+          marcaArrasto.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, moveu: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          if (!marcaPos && caixa) setMarcaPos({ x: r.left - caixa.left, y: r.top - caixa.top }); }}
+        onPointerMove={e => { const a = marcaArrasto.current; const caixa = leituraRef.current?.getBoundingClientRect();
+          if (!a || !caixa) return;
+          const x = Math.min(Math.max(8, e.clientX - caixa.left - a.dx), Math.max(8, caixa.width - 60));
+          const y = Math.min(Math.max(8, e.clientY - caixa.top - a.dy), Math.max(8, caixa.height - 60));
+          if (Math.abs(x - (marcaPos?.x ?? x)) + Math.abs(y - (marcaPos?.y ?? y)) > 4) a.moveu = true;
+          setMarcaPos({ x, y }); }}
+        onPointerUp={() => { const a = marcaArrasto.current; marcaArrasto.current = null;
+          if (a && !a.moveu) setMarcaAtiva(alternarMarcaAmarela(`lei:${law.key}:superficie`)); }}
+        className={`absolute z-30 grid h-[52px] w-[52px] touch-none select-none place-items-center rounded-full text-[#713f12] shadow-lg ring-2 transition ${marcaAtiva ? "bg-yellow-300 ring-yellow-500" : "bg-yellow-200/95 ring-yellow-400/70"}`}
+        style={marcaPos ? { left: marcaPos.x, top: marcaPos.y } : { left: 16, bottom: 128 }}>
+        <Highlighter size={22} strokeWidth={2} />
+      </button>}
       <div ref={textRef} style={{ fontSize: `${(14 * zoom) / 100}px`, lineHeight: 1.65 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
         <div className="relative min-h-full w-full px-4 py-4 sm:px-6">
         {shown.length === 0 && <div role="status" className="py-8 text-center">
