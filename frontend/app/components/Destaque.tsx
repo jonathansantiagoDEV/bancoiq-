@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { snapLinha, tracoAtingido, type TracoCaptura } from "../lib/bussola";
+import { snapLinha, tracoAtingido, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
@@ -796,6 +796,37 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         .includes(semAcento(busca.trim()))));
   const alternar = () => { if (!aberto) { setBusca(""); setCorFiltro(""); setEditandoNota(null); } setAberto(v => !v); };
   const painelRef = useRef<HTMLDivElement>(null);
+  /* Botao de anotacoes livre/arrastavel (Jon 2026-12-24 10:30):
+     mesma liberdade da bolinha do cronometro (que nao se toca),
+     posicao salva por conta neste aparelho; toque abre o painel,
+     arrastar so move. */
+  const [posBotao, setPosBotao] = useState<{ x: number; y: number } | null>(null);
+  const arrastouRef = useRef(false);
+  const arrastoBotaoRef = useRef<{ dx: number; dy: number;
+    inicioX: number; inicioY: number } | null>(null);
+  const clampPosBotao = (pos: { x: number; y: number }) => ({
+    x: Math.min(Math.max(8, pos.x), Math.max(8, window.innerWidth - 52)),
+    y: Math.min(Math.max(8, pos.y), Math.max(8, window.innerHeight - 52)),
+  });
+  const salvarPosBotao = (pos: { x: number; y: number }) => {
+    try { localStorage.setItem(
+      `bancoiq_botao_anotacoes_pos_${identidade()}`, JSON.stringify(pos)); } catch {}
+  };
+  useEffect(() => {
+    if (!modoIcone) return;
+    let inicial: { x: number; y: number } | null = null;
+    try {
+      const s = JSON.parse(localStorage.getItem(
+        `bancoiq_botao_anotacoes_pos_${identidade()}`) || "null");
+      if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) inicial = s;
+    } catch {}
+    setPosBotao(clampPosBotao(inicial ||
+      { x: window.innerWidth - 60, y: Math.min(180, window.innerHeight * 0.25) }));
+    const rez = () => setPosBotao(pos => pos ? clampPosBotao(pos) : pos);
+    window.addEventListener("resize", rez);
+    return () => window.removeEventListener("resize", rez);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoIcone]);
   useEffect(() => {
     if (!aberto || !modoIcone) return;
     const fora = (e: PointerEvent) => { if (!painelRef.current?.contains(e.target as Node)) setAberto(false); };
@@ -872,14 +903,49 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         </ul>}
       <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>;
-  if (modoIcone) return <div ref={painelRef} data-marcador-ui className="relative z-40 flex shrink-0 items-center self-center">
-    <button type="button" onClick={alternar} aria-expanded={aberto}
-      title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas)`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}`}
-      className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
+  if (modoIcone) {
+    const larguraPainel = typeof window !== "undefined"
+      ? Math.min(420, window.innerWidth - 24) : 420;
+    const pos = posBotao || { x: 0, y: 180 };
+    const painelAcima = typeof window !== "undefined" && pos.y > window.innerHeight * 0.55;
+    return <div ref={painelRef} data-marcador-ui>
+    <button type="button" data-botao-anotacoes-arrastavel aria-expanded={aberto}
+      title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas) — arraste para mover`}
+      aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}. Arraste para mover o botão.`}
+      onClick={() => { if (arrastouRef.current) { arrastouRef.current = false; return; } alternar(); }}
+      onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect();
+        arrastoBotaoRef.current = { dx: e.clientX - r.left, dy: e.clientY - r.top,
+          inicioX: e.clientX, inicioY: e.clientY };
+        arrastouRef.current = false;
+        e.currentTarget.setPointerCapture?.(e.pointerId); }}
+      onPointerMove={e => { const a = arrastoBotaoRef.current; if (!a) return;
+        if (Math.hypot(e.clientX - a.inicioX, e.clientY - a.inicioY) > 6)
+          arrastouRef.current = true;
+        if (arrastouRef.current)
+          setPosBotao(clampPosBotao({ x: e.clientX - a.dx, y: e.clientY - a.dy })); }}
+      onPointerUp={() => { const a = arrastoBotaoRef.current;
+        arrastoBotaoRef.current = null;
+        if (a && arrastouRef.current && posBotao) salvarPosBotao(posBotao); }}
+      onPointerCancel={() => { arrastoBotaoRef.current = null; }}
+      onKeyDown={e => { const passo = 16;
+        const d = e.key === "ArrowLeft" ? [-passo, 0] : e.key === "ArrowRight" ? [passo, 0]
+          : e.key === "ArrowUp" ? [0, -passo] : e.key === "ArrowDown" ? [0, passo] : null;
+        if (!d || !posBotao) return; e.preventDefault();
+        const nova = clampPosBotao({ x: posBotao.x + d[0], y: posBotao.y + d[1] });
+        setPosBotao(nova); salvarPosBotao(nova); }}
+      style={posBotao ? { left: posBotao.x, top: posBotao.y }
+        : { right: 12, top: 180 }}
+      className="fixed z-40 flex h-11 w-11 cursor-grab touch-none select-none items-center justify-center rounded-xl bg-[#261847]/95 text-violet-50 shadow-lg ring-1 ring-violet-400/40 transition hover:bg-[#32205c] active:cursor-grabbing">
       <Highlighter size={16} strokeWidth={1.75} aria-hidden/>
       {grupos.size > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
     </button>
-    {aberto && <div className="absolute right-0 top-full z-50 mt-2 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+    {aberto && <div className="fixed z-50 max-h-[70dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-lg"
+      style={{ width: larguraPainel,
+        left: Math.min(Math.max(12, pos.x + 44 - larguraPainel),
+          Math.max(12, (typeof window !== "undefined" ? window.innerWidth : 420) - larguraPainel - 12)),
+        ...(painelAcima
+          ? { bottom: (typeof window !== "undefined" ? window.innerHeight : 800) - pos.y + 8 }
+          : { top: pos.y + 52 }) }}>
       <div className="flex items-center gap-2 border-b border-slate-100 py-2 pl-4 pr-2 text-[15px] font-bold text-slate-800">
         <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" /> {titulo} ({grupos.size} {grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"})
         <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
@@ -887,7 +953,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       </div>
       {corpo}
     </div>}
-  </div>;
+  </div>; }
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
     <button type="button" onClick={alternar} aria-expanded={aberto}
       className="flex min-h-[44px] w-full items-center gap-2 px-4 py-2 text-left text-[15px] font-bold text-slate-800">
@@ -1045,7 +1111,8 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const [editor, setEditor] = useState<{ id: string | null; tipo: TipoAnotacao;
     geo: Geo; texto: string } | null>(null);
   const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
-    rolagem: HTMLElement | null; ultimoX: number; ultimoY: number } | null>(null);
+    rolagem: HTMLElement | null; ultimoX: number; ultimoY: number;
+    largura?: number } | null>(null);
 
   const espaciais = [...itens.values()].filter(h => h.scope === superficie &&
     ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || ""));
@@ -1154,7 +1221,8 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     }
     const y0 = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
     arrasto.current = { x: p.x, y: y0, pontos: [[p.x, y0]], rolagem: null,
-      ultimoX: e.clientX, ultimoY: e.clientY };
+      ultimoX: e.clientX, ultimoY: e.clientY,
+      largura: camadaRef.current?.parentElement?.getBoundingClientRect().width || 360 };
     setRascunho(ferramenta === "desenho" || ferramenta === "marcador"
       ? { x: p.x, y: y0, pontos: [[p.x, y0]], espessura: ferramenta === "marcador" ? 18 : espessura,
           marcador: ferramenta === "marcador" }
@@ -1173,10 +1241,20 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const p = ponto(e);
     if (ferramenta === "apagador") { apagarNoPonto(p); return; }
     if (ferramenta === "desenho" || ferramenta === "marcador") {
-      const y = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
-      const ult = a.pontos[a.pontos.length - 1];
-      if (Math.abs(p.x - ult[0]) + Math.abs(y - ult[1]) > 0.35 && a.pontos.length < 600)
-        a.pontos.push([Math.round(p.x * 100) / 100, Math.round(y)]);
+      /* como no caderno: todos os pontos que o dedo passou entre um
+         quadro e outro (coalescidos), amostragem fina em px, sem
+         arredondar o y — a curva suavizada faz o resto */
+      const eventos = (e.nativeEvent as PointerEvent).getCoalescedEvents?.()
+        || [e.nativeEvent as PointerEvent];
+      const largura = a.largura || 360;
+      for (const ev of eventos) {
+        const q = ponto({ clientX: ev.clientX, clientY: ev.clientY } as React.PointerEvent);
+        const y = ferramenta === "marcador" ? snapLinha(q.y, linhasRef.current) : q.y;
+        const ult = a.pontos[a.pontos.length - 1];
+        const distPx = Math.hypot(((q.x - ult[0]) / 100) * largura, y - ult[1]);
+        if (distPx > 1.5 && a.pontos.length < 1200)
+          a.pontos.push([Math.round(q.x * 100) / 100, Math.round(y * 10) / 10]);
+      }
       setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos],
         espessura: ferramenta === "marcador" ? 18 : espessura,
         marcador: ferramenta === "marcador" });
@@ -1223,8 +1301,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   };
   const clicavel = ferramenta === "selecionar" || ferramenta === "apagador";
   const desenhos = espaciais.filter(h => h.tipo === "desenho");
-  const caminho = (g: Geo, deslocY: number) => (g.pontos || [])
-    .map(([x, y], i) => `${i ? "L" : "M"}${x},${y + deslocY}`).join(" ");
+  const caminho = (g: Geo, deslocY: number) => caminhoSuave(g.pontos || [], deslocY);
 
   return <div ref={camadaRef} data-marcador-ui data-superficie={superficie} className="absolute inset-0 z-20"
     style={{ pointerEvents: captura ? "auto" : "none",
@@ -1245,7 +1322,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
           style={{ pointerEvents: clicavel ? "stroke" : "none",
             cursor: ferramenta === "apagador" ? "pointer" : undefined }}
           onClick={clicarEspacial(h)} />; })}
-      {rascunho?.pontos && <path d={caminho(rascunho, 0)} fill="none"
+      {rascunho?.pontos && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
         stroke={CORES[corAtiva].solido} strokeWidth={rascunho.espessura || 3}
         strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={rascunho.marcador ? 0.45 : 0.9} />}
     </svg>

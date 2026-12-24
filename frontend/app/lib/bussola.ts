@@ -59,6 +59,28 @@ export function snapLinha(y: number, linhas: LinhaTexto[], tolerancia = 20): num
   return melhor !== null && dist <= tolerancia ? Math.round(melhor) : y;
 }
 
+
+/* Traco como no caderno: curva suave pelos pontos medios
+   (quadratica), em vez de segmentos retos serrilhados entre os
+   pontos do dedo. 1 ponto vira pingo, 2 pontos linha reta. */
+export function caminhoSuave(
+  pontos: [number, number][], deslocY = 0,
+): string {
+  if (!pontos.length) return "";
+  const p = pontos.map(([x, y]) => [x, y + deslocY] as [number, number]);
+  const f = (n: number) => Math.round(n * 100) / 100;
+  if (p.length === 1) return `M${f(p[0][0])},${f(p[0][1])} L${f(p[0][0])},${f(p[0][1])}`;
+  if (p.length === 2)
+    return `M${f(p[0][0])},${f(p[0][1])} L${f(p[1][0])},${f(p[1][1])}`;
+  let d = `M${f(p[0][0])},${f(p[0][1])}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
+    d += ` Q${f(p[i][0])},${f(p[i][1])} ${f(mx)},${f(my)}`;
+  }
+  const u = p[p.length - 1];
+  return `${d} L${f(u[0])},${f(u[1])}`;
+}
+
 function distanciaPontoSegmento(
   px: number, py: number, ax: number, ay: number, bx: number, by: number,
 ): number {
@@ -136,8 +158,8 @@ export function montarCapturaSvg(dados: {
     `<text x="24" y="${36 + i * 22}" font-family="sans-serif" font-size="15" ${l.negrito ? 'font-weight="bold"' : ""} fill="#1e1b2e">${escapar(l.texto)}</text>`,
   ).join("");
   const tracos = dados.tracos.map((t) => {
-    const d = t.pontos.map(([x, y], i) =>
-      `${i ? "L" : "M"}${Math.round((x / 100) * W)},${Math.round(y)}`).join(" ");
+    const d = caminhoSuave(t.pontos.map(([x, y]) =>
+      [(x / 100) * W, y] as [number, number]));
     return `<path d="${d}" fill="none" stroke="${escapar(t.cor)}" stroke-width="${t.espessura}" stroke-linecap="round" stroke-linejoin="round" opacity="${t.marcador ? 0.45 : 0.9}"/>`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#ffffff"/>${textos}${tracos}</svg>`;
