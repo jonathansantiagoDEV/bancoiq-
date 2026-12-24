@@ -2004,10 +2004,10 @@ export default function Home() {
         <span className="perfil-selo"><span aria-hidden className="perfil-selo-ponto"/>Grátis no acesso atual</span>
        </div>
       </div>
-      <nav aria-label="Seções da conta" className="perfil-abas mt-3 grid grid-cols-4 gap-1 sm:mt-4 sm:flex sm:flex-col">
+      <nav aria-label="Seções da conta" className="perfil-abas mt-3 grid grid-cols-5 gap-1 sm:mt-4 sm:flex sm:flex-col">
        {([["perfil","Perfil",UserRound],["acesso","Acesso",BadgeCheck],["armazenamento","Dados",HardDrive],["aparencia","Aparência",Palette],["configuracoes","Config",Settings]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>setContaSecao(id)} aria-current={contaSecao===id?"page":undefined}
-         className={`menu-item flex min-w-0 items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left ${id==="configuracoes"?"col-span-4 min-h-[44px] flex-row sm:col-span-1":"min-h-[52px] flex-col"} ${contaSecao===id?"ativo":""}`}>
+         className={`menu-item flex min-w-0 items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-center sm:min-h-0 sm:w-full sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:py-2.5 sm:text-left min-h-[48px] flex-col ${contaSecao===id?"ativo":""}`}>
          <Icon size={16} strokeWidth={1.8} className="shrink-0"/><span className="menu-nome perfil-aba-rotulo max-w-full text-[11.5px] font-semibold leading-[1.1] tracking-tight sm:text-[13.5px] sm:leading-normal">{label}</span>
         </button>)}
       </nav>

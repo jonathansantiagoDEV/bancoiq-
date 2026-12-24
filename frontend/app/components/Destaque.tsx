@@ -1089,26 +1089,27 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
   const fechar = () => { setAberto(false); setMsg(""); definirFerramenta("selecionar");
     if (superficieAtiva === superficie) superficieAtiva = ""; };
   const abrir = () => { setAberto(true); superficieAtiva = superficie; };
-  const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; Icone: any; cor: string }[] }[] = [
-    { titulo: "Navegar", ferramentas: [
-      { id: "mao", rotulo: "Mão", Icone: Hand, cor: "text-sky-500" },
-      { id: "selecionar", rotulo: "Selecionar", Icone: MousePointer2, cor: "text-violet-500" } ] },
-    { titulo: "Texto", ferramentas: [
-      { id: "destaque", rotulo: "Destaque", Icone: Highlighter, cor: "text-amber-500" },
-      { id: "sublinhado", rotulo: "Sublinhado", Icone: Underline, cor: "text-emerald-500" },
-      { id: "tachado", rotulo: "Tachado", Icone: Strikethrough, cor: "text-rose-500" },
-      { id: "ondulado", rotulo: "Ondulado", Icone: Waves, cor: "text-cyan-500" } ] },
-    { titulo: "Comentário", ferramentas: [
-      { id: "nota", rotulo: "Nota", Icone: StickyNote, cor: "text-yellow-500" },
-      { id: "caixa", rotulo: "Caixa de texto", Icone: SquareDashed, cor: "text-indigo-500" },
-      { id: "balao", rotulo: "Balão", Icone: MessageSquare, cor: "text-fuchsia-500" } ] },
-    { titulo: "Desenho", ferramentas: [
-      { id: "desenho", rotulo: "Caneta", Icone: Pencil, cor: "text-orange-500" },
-      { id: "marcador", rotulo: "Marca-texto (segue a linha)", Icone: Paintbrush, cor: "text-amber-400" },
-      { id: "area", rotulo: "Destacar área", Icone: Square, cor: "text-teal-500" },
-      { id: "apagador", rotulo: "Apagador", Icone: Eraser, cor: "text-pink-500" } ] },
-    { titulo: "Buscar", ferramentas: [
-      { id: "pesquisar", rotulo: "Pesquisar & destacar", Icone: Search, cor: "text-blue-500" } ] },
+  // S-169 (Jon 15:11 "Mano o que e isso aqui"): painel agrupado
+  // Marcar/Escrever/Apagar e buscar, icone + rotulo curto visivel,
+  // grade compacta; nenhuma ferramenta removida.
+  const grupos: { titulo: string; ferramentas: { id: Ferramenta; rotulo: string; curto: string; Icone: any; cor: string }[] }[] = [
+    { titulo: "Marcar", ferramentas: [
+      { id: "destaque", rotulo: "Destaque", curto: "Destaque", Icone: Highlighter, cor: "text-amber-500" },
+      { id: "sublinhado", rotulo: "Sublinhado", curto: "Sublinha", Icone: Underline, cor: "text-emerald-500" },
+      { id: "tachado", rotulo: "Tachado", curto: "Risca", Icone: Strikethrough, cor: "text-rose-500" },
+      { id: "ondulado", rotulo: "Ondulado", curto: "Ondula", Icone: Waves, cor: "text-cyan-500" },
+      { id: "marcador", rotulo: "Marca-texto (segue a linha)", curto: "Marcador", Icone: Paintbrush, cor: "text-amber-400" },
+      { id: "area", rotulo: "Destacar área", curto: "Área", Icone: Square, cor: "text-teal-500" } ] },
+    { titulo: "Escrever", ferramentas: [
+      { id: "nota", rotulo: "Nota", curto: "Nota", Icone: StickyNote, cor: "text-yellow-500" },
+      { id: "caixa", rotulo: "Caixa de texto", curto: "Caixa", Icone: SquareDashed, cor: "text-indigo-500" },
+      { id: "balao", rotulo: "Balão", curto: "Balão", Icone: MessageSquare, cor: "text-fuchsia-500" },
+      { id: "desenho", rotulo: "Caneta", curto: "Caneta", Icone: Pencil, cor: "text-orange-500" } ] },
+    { titulo: "Apagar e buscar", ferramentas: [
+      { id: "apagador", rotulo: "Apagador", curto: "Borracha", Icone: Eraser, cor: "text-pink-500" },
+      { id: "mao", rotulo: "Mão", curto: "Mão", Icone: Hand, cor: "text-sky-500" },
+      { id: "selecionar", rotulo: "Selecionar", curto: "Cursor", Icone: MousePointer2, cor: "text-violet-500" },
+      { id: "pesquisar", rotulo: "Pesquisar & destacar", curto: "Lupa", Icone: Search, cor: "text-blue-500" } ] },
   ];
   const mostraCores = ["destaque", "sublinhado", "tachado", "ondulado", "nota",
     "caixa", "balao", "desenho", "marcador", "area", "pesquisar"].includes(ferramenta);
@@ -1123,30 +1124,33 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
       </button>
     </div>
     {aberto && <div role="toolbar" aria-label="Ferramentas de comentário"
-      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} overflow-hidden rounded-2xl bg-[#211539]/95 p-2 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
+      className={`${emFaixa ? "absolute inset-x-0 top-full z-50 mt-2 w-full max-w-none" : "mt-2 max-w-full"} max-h-[70dvh] overflow-y-auto rounded-2xl bg-[#211539]/95 p-2 shadow-lg ring-1 ring-violet-400/25 backdrop-blur`}>
       <div className="flex items-center justify-between gap-2 pb-1 pl-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Comentários</span>
         <button type="button" onClick={fechar} title="Fechar" aria-label="Fechar comentários"
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-violet-50 ring-1 ring-white/15 transition hover:bg-white/20">
           <X size={16} strokeWidth={1.75} /></button>
       </div>
-      <div className="flex max-w-full flex-wrap items-stretch gap-1 pb-1">
-        {grupos.map((g, gi) => <div key={g.titulo} role="group" aria-label={g.titulo}
-          className={`flex shrink-0 flex-nowrap items-stretch gap-1 ${gi ? "border-l border-white/10 pl-1" : ""}`}>
-          {g.ferramentas.map(({ id, rotulo: r, Icone, cor }) => <button key={id} type="button"
+      <div className="flex max-w-full flex-col gap-2 pb-1">
+        {grupos.map((g) => <div key={g.titulo} role="group" aria-label={g.titulo}>
+          <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-violet-300/70">{g.titulo}</div>
+          <div className="grid grid-cols-5 gap-1">
+          {g.ferramentas.map(({ id, rotulo: r, curto, Icone, cor }) => <button key={id} type="button"
             aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
             onClick={() => { superficieAtiva = superficie; setMsg(""); definirFerramenta(id); }}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+            className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition ${
               ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "text-violet-100/85 hover:bg-white/10"}`}>
-            <Icone size={17} strokeWidth={1.75} className={cor} />
+            <Icone size={16} strokeWidth={1.75} className={cor} />
+            <span className="max-w-full truncate text-[10px] font-semibold leading-3">{curto}</span>
           </button>)}
-        </div>)}
-        <div className="flex shrink-0 items-stretch gap-1 border-l border-white/10 pl-1">
-          <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
+          {g.titulo === "Apagar e buscar" && <button type="button" disabled={!historico.length} title="Desfazer última anotação" aria-label="Desfazer última anotação"
             onClick={desfazer}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
-            <Undo2 size={18} strokeWidth={1.75} className="text-red-400" /></button>
-        </div>
+            className="flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-violet-100/85 transition hover:bg-white/10 disabled:opacity-35">
+            <Undo2 size={16} strokeWidth={1.75} className="text-red-400" />
+            <span className="max-w-full truncate text-[10px] font-semibold leading-3">Desfazer</span>
+          </button>}
+          </div>
+        </div>)}
       </div>
       {mostraCores && <div className="mt-2 flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-white/10 pt-2 [scrollbar-width:thin]">
         <button type="button" title="Cor" aria-label="Cor" aria-expanded={coresComentarios}
