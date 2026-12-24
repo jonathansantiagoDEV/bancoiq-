@@ -581,8 +581,18 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         log[dia] = (Number(log[dia]) || 0) + minutos;
         localStorage.setItem(chaveLog, JSON.stringify(log));
+        // S-158: o mesmo credito tambem na materia da sessao (dia -> materia -> minutos)
+        const materiaCredito = (e.disciplina || "").trim();
+        if (materiaCredito) {
+          const chaveLogMateria = `bancoiq_sessoes_log_disciplina_${dono}`;
+          const logMateria = JSON.parse(localStorage.getItem(chaveLogMateria) || "{}");
+          const doDia = (logMateria[dia] && typeof logMateria[dia] === "object") ? logMateria[dia] : {};
+          doDia[materiaCredito] = (Number(doDia[materiaCredito]) || 0) + minutos;
+          logMateria[dia] = doDia;
+          localStorage.setItem(chaveLogMateria, JSON.stringify(logMateria));
+        }
         window.dispatchEvent(new CustomEvent("bancoiq:sessoes-log",
-          { detail: { chave: chaveLog, dia, minutos: log[dia] } }));
+          { detail: { chave: chaveLog, dia, minutos: log[dia], disciplina: materiaCredito } }));
       }
     } catch {}
   }, [dono]);
@@ -641,6 +651,14 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     } catch {}
     if (carimbar) empurrar(final, final?.atualizadoEm ?? quando);
   }, [chaveEstado, empurrar]);
+  // S-158: escolher a materia tem efeito visivel na hora (aviso no painel)
+  // e vale para a sessao/registro; antes parecia que "nada" acontecia.
+  const escolherDisciplina = (valor: string) => {
+    setDisciplinaSel(valor);
+    try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, valor); } catch {}
+    if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: valor });
+    setAviso(`Matéria da sessão: ${valor}. O tempo estudado será registrado nela.`);
+  };
   // Puxa o estado da conta ao entrar e ao voltar p/ a tela/periodicamente:
   // o mais recente (PC ou celular) vence.
   useEffect(() => {
@@ -1342,9 +1360,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       <label className={rotuloCampo}>
         Disciplina
         <select aria-label={`Disciplina para estudar: ${disciplinaTimer}`} title={disciplinaTimer} value={disciplinaTimer}
-          onChange={e => { setDisciplinaSel(e.target.value);
-            try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
-            if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
+          onChange={e => escolherDisciplina(e.target.value)}
           className={campoSelect}>
           {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
             .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
@@ -1496,14 +1512,16 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
       .cronometro-barra-select { color-scheme: light; }
       html.dark .cronometro-barra-select {
-        color: #ffffff !important; background-color: #241a45 !important;
+        color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+        background-color: #241a45 !important;
         color-scheme: dark;
       }
       html.dark .cronometro-barra-select option {
         color: #ffffff; background-color: #241a45;
       }
       html:not(.dark) .cronometro-barra-select {
-        color: #0f172a !important; background-color: #ffffff !important;
+        color: #0f172a !important; -webkit-text-fill-color: #0f172a !important;
+        background-color: #ffffff !important;
       }
       .cronometro-miolo-rolagem {
         scrollbar-width: thin;
@@ -1650,9 +1668,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               {fim ? fmtHoras(metaAtual) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : fmtHoras(metaAtual)}
             </div>
             <select aria-label="Matéria da sessão" title={disciplinaTimer} value={disciplinaTimer}
-              onChange={e => { setDisciplinaSel(e.target.value);
-                try { localStorage.setItem(`bancoiq_timer_disciplina_${dono}`, e.target.value); } catch {}
-                if (estadoRef.current) salvar({ ...estadoRef.current, disciplina: e.target.value }); }}
+              onChange={e => escolherDisciplina(e.target.value)}
               className="cronometro-barra-select mx-auto mt-1.5 block min-h-11 w-[min(320px,92%)] max-w-full truncate rounded-full border border-white/25 bg-white/15 px-4 text-center text-base font-bold text-white outline-none hover:bg-white/25 focus:border-violet-300">
               {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
                 .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
