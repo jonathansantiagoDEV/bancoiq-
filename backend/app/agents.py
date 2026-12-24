@@ -32,6 +32,7 @@ RATE_PER_MIN = 60
 RATE_IP_PER_MIN = 120
 MAX_ATTEMPTS = 3
 SCHEMA_VERSION = 1
+_HISTORICO_MAX = 200  # S-160 (L8)
 TYPE_ENUM = {"correction", "audit", "bug", "feature", "question", "info"}
 PRIORITY_ENUM = {"low", "normal", "high", "urgent"}
 
@@ -281,7 +282,9 @@ def health(request: Request, db: Session = Depends(get_db),
            x_agent_key: str | None = Header(default=None, max_length=512)):
     k = _auth(request, db, x_agent_key)
     return {"ok": True, "agent": k.agent, "api": "agents-v1",
-            "version": "v17.16f", "schema_version": SCHEMA_VERSION}
+            # S-160 (L8): versao nao e mais hardcoded defasada
+            "version": os.environ.get("BANCOIQ_VERSION") or "agents-v1",
+            "schema_version": SCHEMA_VERSION}
 
 
 @router.post("/tasks")
@@ -354,13 +357,20 @@ def detalhe(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
+    # S-160 (L8): historico limitado as ultimas respostas; tarefa
+    # antiga com milhares de linhas nao devolve tudo a cada GET.
+    total = (db.query(AgentResponse)
+             .filter(AgentResponse.task_id == task_id).count())
     hist = (db.query(AgentResponse).filter(AgentResponse.task_id == task_id)
-            .order_by(AgentResponse.id).all())
+            .order_by(AgentResponse.id.desc()).limit(_HISTORICO_MAX).all())
+    hist.reverse()
     out = _task_out(t)
     out["history"] = [{"id": r.id, "author": r.author, "kind": r.kind,
                        "body": r.body,
                        "created_at": r.created_at.isoformat() if r.created_at else None}
                       for r in hist]
+    out["history_total"] = total
+    out["history_truncated"] = total > len(hist)
     return out
 
 
@@ -459,6 +469,16 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
     veredito = str(dados.get("verdict") or "").lower()
     if veredito not in ("approved", "reproved"):
         raise HTTPException(422, "verdict must be approved|reproved")
+    if veredito == "approved":
+        # S-160 (L8): approved repetido e idempotente; sem isso cada
+        # chamada gravava resposta + auditoria novas sem fim.
+        _ja_aprovada = (db.query(AgentResponse)
+                        .filter(AgentResponse.task_id == task_id,
+                                AgentResponse.kind == "auditoria",
+                                AgentResponse.body.like("approved:%"))
+                        .first())
+        if _ja_aprovada:
+            return _task_out(t)
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="auditoria",
                          body=f"{veredito}: {dados.get('body') or ''}"))
     if veredito == "reproved":

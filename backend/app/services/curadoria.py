@@ -416,13 +416,22 @@ def problemas(q: dict) -> list[str]:
         r.append("enunciado vazio ou curto demais")
     if _VAZOU_GABARITO.search(q.get("statement") or ""):
         r.append("enunciado com gabarito/comentário vazado")
-    opts = q["options"]
-    filled = [L for L in "ABCDE" if (opts.get(L) or "").strip()]
-    certo_errado = filled == ["A", "B"] and (opts.get("A") or "").strip().lower() == "certo"
+    # S-160 (L17): questao legada/importada pode vir sem "options" ou
+    # com options fora do formato; isso e problema legivel, nao KeyError.
+    opts = q.get("options") if isinstance(q, dict) else None
+    if not isinstance(opts, dict):
+        opts = {}
+    def _txt(letra):
+        valor = opts.get(letra)
+        return valor.strip() if isinstance(valor, str) else ""
+    filled = [L for L in "ABCDE" if _txt(L)]
+    certo_errado = (filled == ["A", "B"]
+                    and _txt("A").lower() == "certo"
+                    and _txt("B").lower() == "errado")
     if not certo_errado and filled not in (list("ABCD"), list("ABCDE")):
         faltando = [L for L in "ABCDE" if L not in filled]
         r.append("alternativas faltando: " + ", ".join(faltando))
-    if (q.get("correct") or "") not in tuple("ABCDE") or not (opts.get(q.get("correct") or "") or "").strip():
+    if (q.get("correct") or "") not in tuple("ABCDE") or not _txt(q.get("correct") or ""):
         r.append("sem gabarito válido")
     return r
 

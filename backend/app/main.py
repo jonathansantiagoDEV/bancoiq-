@@ -49,6 +49,17 @@ from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answ
 
 
 _schema_garantido = False
+import threading as _threading_schema
+_schema_trava = _threading_schema.Lock()
+def _garantir_schema_uma_vez():
+    """S-160 (L11): caminho quente (cronograma/cronometro/estado) nao
+    chama create_all a cada leitura/escrita; a primeira chamada do
+    processo cria tabelas/colunas e as seguintes nao fazem nada."""
+    if _schema_garantido:
+        return
+    with _schema_trava:
+        if not _schema_garantido:
+            _garantir_colunas_modelos()
 def _garantir_colunas_modelos():
     """Tabela antiga sem coluna do modelo quebra endpoint em produção
     (create_all não adiciona coluna). Garante uma vez por processo."""
@@ -950,7 +961,7 @@ async def edital_mapear(texto: str = Form("", max_length=1_000_000), file: Uploa
 def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
     _limitar_uso(user, "cronograma_leitura")  # S-049
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
     try:
         datas = _json.loads(row.datas) if row else []
@@ -983,7 +994,7 @@ def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), d
     guarda o local e reenvia); o já gravado nunca some, mesmo acima
     do teto."""
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
     atuais = set()
     if row:
@@ -1014,7 +1025,7 @@ def _quando_sync(valor) -> int:
 def cronometro_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
     _limitar_uso(user, "cronometro_leitura")  # S-049
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
     if not row:
         return {"estado": None, "atualizadoEm": 0}
@@ -1031,7 +1042,7 @@ def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), d
     """Mais recente vence: escrita velha (outro aparelho atrasado) não
     sobrescreve nem zera o estado novo; devolve o vencedor."""
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     quando = _quando_sync(data.atualizadoEm)
     estado = data.estado
     if estado is not None:
@@ -1074,7 +1085,7 @@ def _estado_chave_ok(chave: str) -> bool:
 
 def _estado_itens(user: User, db: Session) -> dict:
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     itens = {}
     for row in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all():
         try: valor = _json.loads(row.valor_json or "null")
@@ -1095,7 +1106,7 @@ def estado_salvar(data: EstadoIn, user: User = Depends(usuario_atual), db: Sessi
     _limitar_uso(user, "estado_escrita")
     """Mais recente vence por chave; escrita velha não sobrescreve."""
     import json as _json
-    Base.metadata.create_all(bind=engine)
+    _garantir_schema_uma_vez()
     if len(data.itens or {}) > 80:
         raise HTTPException(400, "Itens demais numa sincronização.")
     rows = {r.chave: r for r in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all()}
