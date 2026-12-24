@@ -30,15 +30,18 @@ def _db():
         # efetiva fora do edital pelo prefixo; subject dentro
         Question(owner_id="dono", subject="Direito Administrativo",
                  topic="Atos", correct_option="A", nivel="medio",
+                 option_a="certa", option_b="errada",
                  statement="Direito Previdenciário - Benefícios - "
                            "questao contaminada fora do edital"),
         # efetiva dentro pelo prefixo; subject fora
         Question(owner_id="dono", subject="Direito Previdenciário",
                  topic="Benefícios", correct_option="A", nivel="medio",
+                 option_a="certa", option_b="errada",
                  statement="Direito Constitucional - Direitos "
                            "fundamentais - questao do edital"),
         Question(owner_id="dono", subject="Direito Administrativo",
                  topic="Atos", correct_option="A", nivel="medio",
+                 option_a="certa", option_b="errada",
                  statement="Questao comum de administrativo"),
     ]
     db.add_all(qs)

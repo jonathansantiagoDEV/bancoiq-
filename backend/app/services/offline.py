@@ -43,6 +43,21 @@ def garantir_colunas(engine) -> None:
             "ON attempts (owner_id, client_id)"))
 
 
+def _gabarito_respondivel(q: Question) -> str | None:
+    """S-183: gabarito utilizável ou None. Exige enunciado com
+    texto, gabarito em A-E (minuscula normaliza) e a alternativa
+    do gabarito com texto. Legada/importada fora disso era erro
+    garantido no pacote e ao registrar (mesma classe do S-182)."""
+    if not (q.statement or "").strip():
+        return None
+    gab = (q.correct_option or "").strip().upper()
+    if gab not in tuple("ABCDE"):
+        return None
+    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+        return None
+    return gab
+
+
 def _questao_dict(q: Question) -> dict:
     return {
         "id": q.id, "subject": q.subject, "topic": q.topic,
@@ -50,7 +65,7 @@ def _questao_dict(q: Question) -> dict:
         "option_a": q.option_a, "option_b": q.option_b,
         "option_c": q.option_c, "option_d": q.option_d,
         "option_e": q.option_e,
-        "correct_option": q.correct_option,
+        "correct_option": _gabarito_respondivel(q) or q.correct_option,
         "explanation": q.explanation or "",
         "legal_basis": q.legal_basis or "",
         "source_question_number": q.source_question_number,
@@ -82,12 +97,17 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     # Tamanho exato do JSON final: 2 (colchetes) + itens + virgulas.
     questoes: list[dict] = []
     tamanho = 2
+    excluidas_invalidas = 0
     for x in q.order_by(Question.id.asc()).yield_per(500):
         if alvo is not None and _cur.disciplina_canonica(
                 _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]) != alvo:
             continue
         if preset == "dpe-pb" and _cur.fora_do_edital_dpe(
                 _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]):
+            continue
+        # S-183: so questao respondivel entra no aparelho.
+        if _gabarito_respondivel(x) is None:
+            excluidas_invalidas += 1
             continue
         item = _questao_dict(x)
         tamanho += len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
@@ -102,6 +122,7 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     return {
         "disciplina": disciplina, "nivel": nivel,
         "total": len(questoes), "tamanho_bytes": tamanho,
+        "excluidas_invalidas": excluidas_invalidas,
         "baixado_em": datetime.utcnow().isoformat() + "Z",
         "questoes": questoes,
     }
@@ -167,9 +188,12 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     timed_out = bool(item.get("timed_out"))
     # S-115 (M11): gabarito nao verificado nao acerta nem erra —
     # tentativa fica no historico sem contaminar estatistica/revisao
-    # (mesmo tratamento de questao sem gabarito).
-    correct = None if not q.correct_option or not q.answer_verified else (
-        letra == q.correct_option and not timed_out)
+    # (mesmo tratamento de questao sem gabarito). S-183: gabarito
+    # invalido ("F"/" "/alternativa vazia/enunciado vazio) idem,
+    # mesmo com answer_verified; minuscula normaliza e acerta.
+    gabarito = _gabarito_respondivel(q)
+    correct = None if gabarito is None or not q.answer_verified else (
+        letra == gabarito and not timed_out)
     quando = _quando(item.get("respondido_em"), agora)
     try:
         elapsed = max(0, min(int(item.get("elapsed_seconds") or 0), 86400))
@@ -191,8 +215,8 @@ def registrar_resposta(db: Session, dono: str, item: dict,
         cockpit_svc.registrar_acerto(db, dono, q.id, agora=quando)
     return {"client_id": client_id, "status": "sincronizada",
             "attempt_id": attempt.id, "is_correct": correct,
-            "answer_verified": q.answer_verified,
-            "correct_option": q.correct_option if q.answer_verified else None,
+            "answer_verified": bool(q.answer_verified and gabarito),
+            "correct_option": gabarito if q.answer_verified else None,
             "revisao": revisao}
 
 
