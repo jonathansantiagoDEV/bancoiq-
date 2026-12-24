@@ -206,6 +206,20 @@ def _disciplina_efetiva(q: Question) -> str | None:
         curadoria.corrigir_disciplina(q.subject, q.topic, q.statement)[0])
 
 
+def _questao_respondivel(q: Question) -> bool:
+    """S-182: so entra questao que da para responder e acertar:
+    enunciado com texto, gabarito em A-E maiusculo (a resposta
+    gravada e maiuscula; "a"/"F"/" " nunca iguala) e a
+    alternativa do gabarito com texto. Legada/importada fora
+    disso era erro garantido na prova."""
+    if not (q.statement or "").strip():
+        return False
+    gab = q.correct_option or ""
+    if gab not in ("A", "B", "C", "D", "E"):
+        return False
+    return bool((getattr(q, f"option_{gab.lower()}", "") or "").strip())
+
+
 def _ordenar_pool(questoes: list[Question], respondidas: set[int],
                   rng: random.Random) -> list[Question]:
     """Não respondida antes; dentro do grupo, oficial primeiro. Sorteio
@@ -241,7 +255,11 @@ def montar(db: Session, dono: str, owner_acervo: str,
             .all())
     pool_filtrado = [q for q in pool_bruto
             if _efetiva(q) in disciplinas
+            and _questao_respondivel(q)
             and not contexto_orfao(q.statement)]
+    excluidas_invalidas = sum(
+        1 for q in pool_bruto
+        if _efetiva(q) in disciplinas and not _questao_respondivel(q))
     # Dedupe por enunciado normalizado: a mesma questão pode existir em
     # duas linhas (acervo pessoal + base compartilhada, ids diferentes)
     # e entrava duas vezes na mesma prova. Fica a de fonte prioritária
@@ -313,6 +331,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
     composicao["esperado"] = TOTAL_QUESTOES
     composicao["excluidas_contexto_orfao"] = excluidas_orfao
     composicao["duplicadas_removidas"] = duplicadas_removidas
+    composicao["excluidas_invalidas"] = excluidas_invalidas
     return _agrupar_contextos(escolhidas), composicao
 
 

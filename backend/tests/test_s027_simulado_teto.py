@@ -34,9 +34,13 @@ client = TestClient(app)
 def _questoes(aluno, n=3):
     with SessionLocal() as db:
         for i in range(n):
+            # S-182: fixture respondível (S-116 exige gabarito
+            # verificado; S-182 exige alternativa do gabarito)
             db.add(Question(owner_id=f"aluno:{aluno}",
                             subject="Direito Constitucional",
-                            topic="Fundamentais", correct_option="A", answer_verified=True,  # S-116: simulado so monta gabarito verificado
+                            topic="Fundamentais", correct_option="A",
+                            answer_verified=True,
+                            option_a="certa", option_b="b",
                             nivel="medio",
                             statement=f"Questao de teste S-027 numero {i}"))
         db.commit()
