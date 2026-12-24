@@ -51,8 +51,13 @@ def _explanation_preenchivel(valor) -> bool:
     return norm.startswith("gabarito oficial") and "confira o fundamento" in norm
 
 
+def _texto(valor) -> str:
+    """Só texto de verdade; item malformado do catálogo vira vazio."""
+    return valor if isinstance(valor, str) else ""
+
+
 def _norm(texto: str) -> str:
-    t = unicodedata.normalize("NFKD", texto or "")
+    t = unicodedata.normalize("NFKD", _texto(texto))
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()
     return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
@@ -62,7 +67,10 @@ def carregar() -> list[dict]:
     if _cache is None:
         try:
             dados = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-            _cache = dados.get("questoes", [])
+            questoes = dados.get("questoes", []) if isinstance(dados, dict) else []
+            # S-181: item malformado nao derruba aplicar inteiro.
+            _cache = ([i for i in questoes if isinstance(i, dict)]
+                      if isinstance(questoes, list) else [])
         except Exception:
             _cache = []
     return _cache
@@ -74,21 +82,30 @@ def _casa(item: dict, q) -> bool:
         return False
     if item.get("orgao") and _norm(item["orgao"]) != _norm(q.orgao or ""):
         return False
-    if item.get("ano") and q.year and int(item["ano"]) != int(q.year):
-        return False
+    if item.get("ano") and q.year:
+        try:
+            if int(item["ano"]) != int(q.year):
+                return False
+        except (TypeError, ValueError):
+            return False  # ano malformado: sem casamento inequívoco
     if item.get("nivel") and (q.nivel or "") != item["nivel"]:
         return False
     enun_item = _norm(item.get("enunciado", ""))
     enun_q = _norm(q.statement or "")
+    # S-181: sem enunciado dos dois lados nao ha casamento — antes item
+    # sem enunciado (ou questao com enunciado vazio) casava com qualquer
+    # oficial do mesmo orgao/ano e gravava comentario de outra questao.
+    if not enun_item or not enun_q:
+        return False
     # O enunciado importado pode trazer o cabeçalho disciplina/tema colado
     # no início; o texto do catálogo tem de estar contido nele (ou o
     # contrário), usando um trecho longo o bastante para ser único.
     trecho = enun_item[-240:] if len(enun_item) > 240 else enun_item
-    if trecho and trecho not in enun_q and enun_q[-240:] not in enun_item:
+    if trecho not in enun_q and enun_q[-240:] not in enun_item:
         return False
     # Alternativa correta idêntica (normalizada) fecha o casamento.
-    alts = item.get("alts") or {}
-    correta_item = _norm(alts.get(item.get("gab", ""), ""))
+    alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
+    correta_item = _norm(alts.get(_texto(item.get("gab")), ""))
     opcoes_q = {"A": q.option_a, "B": q.option_b, "C": q.option_c,
                 "D": q.option_d, "E": q.option_e}
     correta_q = _norm(opcoes_q.get(item.get("gab") or q.correct_option or "", ""))
@@ -113,7 +130,7 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
     atualizadas = ja = sem = 0
     usadas: set[int] = set()
     for item in itens:
-        comentario = (item.get("comentario") or "").strip()
+        comentario = _texto(item.get("comentario")).strip()
         if not comentario:
             continue
         candidatas = [q for q in oficiais if q.id not in usadas and _casa(item, q)]
@@ -123,7 +140,7 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
         q = candidatas[0]
         usadas.add(q.id)
         mudou = False
-        gab_catalogo = (item.get("gab") or "").strip().upper()
+        gab_catalogo = _texto(item.get("gab")).strip().upper()
         gab_acervo = (q.correct_option or "").strip().upper()
         conflito = bool(gab_catalogo and gab_acervo and gab_catalogo != gab_acervo)
         if conflito:
@@ -140,8 +157,8 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
         # (manual ou não) nunca é sobrescrita no boot. O cabeçalho
         # "Disciplina - Assunto" que vazou para o enunciado na
         # importação antiga sai dele só no prefixo exato.
-        assunto = (item.get("assunto") or "").strip()
-        disciplina = (item.get("disciplina") or "").strip()
+        assunto = _texto(item.get("assunto")).strip()
+        disciplina = _texto(item.get("disciplina")).strip()
         if assunto and _placeholder(q.topic):
             q.topic = assunto[:160]
             mudou = True
