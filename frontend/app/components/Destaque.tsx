@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { snapLinha, apagarDoTraco, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
-  Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus } from "lucide-react";
+  Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks } from "lucide-react";
 
 /* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
    "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
@@ -834,6 +834,12 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      duplicadas no filtro — UM botao de cor (mostra a atual) abre
      painel compacto RGB/hexa com presets pequenos. */
   const [corAberta, setCorAberta] = useState(false);
+  /* S-221 (Jon 09:23, print v17.26m): painel enxuto — a lista de
+     marcacoes sai do corpo e mora atras do icone no cabecalho;
+     a fileira FILTRO/cores some e o filtro vive dentro da
+     palheta do icone de cor. Fechado, nao polui. */
+  const [listaAberta, setListaAberta] = useState(false);
+  const [filtroAberto, setFiltroAberto] = useState(false);
   const [corAba, setCorAba] = useState<"preset" | "personalizado">("preset");
   const [corHex, setCorHex] = useState(infoCor(corAtiva).solido);
   const [marcando, setMarcando] = useState<{ cor: string;
@@ -881,7 +887,32 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     .filter(x => (!corFiltro || corCanonica(x.cor) === corCanonica(corFiltro)) &&
       (!busca.trim() || semAcento(x.texto + " " + x.nota + " " + x.rotulo + " " + (ROTULO_TIPO[x.tipo] || ""))
         .includes(semAcento(busca.trim()))));
-  const alternar = () => { if (!aberto) { setBusca(""); setCorFiltro(""); setEditandoNota(null); } setAberto(v => !v); };
+  const alternar = () => { if (!aberto) { setBusca(""); setCorFiltro(""); setEditandoNota(null);
+    setListaAberta(false); setCorAberta(false); setFiltroAberto(false); } setAberto(v => !v); };
+  const escolherFiltro = (c: string) => {
+    setCorFiltro(corCanonica(corFiltro) === c ? "" : c);
+    setListaAberta(true); setCorAberta(false); setFiltroAberto(false);
+  };
+  /* Palheta de filtro (dentro do icone de cor): Todas + pontinhos
+     pequenos, sem fileira exposta no painel. */
+  const palhetaFiltro = <div>
+    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/50">
+      <Palette size={12} strokeWidth={2} aria-hidden /> Filtrar marcações</div>
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por cor">
+      <button type="button" onClick={() => escolherFiltro("")} aria-pressed={!corFiltro}
+        className={`min-h-[32px] rounded-full px-2.5 text-[12px] font-bold transition ${!corFiltro ? "bg-white text-slate-900" : "bg-white/10 text-white/70 hover:bg-white/20"}`}>Todas</button>
+      {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
+        aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
+        onClick={() => escolherFiltro(cor)}
+        className={`grid h-8 w-8 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === cor ? "ring-2 ring-white" : ""}`}>
+        <span aria-hidden className="h-5 w-5 rounded-full border border-white/30" style={{ background: info.solido }} /></button>)}
+      {[...new Set([...grupos.values()].flat().map(h => corCanonica(h.cor)))]
+        .filter(c => c && !CORES[c]).map(c => <button key={c} type="button" title={`Cor personalizada ${c}`}
+        aria-label={`Filtrar cor personalizada ${c}`} aria-pressed={corCanonica(corFiltro) === c}
+        onClick={() => escolherFiltro(c)}
+        className={`grid h-8 w-8 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === c ? "ring-2 ring-white" : ""}`}>
+        <span aria-hidden className="h-5 w-5 rounded-full border border-white/30" style={{ background: c }} /></button>)}
+    </div></div>;
   const painelRef = useRef<HTMLDivElement>(null);
   /* Botao de anotacoes livre/arrastavel (Jon 2026-12-24 10:30):
      mesma liberdade da bolinha do cronometro (que nao se toca),
@@ -930,13 +961,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const corpo = aberto && <div className={modoIcone ? "p-4" : "border-t border-slate-100 p-4"}>
-      <div className="flex flex-wrap items-center gap-2">
-        <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
-          className="h-11 min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
-        {(historico.length > 0 || grupos.size > 0) && <button type="button" onClick={() => desfazer(prefixo)}
-          className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Undo2 size={16} strokeWidth={1.75} /> Desfazer</button>}
-      </div>
-      {modoIcone && <div data-marcar-na-lei className="mt-3 rounded-2xl border border-violet-200 bg-violet-50 p-3">
+      {modoIcone && <div data-marcar-na-lei className="rounded-2xl border border-violet-200 bg-violet-50 p-3">
         <p className="text-[13px] font-bold leading-5 text-violet-900">Marcar na lei, como no papel</p>
         <p className="mt-0.5 text-[13px] leading-5 text-violet-800">Toque numa cor e arraste o dedo sobre o texto para marcar. Para apagar, toque em Borracha e arraste sobre o traço.</p>
         <div className="mt-2 flex gap-2" role="group" aria-label="Instrumento para marcar">
@@ -1001,25 +1026,28 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
                 onClick={() => setCorAba("personalizado")}
                 className={`min-h-[36px] rounded-lg text-[12px] font-bold transition ${corAba === "personalizado" ? "bg-white/25 text-white" : "text-white/60 hover:text-white"}`}>Personalizado</button>
             </div>
+            <div className="mt-3 border-t border-white/10 pt-3">{palhetaFiltro}</div>
           </div>}
         </div>
       </div>}
-      <div className="mt-3 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Filtrar por cor">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-400">Filtro</span>
-        <button type="button" onClick={() => setCorFiltro("")}
-          className={`min-h-[32px] shrink-0 rounded-full px-2.5 text-[12px] font-bold transition ${!corFiltro ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>Todas</button>
-        {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
-          aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
-          onClick={() => setCorFiltro(corCanonica(corFiltro) === cor ? "" : cor)}
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === cor ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>
-          <span aria-hidden className="h-5 w-5 rounded-full border border-black/20" style={{ background: info.solido }} /></button>)}
-        {[...new Set([...grupos.values()].flat().map(h => corCanonica(h.cor)))]
-          .filter(c => c && !CORES[c]).map(c => <button key={c} type="button" title={`Cor personalizada ${c}`}
-          aria-label={`Filtrar cor personalizada ${c}`} aria-pressed={corCanonica(corFiltro) === c}
-          onClick={() => setCorFiltro(corCanonica(corFiltro) === c ? "" : c)}
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === c ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}>
-          <span aria-hidden className="h-5 w-5 rounded-full border border-black/20" style={{ background: c }} /></button>)}
+      {listaAberta && <div data-lista-marcacoes className="mt-3 border-t border-slate-100 pt-3">
+      <div className="relative flex flex-wrap items-center gap-2">
+        <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
+          className="h-11 min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+        {!modoIcone && <button type="button" data-icone-paleta-filtro aria-expanded={filtroAberto}
+          aria-label="Filtrar marcações por cor" title="Filtrar por cor"
+          onClick={() => setFiltroAberto(v => !v)}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50">
+          <Palette size={17} strokeWidth={1.75} aria-hidden /></button>}
+        {!modoIcone && filtroAberto && <div data-palheta-filtro role="dialog" aria-label="Filtrar por cor"
+          className="absolute right-0 top-full z-30 mt-1.5 w-[min(248px,calc(100vw-48px))] rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
+          {palhetaFiltro}</div>}
       </div>
+      {corFiltro && <button type="button" onClick={() => setCorFiltro("")}
+        className="mt-2 flex min-h-[32px] items-center gap-1.5 rounded-full bg-slate-100 px-2.5 text-[12px] font-bold text-slate-700 transition hover:bg-slate-200">
+        <span aria-hidden className="h-3.5 w-3.5 rounded-full border border-black/20"
+          style={{ background: infoCor(corFiltro).solido }} />
+        Filtro: {infoCor(corFiltro).nome.split(" ·")[0]} <X size={13} strokeWidth={2.5} aria-hidden /></button>}
       {lista.length === 0 ? <div className="mt-3 text-justify text-[15px] leading-[1.65] text-slate-500">
         <p>{grupos.size === 0 ? "Nenhum destaque ainda. Selecione um trecho do texto e escolha a cor." : "Nenhum destaque com esse filtro."}</p>
         {grupos.size > 0 && <button type="button" onClick={() => { setBusca(""); setCorFiltro(""); }}
@@ -1057,6 +1085,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             </div>
           </li>)}
         </ul>}
+      </div>}
       <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>;
   if (modoIcone) {
@@ -1119,20 +1148,48 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         ...(painelAcima
           ? { bottom: (typeof window !== "undefined" ? window.innerHeight : 800) - pos.y + 8 }
           : { top: pos.y + 52 }) }}>
-      <div className="flex items-center gap-2 border-b border-slate-100 py-2 pl-4 pr-2 text-[15px] font-bold text-slate-800">
-        <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" /> {titulo} ({grupos.size} {grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"})
+      <div className="flex items-center gap-1 border-b border-slate-100 py-2 pl-4 pr-2 text-[15px] font-bold text-slate-800">
+        <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" />
+        <span className="min-w-0 truncate">{titulo}</span>
+        {(historico.length > 0 || grupos.size > 0) && <button type="button" data-desfazer-cabecalho
+          aria-label="Desfazer última marcação" title="Desfazer"
+          onClick={() => desfazer(prefixo)}
+          className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100">
+          <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
+        <button type="button" data-icone-marcacoes aria-expanded={listaAberta}
+          aria-label={`Marcações (${grupos.size})`} title="Ver marcações"
+          onClick={() => { setListaAberta(v => !v); setCorAberta(false); }}
+          className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${listaAberta ? "bg-violet-100 text-violet-700" : "text-slate-500 hover:bg-slate-100"} ${historico.length > 0 || grupos.size > 0 ? "" : "ml-auto"}`}>
+          <ListChecks size={18} strokeWidth={1.75} aria-hidden />
+          {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
+        </button>
         <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
-          className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
       </div>
       {corpo}
     </div>}
   </div>; }
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
-    <button type="button" onClick={alternar} aria-expanded={aberto}
-      className="flex min-h-[44px] w-full items-center gap-2 px-4 py-2 text-left text-[15px] font-bold text-slate-800">
-      <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" /> {titulo} ({grupos.size})
-      <span className="ml-auto shrink-0 text-slate-400">{aberto ? <ChevronUp size={16} strokeWidth={1.75} /> : <ChevronDown size={16} strokeWidth={1.75} />}</span>
-    </button>
+    <div className="flex items-center gap-1 py-1 pl-4 pr-2">
+      <button type="button" onClick={alternar} aria-expanded={aberto}
+        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left text-[15px] font-bold text-slate-800">
+        <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" />
+        <span className="min-w-0 truncate">{titulo}</span>
+        <span className="shrink-0 text-slate-400">{aberto ? <ChevronUp size={16} strokeWidth={1.75} /> : <ChevronDown size={16} strokeWidth={1.75} />}</span>
+      </button>
+      {aberto && (historico.length > 0 || grupos.size > 0) && <button type="button" data-desfazer-cabecalho
+        aria-label="Desfazer última marcação" title="Desfazer"
+        onClick={() => desfazer(prefixo)}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100">
+        <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
+      {aberto && <button type="button" data-icone-marcacoes aria-expanded={listaAberta}
+        aria-label={`Marcações (${grupos.size})`} title="Ver marcações"
+        onClick={() => setListaAberta(v => !v)}
+        className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${listaAberta ? "bg-violet-100 text-violet-700" : "text-slate-500 hover:bg-slate-100"}`}>
+        <ListChecks size={18} strokeWidth={1.75} aria-hidden />
+        {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
+      </button>}
+    </div>
     {corpo}
   </div>;
 }
