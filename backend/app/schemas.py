@@ -29,6 +29,15 @@ def _recusar_se_absurdo(valor, teto: int, mensagem: str):
             raise ValueError(mensagem)
     return valor
 
+def _recusar_bool(valor):
+    # S-215: bool e subclasse de int e o pydantic converte
+    # true em 1 nos campos int (question_id=true casava a
+    # questao 1; quantidade/duracao/meta/pausas/elapsed=true
+    # viravam 1 inventado). Campo de acao recusa bool.
+    if isinstance(valor, bool):
+        raise ValueError("Valor booleano não é número válido.")
+    return valor
+
 def detalhe_validacao_seguro(erros):
     # S-153: o erro de validacao padrao ecoa o input recebido; com
     # NaN/Infinity dentro, serializar esse eco quebra e o 422 vira
@@ -82,6 +91,11 @@ class AttemptIn(BaseModel):
     # que a resposta foi dada sem internet.
     client_id: Optional[str] = Field(default=None, max_length=64)
     respondido_em: Optional[str] = Field(default=None, max_length=40)
+
+    @field_validator("question_id", "elapsed_seconds", mode="before")
+    @classmethod
+    def _sem_bool(cls, valor):
+        return _recusar_bool(valor)
 
 class SincronizarIn(BaseModel):
     # S-130: 10x o lote legitimo (MAX_RESPOSTAS_LOTE=500 no servico,
@@ -201,6 +215,11 @@ class GerarQuestoesIn(BaseModel):
     excluir_ids: list[Annotated[str, Field(max_length=64)]] = Field(
         default=[], max_length=2000)
 
+    @field_validator("quantidade", mode="before")
+    @classmethod
+    def _sem_bool(cls, valor):
+        return _recusar_bool(valor)
+
 class RegistrarIn(BaseModel):
     # S-132: tetos generosos (email_valido ja recusa >254, nome e
     # truncado em 80 e termos_versao e ignorado no cadastro). S-152:
@@ -254,7 +273,10 @@ def _cortar_atualizado_em(valor):
     # agora+5min, contrato antigo do lote1. String numerica
     # gigante corta pelo tamanho, sem converter o inteiro.
     if isinstance(valor, bool):
-        return valor
+        # S-215: atualizadoEm=true virava carimbo 1; bool vale
+        # 0 (carimbo velho, nao sobrescreve o bom) sem recusar
+        # a sincronia, padrao S-184.
+        return 0
     if isinstance(valor, int):
         return max(-_MS_MAX, min(valor, _MS_MAX))
     if isinstance(valor, float) and math.isfinite(valor):
@@ -348,6 +370,11 @@ class SimuladoIn(BaseModel):
     duracao_segundos: Optional[int] = Field(default=None, ge=-108000,
                                             le=108000)
 
+    @field_validator("duracao_segundos", mode="before")
+    @classmethod
+    def _sem_bool(cls, valor):
+        return _recusar_bool(valor)
+
 class SimuladoRespostaIn(BaseModel):
     # S-131: idem GabaritoIn (uma letra A-E ou null).
     resposta: Optional[str] = Field(default=None, max_length=8)  # A-E, ou null para desmarcar (voltar ao branco)
@@ -388,8 +415,18 @@ class SessaoEstudoIniciarIn(BaseModel):
                                          le=432000)
     iniciado_em: Optional[str] = Field(default=None, max_length=64)  # ISO c/ fuso
 
+    @field_validator("meta_segundos", mode="before")
+    @classmethod
+    def _sem_bool(cls, valor):
+        return _recusar_bool(valor)
+
 class SessaoEstudoEncerrarIn(BaseModel):
     # S-148: faixa generosa (servico corta em 0..duracao bruta).
     pausas_segundos: int = Field(default=0, ge=-432000, le=432000)
     encerrado_em: Optional[str] = Field(default=None, max_length=64)  # ISO c/ fuso
     abandonada: bool = False
+
+    @field_validator("pausas_segundos", mode="before")
+    @classmethod
+    def _sem_bool(cls, valor):
+        return _recusar_bool(valor)
