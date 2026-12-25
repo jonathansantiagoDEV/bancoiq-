@@ -449,14 +449,18 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
     for q in (raw if isinstance(raw, list) else []):
         if not isinstance(q, dict):
             continue
-        statement = str(q.get("statement") or "").strip()
+        # S-204: campo nao-texto (lista/dict da IA) vale vazio e a
+        # questao e rejeitada; str() entregava "['...']" como texto.
+        def _texto(valor):
+            return valor.strip() if isinstance(valor, str) else ""
+        statement = _texto(q.get("statement"))
         options = q.get("options")
         if not isinstance(options, dict):
             options = {}
-        answer = str(q.get("answer") or "").strip().upper()
-        explanation = str(q.get("explanation") or "").strip()
-        artigo = str(q.get("artigo") or "").strip()
-        opts = {L: str(options.get(L) or "").strip() for L in "ABCDE"}
+        answer = _texto(q.get("answer")).upper()
+        explanation = _texto(q.get("explanation"))
+        artigo = _texto(q.get("artigo"))
+        opts = {L: _texto(options.get(L)) for L in "ABCDE"}
         if not statement or answer not in tuple("ABCDE") or not explanation or not artigo:
             continue
         if any(not v for v in opts.values()) or len({_norm(v) for v in opts.values()}) < 5:

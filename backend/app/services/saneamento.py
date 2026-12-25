@@ -12,6 +12,17 @@ from . import curadoria as C
 
 MOTIVO_CONFLITO = "gabarito conflitante"  # P1.5: cópias com gabaritos diferentes
 
+
+def _gabarito_valido(q: Question) -> str:
+    """S-192: gabarito legado invalido ("F"/" "/alternativa do gabarito
+    vazia) nao e gabarito: vale como ausente, senao duplicada com
+    gabarito valido vira "conflito" e nada mescla. Minuscula normaliza."""
+    gab = (q.correct_option or "").strip().upper()
+    if gab not in tuple("ABCDE"):
+        return ""
+    opts = C.opcoes_de(q)
+    return gab if (opts.get(gab) or "").strip() else ""
+
 COLUNAS_NOVAS = {
     "needs_review": "BOOLEAN DEFAULT FALSE",
     "review_reasons": "TEXT DEFAULT ''",
@@ -38,7 +49,24 @@ def curar(q: dict, fonte: str | None = None) -> dict:
     """Limpeza + disciplina do edital + validação num dicionário de questão (formato do parser).
     'problems' = o que impede resolver (vai para Questões com problema).
     'warnings' = comentário a revisar (a questão continua no banco)."""
-    q["options"] = {L: C.limpar_campo(q["options"].get(L)) for L in "ABCDE"}
+    # S-202: questao malformada (sem "options", options nao-dict,
+    # campo nao-texto) e problema de Curadoria, nao crash da
+    # importacao inteira. Nao-texto vale vazio, como em problemas().
+    _opts = q.get("options") if isinstance(q.get("options"), dict) else {}
+    q["options"] = {L: C.limpar_campo(_opts.get(L))
+                    if isinstance(_opts.get(L), str) else ""
+                    for L in "ABCDE"}
+    for _campo in ("statement", "explanation", "subject", "topic",
+                   "original_subject"):
+        if not isinstance(q.get(_campo), str):
+            q[_campo] = ""
+    # S-198: gabarito cru nao grava: minuscula normaliza, invalido
+    # ("F"/" "/alternativa do gabarito vazia/nao-texto) vale ausente,
+    # senao entra answer_verified e some das contagens de pendentes.
+    _bruto = q.get("correct")
+    _gab = _bruto.strip().upper() if isinstance(_bruto, str) else ""
+    q["correct"] = _gab if _gab in tuple("ABCDE") \
+        and (q["options"].get(_gab) or "").strip() else None
     q["statement"] = C.limpar_campo(q.get("statement"))
     q["explanation"] = C.limpar_campo(q.get("explanation"), comentario=True)
     q["recovered_comment"] = False
@@ -132,7 +160,7 @@ def revalidar(qs: list[Question]) -> None:
 def _melhor(qs: list[Question]) -> Question:
     """Fica a cópia sem problema, sem aviso, com comentário mais completo, com gabarito, mais antiga."""
     return sorted(qs, key=lambda q: (bool(q.needs_review), bool(q.review_reasons), -len(q.explanation or ""),
-                                     q.correct_option is None, q.id))[0]
+                                     not _gabarito_valido(q), q.id))[0]
 
 
 def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
@@ -165,8 +193,9 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
     info = {q.id: (C.chave(q.statement, {}).split("||")[0], " ".join(C.norm(x) for x in C.opcoes_de(q).values())) for q in qs}
     por_gab: dict[str, list[Question]] = defaultdict(list)
     for q in qs:
-        if q.correct_option:
-            por_gab[q.correct_option].append(q)
+        gab = _gabarito_valido(q)
+        if gab:
+            por_gab[gab].append(q)
     for lista in por_gab.values():
         for i, a in enumerate(lista):
             ea, oa = info[a.id]
@@ -221,7 +250,7 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
     removidas, conflitos, curadoria_conflito, lista_grupos = 0, 0, 0, []
     ids_removidos: set[int] = set()
     for qs in grupos:
-        gabaritos = sorted({x.correct_option for x in qs if x.correct_option})
+        gabaritos = sorted({g for x in qs if (g := _gabarito_valido(x))})
         quase = len({C.chave(x.statement, C.opcoes_de(x)) for x in qs}) > 1
         if len(gabaritos) > 1:
             # P1.5: gabaritos preenchidos e diferentes = NÃO mesclar nem
@@ -244,6 +273,11 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
                                  "enunciado": qs[0].statement[:160]})
             continue
         fica = _melhor(qs)
+        if gabaritos and not _gabarito_valido(fica):
+            # S-192: copia que fica sem gabarito valido herda o unico
+            # valido do grupo antes de as outras sairem.
+            fica.correct_option = gabaritos[0]
+            fica.answer_verified = True
         sai = [x.id for x in qs if x.id != fica.id]
         lista_grupos.append({"fica": fica.id, "removidas": sai, "conflito": False,
                              "disciplina": fica.subject,

@@ -69,7 +69,11 @@ def garantir_colunas(engine) -> None:
 
 
 def _sem_acento(valor: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", valor or "")
+    # S-207: campo nao-texto (item de catalogo malformado) vale vazio,
+    # nao derruba a importacao oficial com TypeError.
+    if not isinstance(valor, str):
+        return ""
+    return "".join(c for c in unicodedata.normalize("NFKD", valor)
                    if not unicodedata.combining(c)).strip().lower()
 
 
@@ -103,7 +107,10 @@ def normalizar_fonte(valor: str | None) -> str:
 
 
 def limpar_texto(valor: str | None, limite: int) -> str:
-    return " ".join((valor or "").split())[:limite]
+    # S-207: nao-texto vale vazio (ver _sem_acento).
+    if not isinstance(valor, str):
+        return ""
+    return " ".join(valor.split())[:limite]
 
 
 def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = "",

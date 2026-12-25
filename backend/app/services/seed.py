@@ -44,12 +44,32 @@ _PLACEHOLDERS = {"", "a classificar", "não classificado", "não classificada"}
 
 def _load() -> tuple[bytes, list[dict]]:
     raw = SEED_PATH.read_bytes()
-    return raw, json.loads(raw.decode("utf-8"))
+    items = json.loads(raw.decode("utf-8"))
+    if not isinstance(items, list):
+        return raw, []
+    # Item malformado não derruba o boot nem o seed inteiro (S-194).
+    return raw, [item for item in items if isinstance(item, dict)]
+
+
+def _gabarito_valido(q: Question, gab) -> str | None:
+    """Letra normalizada só se A-E e a alternativa tem texto na
+    questão; gab fora disso ("F"/" "/não-texto/alternativa vazia)
+    vale ausente — nunca vira gabarito conferido (S-194)."""
+    if not isinstance(gab, str):
+        return None
+    letra = gab.strip().upper()
+    if letra not in "ABCDE" or len(letra) != 1:
+        return None
+    if not (getattr(q, f"option_{letra.lower()}", "") or "").strip():
+        return None
+    return letra
 
 
 def _apply_item(q: Question, item: dict) -> None:
     """Preenche questão NOVA a partir do item do seed (só inserção)."""
-    alts = item.get("alts") or {}
+    alts = item.get("alts")
+    if not isinstance(alts, dict):
+        alts = {}
     q.source_question_number = str(item.get("id") or item.get("num") or "")[:40]
     q.subject = (item.get("disciplina_edital") or "A classificar")[:120]
     q.topic = (item.get("topico") or "Não classificado")[:160]
@@ -59,17 +79,24 @@ def _apply_item(q: Question, item: dict) -> None:
     q.option_c = alts.get("C", "")
     q.option_d = alts.get("D", "")
     q.option_e = alts.get("E", "")
-    q.correct_option = item.get("gab")
     q.explanation = item.get("comentario") or ""
     q.legal_basis = ""
-    q.answer_verified = bool(item.get("gab"))
-    q.needs_review = False
+    # Gabarito inválido/ausente no seed: questão entra sem gabarito e
+    # vai para a Curadoria, nunca conferida impossível de acertar.
+    q.correct_option = _gabarito_valido(q, item.get("gab"))
+    q.answer_verified = q.correct_option is not None
+    q.needs_review = q.correct_option is None
     # Fase 1: o acervo auditado é o material do John, nível médio.
     if not (getattr(q, "nivel", "") or ""):
         q.nivel = "medio"
     if not (getattr(q, "fonte", "") or ""):
         q.fonte = "material_john"
-    q.review_reasons = "comentário a revisar" if item.get("comentario_truncado") else ""
+    motivos = []
+    if q.correct_option is None:
+        motivos.append("gabarito ausente ou inválido no seed")
+    if item.get("comentario_truncado"):
+        motivos.append("comentário a revisar")
+    q.review_reasons = "; ".join(motivos)
     q.original_subject = (item.get("header") or "")[:160]
 
 
@@ -87,7 +114,9 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
     """Versão nova do seed numa questão existente: só preenche campo
     vazio/placeholder. Valor gravado (correção manual ou não) nunca é
     sobrescrito; curadoria e base legal nunca são limpas."""
-    alts = item.get("alts") or {}
+    alts = item.get("alts")
+    if not isinstance(alts, dict):
+        alts = {}
     mudou = False
 
     def preencher(campo: str, valor, limite: int | None = None) -> None:
@@ -105,10 +134,21 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
     preencher("original_subject", item.get("header"), 160)
     preencher("nivel", "medio")
     preencher("fonte", "material_john")
-    if not q.correct_option and item.get("gab"):
-        q.correct_option = item["gab"]
-        q.answer_verified = True
-        mudou = True
+    # Gabarito gravado válido (correção manual) nunca é sobrescrito;
+    # minúsculo válido só normaliza. Inválido/ausente vale vazio e só
+    # recebe gab válido do seed — gab inválido nunca confere (S-194).
+    gravado = _gabarito_valido(q, q.correct_option)
+    if gravado is not None:
+        if q.correct_option != gravado:
+            # Só normaliza a caixa; answer_verified gravado não muda.
+            q.correct_option = gravado
+            mudou = True
+    else:
+        gab_seed = _gabarito_valido(q, item.get("gab"))
+        if gab_seed is not None:
+            q.correct_option = gab_seed
+            q.answer_verified = True
+            mudou = True
     return mudou
 
 

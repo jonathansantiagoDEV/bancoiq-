@@ -236,14 +236,20 @@ def _chunks(text: str) -> list[str]:
 def _merge(parts: list[dict]) -> dict:
     # S-070: trecho da IA fora do schema e ignorado, nao derruba o
     # lote inteiro nem inventa gabarito; a questao legitima fica.
+    # S-205: campo nao-texto da IA vale vazio; str() entregava
+    # "['...']" como texto e gabarito em lista (["B"]) casava a
+    # letra dentro do repr, inventando gabarito.
+    def _texto(valor):
+        return valor if isinstance(valor, str) else ""
+
     key: dict[str, str] = {}
     for p in parts:
         if not isinstance(p, dict):
             continue
         gabarito = p.get("answer_key")
         for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
-            if a:
-                key[str(n).lstrip("0") or "0"] = str(a)
+            if isinstance(a, str) and a:
+                key[str(n).lstrip("0") or "0"] = a
     seen, questions = set(), []
     for p in parts:
         if not isinstance(p, dict):
@@ -252,18 +258,22 @@ def _merge(parts: list[dict]) -> dict:
         for q in (questoes if isinstance(questoes, list) else []):
             if not isinstance(q, dict):
                 continue
-            stmt = re.sub(r"\s+", " ", str(q.get("statement") or "")).strip()
+            stmt = re.sub(r"\s+", " ", _texto(q.get("statement"))).strip()
             if len(stmt) < 10:
                 continue
-            number = str(q.get("number") or "").strip().lstrip("0") or str(len(questions) + 1)
+            num_bruto = q.get("number")
+            number = (str(num_bruto) if isinstance(num_bruto, int)
+                      and not isinstance(num_bruto, bool)
+                      else _texto(num_bruto)).strip().lstrip("0") \
+                or str(len(questions) + 1)
             sig = (number, stmt[:120].lower())
             if sig in seen:
                 continue
             raw_opts = q.get("options")
             if not isinstance(raw_opts, dict):
                 raw_opts = {}
-            opts = {L: re.sub(r"\s+", " ", str(raw_opts.get(L) or raw_opts.get(L.lower()) or "")).strip() for L in LETTERS}
-            ans = str(q.get("answer") or key.get(number) or "").strip().upper()
+            opts = {L: re.sub(r"\s+", " ", _texto(raw_opts.get(L)) or _texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}
+            ans = (_texto(q.get("answer")) or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:
                 if ans not in ("CERTO", "ERRADO", "CERTA", "ERRADA"):
@@ -284,8 +294,8 @@ def _merge(parts: list[dict]) -> dict:
             else:
                 m = re.search(r"\b([A-E])\b", ans)
                 correct = m.group(1) if m and opts.get(m.group(1)) else None
-            subject = str(q.get("subject") or "").strip() or "Não classificada"
-            expl = str(q.get("explanation") or "").strip()
+            subject = _texto(q.get("subject")).strip() or "Não classificada"
+            expl = _texto(q.get("explanation")).strip()
             seen.add(sig)
             questions.append({
                 "number": int(number) if number.isdigit() else len(questions) + 1,
@@ -337,7 +347,8 @@ def extract_answer_key(text: str) -> dict[int, str]:
         gabarito = part.get("answer_key") if isinstance(part, dict) else None
         for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
             digits = re.sub(r"\D", "", str(n))
-            a = str(a or "").strip().upper()
+            # S-205: gabarito nao-texto nao vira letra pelo repr.
+            a = a.strip().upper() if isinstance(a, str) else ""
             if digits and a:
                 key[int(digits)] = {"C": "CERTO", "E": "ERRADO"}.get(a, a) if a in ("CERTO", "ERRADO") else a
     return key

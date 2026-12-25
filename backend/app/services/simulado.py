@@ -220,6 +220,23 @@ def _questao_respondivel(q: Question) -> bool:
     return bool((getattr(q, f"option_{gab.lower()}", "") or "").strip())
 
 
+def _gabarito_respondivel(q: Question) -> str | None:
+    """S-187: gabarito utilizavel ou None (enunciado com texto,
+    gabarito em A-E com minuscula normalizada, alternativa do
+    gabarito com texto). montar() exclui a invalida (S-182),
+    mas simulado legado/gabarito editado depois chegava na
+    entrega: "a" nunca igualava "A" e invalida virava erro
+    garantido na estatistica/revisao (classe do S-183)."""
+    if not (q.statement or "").strip():
+        return None
+    gab = (q.correct_option or "").strip().upper()
+    if gab not in tuple("ABCDE"):
+        return None
+    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+        return None
+    return gab
+
+
 def _ordenar_pool(questoes: list[Question], respondidas: set[int],
                   rng: random.Random) -> list[Question]:
     """Não respondida antes; dentro do grupo, oficial primeiro. Sorteio
@@ -364,7 +381,8 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
         "cargo": q.cargo or "", "nivel": q.nivel or "", "fonte": q.fonte or "",
     }
     if revelar:
-        out.update({"correct_option": q.correct_option, "acertou": bool(item.acertou),
+        out.update({"correct_option": _gabarito_respondivel(q) or q.correct_option,
+                    "acertou": bool(item.acertou),
                     "explanation": q.explanation or "", "legal_basis": q.legal_basis or ""})
     return out
 
@@ -467,7 +485,12 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     por_questao = tempo_usado // total  # tempo médio, p/ estatística não zerar
     acertos = {"gerais": 0, "especificos": 0}
     for item, q in itens:
-        acertou = bool(item.resposta) and item.resposta == q.correct_option
+        gab = _gabarito_respondivel(q)
+        # S-187: invalida nao acerta nem erra (None, como S-183);
+        # branco em questao valida continua erro.
+        acertou = None if gab is None else (
+            bool(item.resposta)
+            and item.resposta.strip().upper() == gab)
         item.acertou = acertou
         if acertou:
             acertos[item.bloco] += 1

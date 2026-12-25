@@ -77,11 +77,16 @@ def apply_key(questions, key: dict[int, str]) -> int:
         opts = {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d, "E": q.option_e}
         is_ce = (q.option_a or "").strip().lower() == "certo" and (q.option_b or "").strip().lower() == "errado"
         if ans in ("CERTO", "ERRADO") or (is_ce and ans in ("C", "E")):
-            letter = "A" if ans in ("CERTO", "C") else "B"
+            cand = "A" if ans in ("CERTO", "C") else "B"
+            # S-195: CERTO/ERRADO tambem so grava em alternativa com texto
+            letter = cand if (opts.get(cand) or "").strip() else None
         else:
             letter = ans if (opts.get(ans) or "").strip() else None
         if letter:
-            atual = (getattr(q, "correct_option", "") or "").strip().upper()
+            # S-195: gabarito legado invalido (fora de A-E ou em alternativa
+            # vazia) vale ausente; conflito so valido x valido
+            bruto = (getattr(q, "correct_option", "") or "").strip().upper()
+            atual = bruto if bruto in opts and (opts.get(bruto) or "").strip() else ""
             if atual and atual != letter:
                 if hasattr(q, "needs_review"):
                     q.needs_review = True

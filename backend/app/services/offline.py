@@ -28,6 +28,32 @@ MAX_RESPOSTAS_LOTE = 500
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
+def _texto(valor) -> str:
+    """S-214: campo nao-texto vale vazio, nunca o repr via str()."""
+    return valor.strip() if isinstance(valor, str) else ""
+
+
+def _bool_explicito(valor) -> bool:
+    """S-214: so true explicito liga (bool True ou texto
+    "true"/"1"/"sim"); "false"/lista/0 nao viram True no bool()."""
+    if valor is True:
+        return True
+    return isinstance(valor, str) and valor.strip().lower() in (
+        "true", "1", "sim")
+
+
+def _question_id(valor) -> int | None:
+    """S-214: so int nao-bool (ou texto de digitos); True nao
+    casa a questao 1, 1.0/lista/dict nao casam nada."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str) and valor.strip().isdigit():
+        return int(valor.strip())
+    return None
+
+
 def garantir_colunas(engine) -> None:
     """Adiciona attempts.client_id + índice único se faltarem (o projeto
     não usa migrations; idempotente, Postgres e SQLite)."""
@@ -131,10 +157,10 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
 def _quando(valor: str | None, agora: datetime) -> datetime:
     """Instante em que o aluno respondeu offline (para a revisão
     espaçada contar do dia certo). Fora de uma janela sã, usa agora."""
-    if not valor:
+    if not isinstance(valor, str) or not valor.strip():
         return agora
     try:
-        dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
         if dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta())
     except (ValueError, TypeError):
@@ -151,7 +177,14 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     idempotente. Não commita. Retorna o destino dela:
     sincronizada | duplicada | recusada (+ motivo)."""
     agora = agora or datetime.utcnow()
-    client_id = str(item.get("client_id") or "").strip()
+    if not isinstance(item, dict):
+        return {"client_id": "", "status": "recusada",
+                "motivo": "Resposta inválida."}
+    bruto_client = item.get("client_id")
+    if bruto_client not in (None, "") and not isinstance(bruto_client, str):
+        return {"client_id": "", "status": "recusada",
+                "motivo": "Identificador da resposta inválido."}
+    client_id = _texto(bruto_client)
     if client_id and not CLIENT_ID_RE.fullmatch(client_id):
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Identificador da resposta inválido."}
@@ -162,14 +195,17 @@ def registrar_resposta(db: Session, dono: str, item: dict,
             return {"client_id": client_id, "status": "duplicada",
                     "attempt_id": existente.id,
                     "is_correct": existente.is_correct}
-    letra = item.get("selected_option")
-    letra = str(letra).strip().upper() if letra else None
+    bruto_letra = item.get("selected_option")
+    if bruto_letra not in (None, "") and not isinstance(bruto_letra, str):
+        return {"client_id": client_id, "status": "recusada",
+                "motivo": "Alternativa inválida."}
+    letra = _texto(bruto_letra).upper() or None
     if letra is not None and letra not in tuple("ABCDE"):
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Alternativa inválida."}
     from . import banco as _banco
     q = (db.query(Question)
-         .filter(Question.id == item.get("question_id"),
+         .filter(Question.id == _question_id(item.get("question_id")),
                  Question.owner_id.in_(_banco.owners_visiveis(db, dono))).first())
     if q is None or q.needs_review or q.arquivada:
         # S-115 (M11): questao em curadoria/arquivada nao e resolvivel
@@ -185,7 +221,7 @@ def registrar_resposta(db: Session, dono: str, item: dict,
                 "motivo": "Limite de respostas novas por hora atingido. "
                           "Suas respostas continuam guardadas neste "
                           "aparelho e sobem depois."}
-    timed_out = bool(item.get("timed_out"))
+    timed_out = _bool_explicito(item.get("timed_out"))
     # S-115 (M11): gabarito nao verificado nao acerta nem erra —
     # tentativa fica no historico sem contaminar estatistica/revisao
     # (mesmo tratamento de questao sem gabarito). S-183: gabarito
@@ -195,9 +231,11 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     correct = None if gabarito is None or not q.answer_verified else (
         letra == gabarito and not timed_out)
     quando = _quando(item.get("respondido_em"), agora)
+    bruto_elapsed = item.get("elapsed_seconds")
     try:
-        elapsed = max(0, min(int(item.get("elapsed_seconds") or 0), 86400))
-    except (TypeError, ValueError):
+        elapsed = 0 if isinstance(bruto_elapsed, bool) else max(
+            0, min(int(bruto_elapsed or 0), 86400))
+    except (TypeError, ValueError, OverflowError):
         elapsed = 0
     attempt = Attempt(owner_id=dono, client_id=client_id or None,
                       question_id=q.id, selected_option=letra,
@@ -224,6 +262,8 @@ def sincronizar(db: Session, dono: str, respostas: list[dict],
                 autorizar_nova=None) -> dict:
     """Lote da fila offline, na ordem em que o aluno respondeu (a
     sequência importa para a revisão espaçada). Commita uma vez."""
+    if not isinstance(respostas, (list, tuple)):
+        raise ValueError("Lote de respostas inválido.")
     if len(respostas) > MAX_RESPOSTAS_LOTE:
         raise ValueError(
             f"Lote grande demais ({len(respostas)} respostas). "
@@ -236,7 +276,8 @@ def sincronizar(db: Session, dono: str, respostas: list[dict],
     ordenadas = sorted(
         respostas,
         key=lambda r: (_quando(r.get("respondido_em"), _agora_sync)
-                       if r.get("respondido_em") else datetime.max))
+                       if isinstance(r, dict) and r.get("respondido_em")
+                       else datetime.max))
     resultados = [registrar_resposta(db, dono, item,
                                      autorizar_nova=autorizar_nova)
                   for item in ordenadas]

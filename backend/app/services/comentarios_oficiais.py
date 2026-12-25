@@ -56,6 +56,19 @@ def _texto(valor) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _gabarito_valido(valor, opcoes: dict) -> str:
+    """S-193: gabarito so vale A-E com alternativa com texto.
+
+    Legado invalido ("F"/" "/alternativa do gabarito vazia) vale como
+    ausente: nao vira "gabarito conflitante" nem pula a conferencia da
+    alternativa correta. Minuscula normaliza.
+    """
+    letra = _texto(valor).strip().upper()
+    if letra not in tuple("ABCDE"):
+        return ""
+    return letra if _texto(opcoes.get(letra)).strip() else ""
+
+
 def _norm(texto: str) -> str:
     t = unicodedata.normalize("NFKD", _texto(texto))
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()
@@ -105,10 +118,14 @@ def _casa(item: dict, q) -> bool:
         return False
     # Alternativa correta idêntica (normalizada) fecha o casamento.
     alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
-    correta_item = _norm(alts.get(_texto(item.get("gab")), ""))
+    # S-193: letra crua ("b"/"F") nao e chave: normaliza e so vale
+    # gabarito A-E com alternativa com texto dos dois lados.
+    gab_item = _gabarito_valido(item.get("gab"), alts)
+    correta_item = _norm(alts.get(gab_item, "")) if gab_item else ""
     opcoes_q = {"A": q.option_a, "B": q.option_b, "C": q.option_c,
                 "D": q.option_d, "E": q.option_e}
-    correta_q = _norm(opcoes_q.get(item.get("gab") or q.correct_option or "", ""))
+    letra_q = gab_item or _gabarito_valido(q.correct_option, opcoes_q)
+    correta_q = _norm(opcoes_q.get(letra_q, "")) if letra_q else ""
     if correta_item and correta_q and correta_item != correta_q:
         # Tolerância: um contém o outro (corte de linha/pontuação do PDF).
         if correta_item not in correta_q and correta_q not in correta_item:
@@ -140,8 +157,16 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
         q = candidatas[0]
         usadas.add(q.id)
         mudou = False
-        gab_catalogo = _texto(item.get("gab")).strip().upper()
-        gab_acervo = (q.correct_option or "").strip().upper()
+        # S-193: conflito so valido x valido; gabarito invalido de
+        # qualquer lado vale como ausente (comentario aplica, sem
+        # mandar a oficial para a Curadoria nem inventar letra).
+        # Letra oficial do catalogo vale A-E mesmo sem alts no item;
+        # invalida ("F"/" ") nao conflita.
+        _letra = _texto(item.get("gab")).strip().upper()
+        gab_catalogo = _letra if _letra in tuple("ABCDE") else ""
+        gab_acervo = _gabarito_valido(q.correct_option, {
+            "A": q.option_a, "B": q.option_b, "C": q.option_c,
+            "D": q.option_d, "E": q.option_e})
         conflito = bool(gab_catalogo and gab_acervo and gab_catalogo != gab_acervo)
         if conflito:
             motivo = f"gabarito conflitante: acervo {gab_acervo} × catálogo oficial {gab_catalogo}"

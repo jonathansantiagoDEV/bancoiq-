@@ -11,7 +11,7 @@ from fastapi import Path as _FPath  # Path ja e o do pathlib
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, cast, Integer
+from sqlalchemy import func, cast, Integer, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .config import settings
@@ -869,7 +869,8 @@ def eu(user: User = Depends(usuario_atual)):
 def _data_prova_valida(valor) -> str:
     # S-155 (L7): data preenchida precisa ser data real AAAA-MM-DD;
     # vazia segue permitida (a definir). Legado ja gravado nao muda.
-    texto = str(valor or "").strip()
+    # S-211: data nao-texto vale vazia; str() virava o repr da lista.
+    texto = valor.strip() if isinstance(valor, str) else ""
     if not texto:
         return ""
     try:
@@ -907,14 +908,22 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
         # vazio (400 amigavel/ignorado), nunca 500 nem letra a letra.
         def _lista(v):
             return v if isinstance(v, list) else []
+        # S-211: campo nao-texto vale vazio; str() gravava o repr
+        # "['...']" como nome/materia da conta.
+        def _texto(v, teto):
+            return v.strip()[:teto] if isinstance(v, str) else ""
         materias = list(dict.fromkeys(
-            str(m).strip()[:160] for m in _lista(c.get("materias"))
-            if str(m).strip()))[:30]
+            _texto(m, 160) for m in _lista(c.get("materias"))
+            if _texto(m, 160)))[:30]
+        bruto_horas = c.get("horasDia")
         try:
-            horas = float(c.get("horasDia") or 0)
+            horas = (0 if isinstance(bruto_horas, bool)
+                     else float(bruto_horas or 0))
         except (TypeError, ValueError):
             horas = 0
-        preset = str(c.get("preset") or "").strip()[:20]
+        if horas != horas or horas in (float("inf"), float("-inf")):
+            horas = 0
+        preset = _texto(c.get("preset"), 20)
         if preset:
             # Preset/matéria padrão não entra em conta nova: só continua
             # em conta antiga que já o tinha salvo (principal do John).
@@ -933,24 +942,24 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             materias_bloco = []
             for mat in _lista(bloco.get("materias"))[:40]:
                 if isinstance(mat, dict):
-                    nome_mat = str(mat.get("nome") or "").strip()[:160]
+                    nome_mat = _texto(mat.get("nome"), 160)
                     topicos = list(dict.fromkeys(
-                        str(t).strip()[:160] for t in _lista(mat.get("topicos"))
-                        if str(t).strip()))[:200]
+                        _texto(t, 160) for t in _lista(mat.get("topicos"))
+                        if _texto(t, 160)))[:200]
                 else:
-                    nome_mat, topicos = str(mat).strip()[:160], []
+                    nome_mat, topicos = _texto(mat, 160), []
                 if nome_mat and nome_mat not in [m["nome"] for m in materias_bloco]:
                     materias_bloco.append({"nome": nome_mat, "topicos": topicos})
             if materias_bloco:
-                blocos.append({"nome": str(bloco.get("nome") or "Edital").strip()[:160] or "Edital",
+                blocos.append({"nome": _texto(bloco.get("nome"), 160) or "Edital",
                                "materias": materias_bloco})
         if blocos:
             materias = list(dict.fromkeys(
                 m["nome"] for b in blocos for m in b["materias"]))[:40]
         limpo = {
-            "nome": str(c.get("nome") or "").strip()[:80],
-            "cargo": str(c.get("cargo") or "").strip()[:80],
-            "banca": str(c.get("banca") or "").strip()[:40],
+            "nome": _texto(c.get("nome"), 80),
+            "cargo": _texto(c.get("cargo"), 80),
+            "banca": _texto(c.get("banca"), 40),
             "dataProva": _data_prova_valida(c.get("dataProva")),
             "materias": materias,
             "preset": preset,
@@ -1513,7 +1522,14 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
                     Question.arquivada.isnot(True))
             .yield_per(500)):
-        existentes[curadoria.chave(stmt, {"A": oa, "B": ob, "C": oc, "D": od, "E": oe})] = (xid, (xgab or "").strip().upper())
+        # S-191: gabarito legado invalido ("F"/" "/alternativa vazia)
+        # nao e gabarito: vale como ausente, senao duplicada com
+        # gabarito valido vira "conflito" e nunca preenche a copia.
+        _opts = {"A": oa, "B": ob, "C": oc, "D": od, "E": oe}
+        _xg = (xgab or "").strip().upper()
+        if _xg not in tuple("ABCDE") or not (_opts.get(_xg) or "").strip():
+            _xg = ""
+        existentes[curadoria.chave(stmt, _opts)] = (xid, _xg)
     novas: list[tuple[str, Question]] = []
     # chave -> id da questão que fica (nova, resolvida após o flush, ou
     # cópia já existente). É para ela que o histórico da antiga migra.
@@ -1527,6 +1543,11 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             if k in existentes:
                 xid, xgab = existentes[k]
                 ngab = (q.get("correct") or "").strip().upper()
+                # S-191: gabarito importado invalido tambem nao vale
+                # (nao conflita nem preenche como verificado).
+                if ngab not in tuple("ABCDE") or \
+                        not (q["options"].get(ngab) or "").strip():
+                    ngab = ""
                 if not (ngab and xgab and ngab != xgab):
                     # cópia que já estava no acervo é o par da antiga:
                     # o histórico migra para ela (colisão de unique é
@@ -1544,7 +1565,9 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
                             alvo.review_reasons = "; ".join([x for x in [(alvo.review_reasons or ""), motivo] if x])
                 elif ngab and not xgab:
                     alvo = db.get(Question, xid)
-                    if alvo is not None and not (alvo.correct_option or "").strip():
+                    if alvo is not None:
+                        # S-191: xgab vazio aqui = ausente ou invalido
+                        # na copia; o valido importado preenche.
                         alvo.correct_option = ngab
                         alvo.answer_verified = True
             continue
@@ -1824,6 +1847,18 @@ def imports_status(request: Request):
     }
 
 
+def _sem_gabarito_valido():
+    # S-190: sem gabarito de verdade = ausente, fora de A-E ("F"/" ")
+    # ou gabarito em alternativa vazia; minuscula normaliza e vale.
+    # Mesma definicao da curadoria (S-189) na contagem do arquivo e
+    # no apagar sem gabarito, senao os dois numeros divergem.
+    letra = func.upper(func.trim(func.coalesce(Question.correct_option, "")))
+    vazia = [and_(letra == L,
+                  func.trim(func.coalesce(getattr(Question, f"option_{L.lower()}"), "")) == "")
+             for L in "ABCDE"]
+    return or_(letra.notin_(tuple("ABCDE")), *vazia)
+
+
 @app.get("/imports", response_model=list[SourceOut])
 def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
     # S-047: 3 contagens agrupadas + lista de arquivos sem teto;
@@ -1834,7 +1869,7 @@ def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session =
     owners = _owners(db, aluno)
     counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.correct_option.is_(None), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _sem_gabarito_valido(), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
@@ -1963,10 +1998,18 @@ async def importar_prova_catalogo(prova_id: _ChavePath, request: Request, aluno:
     if not caminho.is_file():
         raise HTTPException(500, "O arquivo preparado desta prova não está no servidor. "
                                  "Avise para o catálogo ser corrigido; nada foi importado.")
-    meta = metadados.montar_metadados(
-        banca=prova.get("banca", "FCC"), ano=prova.get("ano"), orgao=prova.get("orgao", ""),
-        cargo=prova.get("cargo", ""), nivel=prova.get("nivel", ""),
-        fonte="oficial_fcc", prova_oficial=True)
+    # S-207: item de catalogo com ano/nivel invalidos recusava com
+    # ValueError cru (500) depois do download oficial; vira erro
+    # amigavel e nada e importado, como arquivo preparado ausente.
+    try:
+        meta = metadados.montar_metadados(
+            banca=prova.get("banca", "FCC"), ano=prova.get("ano"), orgao=prova.get("orgao", ""),
+            cargo=prova.get("cargo", ""), nivel=prova.get("nivel", ""),
+            fonte="oficial_fcc", prova_oficial=True)
+    except ValueError:
+        raise HTTPException(500, "Esta prova do catálogo está com metadados "
+                                 "inválidos (ano ou nível). Avise para o catálogo "
+                                 "ser corrigido; nada foi importado.")
     resultado = await _importar_arquivo(caminho, _hash_arquivo(caminho), caminho.name,
                                         "text/plain" if caminho.suffix.lower() == ".txt" else "application/pdf",
                                         meta, db, mover=False, dono=aluno,
@@ -2030,7 +2073,7 @@ def delete_unanswered(file_id: _IdPath, request: Request, aluno: str = Depends(a
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
-    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, Question.correct_option.is_(None), Question.arquivada.isnot(True)).all()]
+    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), Question.arquivada.isnot(True)).all()]
     n = _delete_questions(db, ids)
     left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
     if left == 0:
@@ -2884,6 +2927,14 @@ def list_questions(request: Request, filtros: dict = Depends(filtros_prova), pre
         x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
         for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
             setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
+        # S-197: gabarito cru na lista — minuscula ("a") nunca
+        # igualava a letra marcada e invalido ("F"/" "/alternativa
+        # do gabarito vazia) saia como verdade, mesma classe do
+        # S-182..S-196. So leitura: valida normaliza, invalida
+        # sai None; questao continua na lista, dado nao muda.
+        _letra = (x.correct_option or "").strip().upper()
+        x.correct_option = _letra if _letra in tuple("ABCDE") and \
+            (getattr(x, f"option_{_letra.lower()}") or "").strip() else None
         x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
     disc = (filtros or {}).get("disciplina") or ""
     if disc:
@@ -2952,14 +3003,25 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
     # conta), cobrada depois do 400 de modo e antes de varrer.
     dono_cota = dono_sessao if dono_sessao.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "questoes_sessao")
-    q = db.query(Question.id, Question.statement, Question.subject).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+    q = db.query(Question.id, Question.statement, Question.subject,
+                 Question.correct_option, Question.option_a, Question.option_b,
+                 Question.option_c, Question.option_d, Question.option_e).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
     _preset_sessao = cockpit_svc.preset_efetivo(db, dono_sessao, preset)
     _disc_sessao = (filtros or {}).get("disciplina") or ""
     _filtros_sql = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
-    for _i, _st, _subj in metadados.aplicar_filtros(q, _filtros_sql).order_by(Question.id.asc()).all():
+    for _i, _st, _subj, _gab, *_opts in metadados.aplicar_filtros(q, _filtros_sql).order_by(Question.id.asc()).all():
+        # S-185: sessao e para responder — so questao respondivel
+        # (enunciado com texto, gabarito A-E, minuscula normaliza,
+        # alternativa do gabarito com texto). Legada nunca
+        # revalidada fora disso era impossivel de acertar, mesma
+        # classe do S-182/S-183. A lista do acervo nao muda.
+        _letra = (_gab or "").strip().upper()
+        if not (_st or "").strip() or _letra not in tuple("ABCDE") \
+                or not (_opts["ABCDE".index(_letra)] or "").strip():
+            continue
         _subj, _ = curadoria.corrigir_disciplina(_subj, "", _st)
         if _disc_sessao and curadoria.disciplina_canonica(_subj) != curadoria.disciplina_canonica(_disc_sessao):
             continue
@@ -2993,6 +3055,7 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
         x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
         for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
             setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
+        x.correct_option = (x.correct_option or "").strip().upper()  # S-185
         x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
     return [por_id[i] for i in ids if i in por_id]
 
@@ -3062,11 +3125,24 @@ def acervo_problemas(request: Request, aluno: str = Depends(aluno_id), db: Sessi
     owners = _owners(db, aluno)
     qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
-    return [dict(id=q.id, source_file_id=q.source_file_id, arquivo=nomes.get(q.source_file_id, ""),
-                 numero=q.source_question_number, disciplina=q.subject,
-                 motivos=q.review_reasons, enunciado=q.statement, alternativas=curadoria.opcoes_de(q),
-                 gabarito=q.correct_option, sem_gabarito=not q.correct_option,
-                 comentario=q.explanation) for q in qs]
+    # S-189: sem_gabarito so e falso com gabarito valido (A-E,
+    # minuscula normaliza, alternativa do gabarito com texto).
+    # Gabarito invalido ("F"/" "/alternativa vazia) aparecia como
+    # se tivesse gabarito e a curadoria de 1 clique nao era
+    # oferecida; o dado gravado nao muda.
+    def _linha(q):
+        alternativas = curadoria.opcoes_de(q)
+        letra = (q.correct_option or "").strip().upper()
+        gabarito = letra if letra in tuple("ABCDE") and \
+            (alternativas.get(letra) or "").strip() else None
+        return dict(id=q.id, source_file_id=q.source_file_id,
+                    arquivo=nomes.get(q.source_file_id, ""),
+                    numero=q.source_question_number, disciplina=q.subject,
+                    motivos=q.review_reasons, enunciado=q.statement,
+                    alternativas=alternativas, gabarito=gabarito,
+                    sem_gabarito=gabarito is None,
+                    comentario=q.explanation)
+    return [_linha(q) for q in qs]
 
 
 @app.post("/acervo/problemas/{question_id}/gabarito")
@@ -3393,28 +3469,35 @@ def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
         for (st,) in db.query(Question.statement).filter(
             Question.owner_id == dono,
             Question.fonte.in_(("gerada_ia", "gerada_spider"))).all()}
+    def _texto(valor) -> str:
+        # S-210: campo nao-texto vale vazio; str() gravava o repr
+        # "['...']"/"{...}" como questao gerada no banco da conta.
+        return valor.strip() if isinstance(valor, str) else ""
+
     novas = 0
     for q in questions or []:
         if not isinstance(q, dict):
             continue
-        enunciado = str(q.get("statement") or "").strip()
+        enunciado = _texto(q.get("statement"))
         chave = _re.sub(r"\W+", "", enunciado.lower())[:160]
-        opts = q.get("options") or {}
-        resposta = str(q.get("answer") or "").strip().upper()
+        opts = q.get("options")
+        if not isinstance(opts, dict):
+            opts = {}
+        resposta = _texto(q.get("answer")).upper()
         if (not enunciado or chave in existentes
                 or resposta not in ("A", "B", "C", "D", "E")
-                or any(not str(opts.get(L) or "").strip() for L in "ABCDE")):
+                or any(not _texto(opts.get(L)) for L in "ABCDE")):
             continue
         existentes.add(chave)
-        artigo = str(q.get("artigo") or "").strip()
+        artigo = _texto(q.get("artigo"))
         db.add(Question(
             owner_id=dono, subject=_assunto_da_lei(key),
             topic=f"{titulo} — {artigo}" if artigo else titulo,
             exam_board="", fonte=fonte, statement=enunciado,
-            option_a=str(opts["A"]), option_b=str(opts["B"]),
-            option_c=str(opts["C"]), option_d=str(opts["D"]),
-            option_e=str(opts["E"]), correct_option=resposta,
-            explanation=str(q.get("explanation") or ""),
+            option_a=_texto(opts["A"]), option_b=_texto(opts["B"]),
+            option_c=_texto(opts["C"]), option_d=_texto(opts["D"]),
+            option_e=_texto(opts["E"]), correct_option=resposta,
+            explanation=_texto(q.get("explanation")),
             legal_basis=artigo,
             # IA comum passa pela conferencia cega; Spider, pela
             # validacao deterministica do trecho (honesto: nao verificado)

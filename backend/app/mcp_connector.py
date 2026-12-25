@@ -303,6 +303,22 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
             "revisoes_vencidas": vencidas, "minutos_estudo_registrados": int(minutos or 0)}
 
 
+def _gabarito_respondivel(q: Question) -> str | None:
+    """S-188: gabarito normalizado so se a questao da para responder:
+    enunciado com texto, gabarito em A-E (minuscula normaliza, como
+    S-183/S-185) e alternativa do gabarito com texto. Legada fora
+    disso nao sai para a IA do aluno como questao resolvivel nem
+    com gabarito invalido como verdade."""
+    if not (q.statement or "").strip():
+        return None
+    gab = (q.correct_option or "").strip().upper()
+    if gab not in tuple("ABCDE"):
+        return None
+    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+        return None
+    return gab
+
+
 def _questao_out(q: Question, gabarito: bool) -> dict:
     out = {"id": q.id, "disciplina": q.subject, "assunto": q.topic,
            "banca": q.exam_board, "ano": q.year, "orgao": q.orgao or None,
@@ -310,8 +326,9 @@ def _questao_out(q: Question, gabarito: bool) -> dict:
            "enunciado": q.statement,
            "alternativas": {letra: getattr(q, f"option_{letra.lower()}")
                             for letra in "ABCDE" if getattr(q, f"option_{letra.lower()}")}}
-    if gabarito:
-        out["gabarito"] = q.correct_option
+    gab = _gabarito_respondivel(q) if gabarito else None
+    if gab:
+        out["gabarito"] = gab
         out["comentario"] = q.explanation or None
         out["base_legal"] = q.legal_basis or None
     return out
@@ -335,9 +352,23 @@ def _limite_int(valor, padrao: int, minimo: int, maximo: int,
     return max(minimo, min(numero, maximo))
 
 
+def _texto(valor) -> str:
+    """S-213: argumento nao-texto da IA vale vazio; str() virava o
+    repr "['...']" no filtro/chave e zerava a busca."""
+    return valor if isinstance(valor, str) else ""
+
+
+def _bool_explicito(valor) -> bool:
+    """S-213: bool("false") e True e expunha o gabarito contra o
+    pedido; so true explicito (bool ou texto) liga."""
+    if valor is True:
+        return True
+    return isinstance(valor, str) and valor.strip().lower() in (
+        "true", "1", "sim")
+
 def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
     limite = _limite_int(args.get("limite"), 10, 1, 30)
-    gabarito = bool(args.get("incluir_gabarito"))
+    gabarito = _bool_explicito(args.get("incluir_gabarito"))
     # S-091 (auditoria M3): base só com ativação explícita do banco
     # pessoal, igual ao site (owners_visiveis); antes o MCP lia o
     # acervo base de conta nova que nunca ativou.
@@ -349,14 +380,17 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
                  Question.correct_option.isnot(None)))
     if gabarito:
         q = q.filter(Question.answer_verified.is_(True))
-    disciplina = _sem_acento(str(args.get("disciplina") or ""))
-    assunto = _sem_acento(str(args.get("assunto") or ""))
-    texto = _sem_acento(str(args.get("texto") or ""))
+    disciplina = _sem_acento(_texto(args.get("disciplina")))
+    assunto = _sem_acento(_texto(args.get("assunto")))
+    texto = _sem_acento(_texto(args.get("texto")))
     # Filtro sem acento em memória sobre janela recente e limitada:
     # o acervo é de poucos milhares e o teto protege o servidor.
     candidatas = q.order_by(Question.id.desc()).limit(3000).all()
     achadas = []
     for item in candidatas:
+        # S-188: so questao respondivel sai para a IA do aluno.
+        if _gabarito_respondivel(item) is None:
+            continue
         if disciplina and disciplina not in _sem_acento(item.subject):
             continue
         if assunto and assunto not in _sem_acento(item.topic):
@@ -382,8 +416,10 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
         # S-092 (auditoria M4): gabarito/comentário só de questão
         # verificada fora de curadoria, igual à ferramenta de
         # questões; antes gabarito não conferido saía como verdade.
+        # S-188: gabarito invalido de legada tambem fica oculto.
         conferida = bool(q.answer_verified and not q.needs_review
-                         and not q.arquivada)
+                         and not q.arquivada
+                         and _gabarito_respondivel(q))
         item = {"quando": a.created_at.isoformat() + "Z" if a.created_at else None,
                 "respondeu": a.selected_option,
                 **_questao_out(q, conferida)}
@@ -410,7 +446,7 @@ def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
 def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
     limite = _limite_int(args.get("limite_caracteres"), 12000, 500, 30000,
                          nome="limite de caracteres")
-    chave = str(args.get("chave") or "").strip()
+    chave = _texto(args.get("chave")).strip()
     entry = lei_seca.find_entry(chave)
     if not entry:
         raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")
@@ -421,7 +457,10 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
         raise ValueError("O texto desta norma ainda não foi baixado no Editalize. "
                          "Abra a lei no site uma vez e tente de novo.")
     texto = row.content
-    artigo = str(args.get("artigo") or "").strip()
+    _art = args.get("artigo")
+    artigo = (str(_art) if isinstance(_art, int)
+              and not isinstance(_art, bool)
+              else _texto(_art)).strip()
     if artigo:
         m = re.search(rf"(?im)^\s*Art\.?\s*{re.escape(artigo)}\b", texto)
         if not m:
@@ -506,7 +545,7 @@ async def mcp_endpoint(request: Request, db: Session = Depends(get_db)):
     if metodo.startswith("notifications/"):
         return Response(status_code=202)
     if metodo == "initialize":
-        pedido = str(params.get("protocolVersion") or PROTOCOLO)
+        pedido = _texto(params.get("protocolVersion")) or PROTOCOLO
         return _rpc_ok(id_, {
             "protocolVersion": pedido if pedido in ("2024-11-05", "2025-03-26", "2025-06-18") else PROTOCOLO,
             "capabilities": {"tools": {"listChanged": False}},
@@ -522,7 +561,7 @@ async def mcp_endpoint(request: Request, db: Session = Depends(get_db)):
              "annotations": {"readOnlyHint": True, "destructiveHint": False}}
             for nome, f in FERRAMENTAS.items()]})
     if metodo == "tools/call":
-        nome = str(params.get("name") or "")
+        nome = _texto(params.get("name"))
         args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         ferramenta = FERRAMENTAS.get(nome)
         if not ferramenta:

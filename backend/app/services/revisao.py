@@ -29,6 +29,20 @@ def _agora(agora: datetime | None) -> datetime:
     return agora or datetime.utcnow()
 
 
+def _respondivel(q: Question) -> bool:
+    """S-186: so entra na fila exibida questao que da para responder
+    e acertar: enunciado com texto, gabarito em A-E (minuscula
+    normaliza, como S-183/S-185) e alternativa do gabarito com
+    texto. Legada fora disso ficava vencida para sempre, porque
+    responder vira is_correct=None e a fila nunca avanca."""
+    if not (q.statement or "").strip():
+        return False
+    gab = (q.correct_option or "").strip().upper()
+    if gab not in tuple("ABCDE"):
+        return False
+    return bool((getattr(q, f"option_{gab.lower()}", "") or "").strip())
+
+
 def registrar_resultado(db: Session, dono: str, question_id: int,
                         acertou: bool | None, agora: datetime | None = None) -> dict | None:
     """Atualiza a fila a partir de uma resposta. Não commita (quem chama
@@ -117,6 +131,7 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
               .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
               .all())
     vencidas, proximas = [], []
+    excluidas_invalidas = 0
     for linha, q in linhas:
         # S-009: disciplina efetiva (prefixo explicito manda), igual as
         # outras telas — subject gravado contaminado nao decide a fila.
@@ -124,6 +139,9 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             q.subject, q.topic, q.statement)
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subj_ef):
             continue  # fora do edital DPE-PB: fora da fila exibida, dado intacto
+        if not _respondivel(q):
+            excluidas_invalidas += 1  # S-186: impossivel de acertar
+            continue
         item = {
             "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
@@ -153,11 +171,15 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
                 curadoria.corrigir_disciplina(q.subject, q.topic,
                                               q.statement)[0]):
             continue
+        if not _respondivel(q):
+            excluidas_invalidas += 1  # S-186: mesmo filtro da fila
+            continue
         concluidas += 1
     return {
         "vencidas": len(vencidas),
         "total_fila": len(vencidas) + len(proximas),
         "concluidas": concluidas,
+        "excluidas_invalidas": excluidas_invalidas,
         "proxima": proximas[0]["vencimento"] if proximas else None,
         "questoes": vencidas,
         "proximas": proximas[:20],

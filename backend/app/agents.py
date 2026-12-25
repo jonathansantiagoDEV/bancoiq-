@@ -47,6 +47,12 @@ ESCOPOS = {
 _IdPath = Annotated[int, Path(ge=1, le=9223372036854775807)]
 
 
+def _texto(valor) -> str:
+    # S-212: campo nao-texto vale vazio; str() gravava o repr
+    # "['...']"/"{...}" como chave/titulo/corpo da tarefa.
+    return valor if isinstance(valor, str) else ""
+
+
 class AgentKey(Base):
     __tablename__ = "agent_keys"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -293,7 +299,7 @@ async def criar(request: Request, db: Session = Depends(get_db),
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:create")
     dados = await _payload(request)
-    idem = str(dados.get("idempotency_key") or "").strip()[:120]
+    idem = _texto(dados.get("idempotency_key")).strip()[:120]
     if not idem:
         raise HTTPException(422, "idempotency_key required")
     existente = (db.query(AgentTask)
@@ -303,24 +309,30 @@ async def criar(request: Request, db: Session = Depends(get_db),
         _audit(db, k, "tasks:create", existente.id, "duplicate", request)
         db.commit()
         return JSONResponse(_task_out(existente), status_code=200)
-    tipo = str(dados.get("type") or "correction").lower()
+    tipo = (_texto(dados.get("type")) or "correction").lower()
     if tipo not in TYPE_ENUM:
         raise HTTPException(422, "type must be one of " + "|".join(sorted(TYPE_ENUM)))
-    prioridade = str(dados.get("priority") or "normal").lower()
+    prioridade = (_texto(dados.get("priority")) or "normal").lower()
     if prioridade not in PRIORITY_ENUM:
         raise HTTPException(422, "priority must be one of " + "|".join(sorted(PRIORITY_ENUM)))
-    try:
-        schema_v = int(dados.get("schema_version") or SCHEMA_VERSION)
-    except (TypeError, ValueError):
+    bruto_schema = dados.get("schema_version")
+    if bruto_schema is None or bruto_schema == "":
+        schema_v = SCHEMA_VERSION
+    elif isinstance(bruto_schema, bool) or isinstance(bruto_schema, float):
         raise HTTPException(422, "schema_version invalid")
+    else:
+        try:
+            schema_v = int(bruto_schema)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "schema_version invalid")
     if schema_v != SCHEMA_VERSION:
         raise HTTPException(422, f"schema_version must be {SCHEMA_VERSION}")
-    titulo = str(dados.get("title") or "")
+    titulo = _texto(dados.get("title"))
     if len(titulo) > 300:
         raise HTTPException(422, "title too long (max 300)")
-    request_id = str(dados.get("request_id") or uuid.uuid4().hex)[:64]
+    request_id = (_texto(dados.get("request_id")) or uuid.uuid4().hex)[:64]
     t = AgentTask(sender=k.agent, idempotency_key=idem, type=tipo,
-                  title=titulo, body=str(dados.get("body") or ""),
+                  title=titulo, body=_texto(dados.get("body")),
                   priority=prioridade, schema_version=schema_v,
                   request_id=request_id)
     db.add(t)
@@ -432,11 +444,11 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
         _audit(db, k, "tasks:respond", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not claimed by you or lease expired")
-    resultado = str(dados.get("result") or "done").lower()
+    resultado = (_texto(dados.get("result")) or "done").lower()
     if resultado not in ("done", "failed", "blocked"):
         raise HTTPException(422, "result must be done|failed|blocked")
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="entrega",
-                         body=str(dados.get("body") or "")))
+                         body=_texto(dados.get("body"))))
     if resultado == "failed" and (t.attempts or 0) < MAX_ATTEMPTS:
         t.status = "pending"
         t.claimed_by = ""
@@ -466,7 +478,7 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
         _audit(db, k, "tasks:audit", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not awaiting audit")
-    veredito = str(dados.get("verdict") or "").lower()
+    veredito = _texto(dados.get("verdict")).lower()
     if veredito not in ("approved", "reproved"):
         raise HTTPException(422, "verdict must be approved|reproved")
     if veredito == "approved":
@@ -480,7 +492,7 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
         if _ja_aprovada:
             return _task_out(t)
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="auditoria",
-                         body=f"{veredito}: {dados.get('body') or ''}"))
+                         body=f"{veredito}: {_texto(dados.get('body'))}"))
     if veredito == "reproved":
         esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
         t.status = "blocked" if esgotou else "pending"

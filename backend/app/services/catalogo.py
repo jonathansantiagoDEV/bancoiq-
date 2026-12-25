@@ -48,9 +48,21 @@ TIMEOUT_TOTAL_S = 120
 MAX_DOWNLOAD_MB = 25
 
 
+def _texto(valor) -> str:
+    # S-208: campo nao-texto do catalogo (lista/dict) vale vazio, nunca
+    # o repr "['...']" que str() produzia; ano inteiro continua valendo.
+    if isinstance(valor, str):
+        return valor
+    if isinstance(valor, int) and not isinstance(valor, bool):
+        return str(valor)
+    return ""
+
+
 def url_permitida(url: str) -> bool:
     """Allowlist estrita: https + domínio oficial da banca ou do órgão,
     sem usuário/senha embutidos e sem porta estranha (S-061)."""
+    if not isinstance(url, str):
+        return False
     try:
         p = urlparse(url or "")
         porta = p.port
@@ -101,17 +113,17 @@ def filtrar(provas: list[dict], q: str = "", nivel: str = "", ano: str = "") -> 
             continue
         if nivel and p.get("nivel") != nivel:
             continue
-        if ano and str(p.get("ano")) != str(ano):
+        if ano and _texto(p.get("ano")) != _texto(ano):
             continue
         if termos:
             brutas = p.get("disciplinas", [])
             disciplinas = " ".join(
-                str(d.get("nome", "")) for d in brutas if isinstance(d, dict)
+                _texto(d.get("nome", "")) for d in brutas if isinstance(d, dict)
             ) if isinstance(brutas, list) else ""
             texto = _sem_acento(" ".join([
-                str(p.get("banca", "")), str(p.get("ano", "")),
-                str(p.get("orgao", "")), str(p.get("cargo", "")),
-                str(p.get("nivel", "")), disciplinas]))
+                _texto(p.get("banca", "")), _texto(p.get("ano", "")),
+                _texto(p.get("orgao", "")), _texto(p.get("cargo", "")),
+                _texto(p.get("nivel", "")), disciplinas]))
             if not all(t in texto for t in termos):
                 continue
         saida.append(p)
@@ -211,5 +223,7 @@ def baixar_oficial(prova: dict) -> dict:
 
 
 def arquivo_preparado(prova: dict) -> Path:
-    nome = Path(prova.get("arquivo_preparado", "")).name  # nunca sai da pasta
+    # S-208: nao-texto vale vazio (arquivo ausente, erro amigavel da
+    # rota), nao TypeError cru depois do download oficial.
+    nome = Path(_texto(prova.get("arquivo_preparado", ""))).name  # nunca sai da pasta
     return PROVAS_DIR / nome

@@ -38,19 +38,19 @@ def _db_concluidas():
     qs = [
         # concluida normal, dentro do edital
         Question(owner_id="dono", subject="Direito Administrativo",
-                 topic="Atos", correct_option="A", nivel="medio",
+                 topic="Atos", correct_option="A", option_a="certa", nivel="medio",
                  statement="Questao comum concluida"),
         # concluida mas arquivada: fora da fila exibida
         Question(owner_id="dono", subject="Direito Administrativo",
-                 topic="Atos", correct_option="A", nivel="medio",
+                 topic="Atos", correct_option="A", option_a="certa", nivel="medio",
                  arquivada=True, statement="Questao arquivada concluida"),
         # concluida mas em curadoria: fora da fila exibida
         Question(owner_id="dono", subject="Direito Administrativo",
-                 topic="Atos", correct_option="A", nivel="medio",
+                 topic="Atos", correct_option="A", option_a="certa", nivel="medio",
                  needs_review=True, statement="Questao curadoria concluida"),
         # concluida fora do edital pelo prefixo efetivo
         Question(owner_id="dono", subject="Direito Administrativo",
-                 topic="Atos", correct_option="A", nivel="medio",
+                 topic="Atos", correct_option="A", option_a="certa", nivel="medio",
                  statement="Direito Previdenciário - Benefícios - "
                            "questao concluida fora do edital"),
     ]
@@ -84,7 +84,7 @@ def test_sincronizar_ordena_pelo_instante_nao_pela_string():
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine)()
     q = Question(owner_id="dono", subject="Direito Administrativo",
-                 topic="Atos", correct_option="A", answer_verified=True,
+                 topic="Atos", correct_option="A", option_a="certa", answer_verified=True,
                  nivel="medio", statement="Questao para sincronizar")
     db.add(q)
     db.commit()

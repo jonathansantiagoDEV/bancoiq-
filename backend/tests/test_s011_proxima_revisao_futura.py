@@ -28,7 +28,7 @@ def _db(vencimentos):
     db = sessionmaker(bind=engine)()
     for i, venc in enumerate(vencimentos):
         q = Question(owner_id="dono", subject="Direito Administrativo",
-                     topic="Atos", correct_option="A", nivel="medio",
+                     topic="Atos", correct_option="A", option_a="certa", nivel="medio",
                      statement=f"Questao {i} de administrativo")
         db.add(q)
         db.flush()

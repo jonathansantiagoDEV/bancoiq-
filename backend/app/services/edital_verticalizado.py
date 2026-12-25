@@ -48,7 +48,10 @@ def _norm(s: str) -> str:
 
 def _evidencia_ok(nome: str, trecho: str, fonte_norm: str) -> bool:
     """Nome precisa estar no edital e o trecho precisa ser literal."""
-    n, t = _norm(nome), _norm(trecho)
+    # S-209: trecho nao-texto nao prova nada (repr de lista contem
+    # o nome e passava); vale vazio, nome literal sozinho nao basta.
+    n = _norm(nome) if isinstance(nome, str) else ""
+    t = _norm(trecho) if isinstance(trecho, str) else ""
     if len(n) < 3 or n not in fonte_norm:
         return False
     # Nome literal no edital já prova; trecho literal ou contendo o
@@ -57,7 +60,12 @@ def _evidencia_ok(nome: str, trecho: str, fonte_norm: str) -> bool:
 
 
 def _limpar_nome(s) -> str:
-    s = re.sub(r"\s+", " ", str(s or "")).strip(" \t\r\n-–—•·:;")
+    # S-209: nome nao-texto da IA (lista/dict/numero) vale vazio;
+    # str() virava "['Direito Administrativo']", passava na
+    # evidencia pelo repr e poluía materia/topico/bloco/concurso.
+    if not isinstance(s, str):
+        return ""
+    s = re.sub(r"\s+", " ", s).strip(" \t\r\n-–—•·:;")
     return s[:120]
 
 
@@ -111,7 +119,8 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
     def _campo(v, limite):
         v = _limpar_nome(v)[:limite]
         return v if v and _norm(v) in fonte else ""
-    data = str(conc.get("dataProva") or "").strip()
+    _data = conc.get("dataProva")
+    data = _data.strip() if isinstance(_data, str) else ""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data):
         data = ""
     mapa = {

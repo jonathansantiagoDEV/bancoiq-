@@ -378,7 +378,22 @@ def limpar_campo(texto: str | None, comentario: bool = False) -> str:
     m = _VAZAMENTO.search(t)
     if m and m.start() > 0:
         t = t[:m.start()]
-    return t.strip(" |–—-").strip()
+    # S-203: separador solto de borda sai, mas sinal e conteudo:
+    # "-5"/"–10" (negativo) e "|x|" (modulo) nao viram "5"/"x".
+    t = t.strip()
+    while t and t[0] in "|–—-":
+        if t[0] in "-–" and len(t) > 1 and t[1].isdigit():
+            break
+        if t[0] == "|" and len(t) > 1 and (t[1].isalnum()
+                                           or (t[1] in "-–" and len(t) > 2
+                                               and t[2].isdigit())):
+            break
+        t = t[1:].strip()
+    while t and t[-1] in "|–—-":
+        if t[-1] == "|" and "|" in t[:-1]:
+            break
+        t = t[:-1].strip()
+    return t
 
 
 # --------------------------------------------------------------- validação
@@ -400,7 +415,9 @@ def comentario_truncado(texto: str) -> bool:
 
 def avisos(q: dict) -> list[str]:
     """Problemas que NÃO tiram a questão do banco: só ganham o selo 'comentário a revisar'."""
-    exp = (q.get("explanation") or "").strip()
+    # S-196: questao/comentario malformado e aviso legivel, nao crash.
+    bruto = q.get("explanation") if isinstance(q, dict) else None
+    exp = bruto.strip() if isinstance(bruto, str) else ""
     if not exp:
         return ["sem comentário"]
     if comentario_truncado(exp):
@@ -412,9 +429,15 @@ def problemas(q: dict) -> list[str]:
     """Só o que impede resolver a questão: enunciado, alternativas e gabarito.
     Aceita 5 alternativas (FCC), 4 (várias bancas) e Certo/Errado (A/B)."""
     r = []
-    if len(q.get("statement") or "") < 15:
+    # S-196: enunciado nao-texto/questao nao-dict e problema legivel.
+    stmt = q.get("statement") if isinstance(q, dict) else None
+    if not isinstance(stmt, str):
+        stmt = ""
+    # S-201: tamanho cru deixava enunciado so de espacos (ou curto com
+    # enchimento de espacos) passar como questao boa e irrespondivel.
+    if len(stmt.strip()) < 15:
         r.append("enunciado vazio ou curto demais")
-    if _VAZOU_GABARITO.search(q.get("statement") or ""):
+    if _VAZOU_GABARITO.search(stmt):
         r.append("enunciado com gabarito/comentário vazado")
     # S-160 (L17): questao legada/importada pode vir sem "options" ou
     # com options fora do formato; isso e problema legivel, nao KeyError.
@@ -431,7 +454,23 @@ def problemas(q: dict) -> list[str]:
     if not certo_errado and filled not in (list("ABCD"), list("ABCDE")):
         faltando = [L for L in "ABCDE" if L not in filled]
         r.append("alternativas faltando: " + ", ".join(faltando))
-    if (q.get("correct") or "") not in tuple("ABCDE") or not _txt(q.get("correct") or ""):
+    # S-200: mesma alternativa em duas letras (A e B identicas,
+    # gabarito A) passava como boa e quem marcava a copia errava
+    # resposta textualmente certa. Acento/pontuacao preservados
+    # (em Portugues sao a questao); so caixa/espacos ignorados.
+    _por_texto: dict[str, list[str]] = {}
+    for L in filled:
+        _por_texto.setdefault(
+            re.sub(r"\s+", " ", _txt(L)).casefold(), []).append(L)
+    _duplicadas = sorted(L for letras in _por_texto.values()
+                         if len(letras) > 1 for L in letras)
+    if _duplicadas:
+        r.append("alternativas duplicadas: " + ", ".join(_duplicadas))
+    # S-196: gabarito legado minusculo valido nao e "sem gabarito"
+    # (todas as outras vias normalizam); invalido segue problema.
+    bruto = q.get("correct") if isinstance(q, dict) else None
+    gab = bruto.strip().upper() if isinstance(bruto, str) else ""
+    if gab not in tuple("ABCDE") or not _txt(gab):
         r.append("sem gabarito válido")
     return r
 

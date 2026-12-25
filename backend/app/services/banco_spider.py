@@ -40,11 +40,14 @@ def _questao_valida(q) -> bool:
     if not isinstance(q.get("enunciado"), str) or not q["enunciado"].strip():
         return False
     alts = q.get("alts")
-    if not isinstance(alts, dict) or not alts:
+    # S-199: alts tem de ser exatamente A-E e gab em A-E. Item com
+    # alts incompletas (so A/B) ou gab fora de A-E passava daqui e
+    # estourava StopIteration no _balancear, derrubando a rota.
+    if not isinstance(alts, dict) or set(alts) != set("ABCDE"):
         return False
     if any(not isinstance(v, str) or not v.strip() for v in alts.values()):
         return False
-    if q.get("gab") not in alts:
+    if q.get("gab") not in tuple("ABCDE"):
         return False
     if not isinstance(q.get("comentario"), str):
         return False

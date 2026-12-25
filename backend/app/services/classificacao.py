@@ -87,7 +87,9 @@ def _topico_cf(artigo) -> str:
 
 
 def _topico_fonte_spider(item: dict) -> str:
-    topico = (item.get("topico") or "").strip()
+    bruto = item.get("topico")
+    # S-206: topico nao-texto vale vazio; .strip() derrubava a fonte.
+    topico = bruto.strip() if isinstance(bruto, str) else ""
     if item.get("lei") == "cf88" and re.match(r"cf art", C.norm(topico)):
         return _topico_cf(item.get("artigo"))
     if re.match(r"lc 80 art", C.norm(topico)):
@@ -106,6 +108,11 @@ def _indice_fontes() -> dict:
     indice: dict[str, tuple[str, str, str]] = {}
 
     def registrar(enunciado, disciplina, assunto, fonte):
+        # S-206: campo nao-texto vale vazio (item pulado abaixo);
+        # norm()/canonica() com lista derrubavam a fonte inteira.
+        enunciado = enunciado if isinstance(enunciado, str) else ""
+        disciplina = disciplina if isinstance(disciplina, str) else ""
+        assunto = assunto if isinstance(assunto, str) else ""
         chave = C.norm(enunciado)
         disc = C.disciplina_canonica(disciplina)
         top = C.topico_canonico(disc, assunto)
@@ -117,23 +124,33 @@ def _indice_fontes() -> dict:
         elif not anterior:
             indice[chave] = (disc, top, fonte)
 
+    # S-206: item nao-dict/topo fora do formato pula so ele; antes o
+    # except unico descartava a fonte inteira por um item malformado.
     try:
-        for item in json.loads((_DATA / "banco-questoes-deduplicado.json").read_text("utf-8")):
-            registrar(item.get("enunciado"), item.get("disciplina_edital"),
-                      item.get("topico"), "seed-auditado")
+        seed = json.loads((_DATA / "banco-questoes-deduplicado.json").read_text("utf-8"))
+        for item in seed if isinstance(seed, list) else []:
+            if isinstance(item, dict):
+                registrar(item.get("enunciado"), item.get("disciplina_edital"),
+                          item.get("topico"), "seed-auditado")
     except Exception:
         pass
     try:
         oficiais = json.loads((_DATA / "comentarios-oficiais.json").read_text("utf-8"))
-        for item in oficiais.get("questoes", []):
-            registrar(item.get("enunciado"), item.get("disciplina"),
-                      item.get("assunto"), "oficial-fcc")
+        questoes = oficiais.get("questoes", []) if isinstance(oficiais, dict) else []
+        for item in questoes if isinstance(questoes, list) else []:
+            if isinstance(item, dict):
+                registrar(item.get("enunciado"), item.get("disciplina"),
+                          item.get("assunto"), "oficial-fcc")
     except Exception:
         pass
     try:
-        for item in json.loads((_DATA / "banco-spider.json").read_text("utf-8")):
-            registrar(item.get("enunciado"), _LEI_DISCIPLINA.get(item.get("lei"), ""),
-                      _topico_fonte_spider(item), "banco-spider")
+        spider = json.loads((_DATA / "banco-spider.json").read_text("utf-8"))
+        for item in spider if isinstance(spider, list) else []:
+            if isinstance(item, dict):
+                lei = item.get("lei")
+                registrar(item.get("enunciado"),
+                          _LEI_DISCIPLINA.get(lei, "") if isinstance(lei, str) else "",
+                          _topico_fonte_spider(item), "banco-spider")
     except Exception:
         pass
     _INDICE_FONTES = {k: v for k, v in indice.items() if v[2] != "conflito"}
