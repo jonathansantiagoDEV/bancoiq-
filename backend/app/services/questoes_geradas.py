@@ -137,9 +137,22 @@ def _parse_selection(selection: str) -> list[dict]:
     tokens = re.sub(r"§§", " \x01 ", sel)
     tokens = re.sub(r"§\s*(?=\d)", " § ", tokens).replace("§", " § ").replace("\x01", "§§")
     tokens = re.sub(r"([,;+])", r" \1 ", tokens)
+    def _incompleta():
+        # S-238: qualificador sem o trecho ("5 inciso", "5 § abc")
+        # nao pode alargar a selecao para o artigo inteiro em
+        # silencio; erro claro vira 400/erro visivel nas rotas.
+        exemplos = {"paragrafo": "o parágrafo (ex.: § 6 ou parágrafo único)",
+                    "alinea": "a alínea (ex.: alínea b)",
+                    "inciso": "o inciso (ex.: inciso III)"}
+        raise ValueError(
+            f"Seleção incompleta: complete {exemplos[expect]} "
+            "ou apague a palavra para selecionar o artigo inteiro.")
+
     for t in tokens.split():
         low = t.lower()
         if t in ",;+" or low == "e":
+            if expect:
+                _incompleta()
             last_parte, expect = None, None
             continue
         if re.match(r"^art(?:igos?|s)?\.?$", low):
@@ -159,9 +172,30 @@ def _parse_selection(selection: str) -> list[dict]:
         if low in ("unico", "único") and expect == "paragrafo":
             add_parte({"kind": "paragrafo", "id": "unico", "pai": None}); expect = None; continue
         if expect == "paragrafo":
+            if not t.isdigit():
+                _incompleta()
             expect = None
-            if t.isdigit():
-                add_parte({"kind": "paragrafo", "id": str(int(t)), "pai": None})
+            add_parte({"kind": "paragrafo", "id": str(int(t)), "pai": None})
+            continue
+        # S-237: "alinea"/"inciso" por extenso desambiguam a letra
+        # seguinte em qualquer caixa ("5 alinea B", "5 inciso i");
+        # sem isso a alinea maiuscula era descartada e a selecao
+        # virava o artigo inteiro.
+        if low in ("alinea", "alínea"):
+            expect = "alinea"; continue
+        if low == "inciso":
+            expect = "inciso"; continue
+        if expect == "alinea":
+            if not re.match(r"^[A-Za-z]$", t):
+                _incompleta()
+            expect = None
+            add_parte({"kind": "alinea", "id": t.lower(), "pai": None})
+            continue
+        if expect == "inciso":
+            if not ROMAN.match(t.upper()):
+                _incompleta()
+            expect = None
+            add_parte({"kind": "inciso", "id": t.upper(), "pai": None})
             continue
         if (m := re.match(r"^([IVXLCivxlc]+)-([IVXLCivxlc]+)$", t)) and cur is not None \
                 and ROMAN.match(m.group(1).upper()) and ROMAN.match(m.group(2).upper()):
@@ -197,8 +231,12 @@ def _parse_selection(selection: str) -> list[dict]:
         if cur is not None and ROMAN.match(t.upper()) and (t.isupper() or len(t) > 1):
             add_parte({"kind": "inciso", "id": t.upper(), "pai": None})
             continue
-        if cur is not None and re.match(r"^[a-z]$", t):
-            add_parte({"kind": "alinea", "id": t, "pai": None})
+        # S-237: maiuscula fora dos romanos I/V/X/L/C (ja tratados
+        # acima como inciso) e alinea, nao descarte silencioso.
+        if cur is not None and re.match(r"^[A-Za-z]$", t):
+            add_parte({"kind": "alinea", "id": t.lower(), "pai": None})
+    if expect:
+        _incompleta()
     return keys
 
 

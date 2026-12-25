@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import random
+import unicodedata
 from pathlib import Path
 
 from .questoes_geradas import _parse_selection, _label, _balancear
@@ -108,6 +109,33 @@ def _carregar() -> list[dict]:
     return [q for q in _BANCO if _questao_valida(q)]
 
 
+def _id_parte_canonico(kind, pid):
+    """S-236: forma canonica do id da parte, a mesma que a selecao
+    produz (_parse_selection): caput sem id, paragrafo unico sem
+    acento, paragrafo numerico sem zero a esquerda, inciso romano
+    maiusculo, alinea minuscula. O banco real grava caput com
+    id="caput" (30 itens) e paragrafo unico com acento (3 itens);
+    comparando o texto cru, essas questoes nunca casavam com a
+    selecao do trecho e o rotulo saia com ordinal errado."""
+    if kind == "caput" or pid is None:
+        return None
+    texto = str(pid).strip()
+    if kind == "paragrafo":
+        sem_acento = "".join(
+            c for c in unicodedata.normalize("NFKD", texto)
+            if not unicodedata.combining(c))
+        if sem_acento.lower() == "unico":
+            return "unico"
+        if texto.isdigit():
+            return str(int(texto))
+        return texto
+    if kind == "inciso":
+        return texto.upper()
+    if kind == "alinea":
+        return texto.lower()
+    return texto
+
+
 def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
     """Seleção de artigo inteiro aceita qualquer parte. Seleção de trecho
     (caput/inciso/parágrafo/alínea) só aceita questão etiquetada naquele
@@ -120,7 +148,9 @@ def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
         if p["kind"] in ("incisos", "paragrafos"):
             if parte_q["kind"] == p["kind"][:-1]:
                 return True
-        elif parte_q["kind"] == p["kind"] and str(parte_q.get("id")) == str(p.get("id")):
+        elif parte_q["kind"] == p["kind"] and (
+                _id_parte_canonico(parte_q["kind"], parte_q.get("id"))
+                == _id_parte_canonico(p["kind"], p.get("id"))):
             return True
     return False
 
@@ -136,11 +166,12 @@ def _rotulo_questao(q: dict) -> str:
         if p["kind"] == "caput":
             base += ", caput"
         elif p["kind"] == "inciso":
-            base += f", {p['id']}"
+            base += f", {_id_parte_canonico('inciso', p['id'])}"
         elif p["kind"] == "paragrafo":
-            base += ", parágrafo único" if p["id"] == "unico" else f", § {p['id']}º"
+            pid = _id_parte_canonico("paragrafo", p["id"])
+            base += ", parágrafo único" if pid == "unico" else f", § {pid}º"
         elif p["kind"] == "alinea":
-            base += f", alínea {p['id']}"
+            base += f", alínea {_id_parte_canonico('alinea', p['id'])}"
     return base
 
 
