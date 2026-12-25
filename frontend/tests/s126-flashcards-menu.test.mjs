@@ -17,5 +17,5 @@ assert.doesNotMatch(lei, /não entra no acervo nem no seu progresso oficial/);
 assert.match(lei, /salva no seu banco marcada como gerada/);
 assert.match(lei, /fora da estatística de oficiais/);
 // Cache novo força atualização
-assert.match(sw, /bancoiq-app-v49/);
+assert.match(sw, /bancoiq-app-v(49|[5-9]\d|\d{3,})/); // >= v49 (S-222: pin exato defasava a cada bump)
 console.log("S-126 OK");

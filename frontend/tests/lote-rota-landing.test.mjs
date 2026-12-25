@@ -20,7 +20,7 @@ test("S-113 progresso proporcional ao scroll, limitado 0..1", () => {
 
 test("S-113 passo acende quando a ponta alcança o centro dele", () => {
   assert.match(rota, /progresso >= \(indice \+ 0\.5\) \/ total/);
-  assert.match(rota, /opacity: aceso \? 1 : 0\.45/);
+  assert.match(rota, /li\.style\.opacity = aceso \? "1" : "0\.78"/);
 });
 
 test("S-113 trilho pontilhado, linha cheia e marcador na ponta", () => {
@@ -37,7 +37,7 @@ test("S-113 performance: scroll passivo + rAF, sem listener ativo", () => {
 
 test("S-113 prefers-reduced-motion: linha completa e passos acesos", () => {
   assert.match(rota, /prefers-reduced-motion: reduce/);
-  assert.match(rota, /setProgresso\(1\)/);
+  assert.match(rota, /aplicar\(1\)/); // S-222: ciclo 21 aplica direto no DOM, sem setState
 });
 
 test("S-113 landing usa a rota na secao Como funciona, passos reais", () => {

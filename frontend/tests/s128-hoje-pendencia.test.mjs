@@ -37,5 +37,5 @@ assert.match(page, /Pendência do cronograma/);
 assert.match(page, /não é o bloco de hoje/);
 assert.doesNotMatch(page, /empurrado para hoje/);
 const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-assert.match(sw, /bancoiq-app-v49/);
+assert.match(sw, /bancoiq-app-v(49|[5-9]\d|\d{3,})/); // >= v49 (S-222: pin exato defasava a cada bump)
 console.log("S-128 OK");

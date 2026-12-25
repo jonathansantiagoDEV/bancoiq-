@@ -5,10 +5,9 @@ const raiz = new URL("../", import.meta.url).pathname;
 const ler = (p) => readFileSync(raiz + p, "utf8");
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 
-// compila a lib pura com o tsc do projeto p/ testar de verdade
-import { execSync } from "node:child_process";
-execSync("npx tsc app/lib/bussola.ts --module nodenext --target es2022 --outDir /tmp/bussola-test --skipLibCheck", { cwd: raiz, stdio: "pipe" });
-const B = await import("/tmp/bussola-test/bussola.js");
+// S-222: Node >=22 remove tipos ao importar .ts (mesmo padrao do
+// s128); antes dependia de npx tsc + /tmp e quebrava sem node_modules.
+const B = await import("../app/lib/bussola.ts");
 
 // S-109 atalhos A-E / certo-errado / proxima (marcar nunca confirma)
 ok(B.teclaParaAlternativa("b", ["A","B","C","D","E"], {}) === "B", "B marca B");
@@ -49,7 +48,7 @@ ok(B.chavePdf("prova.pdf", 1234, 99) !== B.chavePdf("outra.pdf", 1234, 99), "PDF
 const ec = ler("app/lib/estadoConta.ts");
 ok(ec.includes('"bancoiq_borrao_gabarito"') && ec.includes('"bancoiq_capturas_questao"'), "borrao/capturas na allowlist COM_DONO");
 const dest = ler("app/components/Destaque.tsx");
-ok(dest.includes('"marcador"') && dest.includes("snapLinha") && dest.includes("tracoAtingido"), "marca-texto linha + borracha arrasto no Destaque");
+ok(dest.includes('"marcador"') && dest.includes("snapLinha") && dest.includes("apagarDoTraco"), "marca-texto linha + borracha localizada no Destaque (S-163/164)");
 ok(dest.includes("export function capturarSuperficie"), "captura exporta tracos/notas da superficie");
 const page = ler("app/page.tsx");
 ok(page.includes("useAtalhosQuestao") && page.includes("BorraoGabarito") && page.includes("CapturaQuestao"), "resolver ligado");
