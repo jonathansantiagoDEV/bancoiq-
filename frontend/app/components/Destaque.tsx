@@ -935,6 +935,12 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      duplicadas no filtro — UM botao de cor (mostra a atual) abre
      painel compacto RGB/hexa com presets pequenos. */
   const [corAberta, setCorAberta] = useState(false);
+  /* S-235 (Jon 10:33 celular): paleta MENOR e FORA da caixa do
+     painel — popover flutuante (fixed) ancorado no icone de cor,
+     so roda pequena + fileira de cores rapidas. Antes ela vivia
+     no fluxo empilhando roda+slider+presets+hexa+filtro numa
+     coluna alta que ocupava a tela e quebrava o painel. */
+  const [corPos, setCorPos] = useState<{ left: number; top: number } | null>(null);
   /* S-221 (Jon 09:23, print v17.26m): painel enxuto — a lista de
      marcacoes sai do corpo e mora atras do icone no cabecalho;
      a fileira FILTRO/cores some e o filtro vive dentro da
@@ -1081,53 +1087,47 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             <Eraser size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
           <ComDica dica="Paleta de cores"><button type="button" data-botao-cor aria-expanded={corAberta}
             aria-label={`Cor para marcar: ${infoCor(corAtiva).nome}. Toque para trocar`}
-            onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
+            onClick={e => { setCorHex(infoCor(corAtiva).solido);
+              const r = e.currentTarget.getBoundingClientRect();
+              const larg = 168, alt = 178;
+              setCorPos({ left: Math.min(Math.max(8, r.left + r.width / 2 - larg / 2),
+                  Math.max(8, window.innerWidth - larg - 8)),
+                top: r.bottom + 6 + alt > window.innerHeight
+                  ? Math.max(8, r.top - alt - 6) : r.bottom + 6 });
+              setCorAberta(v => !v); }}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-violet-200 bg-white transition hover:border-violet-300">
             <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-black/20 text-white"
               style={{ background: infoCor(corAtiva).solido }}>
               <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button></ComDica>
         </div>
-        {corAberta && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
-            className="mx-auto mt-2 w-[188px] max-w-full rounded-2xl bg-[#2B2733] p-2 shadow-lg ring-1 ring-white/10">
-            <RodaCor tamanho={112} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
+        {corAberta && corPos && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
+            style={{ left: corPos.left, top: corPos.top }}
+            className="fixed z-[70] w-[168px] rounded-2xl bg-[#2B2733] p-2 shadow-2xl ring-1 ring-white/10">
+            <RodaCor tamanho={88} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
               onCor={setCorHex}
               onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c); }} />
-            <div className="mt-1 flex flex-wrap justify-center gap-1" role="group" aria-label="Cores prontas">
+            <div className="mt-1 flex flex-nowrap justify-start gap-0.5 overflow-x-auto" role="group" aria-label="Cores prontas">
               {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
                 title={info.nome} aria-label={`Marcar na lei de ${info.nome}`}
                 aria-pressed={corAtiva === cor}
                 onClick={() => { setCorAberta(false); ativarMarcarNaLei(cor); }}
-                className="grid h-8 w-8 place-items-center rounded-full transition hover:scale-110">
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110">
                 <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full border border-white/20 text-white"
                   style={{ background: info.solido }}>
                   {corAtiva === cor && <Check size={12} strokeWidth={3} aria-hidden />}</span></button>)}
             </div>
-            <div className="mt-1.5 flex items-center justify-center gap-1.5">
-              <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-white/20"
-                style={{ background: /^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "transparent" }} />
-              <input value={corHex} aria-label="Cor em hexadecimal"
-                onChange={e => setCorHex(e.target.value)} spellCheck={false}
-                autoComplete="off" autoCapitalize="characters" placeholder="#RRGGBB"
-                className="h-8 w-[84px] rounded-lg border border-white/15 bg-white/10 px-2 text-center text-[12px] font-bold uppercase text-white outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
-              <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corHex.trim())}
-                title="Usar esta cor" aria-label="Usar esta cor"
-                onClick={() => { setCorAberta(false); ativarMarcarNaLei(corHex.trim().toLowerCase()); }}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
-                <Check size={16} strokeWidth={2.5} aria-hidden /></button>
-            </div>
-            <div className="mt-2 border-t border-white/10 pt-1.5">{palhetaFiltro}</div>
         </div>}
       </div>}
       {listaAberta && <div data-lista-marcacoes className="mt-3 border-t border-slate-100 pt-3">
       <div className="relative flex flex-wrap items-center gap-2">
         <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
           className="h-11 min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
-        {!modoIcone && <button type="button" data-icone-paleta-filtro aria-expanded={filtroAberto}
+        {<button type="button" data-icone-paleta-filtro aria-expanded={filtroAberto}
           aria-label="Filtrar marcações por cor" title="Filtrar por cor"
           onClick={() => setFiltroAberto(v => !v)}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50">
           <Palette size={17} strokeWidth={1.75} aria-hidden /></button>}
-        {!modoIcone && filtroAberto && <div data-palheta-filtro role="dialog" aria-label="Filtrar por cor"
+        {filtroAberto && <div data-palheta-filtro role="dialog" aria-label="Filtrar por cor"
           className="absolute right-0 top-full z-30 mt-1.5 w-[min(248px,calc(100vw-48px))] rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
           {palhetaFiltro}</div>}
       </div>
