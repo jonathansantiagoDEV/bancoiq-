@@ -128,6 +128,55 @@ def _linhas_dono(db: Session, modelo, dono: str) -> list:
     return q.all()
 
 
+# S-246: pedido Spider-gerador da Lei seca guarda user_id + trecho
+# exato no body da AgentTask (sender site-spider-gerador) e a
+# entrega na AgentResponse. Sem isto, exportar nao trazia o pedido
+# e excluir deixava dado pessoal orfao (com reuso de id, o pedido
+# podia aparecer para conta nova). Tarefa de outro sender
+# (mengao/spider) nunca entra: so o pedido da propria conta.
+_SPIDER_GERADOR_SENDER = "site-spider-gerador"
+
+
+def _pedidos_spider(db: Session, user_id: int) -> list:
+    from .agents import AgentTask
+    if not _tabela_existe(db, AgentTask):
+        return []
+    pedidos = []
+    for tarefa in (db.query(AgentTask)
+                   .filter(AgentTask.sender == _SPIDER_GERADOR_SENDER)
+                   .order_by(AgentTask.id).all()):
+        try:
+            corpo = json.loads(tarefa.body or "{}")
+        except Exception:
+            continue
+        dono = corpo.get("user_id") if isinstance(corpo, dict) else None
+        if isinstance(dono, bool):
+            continue
+        if dono == user_id or (isinstance(dono, str)
+                               and dono.strip().isdigit()
+                               and int(dono.strip()) == user_id):
+            pedidos.append(tarefa)
+    return pedidos
+
+
+def _pedido_spider_out(db: Session, tarefa) -> dict:
+    from .agents import AgentResponse
+    item = _linha(tarefa)
+    try:
+        corpo = json.loads(tarefa.body or "{}")
+    except Exception:
+        corpo = {}
+    if isinstance(corpo, dict):
+        item["pedido"] = corpo
+    item["respostas"] = []
+    if _tabela_existe(db, AgentResponse):
+        item["respostas"] = [
+            _linha(r) for r in db.query(AgentResponse)
+            .filter(AgentResponse.task_id == tarefa.id)
+            .order_by(AgentResponse.id).all()]
+    return item
+
+
 # S-059: a exportacao monta a conta inteira (15 tabelas +
 # simulados + JSON indentado) e nao tinha teto nenhum: conta
 # logada em loop forcava banco/CPU sem parar. Uso legitimo e
@@ -198,6 +247,7 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
                          ("auditoria_mcp", McpAudit)):
         contagens[nome] = (_q_user(modelo).count()
                            if _tabela_existe(db, modelo) else 0)
+    contagens["pedidos_spider"] = len(_pedidos_spider(db, user.id))
     conta = _linha(user)  # password_hash ja fica de fora
     exportado_em = datetime.utcnow().isoformat() + "Z"
 
@@ -246,6 +296,14 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
             if _tabela_existe(db, modelo):
                 yield from _linhas_json(_q_user(modelo))
             yield "]"
+        # S-246: pedidos Spider-gerador da conta, com respostas.
+        yield ',"pedidos_spider": ['
+        primeiro_pedido = True
+        for tarefa in _pedidos_spider(db, user.id):
+            yield ("" if primeiro_pedido else ",") + json.dumps(
+                _pedido_spider_out(db, tarefa), ensure_ascii=False)
+            primeiro_pedido = False
+        yield "]"
         yield ('}, "nao_incluido": ['
                '"senha e seu hash (nunca saem do servidor)", '
                '"tokens de sessão e de recuperação de senha", '
@@ -407,6 +465,21 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
                 db.query(modelo).filter(modelo.user_id == user.id)
                 .delete(synchronize_session=False)
                 if _tabela_existe(db, modelo) else 0)
+        # S-246: pedido Spider-gerador da conta sai junto (respostas
+        # primeiro); tarefa de outro sender/conta nao e tocada.
+        from .agents import AgentResponse as _AgentResponse
+        pedidos = _pedidos_spider(db, user.id)
+        ids_pedidos = [t.id for t in pedidos]
+        apagados["pedidos_spider_respostas"] = (
+            db.query(_AgentResponse)
+            .filter(_AgentResponse.task_id.in_(ids_pedidos or [0]))
+            .delete(synchronize_session=False)
+            if ids_pedidos and _tabela_existe(db, _AgentResponse)
+            else 0)
+        apagados["pedidos_spider"] = 0
+        for tarefa in pedidos:
+            db.delete(tarefa)
+            apagados["pedidos_spider"] += 1
         db.delete(user)
         db.commit()
     except Exception:

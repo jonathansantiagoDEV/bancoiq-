@@ -243,19 +243,29 @@ def registrar_resposta(db: Session, dono: str, item: dict,
                       timed_out=timed_out, created_at=quando)
     db.add(attempt)
     db.flush()
-    revisao = revisao_svc.registrar_resultado(db, dono, q.id, correct,
-                                              agora=quando)
-    # Ciclo erro->aprendizado: erro vira card de revisão do tópico;
-    # acerto vencido avança/conclui o card (sem duplicar).
-    if correct is False:
-        cockpit_svc.registrar_erro(db, dono, q, agora=quando)
-    elif correct is True:
-        cockpit_svc.registrar_acerto(db, dono, q.id, agora=quando)
+    # S-247: resposta antiga que sincroniza tarde (ja existe
+    # tentativa pontuada POSTERIOR da mesma questao) entra no
+    # historico, mas nao mexe em fila/card: erro velho resetava
+    # etapa/vencimento e desfazia o avanco do acerto posterior.
+    fora_de_ordem = correct is not None and db.query(Attempt).filter(
+        Attempt.owner_id == dono, Attempt.question_id == q.id,
+        Attempt.id != attempt.id, Attempt.is_correct.isnot(None),
+        Attempt.created_at > quando).first() is not None
+    revisao = None
+    if not fora_de_ordem:
+        revisao = revisao_svc.registrar_resultado(
+            db, dono, q.id, correct, agora=quando)
+        # Ciclo erro->aprendizado: erro vira card de revisão do
+        # tópico; acerto vencido avança/conclui o card (sem duplicar).
+        if correct is False:
+            cockpit_svc.registrar_erro(db, dono, q, agora=quando)
+        elif correct is True:
+            cockpit_svc.registrar_acerto(db, dono, q.id, agora=quando)
     return {"client_id": client_id, "status": "sincronizada",
             "attempt_id": attempt.id, "is_correct": correct,
             "answer_verified": bool(q.answer_verified and gabarito),
             "correct_option": gabarito if q.answer_verified else None,
-            "revisao": revisao}
+            "revisao": revisao, "fora_de_ordem": fora_de_ordem}
 
 
 def sincronizar(db: Session, dono: str, respostas: list[dict],

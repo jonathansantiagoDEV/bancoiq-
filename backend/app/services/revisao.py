@@ -97,12 +97,21 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     (ou agora, se já venceu). Não ressuscita questão concluída nem mexe em
     quem já está na fila. Retorna quantas entraram."""
     agora = _agora(agora)
-    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.created_at)
+    rows = (db.query(Attempt.question_id, Attempt.is_correct,
+                     Attempt.created_at, Attempt.id)
             .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
-            .order_by(Attempt.id.asc()).all())
+            .all())
+    # S-247: ultima tentativa e pela DATA da resposta, nao pela
+    # ordem de chegada (id): sync offline tardio gravava erro antigo
+    # com id maior e a fila nascia de um erro ja superado (ou nao
+    # nascia de erro recente que chegou antes do acerto antigo).
     ultima: dict[int, tuple[bool, datetime]] = {}
-    for qid, ok, quando in rows:
-        ultima[qid] = (bool(ok), quando or agora)
+    chave_ultima: dict[int, tuple] = {}
+    for qid, ok, quando, attempt_id in rows:
+        chave = (quando or datetime.min, attempt_id or 0)
+        if qid not in chave_ultima or chave > chave_ultima[qid]:
+            chave_ultima[qid] = chave
+            ultima[qid] = (bool(ok), quando or agora)
     existentes = {qid for (qid,) in db.query(RevisaoEspacada.question_id)
                   .filter(RevisaoEspacada.owner_id == dono).all()}
     novas = 0
