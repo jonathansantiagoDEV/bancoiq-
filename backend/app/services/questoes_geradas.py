@@ -112,7 +112,12 @@ def _parse_selection(selection: str) -> list[dict]:
     def add_parte(parte):
         nonlocal last_parte, total_partes
         if cur is None:
-            return
+            # S-239: qualificador sem artigo ("caput, 5") era
+            # descartado e a selecao virava o artigo seguinte
+            # inteiro em silencio (mesma classe S-237/S-238).
+            raise ValueError(
+                "Seleção incompleta: escreva o artigo antes do "
+                "trecho (ex.: 5 caput, 37 § 6, 5 inciso III).")
         total_partes += 1
         if total_partes > _MAX_TRECHOS_SELECAO:
             raise ValueError("Trechos demais na seleção de artigos. Selecione menos artigos ou trechos menores.")
@@ -197,8 +202,12 @@ def _parse_selection(selection: str) -> list[dict]:
             expect = None
             add_parte({"kind": "inciso", "id": t.upper(), "pai": None})
             continue
-        if (m := re.match(r"^([IVXLCivxlc]+)-([IVXLCivxlc]+)$", t)) and cur is not None \
+        if (m := re.match(r"^([IVXLCivxlc]+)-([IVXLCivxlc]+)$", t)) \
                 and ROMAN.match(m.group(1).upper()) and ROMAN.match(m.group(2).upper()):
+            if cur is None:
+                raise ValueError(
+                    "Seleção incompleta: escreva o artigo antes do "
+                    "intervalo de incisos (ex.: 5 I-X).")
             _v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
             def _ri(s):
                 n = 0
@@ -206,6 +215,16 @@ def _parse_selection(selection: str) -> list[dict]:
                     n += -_v[c] if i + 1 < len(s) and _v[s.upper()[i + 1]] > _v[c] else _v[c]
                 return n
             a, b = _ri(m.group(1)), _ri(m.group(2))
+            # S-239: intervalo invertido/grande ("5 X-I", "5 I-C")
+            # era descartado e virava o artigo inteiro em silencio.
+            if a > b:
+                raise ValueError(
+                    f"Intervalo de incisos invertido ({t}): escreva "
+                    "do menor para o maior (ex.: I-X).")
+            if b - a > 80:
+                raise ValueError(
+                    f"Intervalo de incisos grande demais ({t}): "
+                    "selecione trechos menores.")
             if a <= b and b - a <= 80:
                 _tab = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
                         (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
@@ -219,6 +238,16 @@ def _parse_selection(selection: str) -> list[dict]:
             continue
         if m := re.match(r"^(\d+)-(\d+)$", t):
             a, b = int(m.group(1)), int(m.group(2))
+            # S-239: intervalo invertido/grande ("10-5", "1-999")
+            # sumia da selecao sem aviso (misto gerava so do resto).
+            if a > b:
+                raise ValueError(
+                    f"Intervalo de artigos invertido ({t}): escreva "
+                    "do menor para o maior (ex.: 5-10).")
+            if b - a > 400:
+                raise ValueError(
+                    f"Intervalo de artigos grande demais ({t}): "
+                    "selecione trechos menores.")
             if a <= b and b - a <= 400:
                 for n in range(a, b + 1):
                     cur = get_key(n, "", adct_pending)
@@ -270,11 +299,16 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
         if not found:
             missing.append(_label(k))
             continue
-        labels.append(_label(k))
         if not k.get("partes"):
+            labels.append(_label(k))
             for b in found:
                 parts.append("\n".join(b["lines"]))
             continue
+        # S-240: parte pedida que nao existe no texto entrava em
+        # labels como encontrada e missing vinha vazio; o rotulo
+        # so traz o achado e cada parte que falta vai p/ missing.
+        achadas: list[dict] = []
+        blocos: list[tuple[dict, list[dict], list[int]]] = []
         for b in found:
             segs = _segmentize(b["lines"])
             chosen: list[int] = []
@@ -291,7 +325,22 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
                             j = i + 1
                             while j < len(segs) and segs[j]["kind"] not in ("paragrafo", "inciso"):
                                 chosen.append(j); j += 1
-            linhas = [f"[{_label(k)}]"]
+                    else:
+                        continue
+                    if p not in achadas:
+                        achadas.append(p)
+            blocos.append((b, segs, chosen))
+        for p in k["partes"]:
+            if p not in achadas:
+                rotulo = _label({**k, "partes": [p]})
+                if rotulo not in missing:
+                    missing.append(rotulo)
+        if not achadas:
+            continue
+        rotulo_achado = _label({**k, "partes": achadas})
+        labels.append(rotulo_achado)
+        for b, segs, chosen in blocos:
+            linhas = [f"[{rotulo_achado}]"]
             for i in sorted(set(chosen)):
                 linhas.extend(b["lines"][segs[i]["start"]:segs[i]["end"]])
             if len(linhas) > 1:
