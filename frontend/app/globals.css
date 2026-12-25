@@ -425,7 +425,9 @@ nav[aria-label="Menu"] button span { font-size: 11.5px; line-height: 15px; font-
 
 /* filtro de luz azul: camada quente sobre tudo, sem bloquear toque */
 html[data-luz-azul="1"] body::after { content:""; position:fixed; inset:0;
-  z-index:95; pointer-events:none; mix-blend-mode:multiply;
+  /* z-45: tinge conteudo/sidebar/menus (z-40), fica ABAIXO de
+     modais (z-50+) e da bolinha (z-80+) — nunca sobre modal. */
+  z-index:45; pointer-events:none; mix-blend-mode:multiply;
   background: rgba(255,138,0,var(--luz-azul-opacidade,.35)); }
 .dark[data-luz-azul="1"] body::after { mix-blend-mode:soft-light;
   background: rgba(255,120,0,calc(var(--luz-azul-opacidade,.35) + .25)); }
@@ -2719,7 +2721,6 @@ button[role="switch"]{min-height:44px;}
 main.app-shell>.conteudo-app{margin-bottom:0!important;}
 @media(min-width:1024px){.conteudo-interno{padding-bottom:96px!important;}}
 @media(max-width:430px){.text-justify{text-align:left!important;}}
-html[data-luz-azul="1"] body::after{z-index:45;}
 @media(min-width:1024px) and (max-width:1279px){.conteudo-interno .lg\:grid-cols-3{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 .acervo-aba,.conteudo-interno [class*="acervo-"]{min-height:44px;}
 
@@ -2828,3 +2829,11 @@ html.dark .barra-rodape{background:#1b1433!important}
    inteiros, rolagem ancora abaixo do cabecalho. So titulo. */
 .barra-topo{scroll-margin-top:76px}
 .barra-topo .titulo-topo{line-height:1.25;padding-block:2px}
+
+/* Ciclo 29 (fila UI, reaplicado do ciclo 28 sobre head novo):
+   alvos restantes — label com checkbox/radio e summary sempre
+   44px de altura de toque (o quadradinho segue 22px visual,
+   quem recebe o toque e a linha inteira). */
+:where(label:has(>input[type="checkbox"]),label:has(>input[type="radio"])){
+  min-height:44px}
+:where(summary){min-height:44px}

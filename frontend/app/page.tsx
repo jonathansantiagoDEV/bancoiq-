@@ -163,6 +163,13 @@ function beep(){
     window.setTimeout(()=>ctx.close(),1500);
   }catch{}
 }
+// Nome proprio p/ exibicao: "JONATHAN DE JESUS" e "jonathan de jesus"
+// viram "Jonathan de Jesus" (particulas minusculas); so exibicao, o
+// valor salvo na conta nao muda.
+const nomeProprio = (v?:string|null) => (v||"").trim().split(/\s+/).filter(Boolean)
+ .map((p,i)=>{ const m=p.toLowerCase();
+   return i>0 && ["de","da","do","das","dos","e"].includes(m) ? m
+     : m.charAt(0).toUpperCase()+m.slice(1); }).join(" ");
 const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Lei seca e acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
 const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Lei seca e acervo",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
@@ -439,6 +446,13 @@ export default function Home() {
  const ehForaEditalDpe = (s:string)=>presetAtual==="dpe-pb"
    && (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()==="direito previdenciario";
  const [authModal,setAuthModal] = useState(false);
+ // Redefinir senha (link ?redefinir=): modal proprio com campo
+ // mascarado — antes window.prompt mostrava a senha em texto puro.
+ // So UI: mesmo endpoint/payload de sempre, logica/auth intocados.
+ const [tokenRedefinir,setTokenRedefinir] = useState("");
+ const [novaSenha,setNovaSenha] = useState("");
+ const [redefinirMsg,setRedefinirMsg] = useState("");
+ const [redefinindo,setRedefinindo] = useState(false);
  const [authMode,setAuthMode] = useState<"entrar"|"criar">("entrar");
  const [authNome,setAuthNome] = useState("");
  const [authEmail,setAuthEmail] = useState("");
@@ -1218,13 +1232,16 @@ export default function Home() {
  },[donoOffline,authToken,authHeaders,proximoBloco?.disciplina]);
  useEffect(()=>{ const k=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); setBuscaAberta(true); } };
    window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[]);
- useEffect(()=>{ const t=new URLSearchParams(window.location.search).get("redefinir"); if(!t) return;
-   const nova=window.prompt("Digite a nova senha (mínimo 8 caracteres):"); if(!nova) return;
-   fetch(`${API}/auth/redefinir-senha`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t,nova_senha:nova})})
-     .then(async r=>{ const d=await r.json().catch(()=>({})); window.alert(r.ok?"Senha redefinida. Entre com a nova senha.":(d.detail||"Link inválido ou expirado. Peça a recuperação de novo.")); })
-     .catch(()=>window.alert("Sem conexão. Tente abrir o link de novo."))
-     .finally(()=>{ try{ const u=new URL(window.location.href); u.searchParams.delete("redefinir"); window.history.replaceState(null,"",u.toString()); }catch{} });
- },[]);
+ useEffect(()=>{ const t=new URLSearchParams(window.location.search).get("redefinir"); if(t) setTokenRedefinir(t); },[]);
+ const fecharRedefinir = () => { setTokenRedefinir(""); setNovaSenha(""); setRedefinirMsg("");
+   try{ const u=new URL(window.location.href); u.searchParams.delete("redefinir"); window.history.replaceState(null,"",u.toString()); }catch{} };
+ const enviarNovaSenha = async () => { if(redefinindo || novaSenha.length<8) return; setRedefinindo(true); setRedefinirMsg("");
+   try{ const r=await fetch(`${API}/auth/redefinir-senha`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:tokenRedefinir,nova_senha:novaSenha})});
+     const d=await r.json().catch(()=>({}));
+     if(r.ok){ setRedefinirMsg("Senha redefinida. Entre com a nova senha."); setNovaSenha(""); }
+     else setRedefinirMsg(mensagemErro(d.detail,"Link inválido ou expirado. Peça a recuperação de novo."));
+   }catch{ setRedefinirMsg("Sem conexão. Tente abrir o link de novo."); }
+   finally{ setRedefinindo(false); } };
  useEffect(()=>{ if(!authModal) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") fecharConta(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[authModal]);
  useEffect(()=>{ if(!confirmDel) return; const k=(e:KeyboardEvent)=>{ if(e.key==="Escape") setConfirmDel(null); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[confirmDel]);
  useEffect(()=>{ if(!menuMais && !concursoAberto) return; const k=(e:KeyboardEvent)=>{ if(e.key!=="Escape") return; if(menuMais) setMenuMais(false); else if(concursoAberto) fecharConcurso(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[menuMais,concursoAberto,concursoForm,donoOffline,concurso]); // eslint-disable-line
@@ -1999,7 +2016,7 @@ export default function Home() {
         </label>
        </div>
        <div className="min-w-0">
-        <div className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-slate-900" title={usuario.nome || "Minha conta"}>{usuario.nome || "Minha conta"}</div>
+        <div className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-slate-900" title={nomeProprio(usuario.nome) || "Minha conta"}>{nomeProprio(usuario.nome) || "Minha conta"}</div>
         <div className="break-words text-xs leading-snug text-slate-600" title={usuario.email}>{usuario.email.replace("@","@\u200b")}</div>
         <span className="perfil-selo"><span aria-hidden className="perfil-selo-ponto"/>Grátis no acesso atual</span>
        </div>
@@ -2081,7 +2098,7 @@ export default function Home() {
        <section className="conta-secao rounded-2xl p-4 sm:p-5">
         <h4 className="text-sm font-extrabold text-slate-900">Seus dados são só seus</h4>
         <p className="mt-1 text-sm leading-6 text-slate-600">Seus dados ficam só na sua conta.</p>
-        <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
+        <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 px-1 text-sm font-semibold text-red-700 underline-offset-4 hover:underline"><Trash2 size={14}/> Excluir meu progresso</button>
        </section>
        <PainelLgpd api={API} token={authToken} email={usuario.email} usuarioId={usuario.id} onContaExcluida={()=>{ limparSessaoQuestoesMemoria(); setAuthToken(""); setUsuario(null); setAuthModal(false); setClaimCount(null); setApiQuestions([]); setSources([]); setApiStats(null); setBancoStatus(null); setView("painel"); setMostrarLanding(true); rolarParaTopo({top:0}); }}/>
       </div>}
@@ -2318,6 +2335,21 @@ export default function Home() {
     </>}
    </div>
   </div>);
+ const modalRedefinir = tokenRedefinir ? (
+  <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Criar nova senha">
+   <form className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onSubmit={e=>{e.preventDefault(); enviarNovaSenha();}}>
+    <h2 className="text-lg font-bold text-slate-900">Criar nova senha</h2>
+    <label className="mt-4 block text-sm font-semibold text-slate-700">Nova senha (mínimo 8 caracteres)
+     <input type="password" autoComplete="new-password" autoFocus value={novaSenha} onChange={e=>setNovaSenha(e.target.value)}
+      className="mt-1 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-normal"/></label>
+    {redefinirMsg && <p role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-sm leading-5 text-slate-700">{redefinirMsg}</p>}
+    <div className="mt-4 flex gap-2">
+     <button type="submit" disabled={redefinindo || novaSenha.length<8} className="min-h-[44px] flex-1 rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">{redefinindo?"Salvando…":"Salvar nova senha"}</button>
+     <button type="button" onClick={fecharRedefinir} className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Fechar</button>
+    </div>
+   </form>
+  </div>
+ ) : null;
  const visitanteDialog = visitanteEscolha && (
   <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/50 p-4" onClick={()=>setVisitanteEscolha(null)}>
    <div role="dialog" aria-modal="true" aria-label="Dados de visitante neste aparelho" className="max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
@@ -2337,7 +2369,7 @@ export default function Home() {
  if(mostrarLanding) return <><Landing concurso={concurso} logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
    onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
-  {authModal && modalConta}{modalConcurso}{visitanteDialog}</>;
+  {authModal && modalConta}{modalConcurso}{visitanteDialog}{modalRedefinir}</>;
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarVisualRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}
   {emProvaSimulado && <div className="z-40 flex shrink-0 items-center justify-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-bold text-slate-800 backdrop-blur" role="status"><Timer size={16} className="text-blue-600"/> Simulado em andamento — menu oculto durante a prova</div>}
@@ -2387,7 +2419,7 @@ export default function Home() {
     <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar ou criar conta"} title={sidebarVisualRecolhida?(usuario?"Minha conta":"Entrar"):undefined} className={`flex min-w-0 items-center gap-2 overflow-hidden rounded-2xl bg-blue-600 text-left text-white transition hover:bg-blue-700 ${sidebarVisualRecolhida?"h-11 w-11 flex-none justify-center px-0 py-0":"flex-1 px-2.5 py-2.5"}`}>
      <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 text-sm font-extrabold">{usuario?.foto ? <img src={usuario.foto} alt="" className="h-full w-full object-cover"/> : usuario ? inicialConta : <CircleUserRound size={18}/>}</span>
      <span className="sidebar-texto min-w-0 flex-1">
-      <span className="block text-[14px] font-semibold leading-tight [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]">{usuario ? (usuario.nome || usuario.email) : "Entrar ou criar conta"}</span>
+      <span className="block text-[14px] font-semibold leading-tight [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]">{usuario ? (nomeProprio(usuario.nome) || usuario.email) : "Entrar ou criar conta"}</span>
       <span className="sidebar-subtitulo block text-[12px] leading-snug text-white/85">{usuario ? "Minha conta" : "Visitante · dados deste aparelho"}</span>
      </span>
     </button>
@@ -2406,7 +2438,7 @@ export default function Home() {
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
      <div className="flex min-h-[44px] shrink-0 items-center overflow-hidden rounded-full bg-blue-600 text-white">
-      <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] items-center gap-1.5 py-2.5 pl-2.5 pr-1 text-[13px] font-semibold transition hover:bg-blue-700 sm:pl-3.5"><CircleUserRound size={16} className="shrink-0"/><span className="max-w-[24vw] truncate sm:max-w-[38vw]">{usuario ? ((usuario.nome||"").trim().split(/\s+/)[0] ? (usuario.nome||"").trim().split(/\s+/)[0].charAt(0).toUpperCase()+(usuario.nome||"").trim().split(/\s+/)[0].slice(1) : "Minha conta") : "Entrar"}</span></button>
+      <button aria-haspopup="dialog" onClick={()=>abrirConta("entrar")} aria-label={usuario?"Minha conta":"Entrar"} className="flex min-h-[44px] items-center gap-1.5 py-2.5 pl-2.5 pr-1 text-[13px] font-semibold transition hover:bg-blue-700 sm:pl-3.5"><CircleUserRound size={16} className="shrink-0"/><span className="max-w-[24vw] truncate sm:max-w-[38vw]">{usuario ? (nomeProprio(usuario.nome).split(" ")[0] || "Minha conta") : "Entrar"}</span></button>
       <button aria-haspopup="dialog" onClick={abrirConfiguracoes} aria-label="Configurações do site e conector para IA" title="Configurações" className="group grid h-11 w-11 shrink-0 place-items-center border-l border-white/25 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition hover:bg-white/20"><Settings size={17} strokeWidth={1.9} className="drop-shadow transition-transform duration-500 ease-out group-hover:rotate-[60deg] group-active:rotate-90"/></button>
      </div>
     </div>
@@ -2693,7 +2725,7 @@ export default function Home() {
        const visiveis=filtradas.slice((pagina-1)*porPagina,pagina*porPagina);
        if(!loaded) return <p className="mt-3 text-sm text-slate-500" role="status">Conferindo o acervo…</p>;
        if(apiQuestions.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo. Importe um material ou adicione o acervo base.</p>;
-       if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
+       if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="inline-flex min-h-[44px] items-center px-1 font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
        return <>
         <p className="mt-2 text-xs text-slate-500" role="status">{plural(filtradas.length,"questão","questões")}{termo?" na busca":""} · página {pagina} de {totalPaginas}</p>
         <div className="mt-1 divide-y divide-slate-100">{visiveis.map(x=><div key={x.id} className="flex w-full items-start gap-3 py-3 hover:bg-slate-50"><button onClick={()=>openQuestion(x.id)} className="flex min-w-0 flex-1 items-start gap-3 text-left"><span className="w-14 shrink-0 text-xs font-bold text-slate-600" title={x.source_question_number?`Questão ${x.source_question_number} do arquivo`:undefined}>{x.source_question_number?`Nº ${x.source_question_number}`:"Questão"}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold uppercase tracking-wide text-blue-600">{x.subject}</span><span className="mt-0.5 block"><SeloOrigem questao={x}/></span><span className="block truncate text-sm text-slate-700" title={x.statement}>{x.statement}</span></span></button>{x.correct_option?<button onClick={()=>setRevealedGab(prev=>{const n=new Set(prev); if(n.has(x.id))n.delete(x.id); else n.add(x.id); return n;})} aria-expanded={revealedGab.has(x.id)} className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-3 py-1 text-xs font-semibold ${revealedGab.has(x.id)?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{revealedGab.has(x.id)?`Gab. ${x.correct_option} · ocultar`:"ver gabarito"}</button>:<span className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">Sem gabarito</span>}</div>)}</div>
@@ -2732,7 +2764,7 @@ export default function Home() {
    {view==="desempenho" && <>
     <div className="flex flex-wrap items-start justify-between gap-3">
      <div>
-     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta, em qualquer aparelho.</>:<>Visitante: progresso só neste navegador. <button className="font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
+     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{usuario?<>Progresso da sua conta, em qualquer aparelho.</>:<>Visitante: progresso só neste navegador. <button className="inline-flex min-h-[44px] items-center px-1 font-semibold text-blue-600 underline" onClick={()=>abrirConta("criar")}>Crie uma conta grátis</button> para ele acompanhar você.</>}</p></div>
     </div>
     {apiStats && apiStats.attempts>0 && apiStats.attempts<30 && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><b>Amostra pequena:</b> {plural(apiStats.attempts,"resposta","respostas")} até agora. Percentuais como 100% ainda não são termômetro — eles firmam a partir de umas 30 respostas por recorte.</p>}
     {apiStats && apiStats.attempts===0 && <p role="note" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">Ainda sem respostas oficiais registradas. Responda uma sessão em <button className="font-semibold underline" onClick={()=>setView("resolver")}>Questões</button> e os indicadores aparecem aqui.</p>}
@@ -2752,7 +2784,7 @@ export default function Home() {
     {apiStats?.attempts!==0 && <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>}
     {apiStats?.attempts!==0 && <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
      <p className="mt-0.5 text-xs text-slate-500">Abaixo de 50%: reforçar. 70%+: firme.</p>
-     {!apiStats||apiStats.by_subject.length===0?<p className="mt-2 text-sm leading-6 text-slate-500">Ainda sem respostas por disciplina. <button className="font-semibold text-blue-600 underline" onClick={()=>setView("resolver")}>Responder questões</button> e as barras aparecem aqui.</p>
+     {!apiStats||apiStats.by_subject.length===0?<p className="mt-2 text-sm leading-6 text-slate-500">Ainda sem respostas por disciplina. <button className="inline-flex min-h-[44px] items-center px-1 font-semibold text-blue-600 underline" onClick={()=>setView("resolver")}>Responder questões</button> e as barras aparecem aqui.</p>
      :<div className="mt-4 space-y-3">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
        const faixa=p<50?"bg-red-500":p<70?"bg-amber-500":"bg-emerald-500";
        const rotulo=p<50?"reforçar":p<70?"em construção":"firme";
@@ -2776,7 +2808,7 @@ export default function Home() {
    </div>
   </div>
 
- {authModal && modalConta}{modalConcurso}
+ {authModal && modalConta}{modalConcurso}{modalRedefinir}
  {visitanteDialog}
  {claimCount!==null && usuario && (
   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">

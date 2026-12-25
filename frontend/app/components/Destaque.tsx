@@ -1127,12 +1127,12 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
       aria-label={`Cor ${info.nome}`} aria-pressed={corAtiva === cor} title={info.nome}
       onClick={() => { corAtiva = cor; avisar(); }}
-      className="grid h-10 min-w-0 flex-1 place-items-center rounded-lg transition hover:bg-white/10">
+      className="grid h-11 min-w-0 flex-1 place-items-center rounded-lg transition hover:bg-white/10">
       <span aria-hidden className={`h-6 w-6 rounded-full border-2 ${corAtiva === cor ? "border-white ring-2 ring-violet-300" : "border-white/25"}`}
         style={{ background: info.fundo }} /></button>)}
     {ferramenta === "desenho" && [2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
       aria-label={`Espessura ${e}`} onClick={() => { espessura = e; avisar(); }}
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg transition ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg transition ${espessura === e ? "bg-violet-600/40 ring-1 ring-violet-300" : "hover:bg-white/10"}`}>
       <span className="w-5 rounded-full" style={{ height: e, background: CORES[corAtiva].solido }} />
     </button>)}
   </div>;

@@ -472,7 +472,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           <p className="text-[15px] font-medium text-slate-600">Carregando provas oficiais…</p>
           {[0,1].map(i => <div key={i} className="h-11 animate-pulse rounded-2xl bg-slate-100" />)}</div>}
         {catalogo && <p className="text-xs font-semibold leading-5 text-slate-500">{fmtMilhar(provasFiltradas.length)} {plural(provasFiltradas.length,"prova encontrada","provas encontradas")} no catálogo importável{carregandoCat ? " · atualizando…" : ""} — catálogo é a lista de provas para importar, não o acervo já importado.</p>}
-        {catalogo && provasFiltradas.length === 0 && <p className="text-justify text-[15px] leading-[1.65] text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
+        {catalogo && provasFiltradas.length === 0 && <p className="text-justify text-[15px] leading-[1.65] text-amber-700">Nenhuma prova do catálogo bate com essa pesquisa. <button onClick={() => { setBusca(""); setNivelCat(""); setAnoCat(""); }} className="inline-flex min-h-[44px] items-center px-1 font-bold underline">Limpar pesquisa e filtros</button> para ver todas.</p>}
         {provasFiltradas.map(p => <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 break-words text-[15px] font-bold leading-5 text-slate-900">{nomeExibicao(p.orgao)} · {p.ano}</span>
@@ -493,11 +493,11 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       </div>
       {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
         <div className="text-[15px] font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
-        <p className="mt-1 text-justify text-[15px] leading-[1.65] text-amber-900">Só entram provas com caderno e gabarito públicos oficiais.</p>
+        <p className="mt-1 text-justify text-[15px] leading-[1.65] text-amber-900">Só entram provas com caderno e gabarito públicos oficiais. Estas ainda não estão públicos na FCC (só janela de recursos/portal do candidato com login).</p>
         <ul className="mt-3 space-y-2">
           {MAPEADAS_BLOQUEADAS.map((b, i) => <li key={i} className="rounded-xl bg-white/70 p-3 text-justify text-[15px] leading-[1.65] text-slate-700">
             <b className="text-slate-900">{nomeExibicao(b.orgao)} · {b.ano}</b> — {nomeExibicao(b.cargo)} · {rotuloNivel(b.nivel)}{b.data_prova ? ` · prova em ${b.data_prova}` : ""}
-            <span className="block text-[13px] leading-5 text-slate-500">{b.motivo} <a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-violet-700 underline">Página oficial FCC</a></span>
+            <span className="block text-[13px] leading-5 text-slate-500"><a href={b.url_oficial} target="_blank" rel="noreferrer" aria-label={`Página oficial FCC — ${nomeExibicao(b.orgao)} ${b.ano}, ${nomeExibicao(b.cargo)}`} className="inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-violet-700 underline">Página oficial FCC</a></span>
           </li>)}
         </ul>
       </div>}
