@@ -330,9 +330,18 @@ _RODAPES = re.compile(
     re.IGNORECASE)
 
 
+# S-249: vazamento exige separador, letra MAIUSCULA ou "letra/
+# alternativa X" explicito (mesmo criterio do ANSWER_INLINE do
+# parsing). Sem isso, artigo "a"/conjuncao "e" apos resposta/
+# alternativa/gabarito viravam gabarito vazado e o campo legitimo
+# era truncado ("resposta a situacoes criticas" -> "deve apresentar").
 _VAZOU_GABARITO = re.compile(
     r"\s*(?:quest[aã]o\s*\d+\s*,?\s*)?(?:tipo\s*\d+\s*\)?\s*[:\-–—]\s*)?"
-    r"(?:alternativa|gabarito|resposta(?:\s+correta)?)\s*[:\-–—]?\s*\(?[A-E]\)?\b.*$"
+    r"(?:alternativa(?:\s+correta)?|gabarito(?:\s+oficial)?|resposta(?:\s+correta)?)"
+    r"(?:\s*[:\-–—]\s*(?:[eé]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?\(?[A-Ea-e]\)?"
+    r"|\s+(?:[eé]\s+)?(?:a\s+)?(?:letra|alternativa|op[cç][aã]o)\s+\(?[A-Ea-e]\)?"
+    r"|\s+\(?((?-i:[A-E]))\)?)"
+    r"(?![A-Za-zÀ-ú]).*$"
     r"|\s*coment[aá]rio\s*[:\-–—].*$", re.IGNORECASE | re.DOTALL)
 
 _CONTAMINADO = re.compile(r"Tipo 001\): alternativa [A-E]\.", re.IGNORECASE)

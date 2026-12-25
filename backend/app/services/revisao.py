@@ -107,7 +107,10 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     # nascia de erro recente que chegou antes do acerto antigo).
     ultima: dict[int, tuple[bool, datetime]] = {}
     chave_ultima: dict[int, tuple] = {}
+    erros_por_questao: dict[int, int] = {}
     for qid, ok, quando, attempt_id in rows:
+        if not ok:
+            erros_por_questao[qid] = erros_por_questao.get(qid, 0) + 1
         chave = (quando or datetime.min, attempt_id or 0)
         if qid not in chave_ultima or chave > chave_ultima[qid]:
             chave_ultima[qid] = chave
@@ -118,9 +121,13 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     for qid, (ok, quando) in ultima.items():
         if ok or qid in existentes:
             continue
-        venc = min(quando + timedelta(days=INTERVALOS[0]), agora)
+        # S-248: era min(...): erro recente entrava ja vencido e erro
+        # antigo gravava vencimento no passado. Regra documentada:
+        # vence 1 dia apos o erro, ou agora se esse prazo ja passou.
+        venc = max(quando + timedelta(days=INTERVALOS[0]), agora)
         db.add(RevisaoEspacada(owner_id=dono, question_id=qid, etapa=0,
-                               vencimento=venc, acertos_seguidos=0, erros=1,
+                               vencimento=venc, acertos_seguidos=0,
+                               erros=erros_por_questao.get(qid, 1),
                                concluida=False, criado_em=agora, atualizado_em=agora))
         novas += 1
     if novas:

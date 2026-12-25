@@ -163,6 +163,24 @@ def _melhor(qs: list[Question]) -> Question:
                                      not _gabarito_valido(q), q.id))[0]
 
 
+# S-250: tokens que mudam o sentido da questao. Quase-igual que difere
+# so por negacao/excecao ou numero e questao DISTINTA ("nao pode
+# dispensar", "60 dias"), nao duplicata: fundir apagava questao real e
+# transferia o historico para a errada.
+_TOKENS_CRITICOS = {
+    "nao", "nunca", "jamais", "nem", "nenhum", "nenhuma", "exceto",
+    "salvo", "apenas", "somente", "sempre", "todo", "toda", "todos",
+    "todas", "qualquer", "vedado", "vedada", "proibido", "proibida",
+    "obrigatorio", "obrigatoria", "facultativo", "facultativa",
+    "antes", "depois", "maior", "menor", "maximo", "minimo",
+}
+
+
+def _criticos(texto_norm: str) -> Counter:
+    tokens = texto_norm.split()
+    return Counter([t for t in tokens if t in _TOKENS_CRITICOS]
+                   + [t for t in tokens if any(c.isdigit() for c in t)])
+
 def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
     """1) chave exata: enunciado normalizado + alternativas normalizadas;
     2) quase iguais: enunciado com similaridade >= 0,90, MESMO gabarito e alternativas
@@ -208,6 +226,8 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
                 sm = SequenceMatcher(None, ea, eb, autojunk=False)
                 if sm.real_quick_ratio() < 0.9 or sm.quick_ratio() < 0.9 or sm.ratio() < 0.9:
                     continue
+                if _criticos(ea + " " + oa) != _criticos(eb + " " + ob):
+                    continue  # S-250: negacao/numero diferente = outra questao
                 if SequenceMatcher(None, oa, ob, autojunk=False).ratio() >= 0.8:
                     unir(a.id, b.id)
     grupos: dict[int, list[Question]] = defaultdict(list)

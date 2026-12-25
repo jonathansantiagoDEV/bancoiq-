@@ -133,15 +133,33 @@ def _garantir(db: Session):
         _tabelas_ok = True
     for agent, env in (("spider", "AGENT_KEY_SPIDER"), ("mengao", "AGENT_KEY_MENGAO")):
         valor = os.environ.get(env, "").strip()
-        if not valor:
-            continue
         existentes = db.query(AgentKey).filter(AgentKey.agent == agent).all()
-        if any(hmac.compare_digest(k.key_hash, _hash(k.salt, valor)) for k in existentes):
-            continue  # já registrada (ativa ou revogada: revogação é respeitada)
-        salt = secrets.token_hex(16)
-        db.add(AgentKey(agent=agent, salt=salt, key_hash=_hash(salt, valor),
-                        scopes=ESCOPOS[agent]))
-        db.commit()
+        # S-251: a chave do ambiente e a UNICA ativa do agente.
+        # Rotacionar a variavel revoga a antiga (chave vazada nao
+        # segue valida) e remover a variavel desliga o agente, como
+        # a docstring promete. Revogacao manual da propria chave do
+        # ambiente e respeitada (nao ressuscita).
+        atual = None
+        if valor:
+            atual = next((k for k in existentes
+                          if hmac.compare_digest(k.key_hash, _hash(k.salt, valor))),
+                         None)
+            if atual is None:
+                salt = secrets.token_hex(16)
+                atual = AgentKey(agent=agent, salt=salt,
+                                 key_hash=_hash(salt, valor),
+                                 scopes=ESCOPOS[agent])
+                db.add(atual)
+                existentes.append(atual)
+            elif atual.revoked_at is None:
+                atual.scopes = ESCOPOS[agent]  # escopo acompanha o codigo
+        mudou = False
+        for k in existentes:
+            if k is not atual and k.revoked_at is None:
+                k.revoked_at = datetime.utcnow()
+                mudou = True
+        if mudou or valor:
+            db.commit()
 
 
 _hits: dict[int, deque] = defaultdict(deque)
