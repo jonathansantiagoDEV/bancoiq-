@@ -31,11 +31,17 @@ def _questao_valida(q) -> bool:
     completos (id/lei/artigo/enunciado/alts/gab/comentario)."""
     if not isinstance(q, dict):
         return False
-    if not isinstance(q.get("id"), str) or not q["id"]:
+    # S-227: valor da etiqueta tambem conta, nao so o tipo.
+    # id/lei com espaco em volta nunca casam; artigo 0/negativo
+    # saia rotulado "art. 0o"/"art. -3o".
+    if not isinstance(q.get("id"), str) or q["id"] != q["id"].strip() \
+            or not q["id"]:
         return False
-    if not isinstance(q.get("lei"), str) or not q["lei"]:
+    if not isinstance(q.get("lei"), str) or q["lei"] != q["lei"].strip() \
+            or not q["lei"]:
         return False
-    if not isinstance(q.get("artigo"), int) or isinstance(q["artigo"], bool):
+    if not isinstance(q.get("artigo"), int) or isinstance(q["artigo"], bool) \
+            or q["artigo"] < 1:
         return False
     if not isinstance(q.get("enunciado"), str) or not q["enunciado"].strip():
         return False
@@ -49,13 +55,41 @@ def _questao_valida(q) -> bool:
         return False
     if q.get("gab") not in tuple("ABCDE"):
         return False
-    if not isinstance(q.get("comentario"), str):
+    # S-227: comentario vazio entrega questao sem gabarito comentado.
+    if not isinstance(q.get("comentario"), str) or not q["comentario"].strip():
+        return False
+    # S-224: tipo da etiqueta tambem conta. adct="false" (texto)
+    # e truthy e casava com selecao ADCT rotulando "ADCT art."
+    # sem ser; parte.id em lista virava repr no rotulo; sufixo/
+    # topico nao-texto saiam para a tela. Fora do tipo = item
+    # ignorado (padrao S-172/S-199).
+    # S-227: sufixo so ''/None ou letra maiuscula (o que a selecao
+    # produz); sufixo de espaco virava rotulo "art. 5- ". topico
+    # ausente vale '', mas None presente saia null para a tela.
+    sufixo = q.get("sufixo")
+    if sufixo is not None and (not isinstance(sufixo, str)
+                               or (sufixo and not (sufixo.isalpha()
+                                                   and sufixo.isupper()
+                                                   and len(sufixo) <= 2))):
+        return False
+    if "topico" in q and not isinstance(q["topico"], str):
+        return False
+    if q.get("adct") is not None and not isinstance(q["adct"], bool):
         return False
     parte = q.get("parte")
     if parte is not None:
         if not isinstance(parte, dict) or parte.get("kind") not in _KINDS_PARTE:
             return False
         if parte["kind"] != "caput" and parte.get("id") is None:
+            return False
+        pid = parte.get("id")
+        if pid is not None and (isinstance(pid, bool)
+                                or not isinstance(pid, (str, int))):
+            return False
+        # S-227: parte.id vazio/0 virava rotulo ", "/"par. 0o".
+        if parte["kind"] != "caput" and (
+                (isinstance(pid, str) and not pid.strip())
+                or (isinstance(pid, int) and pid < 1)):
             return False
     return True
 
