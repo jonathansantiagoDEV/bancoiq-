@@ -21,7 +21,7 @@ def L(key, title, url=None, note=""):
 
 CATALOG = [
     {"group": "Conhecimentos Gerais", "subject": "Legislação da Defensoria", "topics": [
-        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Edital cobra arts. 5º, 37 e 134; o texto integral serve também para Direito Constitucional e ADCT."), "marker": "Art. 250"},
+        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Edital cobra arts. 5º, 37 e 134; o texto integral serve também para Direito Constitucional e ADCT."), "marker": "Art. 137. Os saldos financeiros"},
         {**L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"), "marker": "Art. 149. Revogam"},
         {**L("ec45-2004", "Emenda Constitucional nº 45/2004", f"{P}/constituicao/emendas/emc/emc45.htm"), "marker": "Art. 10"},
         {**L("ec80-2014", "Emenda Constitucional nº 80/2014", f"{P}/constituicao/emendas/emc/emc80.htm"), "marker": "Art. 3"},
@@ -30,7 +30,7 @@ CATALOG = [
         {**L("lc58-2003-pb", "Lei Complementar nº 58/2003 (Paraíba)", "https://portal-antigo.tce.pb.gov.br/gestao/plano-de-cargos-1/ESTATUTODOSERVIDORatualizadoatLC190_2024.pdf", "Fonte oficial TCE-PB, atualizada até a LC nº 190/2024; texto integral até o art. 196."), "marker": "Art. 196 - Ficam revogadas"},
     ]},
     {"group": "Conhecimentos Gerais", "subject": "Conhecimentos Jurídicos e Institucionais", "topics": [
-        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Base institucional do edital; o mesmo texto integral da Legislação da Defensoria."), "marker": "Art. 250"},
+        {**L("cf88", "Constituição Federal de 1988 (arts. 5º, 37 e 134 – texto integral)", f"{P}/constituicao/constituicao.htm", "Base institucional do edital; o mesmo texto integral da Legislação da Defensoria."), "marker": "Art. 137. Os saldos financeiros"},
         {**L("lc80-1994", "Lei Complementar nº 80/1994 (Lei Orgânica Nacional da Defensoria Pública)", f"{P}/leis/lcp/lcp80.htm"), "marker": "Art. 149. Revogam"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Administração Pública Aplicada às Defensorias", "topics": [
@@ -42,7 +42,7 @@ CATALOG = [
         {**L("cdc", "Lei nº 8.078/1990 – Código de Defesa do Consumidor", f"{P}/leis/l8078compilado.htm"), "marker": "Art. 119"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Constitucional", "topics": [
-        {**L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"), "marker": "Art. 250"},
+        {**L("cf88-b", "Constituição Federal de 1988 (inclui ADCT)", f"{P}/constituicao/constituicao.htm"), "marker": "Art. 137. Os saldos financeiros"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito Administrativo", "topics": [
         {**L("l14133", "Lei nº 14.133/2021 – Licitações e Contratos", f"{P}/_ato2019-2022/2021/lei/l14133.htm"), "marker": "Art. 194"},
@@ -65,7 +65,7 @@ CATALOG = [
         {**L("idoso", "Lei nº 10.741/2003 – Estatuto da Pessoa Idosa", f"{P}/leis/2003/l10.741.htm"), "marker": "Art. 118"},
     ]},
     {"group": "Conhecimentos Específicos", "subject": "Direito da Pessoa com Deficiência", "topics": [
-        {**L("d6949", "Decreto nº 6.949/2009 – Convenção sobre os Direitos das Pessoas com Deficiência e Protocolo Facultativo", f"{P}/_ato2007-2010/2009/decreto/d6949.htm"), "marker": "Artigo 18"},
+        {**L("d6949", "Decreto nº 6.949/2009 – Convenção sobre os Direitos das Pessoas com Deficiência e Protocolo Facultativo", f"{P}/_ato2007-2010/2009/decreto/d6949.htm"), "marker": "Artigo 18 Os textos em árabe"},
         {**L("l7853", "Lei nº 7.853/1989 – Apoio às pessoas com deficiência", f"{P}/leis/l7853.htm"), "marker": "Art. 20. Revogam-se"},
         {**L("epd", "Lei nº 13.146/2015 – Estatuto da Pessoa com Deficiência (LBI)", f"{P}/_ato2015-2018/2015/lei/l13146.htm"), "marker": "Art. 127"},
     ]},
@@ -108,10 +108,19 @@ def _normalizar_marcador(texto: str) -> str:
 
 def marker_present(marker: str, texto: str) -> bool:
     """Marcador presente ignorando caixa e espaço antes da pontuação
-    (a ENFAM grafa 'Art. 267 . Revogam-se')."""
+    (a ENFAM grafa 'Art. 267 . Revogam-se').
+
+    S-243: substring pura casava prefixo de artigo maior ("Art. 25"
+    dentro de "Art. 250", "Art. 4" em "Art. 40", "Artigo XXX" em
+    "XXXI") e cópia cortada passava como completa. O marcador precisa
+    terminar em fronteira: depois dele não pode vir dígito nem letra
+    (ponto, ordinal º e hífen de "Revogam-se" seguem valendo)."""
     if not marker:
         return True
-    return _normalizar_marcador(marker) in _normalizar_marcador(texto)
+    alvo = _normalizar_marcador(marker)
+    return re.search(r"(?<![0-9a-zà-ÿ])" + re.escape(alvo) +
+                     r"(?![0-9a-zà-ÿ])",
+                     _normalizar_marcador(texto)) is not None
 
 def host_ok(url: str) -> bool:
     """Allowlist estrita: https, host oficial (ou subdomínio dele), sem
