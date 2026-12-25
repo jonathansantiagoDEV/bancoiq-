@@ -35,8 +35,13 @@ def _horas_dia_num(concurso: dict) -> float | None:
     derrubava o Hoje (float sem try na semente da grade e
     Overflow no meta). Invalido vira "sem meta", nunca 500.
     """
+    bruto = (concurso or {}).get("horasDia")
+    if isinstance(bruto, bool):
+        # S-217: horasDia=true virava meta de 1h inventada
+        # (float(True)=1.0); bool vale sem meta, padrao S-211.
+        return None
     try:
-        horas = float((concurso or {}).get("horasDia") or 0)
+        horas = float(bruto or 0)
     except (TypeError, ValueError):
         return None
     return horas if 0 < horas <= 24 else None
@@ -62,8 +67,11 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             c = json.loads(getattr(u, "concurso_json", "") or "")
         except Exception:
             c = None
-        if isinstance(c, dict) and c.get("preset"):
-            salvo = str(c["preset"]).strip().lower()
+        if isinstance(c, dict) and isinstance(c.get("preset"), str) \
+                and c["preset"].strip():
+            # S-217: preset nao-texto virava o repr "['dpe-pb']"
+            # como preset efetivo; so texto vale.
+            salvo = c["preset"].strip().lower()
             return pedido if pedido == salvo else salvo
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
@@ -834,8 +842,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         if not disciplina_dia and materias_conta:
             # Mesma grade do front: só matérias da conta, deslocamento
             # pelo concurso/horas dela. Sem cadastro, continua vazio.
-            partes = [str(concurso_conta.get(k) or "") for k in
-                      ("nome", "cargo", "banca", "dataProva")]
+            partes = [concurso_conta.get(k) if isinstance(
+                          concurso_conta.get(k), str) else ""
+                      for k in ("nome", "cargo", "banca", "dataProva")]
             horas = _horas_dia_num(concurso_conta)
             if horas:
                 partes.append(str(int(horas)) if horas.is_integer()
