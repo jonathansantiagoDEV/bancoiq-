@@ -1532,8 +1532,8 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     meta_arquivo = metadados.meta_do_arquivo(record)
     # chaves que já existem no acervo (outros arquivos) para não duplicar
     existentes = {}
-    for xid, stmt, oa, ob, oc, od, oe, xgab in (db.query(
-            Question.id, Question.statement, Question.option_a, Question.option_b,
+    for xid, xowner, stmt, oa, ob, oc, od, oe, xgab in (db.query(
+            Question.id, Question.owner_id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e, Question.correct_option)
             .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
                     Question.arquivada.isnot(True))
@@ -1545,7 +1545,11 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
         _xg = (xgab or "").strip().upper()
         if _xg not in tuple("ABCDE") or not (_opts.get(_xg) or "").strip():
             _xg = ""
-        existentes[curadoria.chave(stmt, _opts)] = (xid, _xg)
+        # S-244: guardar o dono da copia; com copia propria e da base,
+        # a propria manda (e nela que conflito/preenchimento caem).
+        _k = curadoria.chave(stmt, _opts)
+        if _k not in existentes or xowner == record.owner_id:
+            existentes[_k] = (xid, _xg, xowner)
     novas: list[tuple[str, Question]] = []
     # chave -> id da questão que fica (nova, resolvida após o flush, ou
     # cópia já existente). É para ela que o histórico da antiga migra.
@@ -1557,7 +1561,16 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
             if k in existentes:
-                xid, xgab = existentes[k]
+                xid, xgab, xowner = existentes[k]
+                # S-244 GRAVE: duplicada contra a base compartilhada
+                # nao escreve nela — usuario comum importando gabarito
+                # diferente mandava a questao da base para a Curadoria
+                # de todos, e sem gabarito gravava o dele como
+                # verificado na base. So muta a copia o dono dela, ou
+                # admin sobre a base (mesma guarda da Curadoria).
+                pode_merger = (xowner == record.owner_id
+                               or (xowner == OWNER
+                                   and _eh_admin(db, record.owner_id)))
                 ngab = (q.get("correct") or "").strip().upper()
                 # S-191: gabarito importado invalido tambem nao vale
                 # (nao conflita nem preenche como verificado).
@@ -1572,14 +1585,14 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
                     # com histórico fica arquivada e a cópia vai para a
                     # Curadoria, quem decide a letra é o dono.
                     destino_por_chave.setdefault(k, xid)
-                if ngab and xgab and ngab != xgab:
+                if pode_merger and ngab and xgab and ngab != xgab:
                     alvo = db.get(Question, xid)
                     if alvo is not None:
                         motivo = f"gabarito conflitante: acervo {xgab} × importado {ngab}"
                         alvo.needs_review = True
                         if motivo not in (alvo.review_reasons or ""):
                             alvo.review_reasons = "; ".join([x for x in [(alvo.review_reasons or ""), motivo] if x])
-                elif ngab and not xgab:
+                elif pode_merger and ngab and not xgab:
                     alvo = db.get(Question, xid)
                     if alvo is not None:
                         # S-191: xgab vazio aqui = ausente ou invalido
