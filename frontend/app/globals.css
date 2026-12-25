@@ -1229,20 +1229,7 @@ nav[aria-label="Menu"] button:not([aria-current="page"])>span:first-child{
     max-width:none;margin-left:0;margin-right:0;
   }
 }
-/* Corte suave no fim da rolagem: o texto esmaece num gradiente para
-   a cor do fundo antes de chegar ao rodape, sem linha seca cortando
-   a frase ao meio. Overlay sem capturar clique, abaixo do rodape. */
-main.app-shell::after{
-  content:"";position:fixed;left:0;right:0;z-index:25;pointer-events:none;
-  bottom:calc(84px + env(safe-area-inset-bottom));height:72px;
-  background:linear-gradient(to bottom,transparent,var(--fundo) 82%);
-}
-@media(min-width:1024px){
-  main.app-shell::after{
-    left:272px;bottom:calc(var(--rodape-h) + 28px);height:88px;}
-  main.app-shell:has(aside.sidebar-recolhida)::after{left:72px;}
-}
-main.app-shell.em-prova::after{display:none;}
+/* S-226 (Jon 10:13): faixa gradiente fixa removida de todo o site. */
 
 /* Rotulo Acervo no topo (print John): mesma fonte do sistema,
    proporcional ao menu (18.5px) e a busca (38px de altura),
