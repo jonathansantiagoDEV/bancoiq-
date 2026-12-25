@@ -1,6 +1,7 @@
 """Decide como ler as questões de um arquivo: leitor automático (grátis) e,
 se ele não der conta e houver chave configurada, leitura por IA."""
 import re
+import unicodedata
 from pathlib import Path
 
 from ..config import settings
@@ -27,7 +28,36 @@ def _good(parsed: dict, text: str) -> bool:
 
 
 def _better(a: dict, b: dict) -> bool:
-    return (a["with_answer"], a["found"]) > (b["with_answer"], b["found"])
+    # S-241: sem perder questao. O lexicografico antigo
+    # (with_answer, found) fazia 1 questao da IA com gabarito
+    # substituir 10 do leitor automatico, sem aviso.
+    return a["found"] >= b["found"] and \
+        (a["with_answer"], a["found"]) > (b["with_answer"], b["found"])
+
+
+def _norm_stmt(q: dict) -> str:
+    s = unicodedata.normalize("NFKD", str(q.get("statement") or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _completar_com_leitor(ai: dict, heur: dict) -> tuple[dict, int]:
+    """IA achou mais gabaritos mas menos questoes: completa com
+    as do leitor que ela nao leu (sem gabarito inventado; vao
+    para a Curadoria), para a importacao nao perder o arquivo."""
+    lidas = [_norm_stmt(q) for q in ai["questions"]]
+    extras = []
+    for q in heur["questions"]:
+        n = _norm_stmt(q)
+        if n and any(n == m or (len(n) >= 40 and (n in m or m in n))
+                     for m in lidas if m):
+            continue
+        extras.append(q)
+    questoes = list(ai["questions"]) + extras
+    return {"questions": questoes, "found": len(questoes),
+            "with_answer": sum(1 for q in questoes if q.get("correct")),
+            "with_explanation": sum(1 for q in questoes
+                                     if q.get("explanation"))}, len(extras)
 
 
 def extract_questions(text: str, path: Path | None, suffix: str,
@@ -85,6 +115,18 @@ def extract_questions(text: str, path: Path | None, suffix: str,
             # o OCR foi pulado porque a IA ia ler as imagens; como ela falhou, faz o OCR agora
             heur = parse_questions(extract_text(Path(path), suffix, ocr=True))
         return heur, "leitor automático", f"A leitura por IA falhou ({exc}); usei o leitor automático."
-    if _better(ai, heur) or (mode == "always" and ai["found"]):
-        return ai, "IA (" + ("Gemini" if ai_extract.provider() == "gemini" else "Claude") + ")", aviso_corte
+    metodo_ia = "IA (" + ("Gemini" if ai_extract.provider() == "gemini"
+                          else "Claude") + ")"
+    if _better(ai, heur) or (mode == "always" and ai["found"]
+                             and ai["found"] >= heur["found"]):
+        return ai, metodo_ia, aviso_corte
+    if ai["found"] and ai["with_answer"] > heur["with_answer"]:
+        # Mais gabaritos, menos questoes: nao substitui perdendo
+        # o resto; completa com o leitor e avisa (S-241).
+        completo, extras = _completar_com_leitor(ai, heur)
+        aviso = (f"A leitura por IA achou {ai['found']} de "
+                 f"{heur['found']} questões; completei com {extras} "
+                 "do leitor automático sem gabarito (vão para a "
+                 "Curadoria) para não perder questão do arquivo.")
+        return completo, metodo_ia, (aviso_corte + " " + aviso).strip()
     return heur, "leitor automático", ""
