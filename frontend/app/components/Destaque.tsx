@@ -708,7 +708,7 @@ function RodaCor({ cor, onCor, onSoltar, tamanho = 132 }:
     <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
       onChange={e => { const v = Number(e.target.value); setLuz(v);
         onCor(corDaPosicaoRoda(pos.x, pos.y, v).cor); }}
-      className="mt-1 min-h-[36px] w-full cursor-pointer accent-violet-500" />
+      className="mt-0.5 block h-6 w-full cursor-pointer accent-violet-500" />
   </div>;
 }
 
@@ -1000,19 +1000,19 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por cor">
       <button type="button" onClick={() => escolherFiltro("")} aria-pressed={!corFiltro}
         title="Todas as cores" aria-label="Filtrar: todas as cores"
-        className={`grid h-8 w-8 place-items-center rounded-full transition ${!corFiltro ? "bg-white text-slate-900" : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
+        className={`grid h-7 w-7 place-items-center rounded-full transition ${!corFiltro ? "bg-white text-slate-900" : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
         <Layers size={15} strokeWidth={2} aria-hidden /></button>
       {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
         aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
         onClick={() => escolherFiltro(cor)}
-        className={`grid h-8 w-8 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === cor ? "ring-2 ring-white" : ""}`}>
-        <span aria-hidden className="h-5 w-5 rounded-full border border-white/30" style={{ background: info.solido }} /></button>)}
+        className={`grid h-7 w-7 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === cor ? "ring-2 ring-white" : ""}`}>
+        <span aria-hidden className="h-4 w-4 rounded-full border border-white/30" style={{ background: info.solido }} /></button>)}
       {[...new Set([...grupos.values()].flat().map(h => corCanonica(h.cor)))]
         .filter(c => c && !CORES[c]).map(c => <button key={c} type="button" title={`Cor personalizada ${c}`}
         aria-label={`Filtrar cor personalizada ${c}`} aria-pressed={corCanonica(corFiltro) === c}
         onClick={() => escolherFiltro(c)}
-        className={`grid h-8 w-8 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === c ? "ring-2 ring-white" : ""}`}>
-        <span aria-hidden className="h-5 w-5 rounded-full border border-white/30" style={{ background: c }} /></button>)}
+        className={`grid h-7 w-7 place-items-center rounded-full transition hover:scale-110 ${corCanonica(corFiltro) === c ? "ring-2 ring-white" : ""}`}>
+        <span aria-hidden className="h-4 w-4 rounded-full border border-white/30" style={{ background: c }} /></button>)}
     </div></div>;
   const painelRef = useRef<HTMLDivElement>(null);
   /* Botao de anotacoes livre/arrastavel (Jon 2026-12-24 10:30):
@@ -1079,7 +1079,6 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             onClick={ativarBorrachaNaLei}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white text-violet-800 transition">
             <Eraser size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-        <div className="relative">
           <ComDica dica="Paleta de cores"><button type="button" data-botao-cor aria-expanded={corAberta}
             aria-label={`Cor para marcar: ${infoCor(corAtiva).nome}. Toque para trocar`}
             onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
@@ -1087,9 +1086,10 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-black/20 text-white"
               style={{ background: infoCor(corAtiva).solido }}>
               <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button></ComDica>
-          {corAberta && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
-            className="absolute left-0 top-full z-30 mt-1.5 w-[min(228px,calc(100vw-48px))] rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
-            <RodaCor cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
+        </div>
+        {corAberta && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
+            className="mx-auto mt-2 w-[188px] max-w-full rounded-2xl bg-[#2B2733] p-2 shadow-lg ring-1 ring-white/10">
+            <RodaCor tamanho={112} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
               onCor={setCorHex}
               onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c); }} />
             <div className="mt-1 flex flex-wrap justify-center gap-1" role="group" aria-label="Cores prontas">
@@ -1097,28 +1097,26 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
                 title={info.nome} aria-label={`Marcar na lei de ${info.nome}`}
                 aria-pressed={corAtiva === cor}
                 onClick={() => { setCorAberta(false); ativarMarcarNaLei(cor); }}
-                className="grid h-9 w-9 place-items-center rounded-full transition hover:scale-110">
-                <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full border border-white/20 text-white"
+                className="grid h-8 w-8 place-items-center rounded-full transition hover:scale-110">
+                <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full border border-white/20 text-white"
                   style={{ background: info.solido }}>
                   {corAtiva === cor && <Check size={12} strokeWidth={3} aria-hidden />}</span></button>)}
             </div>
-            <div className="mt-2 flex items-center justify-center gap-1.5">
-              <span aria-hidden className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20"
+            <div className="mt-1.5 flex items-center justify-center gap-1.5">
+              <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-white/20"
                 style={{ background: /^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "transparent" }} />
               <input value={corHex} aria-label="Cor em hexadecimal"
                 onChange={e => setCorHex(e.target.value)} spellCheck={false}
                 autoComplete="off" autoCapitalize="characters" placeholder="#RRGGBB"
-                className="h-9 w-[92px] rounded-lg border border-white/15 bg-white/10 px-2 text-center text-[12px] font-bold uppercase text-white outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+                className="h-8 w-[84px] rounded-lg border border-white/15 bg-white/10 px-2 text-center text-[12px] font-bold uppercase text-white outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
               <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corHex.trim())}
                 title="Usar esta cor" aria-label="Usar esta cor"
                 onClick={() => { setCorAberta(false); ativarMarcarNaLei(corHex.trim().toLowerCase()); }}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
                 <Check size={16} strokeWidth={2.5} aria-hidden /></button>
             </div>
-            <div className="mt-3 border-t border-white/10 pt-2.5">{palhetaFiltro}</div>
-          </div>}
-        </div>
-        </div>
+            <div className="mt-2 border-t border-white/10 pt-1.5">{palhetaFiltro}</div>
+        </div>}
       </div>}
       {listaAberta && <div data-lista-marcacoes className="mt-3 border-t border-slate-100 pt-3">
       <div className="relative flex flex-wrap items-center gap-2">
