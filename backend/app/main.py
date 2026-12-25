@@ -2056,7 +2056,11 @@ async def importar_prova_catalogo(prova_id: _ChavePath, request: Request, aluno:
 
 
 def _delete_questions(db: Session, ids: list[int]) -> int:
-    """Apaga questões e as respostas registradas nelas (para o desempenho não ficar com 'fantasmas')."""
+    """Apaga questões e as respostas registradas nelas (para o desempenho não ficar com 'fantasmas').
+
+    Só para questão sem histórico de ninguém (reprocessar já
+    conferiu): apagar arquivo importado passa por
+    _apagar_questoes_arquivo, que preserva histórico alheio."""
     if not ids:
         return 0
     db.query(Attempt).filter(Attempt.question_id.in_(ids)).delete(synchronize_session=False)
@@ -2064,6 +2068,72 @@ def _delete_questions(db: Session, ids: list[int]) -> int:
     db.query(SimuladoQuestao).filter(SimuladoQuestao.question_id.in_(ids)).delete(synchronize_session=False)
     db.query(Question).filter(Question.id.in_(ids)).delete(synchronize_session=False)
     return len(ids)
+
+
+def _apagar_questoes_arquivo(db: Session, ids: list[int],
+                             dono_arquivo: str) -> tuple[int, int]:
+    """Apaga as questões de um arquivo sem destruir histórico alheio.
+
+    S-245 GRAVE: apagar import da base compartilhada apagava
+    tentativa/revisão/item de simulado de qualquer conta que usou
+    a base (filtro só por question_id) e deixava card de
+    erro/destaque órfãos. Questão com referência de outro dono
+    (tentativa, revisão, simulado, card, destaque) é arquivada e
+    desvinculada do arquivo — sai do acervo resolvível, histórico
+    intacto, mesmo princípio do reprocessar e da LGPD. Sem
+    referência alheia, apaga limpando também card/destaque do dono
+    do arquivo. Devolve (apagadas, arquivadas)."""
+    if not ids:
+        return 0, 0
+    com_ref_alheia: set[int] = set()
+    for modelo in (Attempt, RevisaoEspacada):
+        com_ref_alheia.update(
+            qid for (qid,) in db.query(modelo.question_id)
+            .filter(modelo.question_id.in_(ids),
+                    modelo.owner_id != dono_arquivo).distinct().all())
+    com_ref_alheia.update(
+        qid for (qid,) in db.query(SimuladoQuestao.question_id)
+        .join(Simulado, Simulado.id == SimuladoQuestao.simulado_id)
+        .filter(SimuladoQuestao.question_id.in_(ids),
+                Simulado.owner_id != dono_arquivo).distinct().all())
+    refs = {str(i) for i in ids}
+    com_ref_alheia.update(
+        int(ref) for (ref,) in db.query(ItemRevisao.ref)
+        .filter(ItemRevisao.tipo == "erro", ItemRevisao.ref.in_(refs),
+                ItemRevisao.owner_id != dono_arquivo).distinct().all()
+        if ref.isdigit())
+    for (scope,) in (db.query(DestaqueTexto.scope)
+                     .filter(DestaqueTexto.scope.like("q:%"),
+                             DestaqueTexto.owner_id != dono_arquivo)
+                     .distinct().all()):
+        partes = (scope or "").split(":")
+        if len(partes) >= 2 and partes[1].isdigit() \
+                and partes[1] in refs:
+            com_ref_alheia.add(int(partes[1]))
+    # questão de outro dono pendurada neste arquivo também não apaga
+    com_ref_alheia.update(
+        qid for (qid,) in db.query(Question.id)
+        .filter(Question.id.in_(ids),
+                Question.owner_id != dono_arquivo).all())
+    arquivar = [i for i in ids if i in com_ref_alheia]
+    apagar = [i for i in ids if i not in com_ref_alheia]
+    if arquivar:
+        db.query(Question).filter(Question.id.in_(arquivar)).update(
+            {Question.arquivada: True, Question.source_file_id: None},
+            synchronize_session=False)
+    if apagar:
+        _delete_questions(db, apagar)
+        db.query(ItemRevisao).filter(
+            ItemRevisao.owner_id == dono_arquivo,
+            ItemRevisao.tipo == "erro",
+            ItemRevisao.ref.in_({str(i) for i in apagar}),
+        ).delete(synchronize_session=False)
+        for i in apagar:
+            db.query(DestaqueTexto).filter(
+                DestaqueTexto.owner_id == dono_arquivo,
+                DestaqueTexto.scope.like(f"q:{i}:%"),
+            ).delete(synchronize_session=False)
+    return len(apagar), len(arquivar)
 
 
 def _arquivo_gerenciavel(db: Session, file_id: int, dono: str) -> SourceFile:
@@ -2078,7 +2148,9 @@ def delete_import(file_id: _IdPath, request: Request, aluno: str = Depends(aluno
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_apagar")  # S-050, 404 nao queima
     ids = [i for (i,) in db.query(Question.id).filter_by(source_file_id=f.id).all()]
-    n = _delete_questions(db, ids)
+    # S-245: questão usada por outra conta é arquivada, não apagada
+    # junto com o histórico dela.
+    n, arquivadas = _apagar_questoes_arquivo(db, ids, f.owner_id)
     # S-114 (M7): o arquivo fisico e gravado por digest — donos
     # diferentes com o mesmo conteudo compartilham o caminho. So
     # apaga do disco se nenhuma outra linha usa o mesmo stored_path,
@@ -2094,7 +2166,12 @@ def delete_import(file_id: _IdPath, request: Request, aluno: str = Depends(aluno
     name = f.original_name
     db.delete(f)
     db.commit()
-    return {"deleted_questions": n, "message": f"“{name}” excluído do acervo ({n} questões removidas)."}
+    msg = f"“{name}” excluído do acervo ({n} questões removidas)."
+    if arquivadas:
+        msg += (f" {arquivadas} questões usadas por outras contas foram "
+                "arquivadas para não apagar o histórico delas.")
+    return {"deleted_questions": n, "archived_questions": arquivadas,
+            "message": msg}
 
 
 @app.delete("/imports/{file_id}/sem-gabarito")
@@ -2103,12 +2180,18 @@ def delete_unanswered(file_id: _IdPath, request: Request, aluno: str = Depends(a
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
     ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), Question.arquivada.isnot(True)).all()]
-    n = _delete_questions(db, ids)
+    # S-245: idem delete_import — histórico alheio arquiva, não apaga.
+    n, arquivadas = _apagar_questoes_arquivo(db, ids, f.owner_id)
     left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
     if left == 0:
         f.status = ImportStatus.needs_review
     db.commit()
-    return {"deleted_questions": n, "message": f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."}
+    msg = f"{n} questões sem gabarito removidas de “{f.original_name}” ({left} continuam no acervo)."
+    if arquivadas:
+        msg += (f" {arquivadas} usadas por outras contas foram arquivadas "
+                "para não apagar o histórico delas.")
+    return {"deleted_questions": n, "archived_questions": arquivadas,
+            "message": msg}
 
 @app.post("/imports/{file_id}/parse", response_model=ImportOut)
 async def reparse(file_id: _IdPath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
