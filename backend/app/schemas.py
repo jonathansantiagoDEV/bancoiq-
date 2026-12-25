@@ -243,14 +243,43 @@ class CronogramaIn(BaseModel):
     datas: list[Annotated[str, Field(max_length=10)]] = Field(
         default=[], max_length=1000)
 
+_MS_MAX = 253402300799999  # 9999-12-31 em ms (faixa do S-148)
+
+
+def _cortar_atualizado_em(valor):
+    # S-184: atualizadoEm absurdo corta na faixa em vez de recusar
+    # 422 (S-148). E carimbo de sincronia: um item corrompido
+    # derrubava o lote inteiro do PUT /estado e o front repetia o
+    # sync em loop; o handler (_quando_sync) ja corta em
+    # agora+5min, contrato antigo do lote1. String numerica
+    # gigante corta pelo tamanho, sem converter o inteiro.
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, int):
+        return max(-_MS_MAX, min(valor, _MS_MAX))
+    if isinstance(valor, float) and math.isfinite(valor):
+        return max(-_MS_MAX, min(valor, _MS_MAX))
+    if isinstance(valor, str):
+        texto = valor.strip()
+        sinal = -1 if texto.startswith("-") else 1
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isdigit() and len(digitos) > 15:
+            return sinal * _MS_MAX
+    return valor
+
+
 class CronometroIn(BaseModel):
     # S-149: teto generoso de chaves (uso real: poucas; handler recusa
     # serializado >20000 com 400 amigavel, preservado no intermediario).
     estado: Optional[dict] = Field(default=None, max_length=200)  # None = encerrado (túmulo, não ressuscita)
-    # S-148: ms ate 9999-12-31 (handler corta em agora+5min);
-    # absurdo recusa 422 em vez de ser convertido inteiro.
-    atualizadoEm: int = Field(default=0, ge=-253402300799999,
-                              le=253402300799999)
+    # S-148 faixa ms ate 9999-12-31; S-184 absurdo corta na faixa
+    # (handler corta em agora+5min), nao recusa a sincronia.
+    atualizadoEm: int = Field(default=0, ge=-_MS_MAX, le=_MS_MAX)
+
+    @field_validator("atualizadoEm", mode="before")
+    @classmethod
+    def _atualizado_em_cortado(cls, valor):
+        return _cortar_atualizado_em(valor)
 
     @field_validator("estado")
     @classmethod
@@ -265,8 +294,13 @@ class CronometroIn(BaseModel):
 
 class EstadoItemIn(BaseModel):
     valor: object = None
-    atualizadoEm: int = Field(default=0, ge=-253402300799999,
-                              le=253402300799999)  # S-148: idem acima
+    atualizadoEm: int = Field(default=0, ge=-_MS_MAX,
+                              le=_MS_MAX)  # S-148/S-184: idem acima
+
+    @field_validator("atualizadoEm", mode="before")
+    @classmethod
+    def _atualizado_em_cortado(cls, valor):
+        return _cortar_atualizado_em(valor)
 
     @field_validator("valor")
     @classmethod

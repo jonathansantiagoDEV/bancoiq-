@@ -84,10 +84,13 @@ def test_atualizado_em_com_faixa():
     assert schemas.CronometroIn(atualizadoEm=MS_9999).atualizadoEm == MS_9999
     assert schemas.EstadoItemIn(
         valor=1, atualizadoEm=MS_9999).atualizadoEm == MS_9999
-    with _Recusa():
-        schemas.CronometroIn(atualizadoEm=GIGANTE)
-    with _Recusa():
-        schemas.EstadoItemIn(valor=1, atualizadoEm=-GIGANTE)
+    # S-184: atualizadoEm absurdo corta na faixa em vez de
+    # recusar (carimbo de sincronia; recusar derrubava o lote
+    # do /estado em loop). Demais inteiros seguem recusando.
+    assert schemas.CronometroIn(
+        atualizadoEm=GIGANTE).atualizadoEm == MS_9999
+    assert schemas.EstadoItemIn(
+        valor=1, atualizadoEm=-GIGANTE).atualizadoEm == -MS_9999
 
 
 def test_mini_app_recusa_gigante_e_aceita_legitimo():
