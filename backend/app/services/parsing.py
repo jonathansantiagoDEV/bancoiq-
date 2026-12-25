@@ -190,7 +190,9 @@ def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[
             # "questão N, Tipo 001): alternativa X" NÃO é início de questão:
             # era ela que deslocava a cadeia, vazava o comentário anterior
             # no enunciado e cortava alternativas (TRT18 Q30/Q45).
-            if not (m.group(2) or "") and resto[:1] in ",.;:!?)]":
+            # S-242: resto vazio ("QUESTAO N" sozinha na linha) E inicio;
+            # "" in ",.;:!?)]" e True em Python e descartava o candidato.
+            if not (m.group(2) or "") and resto[:1] and resto[:1] in ",.;:!?)]":
                 continue
             out.append((idx, int(m.group(1)), m.group(2) or "", resto))
     return out
