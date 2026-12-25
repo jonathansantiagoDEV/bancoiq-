@@ -744,17 +744,33 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     app_meta = info.get("app_metadata")
     app_meta = app_meta if isinstance(app_meta, dict) else {}
     identities = info.get("identities")
-    providers = {str(app_meta.get("provider") or "").lower()}
-    providers |= {str(i.get("provider") or "").lower()
+    # S-219: provider fora do tipo conta como ausente (padrao
+    # S-157); str(lista/dict) viraria repr que nunca casa "google".
+    def _provider_texto(valor):
+        return valor.lower() if isinstance(valor, str) else ""
+    providers = {_provider_texto(app_meta.get("provider"))}
+    providers |= {_provider_texto(i.get("provider"))
                   for i in (identities if isinstance(identities, list) else [])
                   if isinstance(i, dict)}
     if "google" not in providers:
         raise HTTPException(401, "Este login não veio do Google. Use o botão Continuar com o Google ou entre com e-mail e senha.")
-    if not (info.get("email_confirmed_at") or info.get("confirmed_at")):
+    # S-220: confirmacao so com carimbo de texto — lista/dict/
+    # bool/numero sao truthy e contavam como e-mail confirmado
+    # sem nenhum carimbo (padrao S-157: fora do tipo = ausente).
+    def _confirmado_texto(valor):
+        return isinstance(valor, str) and bool(valor.strip())
+    if not (_confirmado_texto(info.get("email_confirmed_at"))
+            or _confirmado_texto(info.get("confirmed_at"))):
         raise HTTPException(401, "O e-mail desta conta Google ainda não foi confirmado. Confirme o e-mail e tente de novo, ou entre com e-mail e senha.")
     meta = info.get("user_metadata")
     meta = meta if isinstance(meta, dict) else {}
-    nome = str(meta.get("full_name") or meta.get("name") or "").strip()[:80]
+    # S-219: nome so texto — lista/dict/bool/numero virava repr
+    # gravado na conta ("['Pessoa']", "True"); full_name fora do
+    # tipo nao esconde o name legitimo atras dele.
+    _nome_bruto = meta.get("full_name")
+    if not isinstance(_nome_bruto, str) or not _nome_bruto.strip():
+        _nome_bruto = meta.get("name")
+    nome = _nome_bruto.strip()[:80] if isinstance(_nome_bruto, str) else ""
     user = db.query(User).filter_by(email=email).first()
     if user is None:
         user = User(email=email, name=nome, email_verificado=True,
