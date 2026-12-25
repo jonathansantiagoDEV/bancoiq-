@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { snapLinha, apagarDoTraco, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
-  Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks } from "lucide-react";
+  Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks, Crosshair, Layers, HelpCircle } from "lucide-react";
 
 /* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
    "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
@@ -520,6 +520,70 @@ function posicaoEfetiva(h: Hl, text: string): { inicio: number; fim: number } | 
   return melhor >= 0 ? { inicio: melhor, fim: melhor + h.texto.length } : null;
 }
 
+
+/* Borracha digital precisa no destaque (Jon 09:44): recorta so
+   os caracteres dentro do raio do dedo (12px), nao o segmento
+   inteiro do <mark> — era isso que "apagava tudo" no aparelho:
+   destaque longo = um segmento so, ini/fim do mark = tudo. */
+function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
+  clientY: number, raio = 12): { ini: number; fim: number } | null {
+  const ini = Number(marca.dataset.destaqueIni);
+  const fim = Number(marca.dataset.destaqueFim);
+  if (!Number.isFinite(ini) || !Number.isFinite(fim)) return null;
+  const no = [...marca.childNodes].find(n => n.nodeType === 3);
+  if (!no || !no.textContent) return { ini, fim };
+  let menor = Infinity, maior = -Infinity;
+  const range = document.createRange();
+  for (let i = 0; i < no.textContent.length; i++) {
+    try {
+      range.setStart(no, i); range.setEnd(no, i + 1);
+      const r = range.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      const cx = Math.max(r.left, Math.min(clientX, r.right));
+      const cy = Math.max(r.top, Math.min(clientY, r.bottom));
+      if (Math.hypot(clientX - cx, clientY - cy) <= raio) {
+        menor = Math.min(menor, i); maior = Math.max(maior, i);
+      }
+    } catch { /* caractere sem rect: ignora */ }
+  }
+  if (maior < 0) return null; // dedo nao encostou neste trecho
+  return { ini: ini + menor, fim: ini + maior + 1 };
+}
+function apagarDestaqueNoPonto(clientX: number, clientY: number) {
+  const marcas = (document.elementsFromPoint?.(clientX, clientY) || [])
+    .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
+    .filter(Boolean) as HTMLElement[];
+  const ids: string[] = []; const restos: Hl[] = [];
+  const vistos = new Set<string>();
+  for (const marca of marcas) {
+    const faixa = faixaApagadaNoMark(marca, clientX, clientY);
+    if (!faixa) continue;
+    const scope = marca.dataset.destaqueScope || "";
+    for (const id of (marca.dataset.destaqueIds || "").split(",").filter(Boolean)) {
+      if (vistos.has(id)) continue;
+      const h = itens.get(id);
+      if (!h || h.scope !== scope) continue;
+      const textoScope = [...registro.values()].find(r => r.scope === scope)?.text || "";
+      const pos = textoScope ? posicaoEfetiva(h, textoScope)
+        : { inicio: h.inicio, fim: h.fim };
+      if (!pos || faixa.fim <= pos.inicio || faixa.ini >= pos.fim) continue;
+      vistos.add(id); ids.push(id);
+      const corteIni = Math.max(faixa.ini, pos.inicio);
+      const corteFim = Math.min(faixa.fim, pos.fim);
+      if (pos.inicio < corteIni) restos.push({ ...h, id: novoId(),
+        fim: corteIni,
+        texto: textoScope.slice(pos.inicio, corteIni) || h.texto.slice(0, corteIni - pos.inicio),
+        atualizado: agora() });
+      if (pos.fim > corteFim) restos.push({ ...h, id: novoId(),
+        inicio: corteFim,
+        texto: textoScope.slice(corteFim, pos.fim) || h.texto.slice(corteFim - pos.inicio),
+        atualizado: agora() });
+    }
+  }
+  if (ids.length) aplicarMudanca(restos, ids, true);
+  return ids.length > 0;
+}
+
 /** Texto com marcador. Selecione um trecho e escolha a cor. */
 export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: string; text: string; rotulo?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -560,8 +624,8 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
       title={ferramenta === "apagador" ? "Apagar anotação" :
         notaTxt ? `Nota: ${notaTxt}` : "Toque para trocar cor/tipo, anotar ou remover"}
       onClick={e => { e.stopPropagation(); e.preventDefault();
-        if (ferramenta === "apagador") { // apaga as anotações deste trecho
-          aplicarMudanca([], cobrindo.map(({ h }) => h.id)); return;
+        if (ferramenta === "apagador") { // borracha precisa: so o raio do dedo
+          apagarDestaqueNoPonto(e.clientX, e.clientY); return;
         }
         if (ferramenta !== "selecionar") return;
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -580,6 +644,74 @@ export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: str
   return <span ref={ref}>{segmentos}</span>;
 }
 
+
+/* Roda de cor circular (pedido Jon 2026-12-25 09:41: paleta
+   circular principal, hexa secundario). Componente unico,
+   reaproveitado na barra de selecao e no painel da lei —
+   antes a roda vivia so na barra e o painel pedia hexa. */
+const hslHexRoda = (hue: number, sat: number, luzV: number) => {
+  const f = (n: number) => { const k = (n + hue / 30) % 12;
+    const a = (sat / 100) * Math.min(luzV / 100, 1 - luzV / 100);
+    return Math.round(255 * ((luzV / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+};
+const corDaPosicaoRoda = (x: number, y: number, luzV: number) => {
+  const dx = x - 50, dy = y - 50, dist = Math.min(50, Math.hypot(dx, dy));
+  const ang = Math.atan2(dy, dx), hue = ((ang * 180 / Math.PI) + 360) % 360;
+  return { px: 50 + Math.cos(ang) * dist, py: 50 + Math.sin(ang) * dist,
+    cor: hslHexRoda(hue, (dist / 50) * 100, luzV) };
+};
+function RodaCor({ cor, onCor, onSoltar, tamanho = 132 }:
+  { cor: string; onCor: (c: string) => void;
+    onSoltar?: (c: string) => void; tamanho?: number }) {
+  const [pos, setPos] = useState({ x: 42.7, y: 15.8 });
+  const [luz, setLuz] = useState(58);
+  const gerar = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+    const { px, py, cor: c } = corDaPosicaoRoda(x, y, luz);
+    setPos({ x: px, y: py }); onCor(c); return c;
+  };
+  const teclado = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const passo = e.shiftKey ? 12 : 4;
+    const delta: Record<string, [number, number]> = {
+      ArrowLeft: [-passo, 0], ArrowRight: [passo, 0],
+      ArrowUp: [0, -passo], ArrowDown: [0, passo] };
+    if (e.key === "Enter" && onSoltar) { e.preventDefault(); onSoltar(cor); return; }
+    if (e.key === "Home") { e.preventDefault();
+      const { px, py, cor: c } = corDaPosicaoRoda(50, 50, luz);
+      setPos({ x: px, y: py }); onCor(c); return; }
+    const d = delta[e.key]; if (!d) return;
+    e.preventDefault();
+    const { px, py, cor: c } = corDaPosicaoRoda(
+      Math.min(100, Math.max(0, pos.x + d[0])),
+      Math.min(100, Math.max(0, pos.y + d[1])), luz);
+    setPos({ x: px, y: py }); onCor(c);
+  };
+  return <div>
+    <div data-roda-cor role="slider" aria-label="Paleta circular de cores"
+      tabIndex={0} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(Math.min(100, Math.hypot(pos.x - 50, pos.y - 50) * 2))}
+      aria-valuetext={`Cor ${cor}. Arraste na paleta ou use as setas.`}
+      title="Arraste na paleta para escolher a cor"
+      onKeyDown={teclado}
+      onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerar(e); }}
+      onPointerMove={e => { if (e.buttons) gerar(e); }}
+      onPointerUp={e => { const c = gerar(e); if (onSoltar) onSoltar(c); }}
+      className="relative mx-auto cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18)] outline-none focus:ring-2 focus:ring-violet-400"
+      style={{ width: tamanho, height: tamanho,
+        background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
+      <span className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+        style={{ left: `${pos.x}%`, top: `${pos.y}%`, background: cor }} />
+    </div>
+    <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
+      onChange={e => { const v = Number(e.target.value); setLuz(v);
+        onCor(corDaPosicaoRoda(pos.x, pos.y, v).cor); }}
+      className="mt-1 min-h-[36px] w-full cursor-pointer accent-violet-500" />
+  </div>;
+}
+
 /** Barra flutuante do marcador. Monte uma vez na página. */
 export function FerramentaDestaque() {
   usarVersao();
@@ -588,10 +720,8 @@ export function FerramentaDestaque() {
   const [tipoBar, setTipoBar] = useState<TipoAnotacao>("destaque");
   const [coresAbertas, setCoresAbertas] = useState(false);
   const [corCustom, setCorCustom] = useState("#8b5cf6");
-  const [rodaPos, setRodaPos] = useState({ x: 42.7, y: 15.8 });
   const [desloc, setDesloc] = useState({ x: 0, y: 0 });
   const arrastoBarra = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  const [luz, setLuz] = useState(58);
   const [larguraTela, setLarguraTela] = useState(1200);
   useEffect(() => { const medir = () => setLarguraTela(window.innerWidth);
     medir(); window.addEventListener("resize", medir);
@@ -605,50 +735,6 @@ export function FerramentaDestaque() {
   useEffect(() => { const f = () => setElementoTelaInteira(document.fullscreenElement);
     f(); document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f); }, []);
-  // Roda: vermelho à direita (0°), amarelo embaixo-direita, verde embaixo,
-  // ciano à esquerda, azul em cima-esquerda, magenta em cima-direita —
-  // o conic-gradient usa "from 90deg" para casar com atan2(dy, dx).
-  const hslHex = (hue: number, sat: number, luzV: number) => {
-    const f = (n: number) => { const k = (n + hue / 30) % 12;
-      const a = (sat / 100) * Math.min(luzV / 100, 1 - luzV / 100);
-      return Math.round(255 * ((luzV / 100) - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-    return `#${f(0)}${f(8)}${f(4)}`;
-  };
-  const corDaPosicao = (x: number, y: number, luzV: number) => {
-    const dx = x - 50, dy = y - 50, dist = Math.min(50, Math.hypot(dx, dy));
-    const ang = Math.atan2(dy, dx), hue = ((ang * 180 / Math.PI) + 360) % 360;
-    return { px: 50 + Math.cos(ang) * dist, py: 50 + Math.sin(ang) * dist,
-      cor: hslHex(hue, (dist / 50) * 100, luzV) };
-  };
-  const gerarDaRoda = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
-    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
-    const { px, py, cor } = corDaPosicao(x, y, luz);
-    setRodaPos({ x: px, y: py }); setCorCustom(cor);
-  };
-  // Roda de cor pelo teclado: setas movem o ponto (Shift = passo maior),
-  // Home volta ao centro. Sem isso o role=slider era focável mas inútil.
-  const moverRodaTeclado = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const passo = e.shiftKey ? 12 : 4;
-    const delta: Record<string, [number, number]> = {
-      ArrowLeft: [-passo, 0], ArrowRight: [passo, 0],
-      ArrowUp: [0, -passo], ArrowDown: [0, passo],
-    };
-    if (e.key === "Home") {
-      e.preventDefault();
-      const { px, py, cor } = corDaPosicao(50, 50, luz);
-      setRodaPos({ x: px, y: py }); setCorCustom(cor);
-      return;
-    }
-    const d = delta[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const { px, py, cor } = corDaPosicao(
-      Math.min(100, Math.max(0, rodaPos.x + d[0])),
-      Math.min(100, Math.max(0, rodaPos.y + d[1])), luz);
-    setRodaPos({ x: px, y: py }); setCorCustom(cor);
-  };
   useEffect(() => { instalarListeners(); garantirCarga(); }, []);
   useEffect(() => {
     if (!barra) { setNotaAberta(false); return; }
@@ -739,23 +825,7 @@ export function FerramentaDestaque() {
     {coresAbertas && <div data-marcador-ui role="dialog" aria-label="Cor personalizada"
       className={`${popoverBase} w-[190px] max-w-[calc(100vw-16px)] cursor-default p-3`}
       style={popoverEstilo}>
-      <div role="slider" aria-label="Seletor de cor personalizada" tabIndex={0}
-        aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={Math.round(Math.min(100, Math.hypot(rodaPos.x - 50, rodaPos.y - 50) * 2))}
-        aria-valuetext={`Cor ${corCustom}. Setas movem o ponto, Home volta ao centro.`}
-        title="Clique, arraste ou use as setas para gerar a cor"
-        onKeyDown={moverRodaTeclado}
-        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gerarDaRoda(e); }}
-        onPointerMove={e => { if (e.buttons) gerarDaRoda(e); }}
-        className="relative mx-auto h-[100px] w-[100px] cursor-crosshair touch-none rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.18)] outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-2 focus:ring-offset-[#1E1B2E]"
-        style={{ background: "radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,0) 72%), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
-        <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
-          style={{ left: `${rodaPos.x}%`, top: `${rodaPos.y}%`, background: corCustom }} />
-      </div>
-      <input type="range" min={25} max={80} value={luz} aria-label="Claro ou escuro da cor"
-        onChange={e => { const v = Number(e.target.value); setLuz(v);
-          setCorCustom(corDaPosicao(rodaPos.x, rodaPos.y, v).cor); }}
-        className="mt-1 min-h-[44px] w-full cursor-pointer accent-violet-500" />
+      <RodaCor cor={corCustom} onCor={setCorCustom} tamanho={100} />
       <div className="mt-2 flex items-center gap-1.5">
         <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: corCustom }} />
         <input value={corCustom} onChange={e => setCorCustom(e.target.value)} aria-label="Código hex da cor" spellCheck={false} autoComplete="off" autoCapitalize="characters"
@@ -763,8 +833,9 @@ export function FerramentaDestaque() {
           style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
         <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corCustom)}
           onClick={() => aplicarDestaque(corCustom.toLowerCase())}
-          className="h-11 shrink-0 rounded-xl bg-violet-600 px-4 text-[13px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
-          Aplicar</button>
+          aria-label="Aplicar cor" title="Aplicar cor"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
+          <Check size={17} strokeWidth={2.5} aria-hidden /></button>
       </div>
     </div>}
     {notaAberta && <div data-marcador-ui role="dialog" aria-label="Adicionar comentário"
@@ -775,11 +846,12 @@ export function FerramentaDestaque() {
         className="w-full min-w-0 resize-none rounded-xl border bg-transparent p-3 text-[15px] leading-[1.65] outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40"
         style={{ borderColor: "#3B3556", color: "#e7e5f4" }} />
       <button type="button"
-        className="mt-2 flex h-11 w-full items-center justify-center rounded-xl bg-violet-600 text-sm font-bold text-white transition hover:bg-violet-500"
+        aria-label="Salvar comentário" title="Salvar"
+        className="mt-2 flex h-11 w-full items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500"
         onClick={() => { if (b.grupoExistente) salvarNotaGrupo(b.grupoExistente, nota.trim());
           else aplicarTipo(b.segmentos, "destaque", corAtual || "amarelo", nota.trim());
           fechar(); }}>
-        Salvar</button>
+        <Check size={18} strokeWidth={2.5} aria-hidden /></button>
     </div>}
   </div>;
   return elementoTelaInteira ? createPortal(conteudo, elementoTelaInteira) : conteudo;
@@ -815,6 +887,35 @@ const HEX_PARA_COR: Record<string, string> = {
 const corCanonica = (c: string) => CORES[c] ? c : (HEX_PARA_COR[(c || "").toLowerCase()] || (c || "").toLowerCase());
 const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+
+/* So icones + dica breve (Jon 09:46): passar mouse/dedo por
+   cima mostra o que e; icone ? abre a legenda organizada. */
+function ComDica({ dica, children }: { dica: string; children: React.ReactNode }) {
+  const [mostra, setMostra] = useState(false);
+  return <span className="group/dica relative inline-flex"
+    onMouseEnter={() => setMostra(true)} onMouseLeave={() => setMostra(false)}
+    onFocus={() => setMostra(true)} onBlur={() => setMostra(false)}
+    onTouchStart={() => { setMostra(true);
+      setTimeout(() => setMostra(false), 1400); }}>
+    {children}
+    <span role="tooltip" aria-hidden={!mostra}
+      className={`pointer-events-none absolute -top-9 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-bold text-white shadow-lg transition ${mostra ? "opacity-100" : "opacity-0"}`}>
+      {dica}</span>
+  </span>;
+}
+const LEGENDA_MARCACAO: { Icone: any; nome: string; breve: string }[] = [
+  { Icone: Paintbrush, nome: "Marca-texto", breve: "arraste sobre a linha para destacar" },
+  { Icone: Pencil, nome: "Caneta", breve: "desenhe livre sobre o texto" },
+  { Icone: Eraser, nome: "Borracha", breve: "apaga só onde o dedo tocar" },
+  { Icone: Palette, nome: "Paleta circular", breve: "arraste na roda e escolha a cor" },
+  { Icone: ListChecks, nome: "Marcações", breve: "abre a lista do que você marcou" },
+  { Icone: Undo2, nome: "Desfazer", breve: "volta a última marcação" },
+  { Icone: Crosshair, nome: "Ir ao trecho", breve: "rola até a marcação na lei" },
+  { Icone: StickyNote, nome: "Nota", breve: "escreve uma nota na marcação" },
+  { Icone: Trash2, nome: "Remover", breve: "apaga a marcação inteira" },
+  { Icone: Layers, nome: "Todas", breve: "filtro com todas as cores" },
+];
+
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
 export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
   { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
@@ -839,8 +940,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      a fileira FILTRO/cores some e o filtro vive dentro da
      palheta do icone de cor. Fechado, nao polui. */
   const [listaAberta, setListaAberta] = useState(false);
+  const [legendaAberta, setLegendaAberta] = useState(false);
   const [filtroAberto, setFiltroAberto] = useState(false);
-  const [corAba, setCorAba] = useState<"preset" | "personalizado">("preset");
   const [corHex, setCorHex] = useState(infoCor(corAtiva).solido);
   const [marcando, setMarcando] = useState<{ cor: string;
     instrumento: "marcador" | "desenho" | "apagador" } | null>(null);
@@ -896,11 +997,11 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
   /* Palheta de filtro (dentro do icone de cor): Todas + pontinhos
      pequenos, sem fileira exposta no painel. */
   const palhetaFiltro = <div>
-    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/50">
-      <Palette size={12} strokeWidth={2} aria-hidden /> Filtrar marcações</div>
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por cor">
       <button type="button" onClick={() => escolherFiltro("")} aria-pressed={!corFiltro}
-        className={`min-h-[32px] rounded-full px-2.5 text-[12px] font-bold transition ${!corFiltro ? "bg-white text-slate-900" : "bg-white/10 text-white/70 hover:bg-white/20"}`}>Todas</button>
+        title="Todas as cores" aria-label="Filtrar: todas as cores"
+        className={`grid h-8 w-8 place-items-center rounded-full transition ${!corFiltro ? "bg-white text-slate-900" : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
+        <Layers size={15} strokeWidth={2} aria-hidden /></button>
       {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button" title={info.nome}
         aria-label={`Filtrar ${info.nome}`} aria-pressed={corCanonica(corFiltro) === cor}
         onClick={() => escolherFiltro(cor)}
@@ -961,73 +1062,62 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const corpo = aberto && <div className={modoIcone ? "p-4" : "border-t border-slate-100 p-4"}>
-      {modoIcone && <div data-marcar-na-lei className="rounded-2xl border border-violet-200 bg-violet-50 p-3">
-        <p className="text-[13px] font-bold leading-5 text-violet-900">Marcar na lei, como no papel</p>
-        <p className="mt-0.5 text-[13px] leading-5 text-violet-800">Toque numa cor e arraste o dedo sobre o texto para marcar. Para apagar, toque em Borracha e arraste sobre o traço.</p>
-        <div className="mt-2 flex gap-2" role="group" aria-label="Instrumento para marcar">
-          <button type="button" aria-pressed={instrumento === "marcador"}
+      {modoIcone && <div data-marcar-na-lei className="rounded-2xl border border-violet-200 bg-violet-50 p-2.5">
+        <div className="flex items-center gap-1.5" role="group" aria-label="Instrumento para marcar na lei">
+          <ComDica dica="Marca-texto"><button type="button" aria-pressed={instrumento === "marcador"}
+            title="Marca-texto" aria-label="Marca-texto"
             onClick={() => setInstrumento("marcador")}
-            className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition ${instrumento === "marcador" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
-            <Paintbrush size={16} strokeWidth={1.75} aria-hidden /> Marca-texto</button>
-          <button type="button" aria-pressed={instrumento === "desenho"}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "marcador" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
+            <Paintbrush size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
+          <ComDica dica="Caneta"><button type="button" aria-pressed={instrumento === "desenho"}
+            title="Caneta" aria-label="Caneta"
             onClick={() => setInstrumento("desenho")}
-            className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
-            <Pencil size={16} strokeWidth={1.75} aria-hidden /> Caneta</button>
-          <button type="button" data-borracha-na-lei
-            aria-label="Borracha: apagar traço arrastando sobre ele"
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
+            <Pencil size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
+          <ComDica dica="Borracha"><button type="button" data-borracha-na-lei
+            title="Borracha" aria-label="Borracha: apagar qualquer marcação arrastando sobre ela"
             onClick={ativarBorrachaNaLei}
-            className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 text-[13px] font-bold text-violet-800 transition">
-            <Eraser size={16} strokeWidth={1.75} aria-hidden /> Borracha</button>
-        </div>
-        <div className="relative mt-2 flex items-center gap-2">
-          <button type="button" data-botao-cor aria-expanded={corAberta}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white text-violet-800 transition">
+            <Eraser size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
+        <div className="relative">
+          <ComDica dica="Paleta de cores"><button type="button" data-botao-cor aria-expanded={corAberta}
             aria-label={`Cor para marcar: ${infoCor(corAtiva).nome}. Toque para trocar`}
             onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-violet-200 bg-white transition hover:border-violet-300">
             <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-black/20 text-white"
               style={{ background: infoCor(corAtiva).solido }}>
-              <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button>
-          <span className="min-w-0 truncate text-[12px] font-semibold text-violet-700">
-            {infoCor(corAtiva).nome}</span>
-          {corAberta && <div data-painel-cor role="dialog" aria-label="Escolher cor RGB"
-            className="absolute left-0 top-full z-30 mt-1.5 w-[min(248px,calc(100vw-48px))] rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-[12px] font-bold text-white">Cor da caneta</span>
-              <span className="truncate text-[11px] font-semibold text-white/60">{infoCor(corAtiva).nome}</span>
-            </div>
-            {corAba === "preset" ? <div className="grid grid-cols-5 gap-1" role="group" aria-label="Cores prontas">
+              <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button></ComDica>
+          {corAberta && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
+            className="absolute left-0 top-full z-30 mt-1.5 w-[min(228px,calc(100vw-48px))] rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
+            <RodaCor cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
+              onCor={setCorHex}
+              onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c); }} />
+            <div className="mt-1 flex flex-wrap justify-center gap-1" role="group" aria-label="Cores prontas">
               {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
                 title={info.nome} aria-label={`Marcar na lei de ${info.nome}`}
                 aria-pressed={corAtiva === cor}
                 onClick={() => { setCorAberta(false); ativarMarcarNaLei(cor); }}
-                className="grid h-10 w-10 place-items-center rounded-full transition hover:scale-110">
-                <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-white/20 text-white"
+                className="grid h-9 w-9 place-items-center rounded-full transition hover:scale-110">
+                <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full border border-white/20 text-white"
                   style={{ background: info.solido }}>
-                  {corAtiva === cor && <Check size={14} strokeWidth={3} aria-hidden />}</span></button>)}
-            </div> : <div className="flex items-center gap-2">
-              <input type="color" aria-label="Seletor de cor RGB"
-                value={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
-                onChange={e => setCorHex(e.target.value)}
-                className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/10 p-0.5" />
+                  {corAtiva === cor && <Check size={12} strokeWidth={3} aria-hidden />}</span></button>)}
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-1.5">
+              <span aria-hidden className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20"
+                style={{ background: /^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "transparent" }} />
               <input value={corHex} aria-label="Cor em hexadecimal"
                 onChange={e => setCorHex(e.target.value)} spellCheck={false}
                 autoComplete="off" autoCapitalize="characters" placeholder="#RRGGBB"
-                className="h-9 min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-2 text-[13px] font-bold uppercase text-white outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+                className="h-9 w-[92px] rounded-lg border border-white/15 bg-white/10 px-2 text-center text-[12px] font-bold uppercase text-white outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
               <button type="button" disabled={!/^#[0-9a-f]{6}$/i.test(corHex.trim())}
+                title="Usar esta cor" aria-label="Usar esta cor"
                 onClick={() => { setCorAberta(false); ativarMarcarNaLei(corHex.trim().toLowerCase()); }}
-                className="h-9 shrink-0 rounded-lg bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500 disabled:opacity-40">
-                Usar</button>
-            </div>}
-            <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-white/10 p-1" role="tablist" aria-label="Tipo de cor">
-              <button type="button" role="tab" aria-selected={corAba === "preset"}
-                onClick={() => setCorAba("preset")}
-                className={`min-h-[36px] rounded-lg text-[12px] font-bold transition ${corAba === "preset" ? "bg-white/25 text-white" : "text-white/60 hover:text-white"}`}>Preset</button>
-              <button type="button" role="tab" aria-selected={corAba === "personalizado"}
-                onClick={() => setCorAba("personalizado")}
-                className={`min-h-[36px] rounded-lg text-[12px] font-bold transition ${corAba === "personalizado" ? "bg-white/25 text-white" : "text-white/60 hover:text-white"}`}>Personalizado</button>
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
+                <Check size={16} strokeWidth={2.5} aria-hidden /></button>
             </div>
-            <div className="mt-3 border-t border-white/10 pt-3">{palhetaFiltro}</div>
+            <div className="mt-3 border-t border-white/10 pt-2.5">{palhetaFiltro}</div>
           </div>}
+        </div>
         </div>
       </div>}
       {listaAberta && <div data-lista-marcacoes className="mt-3 border-t border-slate-100 pt-3">
@@ -1044,15 +1134,17 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
           {palhetaFiltro}</div>}
       </div>
       {corFiltro && <button type="button" onClick={() => setCorFiltro("")}
+        title="Limpar filtro" aria-label={`Limpar filtro ${infoCor(corFiltro).nome}`}
         className="mt-2 flex min-h-[32px] items-center gap-1.5 rounded-full bg-slate-100 px-2.5 text-[12px] font-bold text-slate-700 transition hover:bg-slate-200">
         <span aria-hidden className="h-3.5 w-3.5 rounded-full border border-black/20"
           style={{ background: infoCor(corFiltro).solido }} />
-        Filtro: {infoCor(corFiltro).nome.split(" ·")[0]} <X size={13} strokeWidth={2.5} aria-hidden /></button>}
+        <X size={13} strokeWidth={2.5} aria-hidden /></button>}
       {lista.length === 0 ? <div className="mt-3 text-justify text-[15px] leading-[1.65] text-slate-500">
         <p>{grupos.size === 0 ? "Nenhum destaque ainda. Selecione um trecho do texto e escolha a cor." : "Nenhum destaque com esse filtro."}</p>
         {grupos.size > 0 && <button type="button" onClick={() => { setBusca(""); setCorFiltro(""); }}
-          className="mt-1 min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-violet-700 transition hover:bg-violet-50">
-          Limpar busca e filtro — mostrar {grupos.size === 1 ? "a anotação" : `as ${grupos.size} anotações`}</button>}
+          title="Limpar busca e filtro" aria-label="Limpar busca e filtro"
+          className="mt-1 grid h-11 w-11 place-items-center rounded-xl text-violet-700 transition hover:bg-violet-50">
+          <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
       </div> :
         <ul className="mt-2 max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
           {lista.map(x => <li key={x.grupo} className="py-3">
@@ -1068,25 +1160,35 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
                   <textarea value={notaTxt} onChange={e => setNotaTxt(e.target.value)} rows={2} autoFocus
                     aria-label="Editar nota" className="w-full rounded-xl border border-slate-200 p-3 text-[15px] leading-[1.65] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
                   <div className="mt-2 flex gap-2">
-                    <button type="button" className="min-h-[44px] rounded-xl bg-violet-600 px-4 text-sm font-bold text-white transition hover:bg-violet-700"
-                      onClick={() => { salvarNotaGrupo(x.grupo, notaTxt.trim()); setEditandoNota(null); }}>Salvar nota</button>
-                    <button type="button" className="min-h-[44px] rounded-xl px-3 text-sm font-bold text-slate-500 transition hover:bg-slate-100"
-                      onClick={() => setEditandoNota(null)}>Cancelar</button>
+                    <button type="button" title="Salvar nota" aria-label="Salvar nota"
+                      className="grid h-11 w-11 place-items-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-700"
+                      onClick={() => { salvarNotaGrupo(x.grupo, notaTxt.trim()); setEditandoNota(null); }}>
+                      <Check size={17} strokeWidth={2.5} aria-hidden /></button>
+                    <button type="button" title="Cancelar" aria-label="Cancelar edição da nota"
+                      className="grid h-11 w-11 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"
+                      onClick={() => setEditandoNota(null)}>
+                      <X size={17} strokeWidth={2} aria-hidden /></button>
                   </div></div>}
                 <div className="mt-2 flex flex-wrap gap-1">
                   <button type="button" onClick={() => ir(x.segs)}
-                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-violet-700 transition hover:bg-violet-50">Ir ao trecho</button>
+                    title="Ir ao trecho" aria-label="Ir ao trecho"
+                    className="grid h-11 w-11 place-items-center rounded-xl text-violet-700 transition hover:bg-violet-50">
+                    <Crosshair size={17} strokeWidth={1.75} aria-hidden /></button>
                   <button type="button" onClick={() => { setEditandoNota(x.grupo); setNotaTxt(x.nota); }}
-                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-slate-600 transition hover:bg-slate-100">{x.nota ? "Editar nota" : "+ Nota"}</button>
+                    title={x.nota ? "Editar nota" : "Adicionar nota"}
+                    aria-label={x.nota ? "Editar nota" : "Adicionar nota"}
+                    className="grid h-11 w-11 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100">
+                    <StickyNote size={17} strokeWidth={1.75} aria-hidden /></button>
                   <button type="button" onClick={() => removerGrupo(x.grupo)}
-                    className="min-h-[44px] rounded-xl px-3 text-[13px] font-bold text-red-600 transition hover:bg-red-50">Remover</button>
+                    title="Remover marcação" aria-label="Remover marcação"
+                    className="grid h-11 w-11 place-items-center rounded-xl text-red-600 transition hover:bg-red-50">
+                    <Trash2 size={17} strokeWidth={1.75} aria-hidden /></button>
                 </div>
               </div>
             </div>
           </li>)}
         </ul>}
       </div>}
-      <p className="mt-3 text-justify text-[13px] leading-5 text-slate-500">Anotações salvam neste aparelho e sincronizam com a sua conta quando você está logado.</p>
     </div>;
   if (modoIcone) {
     const larguraPainel = typeof window !== "undefined"
@@ -1105,11 +1207,13 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         : `Marcando de ${infoCor(marcando.cor).nome.split(" ·")[0].toLowerCase()} — arraste sobre a lei`}</span>
       {marcando.instrumento !== "apagador" && <button type="button" data-chip-borracha
         onClick={ativarBorrachaNaLei} aria-label="Trocar para a borracha e apagar traço"
-        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 text-[13px] font-bold text-violet-50 transition hover:bg-white/25">
-        <Eraser size={15} strokeWidth={1.75} aria-hidden /> Borracha</button>}
+        title="Borracha"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-violet-50 transition hover:bg-white/25">
+        <Eraser size={16} strokeWidth={1.75} aria-hidden /></button>}
       <button type="button" onClick={sairDoMarcar} aria-label="Sair do modo marcar"
-        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-violet-600 px-3 text-[13px] font-bold text-white transition hover:bg-violet-500">
-        <X size={15} strokeWidth={1.75} aria-hidden /> Sair</button>
+        title="Sair"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white transition hover:bg-violet-500">
+        <X size={16} strokeWidth={2} aria-hidden /></button>
     </div>}
     <button type="button" data-botao-anotacoes-arrastavel aria-expanded={aberto}
       title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas) — arraste para mover`}
@@ -1163,9 +1267,26 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
           <ListChecks size={18} strokeWidth={1.75} aria-hidden />
           {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
         </button>
+        <ComDica dica="O que é cada ícone"><button type="button" data-icone-legenda
+          aria-expanded={legendaAberta} aria-label="Legenda dos ícones" title="Legenda"
+          onClick={() => setLegendaAberta(v => !v)}
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${legendaAberta ? "bg-violet-100 text-violet-700" : "text-slate-500 hover:bg-slate-100"}`}>
+          <HelpCircle size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
         <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
       </div>
+      {legendaAberta && <div data-legenda-marcacao role="dialog" aria-label="Legenda dos ícones"
+        className="border-b border-slate-100 p-3">
+        <ul className="grid grid-cols-1 gap-1">
+          {LEGENDA_MARCACAO.map(({ Icone, nome, breve }) =>
+            <li key={nome} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-700">
+                <Icone size={17} strokeWidth={1.75} aria-hidden /></span>
+              <span className="min-w-0 text-[13px] leading-5 text-slate-700">
+                <b>{nome}</b> — {breve}</span>
+            </li>)}
+        </ul>
+      </div>}
       {corpo}
     </div>}
   </div>; }
@@ -1455,7 +1576,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       if (h.tipo === "desenho" && g.pontos) {
         const desloc = topo - g.y;
         const ajustados = g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
-        const trechos = apagarDoTraco(ajustados, p, 14, largura);
+        const trechos = apagarDoTraco(ajustados, p, 12, largura);
         if (trechos === null) continue; // não encostou: intacto
         ids.push(h.id);
         for (const trecho of trechos) {
@@ -1477,34 +1598,8 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
        localiza o <mark> sob o dedo e recorta so o trecho tocado,
        preservando o resto da marcacao e as vizinhas. */
     if (p.clientX !== undefined && p.clientY !== undefined
-        && typeof document !== "undefined") {
-      const marcas = (document.elementsFromPoint?.(p.clientX, p.clientY) || [])
-        .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
-        .filter(Boolean) as HTMLElement[];
-      const vistos = new Set<string>();
-      for (const marca of marcas) {
-        const ini = Number(marca.dataset.destaqueIni);
-        const fim = Number(marca.dataset.destaqueFim);
-        const scope = marca.dataset.destaqueScope || "";
-        if (!Number.isFinite(ini) || !Number.isFinite(fim)) continue;
-        for (const id of (marca.dataset.destaqueIds || "").split(",").filter(Boolean)) {
-          if (vistos.has(id) || ids.includes(id)) continue;
-          const h = itens.get(id);
-          if (!h || h.scope !== scope) continue;
-          vistos.add(id); ids.push(id);
-          const textoScope = [...registro.values()].find(r => r.scope === scope)?.text || "";
-          const pos = textoScope ? posicaoEfetiva(h, textoScope)
-            : { inicio: h.inicio, fim: h.fim };
-          if (!pos) continue;
-          if (pos.inicio < ini) restos.push({ ...h, id: novoId(),
-            fim: ini, texto: textoScope.slice(pos.inicio, ini) || h.texto.slice(0, ini - pos.inicio),
-            atualizado: agora() });
-          if (pos.fim > fim) restos.push({ ...h, id: novoId(),
-            inicio: fim, texto: textoScope.slice(fim, pos.fim) || h.texto.slice(fim - pos.inicio),
-            atualizado: agora() });
-        }
-      }
-    }
+        && typeof document !== "undefined")
+      apagarDestaqueNoPonto(p.clientX, p.clientY);
     if (ids.length) aplicarMudanca(restos, ids, true);
   };
   const aoDescer = (e: React.PointerEvent) => {
@@ -1688,11 +1783,17 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         className="w-full rounded-xl border border-slate-200 p-3 text-[15px] leading-[1.65] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
       <div className="mt-2 flex gap-2">
         <button type="button" onClick={salvarEditor}
-          className="min-h-[44px] flex-1 rounded-xl bg-violet-600 px-3 text-sm font-bold text-white transition hover:bg-violet-700">
-          {editor.texto.trim() ? "Salvar" : editor.id ? "Apagar" : "Cancelar"}</button>
+          title={editor.texto.trim() ? "Salvar" : editor.id ? "Apagar" : "Cancelar"}
+          aria-label={editor.texto.trim() ? "Salvar anotação" : editor.id ? "Apagar anotação" : "Cancelar"}
+          className="grid min-h-[44px] flex-1 place-items-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-700">
+          {editor.texto.trim() ? <Check size={18} strokeWidth={2.5} aria-hidden />
+            : editor.id ? <Trash2 size={17} strokeWidth={1.75} aria-hidden />
+            : <X size={17} strokeWidth={2} aria-hidden />}</button>
         {editor.id && <button type="button"
           onClick={() => { aplicarMudanca([], [editor.id!]); setEditor(null); }}
-          className="min-h-[44px] rounded-xl px-3 text-sm font-bold text-red-600 transition hover:bg-red-50">Remover</button>}
+          title="Remover" aria-label="Remover anotação"
+          className="grid min-h-[44px] w-11 place-items-center rounded-xl text-red-600 transition hover:bg-red-50">
+          <Trash2 size={17} strokeWidth={1.75} aria-hidden /></button>}
         <button type="button" onClick={() => setEditor(null)} aria-label="Fechar editor"
           className="grid min-h-[44px] w-11 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
       </div>

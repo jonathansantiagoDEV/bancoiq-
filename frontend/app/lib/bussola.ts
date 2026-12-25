@@ -120,18 +120,46 @@ export function apagarDoTraco(
 ): [number, number][][] | null {
   if (!pontos.length) return null;
   const px = (ponto.x / 100) * larguraPx, py = ponto.y;
-  const tocado = pontos.map(([x, y]) =>
+  /* Borracha digital precisa (Jon 2026-12-25 09:44): interpola o
+     traco em passos de ~2px antes de recortar — com pontos
+     esparsos, tocar no meio de um segmento longo ou nao apagava
+     nada ou derrubava o trecho inteiro. Agora apaga so o pedaco
+     dentro do raio do dedo; pontas e vizinhos ficam. */
+  const fino: [number, number][] = [];
+  for (let i = 0; i < pontos.length; i++) {
+    if (i === 0) { fino.push(pontos[0]); continue; }
+    const [ax, ay] = pontos[i - 1], [bx, by] = pontos[i];
+    const dist = Math.hypot(((bx - ax) / 100) * larguraPx, by - ay);
+    const passos = Math.max(1, Math.ceil(dist / 2));
+    for (let k = 1; k <= passos; k++)
+      fino.push([ax + ((bx - ax) * k) / passos, ay + ((by - ay) * k) / passos]);
+  }
+  const tocado = fino.map(([x, y]) =>
     Math.hypot((x / 100) * larguraPx - px, y - py) <= raio);
   if (!tocado.some(Boolean)) return null;
   const trechos: [number, number][][] = [];
   let atual: [number, number][] = [];
-  pontos.forEach((pt, i) => {
+  fino.forEach((pt, i) => {
     if (tocado[i]) {
       if (atual.length) { trechos.push(atual); atual = []; }
     } else atual.push(pt);
   });
   if (atual.length) trechos.push(atual);
-  return trechos;
+  // trecho de 1 ponto solto nao vira traco fantasma; simplifica
+  // de volta a densidade original (pontas do corte preservadas)
+  const simplificar = (t: [number, number][]) => {
+    if (t.length <= 2) return t;
+    const out: [number, number][] = [t[0]];
+    for (let i = 1; i < t.length - 1; i++) {
+      const ult = out[out.length - 1];
+      if (Math.hypot(((t[i][0] - ult[0]) / 100) * larguraPx,
+          t[i][1] - ult[1]) >= 9) out.push(t[i]);
+    }
+    out.push(t[t.length - 1]);
+    return out;
+  };
+  return trechos.filter(t => t.length >= 2 ||
+      (t.length === 1 && pontos.length === 1)).map(simplificar);
 }
 
 /* Borrão arrastável preso dentro da caixa do gabarito. */
