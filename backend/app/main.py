@@ -369,7 +369,7 @@ def health():
 # ------------------------------------------------- leitura em áudio
 # Narrador neutro gerado no servidor (voz neural pt-BR), igual em
 # qualquer aparelho. Opcional: só sintetiza quando o aluno pede.
-from pydantic import BaseModel as _BaseModel, Field as _Field
+from pydantic import BaseModel as _BaseModel, Field as _Field, field_validator as _field_validator
 
 class _LerIn(_BaseModel):
     # S-135: o servico de voz roda regex no texto inteiro e so
@@ -2316,6 +2316,15 @@ class _DestaqueIn(_BaseModel):
     tipo: str = _Field(default="destaque", max_length=64)
     dados: str = _Field(default="", max_length=200000)  # JSON livre (geometria)
     atualizado_em: str = _Field(default="", max_length=64)  # ISO; o mais novo vence
+
+    @_field_validator("inicio", "fim", mode="before")
+    @classmethod
+    def _posicao_sem_bool(cls, valor):
+        # S-216: bool e subclasse de int; inicio/fim=true
+        # viravam posicao 1 inventada gravada no sync. Bool
+        # vale posicao invalida (-1) e o handler pula so o
+        # item (padrao S-136/S-184), sem 422 no lote inteiro.
+        return -1 if isinstance(valor, bool) else valor
 
 class _DestaquesSyncIn(_BaseModel):
     # S-147: teto de 10x o limite do handler (413 acima de 2000,
