@@ -1,0 +1,11 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert";
+const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+assert.match(page,/type View = [^;]*"offline"/,"view offline ausente");
+assert.match(page,/\["offline","Estudar offline",CloudOff\]/,"topico offline fora do menu");
+assert.match(page,/"acervo","flashcards","resolver","offline","provas"/,"offline fora do grupo lateral");
+assert.match(page,/view==="offline" && <div className="mx-auto w-full max-w-4xl">\{offlineCard\}/,"tela offline ausente");
+assert.equal((page.match(/\{offlineCard\}/g)||[]).length,1,"cartao offline duplicado fora da tela propria");
+assert.match(page,/border-violet-300 shadow-md ring-1 ring-violet-100/,"Questoes sem destaque");
+assert.match(page,/Pacote offline em uso/,"aviso compacto offline sumiu de Questoes");
+console.log("ciclo33 ok");

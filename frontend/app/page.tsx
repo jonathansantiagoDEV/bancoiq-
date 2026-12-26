@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mensagemErro } from "./lib/erroApi";
-import { ArrowLeft, BookOpen, Clock3, FileUp, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock3, FileUp, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot, CloudOff } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
 import { Colunas3D } from "./components/Grafico3D";
 import ErrorBoard from "./components/ErrorBoard";
@@ -36,7 +36,7 @@ import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, 
 type Question = { id:number; subject:string; topic:string; statement:string; option_a:string; option_b:string; option_c:string; option_d:string; option_e:string; correct_option:string|null; explanation:string; legal_basis:string; source_question_number?:string|null; source_file_id?:number|null; review_reasons?:string|null; exam_board?:string; year?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string };
 type Source = { id:number; original_name:string; status:string; extracted_characters:number; questions:number; without_answer?:number; with_problems?:number; created_at:string; banca?:string; ano?:number|null; orgao?:string; cargo?:string; nivel?:string; fonte?:string; prova_oficial?:boolean };
 type Stats = { total_questions:number; attempts:number; correct:number; wrong:number; avg_seconds:number; by_subject:{subject:string; total:number; correct:number; wrong:number}[] };
-type View = "painel"|"topicos"|"resolver"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"edital"|"desempenho"|TelaNova;
+type View = "painel"|"topicos"|"resolver"|"offline"|"provas"|"simulado"|"erros"|"acervo"|"importar"|"edital"|"desempenho"|TelaNova;
 type SessionQ = Question & { displayLetters: string[] };
 type SessionAttempt = { id:number; correct:boolean; subject:string; statement:string; selected:string|null; correctOption:string|null; elapsed:number; fonte?:string; exam_board?:string; year?:number|null; orgao?:string; nivel?:string };
 const shuffled = <T,>(arr:T[]):T[] => { const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -171,8 +171,8 @@ const nomeProprio = (v?:string|null) => (v||"").trim().split(/\s+/).filter(Boole
  .map((p,i)=>{ const m=p.toLowerCase();
    return i>0 && ["de","da","do","das","dos","e"].includes(m) ? m
      : m.charAt(0).toUpperCase()+m.slice(1); }).join(" ");
-const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Lei seca e acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
-const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Lei seca e acervo",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
+const shortLabel: Partial<Record<View,string>> = { painel:"Hoje", topicos:"Disciplinas", resolver:"Questões", offline:"Offline", provas:"Provas anteriores", simulado:"Simulados", erros:"Quadro de erros", acervo:"Lei seca e acervo", importar:"Importar", edital:"Edital verticalizado", desempenho:"Estatísticas", objetivos:"Objetivos", planejamento:"Planejamento", sessoes:"Sessões", mural:"Mural", estante:"Estante", flashcards:"Flashcards", vespera:"Véspera", revisoes:"Revisões" };
+const navItems: [View,string,any][] = [["painel","Hoje",Sunrise],["desempenho","Estatísticas",BarChart3],["objetivos","Objetivos",Target],["topicos","Disciplinas",Layers],["revisoes","Revisões",Repeat],["vespera","Véspera",Flag],["planejamento","Planejamento",CalendarRange],["sessoes","Sessões",Clock3],["mural","Mural",KanbanSquare],["estante","Estante",Library],["acervo","Lei seca e acervo",BookOpen],["flashcards","Flashcards",NotebookTabs],["resolver","Questões",ListChecks],["offline","Estudar offline",CloudOff],["provas","Provas anteriores",Landmark],["simulado","Simulados",Timer],["erros","Quadro de erros",NotebookPen],["importar","Importar",FileUp],["edital","Edital verticalizado",ListTree]];
 const pct = (c:number,t:number) => t ? Math.round(c/t*100) : 0;
 const nivelLabel = (n?:string) => n==="medio" ? "nível médio" : n==="superior" ? "nível superior" : "";
 const fmtNum = (n:number) => n.toLocaleString("pt-BR");
@@ -253,7 +253,7 @@ function lerProximoBloco(dono:string, concurso?:Concurso|null):ProximoBloco{
 }
 /* ===== Rotas compartilháveis por hash: #/hoje, #/questoes, #/inicio…
    Voltar/avançar do navegador funciona via hashchange. */
-const ROTA_POR_TELA: Record<View,string> = { painel:"hoje", topicos:"disciplinas", resolver:"questoes",
+const ROTA_POR_TELA: Record<View,string> = { painel:"hoje", topicos:"disciplinas", resolver:"questoes", offline:"offline",
   provas:"provas", simulado:"simulados", erros:"erros", acervo:"acervo", importar:"importar", edital:"edital-verticalizado",
   desempenho:"estatisticas", objetivos:"objetivos", planejamento:"planejamento", sessoes:"sessoes",
   mural:"mural", estante:"estante", flashcards:"flashcards", vespera:"vespera", revisoes:"revisoes" };
@@ -2399,7 +2399,7 @@ export default function Home() {
    <nav aria-label="Menu principal" className="sidebar-rolagem min-h-0 flex-1 overflow-y-auto px-3 pb-3">
     {([["", ["painel","desempenho","objetivos","topicos","revisoes","vespera"]],
        ["Ferramentas",["planejamento","sessoes","mural","estante"]],
-       ["Estudo ativo",["acervo","flashcards","resolver","provas","simulado","erros","importar","edital"]]] as [string,View[]][]).map(([grupo,ids])=>(
+       ["Estudo ativo",["acervo","flashcards","resolver","offline","provas","simulado","erros","importar","edital"]]] as [string,View[]][]).map(([grupo,ids])=>(
      <div key={grupo} className="mt-4 first:mt-1">
       {grupo&&<div className="menu-grupo px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">{grupo}</div>}
       <div className="space-y-0.5">
@@ -2411,6 +2411,8 @@ export default function Home() {
           <span className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{revisoesVencidas}</span>}
          {id==="flashcards" && flashcardsVencidos>0 &&
           <span aria-label={`${flashcardsVencidos} flashcards vencidos`} className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{flashcardsVencidos}</span>}
+         {id==="offline" && pendentesOffline+recusadasOffline>0 &&
+          <span aria-label={`${pendentesOffline+recusadasOffline} respostas offline aguardando`} className={`menu-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${view===id?"bg-white text-violet-700":"bg-violet-600 text-white"}`}>{pendentesOffline+recusadasOffline}</span>}
         </button>); })}
       </div>
      </div>))}
@@ -2569,7 +2571,6 @@ export default function Home() {
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
     <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")} metaLocalMin={concurso?.horasDia && concurso.horasDia > 0 ? concurso.horasDia * 60 : 0}/>
-    {!bancoZerado && offlineCard}
     {!bancoZerado && <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
       <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
@@ -2589,16 +2590,24 @@ export default function Home() {
     </div>}
    </>}
 
+   {view==="offline" && <div className="mx-auto w-full max-w-4xl">{offlineCard}</div>}
+
    {view==="topicos" && <>{demoBannerCompacto}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
 
    {view==="resolver" && <>
     {demoBannerCompacto}
     {!loaded && <div className={card} role="status" aria-label="carregando questões"><p className="text-sm font-medium text-slate-600">Carregando questões…</p><div className="mt-3 space-y-2" aria-hidden="true">{[0,1,2].map(i=><div key={i} className="h-3.5 animate-pulse rounded bg-slate-200"/>)}</div></div>}
-    {loaded && !started && <div className={`${card} w-full`}>
+    {loaded && !started && <div className={`${card} w-full border-violet-300 shadow-md ring-1 ring-violet-100`}>
      {poolIds && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span><b>{poolTitle || "Seleção personalizada"}</b> · {plural(pool.length,"questão","questões")}</span><button className="text-xs font-semibold underline" onClick={()=>{setPoolIds(null);setPoolTitle("");setPoolAplicaModo(false);}}>Limpar seleção</button></div>}
-     <h2 className="titulo-tela titulo-conteudo">Sessão de estudo</h2>
-     <p className="mt-1.5 text-sm leading-6 text-slate-600">{plural(availableCount,"questão disponível","questões disponíveis")} neste filtro{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${plural(Number(sessionSize),"questão","questões")}`:""}. 3 min por questão.</p>
-     <div className={`mt-5 grid gap-4 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
+     <div className="flex flex-wrap items-center gap-3">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-700 text-white"><ListChecks size={20}/></span>
+      <div className="min-w-0 flex-1">
+       <h2 className="text-lg font-extrabold leading-tight text-slate-900">Monte sua sessão</h2>
+       <p className="mt-0.5 text-sm leading-5 text-slate-600">{plural(availableCount,"questão disponível","questões disponíveis")} neste filtro{sessionSize!=="all"&&availableCount>Number(sessionSize)?` — a sessão terá ${plural(Number(sessionSize),"questão","questões")}`:""}. 3 min por questão.</p>
+      </div>
+      {(usandoOffline || pendentesOffline+recusadasOffline>0) && <button onClick={()=>setView("offline")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900"><CloudOff size={15}/> {usandoOffline?"Pacote offline em uso":"Respostas offline aguardando"}</button>}
+     </div>
+     <div className={`mt-4 grid gap-3 sm:grid-cols-2 ${poolIds?"hidden":""}`}>
       <label className="block text-sm font-medium text-slate-700">Arquivo / caderno de questões
        <select value={fileFilter} onChange={e=>{setFileFilter(e.target.value);setSubjectFilter("all");setIndex(0)}} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os arquivos ({fmtNum(base.length)})</option>{filesWithQuestions.map(f=><option key={f.id} value={String(f.id)}>{nomeAmigavel(f.original_name)} ({fmtNum(f.n)})</option>)}</select>
       </label>
@@ -2607,7 +2616,7 @@ export default function Home() {
       </label>
      </div>
      {!poolIds && fileFilter!=="all" && <p className="mt-3 text-xs text-slate-500">Você vai responder só as questões deste arquivo, na ordem em que aparecem nele.</p>}
-     <div className="mt-4 grid gap-4 sm:grid-cols-3">
+     <div className="mt-3 grid gap-3 sm:grid-cols-3">
       <label className="block text-sm font-medium text-slate-700">Tamanho da sessão
        <select value={sessionSize} onChange={e=>setSessionSize(e.target.value as any)} className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="10">10 questões</option><option value="20">20 questões</option><option value="50">50 questões</option><option value="all">Todas ({fmtNum(availableCount)})</option></select>
       </label>
@@ -2625,11 +2634,10 @@ export default function Home() {
      </div>
      
      {availableCount===0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{poolIds && !poolAplicaModo ? "Nenhuma questão desta seleção neste filtro. Troque o nível ou a origem, ou limpe a seleção." : sessionMode==="erros"?"Você ainda não tem erros registrados neste filtro. Responda questões primeiro ou troque o modo.":sessionMode==="nao"?"Você já respondeu todas as questões deste filtro. Troque o modo ou a disciplina.":(nivelFilter!=="all"?`Nenhuma questão de nível ${nivelFilter==="medio"?"médio":"superior"} neste filtro. Troque o nível ou a disciplina.`:"Nenhuma questão neste filtro.")}</p>}
-     <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-      <button onClick={startSession} disabled={!availableCount} className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-40 sm:flex-none sm:min-w-[200px]"><Play size={18}/> Iniciar sessão</button>
+     <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+      <button onClick={startSession} disabled={!availableCount} className="flex h-12 min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-0 font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-40 sm:flex-none sm:min-w-[200px]"><Play size={18}/> Iniciar sessão</button>
       <span className="text-sm text-slate-500">{availableCount?`${plural(sessionSize==="all"?availableCount:Math.min(availableCount,Number(sessionSize)),"questão","questões")} · 3 min cada`:"Ajuste os filtros para liberar o início."}</span>
      </div>
-     <div className="mt-4">{offlineCard}</div>
     </div>}
     {loaded && started && finished && <div className={`${card} w-full`}>
      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600">{session.total===0?"Sessão encerrada":partial?"Sessão encerrada (resultado parcial)":"Sessão concluída"}</div>
@@ -2883,7 +2891,8 @@ export default function Home() {
       <button key={id} onClick={()=>{setView(id); fecharMenuMais(true); rolarParaTopo({top:0});}} aria-current={view===id?"page":undefined}
        className={`flex h-full min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-2 py-2 text-xs font-semibold ${view===id?"bg-blue-600 text-white":"bg-slate-50 text-slate-700"}`}>
        <span className="relative shrink-0"><Icon size={18}/>{id==="flashcards" && flashcardsVencidos>0 &&
-        <span aria-label={`${flashcardsVencidos} flashcards vencidos`} className="absolute -right-3 -top-2 rounded-full bg-violet-600 px-1.5 py-px text-[10px] font-extrabold leading-tight text-white">{flashcardsVencidos}</span>}</span><span className="line-clamp-2 w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
+        <span aria-label={`${flashcardsVencidos} flashcards vencidos`} className="absolute -right-3 -top-2 rounded-full bg-violet-600 px-1.5 py-px text-[10px] font-extrabold leading-tight text-white">{flashcardsVencidos}</span>}{id==="offline" && pendentesOffline+recusadasOffline>0 &&
+        <span aria-label={`${pendentesOffline+recusadasOffline} respostas offline aguardando`} className="absolute -right-3 -top-2 rounded-full bg-violet-600 px-1.5 py-px text-[10px] font-extrabold leading-tight text-white">{pendentesOffline+recusadasOffline}</span>}</span><span className="line-clamp-2 w-full break-words text-center leading-tight">{shortLabel[id]??label}</span></button>)}
     </div>
    </div>
   </div>}

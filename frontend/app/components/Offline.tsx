@@ -85,9 +85,9 @@ export default function OfflineCard(p: Props) {
   const baixarDesabilitado = !online || p.baixando || semQuestoesConfirmado || acimaDoLimite;
 
   return (
-    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900">
+        <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900">
           <CloudOff size={18} strokeWidth={1.8} className="shrink-0 text-violet-700" /> Estudar offline
         </h2>
         <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
@@ -97,13 +97,13 @@ export default function OfflineCard(p: Props) {
       </div>
 
       {p.usandoOffline && (
-        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900" role="status">
           Offline. Sincroniza quando voltar.
         </p>
       )}
 
       {p.pacote ? (
-        <div className="mt-3 border-y border-slate-200 py-3 text-sm leading-6 text-slate-700">
+        <div className="mt-3 border-y border-slate-200 py-2.5 text-sm leading-6 text-slate-700">
           <b>Pacote neste aparelho:</b> {fmtMilhar(p.pacote.total)} {plural(p.pacote.total,"questão","questões")}
           {" · "}{nomeExibicao(p.pacote.disciplina) || "todas as disciplinas"}
           {" · "}{p.pacote.nivel === "medio" ? "nível médio" : p.pacote.nivel === "superior" ? "nível superior" : "todos os níveis"}
@@ -121,7 +121,7 @@ export default function OfflineCard(p: Props) {
       )}
 
       {(p.pendentes > 0 || p.recusadas > 0) && (
-        <p className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900" role="status">
+        <p className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm leading-6 text-blue-900" role="status">
           {p.pendentes > 0 && <><b>{fmtMilhar(p.pendentes)} {plural(p.pendentes,"resposta","respostas")}</b> aguardando sincronização. </>}
           {p.recusadas > 0 && <><b>{fmtMilhar(p.recusadas)} {plural(p.recusadas,"resposta","respostas")}</b> não {plural(p.recusadas,"foi aceita","foram aceitas")} pelo servidor (ex.: questão saiu do acervo) e {plural(p.recusadas,"continua guardada","continuam guardadas")} neste aparelho. </>}
           {online ? "Toque em Sincronizar agora." : "Elas sobem sozinhas quando a internet voltar."}
@@ -133,7 +133,7 @@ export default function OfflineCard(p: Props) {
         </p>
       )}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700">Disciplina do pacote
           <select value={disciplina} onChange={(e) => setDisciplina(e.target.value)}
             className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800">
@@ -150,16 +150,16 @@ export default function OfflineCard(p: Props) {
           </select>
         </label>
       </div>
-      <p className="mt-2.5 text-[13px] leading-5 text-slate-600">
+      <p className="mt-2 text-[13px] leading-5 text-slate-600">
         {!acervoCarregado
           ? "Estimativa indisponível até o acervo carregar nesta tela — o download busca as questões direto no servidor."
           : estimativa.total > 0
-            ? <>Questões com gabarito neste filtro ({disciplina ? nomeExibicao(disciplina) : "todas as disciplinas"} · {nivel === "medio" ? "nível médio" : nivel === "superior" ? "nível superior" : "todos os níveis"}): <b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")}</b>, cerca de <b>{formatarTamanho(estimativa.bytes)}</b> no pacote offline.</>
+            ? <><b>{fmtMilhar(estimativa.total)} {plural(estimativa.total,"questão","questões")} com gabarito</b> neste filtro · cerca de <b>{formatarTamanho(estimativa.bytes)}</b>.</>
             : "Nenhuma questão com gabarito neste filtro no acervo carregado."}
         {acimaDoLimite && <span className="block font-semibold text-amber-800">Acima do limite seguro do aparelho: escolha uma disciplina para baixar por partes.</span>}
       </p>
 
-      <div className="mt-4 flex flex-wrap gap-2 [&>button]:min-h-[44px] [&>button]:flex-1 sm:[&>button]:flex-none">
+      <div className="mt-3 flex flex-wrap gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
         <button onClick={() => p.onBaixar(disciplina, nivel)}
           disabled={baixarDesabilitado}
           className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold ${baixarDesabilitado ? "cursor-not-allowed bg-slate-200 text-slate-500" : "bg-violet-700 text-white hover:bg-violet-800"}`}>
@@ -168,26 +168,26 @@ export default function OfflineCard(p: Props) {
         </button>
         {p.pacote && !p.usandoOffline && (
           <button onClick={() => p.onUsarOffline(true)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             <CloudOff size={16} strokeWidth={1.8} /> Usar pacote offline agora
           </button>
         )}
         {p.usandoOffline && online && (
           <button onClick={() => p.onUsarOffline(false)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             <Wifi size={16} strokeWidth={1.8} /> Voltar ao acervo online
           </button>
         )}
         {(p.pendentes > 0 || p.recusadas > 0) && (
           <button onClick={p.onSincronizar} disabled={!online || p.sincronizando}
-            className="flex items-center justify-center gap-2 rounded-xl border border-blue-300 px-4 py-3 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">
+            className="flex items-center justify-center gap-2 rounded-xl border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">
             <RefreshCw size={16} strokeWidth={1.8} className={p.sincronizando ? "animate-spin" : ""} />
             {p.sincronizando ? "Sincronizando…" : "Sincronizar agora"}
           </button>
         )}
         {p.pacote && !confirmarApagar && (
           <button onClick={() => setConfirmarApagar(true)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50">
+            className="flex items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">
             <Trash2 size={16} strokeWidth={1.8} /> Apagar pacote
           </button>
         )}
@@ -197,11 +197,11 @@ export default function OfflineCard(p: Props) {
               Apagar as questões baixadas? Respostas pendentes ficam guardadas.
             </span>
             <button onClick={() => { setConfirmarApagar(false); p.onApagar(); }}
-              className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700">
+              className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">
               Sim, apagar
             </button>
             <button onClick={() => setConfirmarApagar(false)}
-              className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">
               Cancelar
             </button>
           </>
@@ -213,7 +213,7 @@ export default function OfflineCard(p: Props) {
         </p>
       )}
       {p.mensagem && (
-        <p className="mt-3 whitespace-pre-line rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900" role="status">
+        <p className="mt-3 whitespace-pre-line rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm leading-6 text-blue-900" role="status">
           {limpaCopy(p.mensagem)}
         </p>
       )}
