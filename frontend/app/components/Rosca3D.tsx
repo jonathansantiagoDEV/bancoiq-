@@ -15,11 +15,16 @@ import type { Slice } from "./Pie";
  * ou com a aba oculta. Se WebGL falhar, chama onFalha e o Pie mostra
  * o fallback SVG — nunca tela vazia.
  */
-export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onFalha }: {
+export default function Rosca3D({ data, total, hover, setHover, fixada, setFixada, fmt, fmtPct, onFalha }: {
   data: Slice[];
   total: number;
   hover: number | null;
   setHover: (i: number | null) => void;
+  /** Fatia fixada pelo toque (S-273): no celular nao existe hover, entao
+      tocar fixa a selecao igual ao hover do mouse, estavel, ate tocar
+      fora ou na mesma fatia. */
+  fixada: number | null;
+  setFixada: (i: number | null) => void;
   fmt: (n: number) => string;
   fmtPct: (v: number) => string;
   onFalha: () => void;
@@ -29,6 +34,10 @@ export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onF
   hoverRef.current = hover;
   const setHoverRef = useRef(setHover);
   setHoverRef.current = setHover;
+  const fixadaRef = useRef<number | null>(fixada);
+  fixadaRef.current = fixada;
+  const setFixadaRef = useRef(setFixada);
+  setFixadaRef.current = setFixada;
   const [dica, setDica] = useState<{ i: number; x: number; y: number } | null>(null);
   const assinatura = data.map(d => `${d.label}:${d.value}:${d.color}`).join("|");
 
@@ -141,6 +150,7 @@ export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onF
       const ray = new THREE.Raycaster();
       const ponteiro = new THREE.Vector2();
       let arrastando = false, ultimoX = 0, ultimoY = 0, moveu = 0;
+      let idPonteiro = -1, ultimoToque = 0, dicaEscondidaNoArraste = false;
 
       const posicao = (e: PointerEvent) => {
         const r = renderer.domElement.getBoundingClientRect();
@@ -155,51 +165,97 @@ export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onF
         return fatias.find(f => f.mesh === hits[0].object) ?? null;
       };
 
+      const fecharSelecao = () => {
+        setFixadaRef.current(null);
+        setHoverRef.current(null);
+        setDica(null);
+        alvoX = ISO_X; alvoY = ISO_Y; // volta suave ao isométrico
+      };
       const aoMover = (e: PointerEvent) => {
         if (arrastando) {
+          if (e.pointerId !== idPonteiro) return;
           const dx = e.clientX - ultimoX, dy = e.clientY - ultimoY;
           ultimoX = e.clientX; ultimoY = e.clientY;
           moveu += Math.abs(dx) + Math.abs(dy);
+          if (moveu > 7 && !dicaEscondidaNoArraste) {
+            dicaEscondidaNoArraste = true;
+            setDica(null); // girando: tooltip nao persegue o dedo
+          }
           alvoY += dx * 0.011;
           alvoX = Math.max(-1.45, Math.min(-0.25, alvoX + dy * 0.008));
           return;
         }
         if (e.pointerType !== "mouse") return;
+        // S-273: selecao fixada pelo toque manda; mouse sintetico
+        // pos-toque nao alterna hover on/off (era o "bugando").
+        if (fixadaRef.current !== null) return;
+        if (Date.now() - ultimoToque < 800) return;
         const f = fatiaSob(e);
         if (f) {
           const p = posicao(e);
-          setHoverRef.current(f.indice);
+          if (hoverRef.current !== f.indice) setHoverRef.current(f.indice);
           setDica({ i: f.indice, x: p.x, y: p.y });
           renderer.domElement.style.cursor = "pointer";
         } else {
-          setHoverRef.current(null);
+          if (hoverRef.current !== null) setHoverRef.current(null);
           setDica(null);
           renderer.domElement.style.cursor = "grab";
         }
       };
       const aoDescer = (e: PointerEvent) => {
-        arrastando = true; moveu = 0;
+        if (!e.isPrimary) return;
+        arrastando = true; moveu = 0; idPonteiro = e.pointerId;
+        dicaEscondidaNoArraste = false;
         ultimoX = e.clientX; ultimoY = e.clientY;
         renderer.domElement.setPointerCapture?.(e.pointerId);
         renderer.domElement.style.cursor = "grabbing";
       };
       const aoSubir = (e: PointerEvent) => {
+        if (e.pointerId !== idPonteiro) return;
         const eraArraste = moveu > 7;
-        arrastando = false;
+        arrastando = false; idPonteiro = -1;
         renderer.domElement.style.cursor = "grab";
-        if (!eraArraste) { // toque/clique: destaca a fatia + tooltip
-          const f = fatiaSob(e);
-          if (f) {
+        if (eraArraste) return; // arrastar gira, nao seleciona nem fecha
+        const f = fatiaSob(e);
+        if (e.pointerType === "mouse") {
+          if (f && fixadaRef.current !== f.indice) {
             const p = posicao(e);
-            setHoverRef.current(hoverRef.current === f.indice ? null : f.indice);
-            setDica(hoverRef.current === f.indice ? null : { i: f.indice, x: p.x, y: p.y });
+            setFixadaRef.current(null);
+            setHoverRef.current(f.indice);
+            setDica({ i: f.indice, x: p.x, y: p.y });
+          } else if (f) {
+            fecharSelecao();
           } else {
-            setHoverRef.current(null);
-            setDica(null);
+            fecharSelecao();
           }
+          return;
+        }
+        // Toque/caneta (S-273): mesmo movimento do hover do mouse,
+        // fixado e estavel. Tocar na mesma fatia ou fora fecha.
+        ultimoToque = Date.now();
+        if (f && fixadaRef.current !== f.indice) {
+          const p = posicao(e);
+          setFixadaRef.current(f.indice);
+          setHoverRef.current(f.indice);
+          setDica({ i: f.indice, x: p.x, y: p.y });
+        } else {
+          fecharSelecao();
         }
       };
-      const aoSair = () => {
+      const aoCancelar = (e: PointerEvent) => {
+        // S-273: pointercancel (scroll vertical pan-y, gesto do sistema)
+        // NUNCA conta como toque: nao seleciona, nao fecha, nao alterna.
+        if (e.pointerId !== idPonteiro) return;
+        arrastando = false; idPonteiro = -1;
+        if (e.pointerType !== "mouse") ultimoToque = Date.now();
+        renderer.domElement.style.cursor = "grab";
+      };
+      const aoSair = (e: PointerEvent) => {
+        // S-273: pointerleave do toque disparava logo apos soltar o dedo
+        // e apagava a selecao (fatia ia e voltava). So mouse sai de verdade.
+        if (e.pointerType !== "mouse") return;
+        if (fixadaRef.current !== null) return;
+        if (Date.now() - ultimoToque < 800) return;
         arrastando = false;
         alvoX = ISO_X; alvoY = ISO_Y; // volta suave ao isométrico
         setHoverRef.current(null);
@@ -209,7 +265,7 @@ export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onF
       el.addEventListener("pointermove", aoMover);
       el.addEventListener("pointerdown", aoDescer);
       el.addEventListener("pointerup", aoSubir);
-      el.addEventListener("pointercancel", aoSubir);
+      el.addEventListener("pointercancel", aoCancelar);
       el.addEventListener("pointerleave", aoSair);
 
       const dimensionar = () => {
@@ -248,7 +304,7 @@ export default function Rosca3D({ data, total, hover, setHover, fmt, fmtPct, onF
         el.removeEventListener("pointermove", aoMover);
         el.removeEventListener("pointerdown", aoDescer);
         el.removeEventListener("pointerup", aoSubir);
-        el.removeEventListener("pointercancel", aoSubir);
+        el.removeEventListener("pointercancel", aoCancelar);
         el.removeEventListener("pointerleave", aoSair);
         fatias.forEach(f => { f.mesh.geometry.dispose(); f.mat.dispose(); });
         chao.geometry.dispose();

@@ -26,5 +26,5 @@ assert.match(pie, /PROF = 36/);
 // disciplina usa colunas 3D mantendo detalhe textual
 assert.match(page, /<Colunas3D/);
 assert.match(page, /amostra pequena/);
-assert.match(sw, /bancoiq-app-v75/);
+assert.match(sw, /bancoiq-app-v77/);
 console.log("s271 ok");

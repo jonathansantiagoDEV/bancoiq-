@@ -43,6 +43,9 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   unidade?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  // S-273: fatia fixada pelo toque no celular (hover nao existe la);
+  // legenda e rosca compartilham para nao dessincronizar.
+  const [fixada, setFixada] = useState<number | null>(null);
   const [webglFalhou, setWebglFalhou] = useState(false);
   const total = data.reduce((n, d) => n + d.value, 0);
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
@@ -111,6 +114,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
           {!webglFalhou ? (
             <div className="relative w-full">
               <Rosca3D data={data} total={total} hover={hover} setHover={setHover}
+                fixada={fixada} setFixada={setFixada}
                 fmt={fmt} fmtPct={fmtPct} onFalha={() => setWebglFalhou(true)} />
               <div className="pointer-events-none absolute inset-x-0 top-0 grid place-items-center text-center" style={{ height: 218 }}>
                 <div>
@@ -168,7 +172,9 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                     points={poli([...amostra(f.a0, f.a1, RX), ...amostra(f.a1, f.a0, RI)])}
                     fill={f.d.color} stroke="var(--superficie,#fff)"
                     strokeWidth={f.d.value / total < 0.02 ? 1.2 : 2} strokeLinejoin="round"
-                    onMouseEnter={() => setHover(f.i)} onMouseLeave={() => setHover(null)}>
+                    onPointerEnter={e => { if (e.pointerType === "mouse" && fixada === null) setHover(f.i); }}
+                    onPointerLeave={e => { if (e.pointerType === "mouse" && fixada === null) setHover(null); }}
+                    onClick={() => { const nova = fixada === f.i ? null : f.i; setFixada(nova); setHover(nova); }}>
                     <title>{`${f.d.label}: ${fmt(f.d.value)} (${fmtPct(f.d.value)})`}</title>
                   </polygon>
                 </g>
@@ -196,9 +202,10 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
             {data.map((d, i) => (
               <li key={`${d.label}-${i}`}>
                 <button type="button" disabled={d.value === 0}
-                  onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-                  onFocus={() => setHover(i)} onBlur={() => setHover(null)}
-                  onClick={() => setHover(h => h === i ? null : i)} aria-pressed={hover === i}
+                  onPointerEnter={e => { if (e.pointerType === "mouse" && fixada === null) setHover(i); }}
+                  onPointerLeave={e => { if (e.pointerType === "mouse" && fixada === null) setHover(null); }}
+                  onFocus={() => setHover(i)} onBlur={() => { if (fixada === null) setHover(null); }}
+                  onClick={() => { const nova = fixada === i ? null : i; setFixada(nova); setHover(nova); }} aria-pressed={hover === i}
                   className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${hover === i ? "bg-violet-50" : ""} ${d.value === 0 ? "cursor-default opacity-70" : ""}`}>
                   <span aria-hidden className="h-3 w-3 shrink-0 rounded-full"
                     style={{ background: d.color, boxShadow: "inset 0 0 0 1px rgba(15,23,42,.18)" }} />
