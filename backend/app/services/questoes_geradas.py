@@ -395,9 +395,11 @@ def _norm(texto: str) -> str:
                    if not unicodedata.combining(c)).lower()
 
 
+# S-297: sufixo so com hifen COLADO ("103-A"); "art. 37 - a
+# administracao" e travessao da frase, nao o artigo 37-A inexistente.
 _ART_CIT_RE = re.compile(
-    r"\barts?\.?\s*(\d{1,4})\s*[º°o]?\s*(?:-\s*([A-Za-z]{1,2})\b)?"
-    r"|\bartigos?\s+(\d{1,4})\s*[º°o]?\s*(?:-\s*([A-Za-z]{1,2})\b)?",
+    r"\barts?\.?\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\bartigos?\s+(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?",
     re.I)
 
 
@@ -418,8 +420,11 @@ def _citacoes(texto: str) -> list[dict]:
         depois = norm[m.end():m.end() + 60].split(".")[0].split(";")[0]
         # parte citada ANTES só conta na forma "§ 6º do art. 37" /
         # "caput do art. 37"; § da frase anterior não é desta citação
+        # S-297: ordinal apos o numero ("§ 6º do art.", que no _norm
+        # vira "6o") e alinea antes nao casavam: a parte invertida
+        # escapava da validacao de escopo.
         antes_parte = antes if re.search(
-            r"(§\s*\d+(?:-[a-z])?|paragrafo\s+(unico|\d+(?:-[a-z])?)|caput|inciso\s+[ivxlc]+(?:-[a-z])?)\s+do\s*$",
+            r"(§\s*\d+[º°o]?(?:-[a-z])?|paragrafo\s+(unico|\d+[º°o]?(?:-[a-z])?)|caput|inciso\s+[ivxlc]+(?:-[a-z])?|alinea\s+[a-z])\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
@@ -434,14 +439,14 @@ def _citacoes(texto: str) -> list[dict]:
             if suf:
                 paragrafo += f"-{suf.upper()}"
         inciso = None
-        mi = re.search(r"inciso\s+([ivxlc]{1,7})(?:-([a-z]))?\b", depois)
+        mi = re.search(r"inciso\s+([ivxlc]{1,7})(?:-([a-z]))?\b", janela)
         if mi and ROMAN.match(mi.group(1).upper()):
             inciso = mi.group(1).upper() + (f"-{mi.group(2).upper()}" if mi.group(2) else "")
         else:
             mi2 = re.match(r"\s*,\s*([IVXLC]{1,7})(?:-([A-Z]))?\b", texto[m.end():m.end() + 20])
             if mi2 and ROMAN.match(mi2.group(1)):
                 inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
-        ma = re.search(r"alinea\s+([a-z])\b", depois)
+        ma = re.search(r"alinea\s+([a-z])\b", janela)
         citas.append({
             "num": num, "suffix": suffix,
             "adct": "adct" in antes + depois or "disposicoes constitucionais transitorias" in antes + depois,
@@ -452,7 +457,7 @@ def _citacoes(texto: str) -> list[dict]:
         # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"
         if norm[m.start():m.start() + 4] == "arts":
             resto = texto[m.end():m.end() + 30]
-            for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:\s*-\s*([A-Za-z]{1,2})\b)?", resto):
+            for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1)),
                               "suffix": (extra.group(2) or "").upper(),
                               "adct": citas[-1]["adct"], "paragrafo": None,
@@ -491,6 +496,23 @@ def _selecionados(texto: str, labels: list[str] | None) -> dict:
                 partes.add(("inciso", cit["inciso"]))
             if cit["alinea"]:
                 partes.add(("alinea", cit["alinea"]))
+            # S-298: rotulo com varias partes ("art. 5º, I, II",
+            # "art. 37, § 1º, § 2º") so reconhecia a primeira via
+            # _citacoes e rejeitava questao valida da 2a parte em
+            # diante. Varrer o rotulo inteiro.
+            for mp in re.finditer(r"§\s*(\d+)[º°o]?(?:-([a-z]))?", norm):
+                pid = str(int(mp.group(1)))
+                if mp.group(2):
+                    pid += f"-{mp.group(2).upper()}"
+                partes.add(("paragrafo", pid))
+            if "paragrafo unico" in norm:
+                partes.add(("paragrafo", "unico"))
+            for mi in re.finditer(r",\s*([IVXLC]{1,7})(?:-([A-Z]))?\b", label):
+                if ROMAN.match(mi.group(1)):
+                    iid = mi.group(1) + (f"-{mi.group(2)}" if mi.group(2) else "")
+                    partes.add(("inciso", iid))
+            for ma in re.finditer(r"alinea\s+([a-z])\b", norm):
+                partes.add(("alinea", ma.group(1)))
             if partes:
                 if e["partes"] is not None:  # inteiro já selecionado vence
                     e["partes"].update(partes)

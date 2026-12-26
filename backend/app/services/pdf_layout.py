@@ -29,7 +29,14 @@ def _zoom_com_teto(largura: float, altura: float, zoom: float) -> float:
         return zoom * (_MAX_PIXELS / ((largura * zoom) * (altura * zoom))) ** 0.5
     return zoom
 ANALYSIS = re.compile(r"^\(([A-E])\)\s*(Correta|Incorreta|Certa|Errada)?", re.IGNORECASE)
-SAYS_ANSWER = re.compile(r"\b(?:alternativa|letra|gabarito)\s*(?:correta\s*(?:é|e)\s*(?:a\s*)?)?\(?([A-E])\)?\b", re.IGNORECASE)
+# S-296: so forma explicita. O padrao antigo (IGNORECASE, "correta e a"
+# opcional) transformava o artigo "a" e a conjuncao "e" em gabarito
+# ("gabarito a seguir" -> A, "alternativa e a justificativa" -> E) e
+# perdia "Gabarito: C". Letra solta tem que ser maiuscula; minuscula
+# so apos dois-pontos/traco explicito.
+SAYS_ANSWER = re.compile(
+    r"\b(?i:alternativa)\s+(?i:correta)\s+(?:é|e)\s+(?:a\s+)?\(?([A-E])\)?\b"
+    r"|\b(?i:gabarito|alternativa|letra)\s*(?:[:\-–]\s*\(?([A-Ea-e])\)?\b|\(?([A-E])\)?\b)")
 
 
 def fix_ligatures(text: str) -> str:
@@ -176,7 +183,9 @@ def _answer_of(analysis: list, head: str, n_opts: int = 0) -> str | None:
         if len(wrong) == 1 and len(right) == n_opts - 1:
             return wrong[0]  # "assinale a INCORRETA": as outras são corretas
     m = SAYS_ANSWER.search(head or "")
-    return m.group(1).upper() if m else None
+    if not m:
+        return None
+    return next(g for g in m.groups() if g).upper()
 
 
 def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classificada") -> dict:

@@ -99,7 +99,13 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
             autorizar_nova=None) -> tuple[SessaoEstudo, bool]:
     """Abre (ou retoma) a sessão. Retorna (sessão, retomada)."""
     agora = _agora(agora)
-    client_id = (client_id or "").strip()[:64]
+    client_id = (client_id or "").strip()
+    if len(client_id) > 64:
+        # S-303: truncar em 64 fazia ids longos distintos com o mesmo
+        # prefixo colidirem na mesma sessao (a nova nunca abria).
+        # Hash mantem a coluna de 64 e a idempotencia do reenvio.
+        import hashlib
+        client_id = hashlib.sha256(client_id.encode()).hexdigest()
     if client_id:
         existente = (db.query(SessaoEstudo)
                      .filter_by(owner_id=dono, client_id=client_id).first())

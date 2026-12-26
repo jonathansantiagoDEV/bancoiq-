@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..models import Attempt, Question, RevisaoEspacada
 from . import curadoria
 
-INTERVALOS = [1, 3, 7, 15]  # dias, por etapa
+INTERVALOS = [1, 3, 7, 15]  # dias, por etapa (S-302: indice sempre clampado 0..3, etapa legada negativa nao indexa do fim)
 MIN_TENTATIVAS_ASSUNTO = 5  # abaixo disso o assunto é "poucos dados"
 
 
@@ -73,7 +73,7 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
         return None
     if linha.vencimento > agora:
         return {"na_fila": True, "etapa": linha.etapa,
-                "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
+                "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
                 "vencimento": linha.vencimento.isoformat(), "concluida": False,
                 "mensagem": "Acertou, mas a revisão programada continua valendo."}
     linha.acertos_seguidos = (linha.acertos_seguidos or 0) + 1
@@ -163,7 +163,7 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
             "statement": q.statement,
             "etapa": linha.etapa,
-            "intervalo_dias": INTERVALOS[min(linha.etapa, len(INTERVALOS) - 1)],
+            "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
             "vencimento": linha.vencimento.isoformat() if linha.vencimento else "",
             "erros": linha.erros or 0,
             "acertos_seguidos": linha.acertos_seguidos or 0,

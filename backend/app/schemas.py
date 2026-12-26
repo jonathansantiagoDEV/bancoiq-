@@ -279,7 +279,13 @@ def _cortar_atualizado_em(valor):
         return 0
     if isinstance(valor, int):
         return max(-_MS_MAX, min(valor, _MS_MAX))
-    if isinstance(valor, float) and math.isfinite(valor):
+    if isinstance(valor, float):
+        # S-300: NaN/inf (JSON aceita 1e999) derrubava o lote inteiro
+        # com 422; corta como o inteiro absurdo do S-184.
+        if math.isnan(valor):
+            return 0
+        if math.isinf(valor):
+            return _MS_MAX if valor > 0 else -_MS_MAX
         return max(-_MS_MAX, min(valor, _MS_MAX))
     if isinstance(valor, str):
         texto = valor.strip()

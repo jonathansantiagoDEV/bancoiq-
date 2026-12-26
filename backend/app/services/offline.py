@@ -192,9 +192,18 @@ def registrar_resposta(db: Session, dono: str, item: dict,
         existente = (db.query(Attempt)
                      .filter_by(owner_id=dono, client_id=client_id).first())
         if existente is not None:
+            # S-299: retry apos a resposta da 1a chamada se perder na
+            # rede devolvia so duplicada, sem gabarito: a tela nao
+            # mostrava a correcao justamente no reenvio.
+            q_ex = db.query(Question).filter(
+                Question.id == existente.question_id).first()
+            gab_ex = _gabarito_respondivel(q_ex) if q_ex else None
+            verif = bool(q_ex and q_ex.answer_verified and gab_ex)
             return {"client_id": client_id, "status": "duplicada",
                     "attempt_id": existente.id,
-                    "is_correct": existente.is_correct}
+                    "is_correct": existente.is_correct,
+                    "answer_verified": verif,
+                    "correct_option": gab_ex if verif else None}
     bruto_letra = item.get("selected_option")
     if bruto_letra not in (None, "") and not isinstance(bruto_letra, str):
         return {"client_id": client_id, "status": "recusada",

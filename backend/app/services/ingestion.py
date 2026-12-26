@@ -95,10 +95,21 @@ def _ocr_lang() -> str:
     return _OCR_LANG
 
 
+def _achatar_alpha(img: Image.Image) -> Image.Image:
+    """S-301: compoe transparencia sobre branco. convert("RGB") puro
+    descarta o alpha e o RGB do pixel transparente (0,0,0) vira preto:
+    print com fundo transparente perdia o texto no OCR e na IA."""
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        fundo = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(fundo, rgba).convert("RGB")
+    return img
+
+
 def prepare_image(img: Image.Image) -> Image.Image:
     """Endireita foto de celular (EXIF), passa para tons de cinza e amplia se for pequena."""
     _conferir_pixels(img)  # S-062: antes de decodificar de verdade
-    img = ImageOps.exif_transpose(img)
+    img = _achatar_alpha(ImageOps.exif_transpose(img))
     if img.mode not in ("L", "RGB"):
         img = img.convert("RGB")
     img = ImageOps.grayscale(img)
@@ -123,7 +134,7 @@ def image_for_ai(path: Path) -> tuple[bytes, str]:
     """Foto pronta para mandar à IA: endireitada, reduzida para no máx. 2000 px, em JPEG."""
     aberta = Image.open(path)
     _conferir_pixels(aberta)  # S-062
-    img = ImageOps.exif_transpose(aberta).convert("RGB")
+    img = _achatar_alpha(ImageOps.exif_transpose(aberta)).convert("RGB")
     img.thumbnail((2000, 2000))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=88)
