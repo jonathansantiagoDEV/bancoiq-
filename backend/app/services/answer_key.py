@@ -11,7 +11,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .parsing import ANS_TOKEN, GAB_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables
+from .parsing import ANS_TOKEN, GAB_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
 
 KEY_WORDS = r"(?:gabaritos?|respostas?)(?:_(?:oficial|definitivo|preliminar|final))?"
 
@@ -42,15 +42,10 @@ def extract_key(text: str) -> dict[int, str]:
     # 1) com título GABARITO (o parser já sabe ler)
     key.update(_gabarito_tables(lines, 0))
     # 2) o arquivo inteiro é o gabarito: não precisa de título
-    flat = " ".join(l for l in lines if not GAB_HEADING.match(l))
-    pairs = re.findall(
-        r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*[\-–—\.\):=|]*\s*(?:letra\s*|alternativa\s*)?\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
-        flat, re.IGNORECASE)
-    loose = {}
-    for n, a in pairs:
-        v = _answer_value(a)
-        if v and int(n) not in loose:
-            loose[int(n)] = v
+    # S-257: mesmo criterio denso do parser — frase com numero e
+    # artigo/conjuncao nao inventa gabarito no arquivo separado.
+    loose = _pares_gabarito_densos(
+        [l for l in lines if not GAB_HEADING.match(l)])
     # tabela em colunas sem título ("Questão 1 2 3" / "Gabarito A C E"): tira o rótulo das linhas
     bare = [re.sub(r"^(?:quest\w*|n[º°o]\.?|q|gabarito|resposta\w*|resp\.?)\s*[:|]?\s*", "", l, flags=re.IGNORECASE) for l in lines]
     cols = _column_pairs(bare)

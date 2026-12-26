@@ -902,10 +902,15 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     fila_final, total = _fechar_fila(itens[:6], meta_minutos)
     # indicadores do topo (dados reais; sem dado = None, nunca inventado)
     semana = agora - timedelta(days=7)
+    # S-253: mesmo recorte de /stats (S-173) — tentativa de questao
+    # arquivada ou em curadoria nao entra nos indicadores do Hoje.
     tentativas = (db.query(Attempt.elapsed_seconds, Attempt.is_correct,
                            Attempt.created_at)
+                  .join(Question, Question.id == Attempt.question_id)
                   .filter(Attempt.owner_id == dono,
-                          Attempt.is_correct.isnot(None)).all())
+                          Attempt.is_correct.isnot(None),
+                          Question.needs_review.isnot(True),
+                          Question.arquivada.isnot(True)).all())
     segundos_semana = sum(min(max(t[0] or 0, 0), 600) for t in tentativas
                           if t[2] and t[2] >= semana)
     # Sessões do cronômetro gravadas no servidor: quando existem, são a

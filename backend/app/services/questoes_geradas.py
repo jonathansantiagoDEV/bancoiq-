@@ -61,13 +61,18 @@ def _segmentize(items: list[str]) -> list[dict]:
         if i == 0:
             continue
         kind = id_ = pai = None
-        m = re.match(r"^§\s*(\d+)", line)
+        m = re.match(r"^§\s*(\d+)[º°o]?\s*(?:-\s*([A-Z]))?", line)
         if m:
-            kind, id_, par_atual, inc_atual = "paragrafo", str(int(m.group(1))), str(int(m.group(1))), None
+            # S-254: paragrafo com sufixo (§ 1º-A) e trecho proprio,
+            # nao o mesmo id do § 1º.
+            pid = str(int(m.group(1))) + (f"-{m.group(2)}" if m.group(2) else "")
+            kind, id_, par_atual, inc_atual = "paragrafo", pid, pid, None
         elif re.match(r"^Par[áa]grafo [úu]nico", line, re.I):
             kind, id_, par_atual, inc_atual = "paragrafo", "unico", "único", None
-        elif (m := re.match(r"^([IVXLC]+)\s*[-–—.]\s", line)) and ROMAN.match(m.group(1)):
-            kind, id_, pai, inc_atual = "inciso", m.group(1).upper(), par_atual, m.group(1).upper()
+        elif (m := re.match(r"^([IVXLC]+)(?:-([A-Z]))?\s*[-–—.]\s", line)) and ROMAN.match(m.group(1)):
+            # S-254: inciso com sufixo (I-A) idem.
+            iid = m.group(1).upper() + (f"-{m.group(2)}" if m.group(2) else "")
+            kind, id_, pai, inc_atual = "inciso", iid, par_atual, iid
         elif m := re.match(r"^([a-z])\)\s", line):
             kind, id_, pai = "alinea", m.group(1), inc_atual or par_atual
         if kind:
@@ -177,10 +182,12 @@ def _parse_selection(selection: str) -> list[dict]:
         if low in ("unico", "único") and expect == "paragrafo":
             add_parte({"kind": "paragrafo", "id": "unico", "pai": None}); expect = None; continue
         if expect == "paragrafo":
-            if not t.isdigit():
+            mp = re.match(r"^(\d+)(?:-([A-Za-z]))?$", t)
+            if not mp:
                 _incompleta()
             expect = None
-            add_parte({"kind": "paragrafo", "id": str(int(t)), "pai": None})
+            pid = str(int(mp.group(1))) + (f"-{mp.group(2).upper()}" if mp.group(2) else "")
+            add_parte({"kind": "paragrafo", "id": pid, "pai": None})
             continue
         # S-237: "alinea"/"inciso" por extenso desambiguam a letra
         # seguinte em qualquer caixa ("5 alinea B", "5 inciso i");
@@ -197,10 +204,12 @@ def _parse_selection(selection: str) -> list[dict]:
             add_parte({"kind": "alinea", "id": t.lower(), "pai": None})
             continue
         if expect == "inciso":
-            if not ROMAN.match(t.upper()):
+            mi = re.match(r"^([IVXLC]+)(?:-([A-Z]))?$", t.upper())
+            if not mi or not ROMAN.match(mi.group(1)):
                 _incompleta()
             expect = None
-            add_parte({"kind": "inciso", "id": t.upper(), "pai": None})
+            iid = mi.group(1) + (f"-{mi.group(2)}" if mi.group(2) else "")
+            add_parte({"kind": "inciso", "id": iid, "pai": None})
             continue
         if (m := re.match(r"^([IVXLCivxlc]+)-([IVXLCivxlc]+)$", t)) \
                 and ROMAN.match(m.group(1).upper()) and ROMAN.match(m.group(2).upper()):
@@ -260,10 +269,26 @@ def _parse_selection(selection: str) -> list[dict]:
         if cur is not None and ROMAN.match(t.upper()) and (t.isupper() or len(t) > 1):
             add_parte({"kind": "inciso", "id": t.upper(), "pai": None})
             continue
+        # S-254: inciso com sufixo solto ("5 I-A", "92 X-A") casa o
+        # trecho certo; intervalo romano-romano ja foi tratado acima.
+        if cur is not None and (m := re.match(r"^([IVXLC]+)-([A-Z])$", t)) \
+                and ROMAN.match(m.group(1)):
+            add_parte({"kind": "inciso", "id": f"{m.group(1)}-{m.group(2)}", "pai": None})
+            continue
         # S-237: maiuscula fora dos romanos I/V/X/L/C (ja tratados
         # acima como inciso) e alinea, nao descarte silencioso.
         if cur is not None and re.match(r"^[A-Za-z]$", t):
             add_parte({"kind": "alinea", "id": t.lower(), "pai": None})
+            continue
+        if t == ".":
+            continue
+        # S-254: token nao reconhecido ("5 xyz", "5 caput lixo") era
+        # descartado em silencio e a selecao alargava para o artigo
+        # inteiro; erro visivel, padrao S-238/S-239.
+        raise ValueError(
+            f"Trecho não reconhecido na seleção: {t!r}. Escreva o "
+            "artigo e o trecho (ex.: 5 caput, 37 § 6, 5 inciso III, "
+            "5 I-A) ou apague esse pedaço.")
     if expect:
         _incompleta()
     return keys
@@ -280,7 +305,13 @@ def _label(k: dict) -> str:
         elif p["kind"] == "inciso":
             nomes.append(p["id"])
         elif p["kind"] == "paragrafo":
-            nomes.append("parágrafo único" if p["id"] == "unico" else f"§ {p['id']}º")
+            if p["id"] == "unico":
+                nomes.append("parágrafo único")
+            elif "-" in str(p["id"]):
+                num, suf = str(p["id"]).split("-", 1)
+                nomes.append(f"§ {num}º-{suf}")
+            else:
+                nomes.append(f"§ {p['id']}º")
         elif p["kind"] == "alinea":
             nomes.append(f"alínea {p['id']}")
         else:
@@ -314,17 +345,27 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
             chosen: list[int] = []
             for p in k["partes"]:
                 for i, s in enumerate(segs):
+                    # S-255: trecho com filhos leva os filhos ate o
+                    # proximo irmao — paragrafo leva inciso/alinea,
+                    # inciso leva alinea, plural idem. Antes o
+                    # paragrafo parava no inciso e o plural entregava
+                    # so a linha do pai.
+                    def _com_filhos(kind_pai):
+                        chosen.append(i)
+                        para = ("paragrafo",) if kind_pai == "paragrafo" \
+                            else ("paragrafo", "inciso")
+                        j = i + 1
+                        while j < len(segs) and segs[j]["kind"] not in para:
+                            chosen.append(j); j += 1
                     if p["kind"] == "caput" and i == 0:
                         chosen.append(i)
                     elif p["kind"] in ("incisos", "paragrafos") and s["kind"] == p["kind"][:-1]:
-                        chosen.append(i)
+                        _com_filhos(s["kind"])
                     elif s["kind"] == p["kind"] and s["id"] == p["id"] and (not p.get("pai") or s["pai"] == p["pai"]):
-                        chosen.append(i)
-                        # parágrafo/inciso leva os filhos seguintes
                         if p["kind"] in ("paragrafo", "inciso"):
-                            j = i + 1
-                            while j < len(segs) and segs[j]["kind"] not in ("paragrafo", "inciso"):
-                                chosen.append(j); j += 1
+                            _com_filhos(p["kind"])
+                        else:
+                            chosen.append(i)
                     else:
                         continue
                     if p not in achadas:
@@ -378,25 +419,28 @@ def _citacoes(texto: str) -> list[dict]:
         # parte citada ANTES só conta na forma "§ 6º do art. 37" /
         # "caput do art. 37"; § da frase anterior não é desta citação
         antes_parte = antes if re.search(
-            r"(§\s*\d+|paragrafo\s+(unico|\d+)|caput|inciso\s+[ivxlc]+)\s+do\s*$",
+            r"(§\s*\d+(?:-[a-z])?|paragrafo\s+(unico|\d+(?:-[a-z])?)|caput|inciso\s+[ivxlc]+(?:-[a-z])?)\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
-        mp = re.search(r"§\s*(\d+)|paragrafo\s+(\d+)", janela)
+        mp = re.search(r"§\s*(\d+)(?:-([a-z]))?|paragrafo\s+(\d+)(?:-([a-z]))?", janela)
         if "§§" in janela or "paragrafos" in janela:
             paragrafo = "todos"
         elif "paragrafo unico" in janela:
             paragrafo = "unico"
         elif mp:
-            paragrafo = str(int(mp.group(1) or mp.group(2)))
+            paragrafo = str(int(mp.group(1) or mp.group(3)))
+            suf = mp.group(2) or mp.group(4)
+            if suf:
+                paragrafo += f"-{suf.upper()}"
         inciso = None
-        mi = re.search(r"inciso\s+([ivxlc]{1,7})\b", depois)
+        mi = re.search(r"inciso\s+([ivxlc]{1,7})(?:-([a-z]))?\b", depois)
         if mi and ROMAN.match(mi.group(1).upper()):
-            inciso = mi.group(1).upper()
+            inciso = mi.group(1).upper() + (f"-{mi.group(2).upper()}" if mi.group(2) else "")
         else:
-            mi2 = re.match(r"\s*,\s*([IVXLC]{1,7})\b", texto[m.end():m.end() + 20])
+            mi2 = re.match(r"\s*,\s*([IVXLC]{1,7})(?:-([A-Z]))?\b", texto[m.end():m.end() + 20])
             if mi2 and ROMAN.match(mi2.group(1)):
-                inciso = mi2.group(1)
+                inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
         ma = re.search(r"alinea\s+([a-z])\b", depois)
         citas.append({
             "num": num, "suffix": suffix,

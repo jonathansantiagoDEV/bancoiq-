@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import unicodedata
 from pathlib import Path
 
@@ -128,6 +129,9 @@ def _id_parte_canonico(kind, pid):
             return "unico"
         if texto.isdigit():
             return str(int(texto))
+        ms = re.match(r"^(\d+)-([A-Za-z])$", texto)
+        if ms:
+            return f"{int(ms.group(1))}-{ms.group(2).upper()}"
         return texto
     if kind == "inciso":
         return texto.upper()
@@ -169,7 +173,13 @@ def _rotulo_questao(q: dict) -> str:
             base += f", {_id_parte_canonico('inciso', p['id'])}"
         elif p["kind"] == "paragrafo":
             pid = _id_parte_canonico("paragrafo", p["id"])
-            base += ", parágrafo único" if pid == "unico" else f", § {pid}º"
+            if pid == "unico":
+                base += ", parágrafo único"
+            elif "-" in str(pid):
+                num, suf = str(pid).split("-", 1)
+                base += f", § {num}º-{suf}"
+            else:
+                base += f", § {pid}º"
         elif p["kind"] == "alinea":
             base += f", alínea {_id_parte_canonico('alinea', p['id'])}"
     return base

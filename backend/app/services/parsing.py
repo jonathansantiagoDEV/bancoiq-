@@ -119,6 +119,44 @@ def _is_heading(line: str) -> bool:
 
 
 # ---------------------------------------------------------------- gabaritos separados
+
+# S-257 GRAVE: par numero-letra solto em frase ("questoes de 1 a 20",
+# "anuladas 2 e 5") virava gabarito inventado e sobrescrevia o inline
+# real. Par so vale em linha DENSA (mesmo criterio de
+# _gabarito_table_loose): removidos os pares e rotulos conhecidos,
+# sobra no maximo 12 caracteres uteis. Sem separador nem
+# letra/alternativa explicito, a letra tem de ser maiuscula ("1 a" e
+# artigo, "2 e" e conjuncao; "1 B" e gabarito).
+_PAIR_DENSE = re.compile(
+    r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*([\-–—\.\)\:=|]*)\s*"
+    r"(letra\s*|alternativa\s*)?\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
+    re.IGNORECASE)
+
+
+def _pares_gabarito_densos(linhas) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for linha in linhas:
+        pares = []
+        for m in _PAIR_DENSE.finditer(linha):
+            numero, sep, palavra, ans = m.groups()
+            if not sep and not palavra and len(ans) == 1 and ans.islower():
+                continue
+            valor = _answer_value(ans)
+            if valor:
+                pares.append((m, int(numero), valor))
+        if not pares:
+            continue
+        resto = linha
+        for m, _n, _v in reversed(pares):
+            resto = resto[:m.start()] + " " + resto[m.end():]
+        resto = re.sub(r"quest[aã]o|alternativa|letra|gabarito|resposta",
+                       " ", resto, flags=re.IGNORECASE)
+        if len(re.sub(r"[^0-9A-Za-zÀ-ú]", "", resto)) > 12:
+            continue
+        for _m, numero, valor in pares:
+            out.setdefault(numero, valor)
+    return out
+
 def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
     """Tabelas de gabarito depois de um título 'GABARITO' (formato 1-B 2-C… ou em colunas)."""
     result: dict[int, str] = {}
@@ -130,10 +168,9 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
             if len(l) > 90 or l == PART or Q_KW.match(l):
                 break
             region.append(l)
-        flat = " ".join(region)
-        pairs = re.findall(r"\b(\d{1,4})\s*[\-–—\.\):=]*\s*" + ANS_TOKEN + r"(?![A-Za-zÀ-ú])", flat, re.IGNORECASE)
+        pairs = _pares_gabarito_densos(region)
         cols = _column_pairs(region)
-        found = cols if len(cols) > len(pairs) else {int(n): _answer_value(a) for n, a in pairs}
+        found = cols if len(cols) > len(pairs) else pairs
         if len(found) >= 3:
             result.update({k: v for k, v in found.items() if v})
     return result

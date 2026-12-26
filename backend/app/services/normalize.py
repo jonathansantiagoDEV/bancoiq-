@@ -20,7 +20,7 @@ _CHAR_MAP = {
 # alternativa no início da linha: "A)", "(A)", "a)", "A.", "A -", "A –", "[A]", "A:"
 _OPT_FORMS = re.compile(r"^\s*(?:[\(\[]\s*([A-Ea-e])\s*[\)\]]\s*|([A-Ea-e])\s*\)\s*|([A-Ea-e])\s*[\.\-–—:]\s+)(?=\S)")
 # várias alternativas na mesma linha: "... b) texto c) texto"
-_INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\]]\s+(?=\S)")
+_INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\].:]\s+(?=\S)")
 _Q_FORMS = re.compile(
     r"^\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:n\.?\s*[ºo°]|n[ºo°]|N[ºo°])?\s*[\.\-–—]?\s*|Q[\.\s]?)(\d{1,4})\b"
 )
@@ -48,10 +48,31 @@ def _fix_options(line: str) -> list[str]:
         pos = im.end()
         expected = chr(ord(letter) + 1)
     out[-1] += rest[pos:]
-    # só aceita a divisão se encontrou ao menos B e C (evita falsos positivos tipo "a) art. 5 b) ...")
-    if len(out) == 2:
-        return [f"{first}) {rest}"]
     return out
+
+
+def _letra_opcao(line: str) -> str:
+    m = _OPT_FORMS.match(line or "")
+    return (m.group(1) or m.group(2) or m.group(3)).upper() if m else ""
+
+
+def _par_corroborado(par: list[str], anterior: str, proxima: str) -> bool:
+    """S-256: divisao de exatamente 2 alternativas na linha (A+B, C+D)
+    so vale com corroboracao do contexto, senao referencia interna em
+    prosa ("A) conforme a alinea b) do artigo") viraria alternativa
+    falsa e deslocaria a sequencia. Corrobora: linha seguinte comeca
+    na letra apos o par, alternativa anterior e a letra antes do par,
+    ou o par e A) Certo B) Errado."""
+    primeira, segunda = _letra_opcao(par[0]), _letra_opcao(par[1])
+    if not primeira or not segunda:
+        return False
+    textos = [re.sub(r"^[A-E]\)\s*", "", t).strip().lower() for t in par]
+    if (primeira, segunda) == ("A", "B") and textos == ["certo", "errado"]:
+        return True
+    if anterior and ord(anterior) == ord(primeira) - 1:
+        return True
+    prox = _letra_opcao(proxima)
+    return bool(prox) and ord(prox) == ord(segunda) + 1
 
 
 def normalize_text(text: str) -> str:
@@ -63,7 +84,9 @@ def normalize_text(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0c", "\n")
     # palavra quebrada: "consti-\ntucional" -> "constitucional"
     text = re.sub(r"([a-záéíóúâêôãõç])-\n([a-záéíóúâêôãõç])", r"\1\2", text)
-    out: list[str] = []
+    # S-256: prepara as linhas antes para a divisao de 2 alternativas
+    # enxergar a vizinha (corroboracao em _par_corroborado).
+    preparadas: list[str] = []
     for raw in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", raw).strip()
         # negrito de Markdown em volta da alternativa: "**C) texto**" = gabarito destacado -> vira "C) ✓ texto"
@@ -77,7 +100,22 @@ def normalize_text(text: str) -> str:
         qm = _Q_FORMS.match(line)
         if qm and not _MATRIX_LINE.match(line):  # "Q001: B" é gabarito, não questão
             line = f"QUESTÃO {int(qm.group(1))}{line[qm.end():]}"
-        out.extend(_fix_options(line))
+        preparadas.append(line)
+    out: list[str] = []
+    anterior = ""
+    for i, line in enumerate(preparadas):
+        divididas = _fix_options(line)
+        if len(divididas) == 2:
+            proxima = next((l for l in preparadas[i + 1:] if l.strip()), "")
+            if not _par_corroborado(divididas, anterior, proxima):
+                divididas = [line]
+        out.extend(divididas)
+        for l in divididas:
+            letra = _letra_opcao(l)
+            if letra:
+                anterior = letra
+            elif l.strip():
+                anterior = ""
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

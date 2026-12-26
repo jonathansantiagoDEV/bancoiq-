@@ -519,9 +519,19 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
     """Simulado em andamento do dono. Se o prazo já zerou, entrega sozinho
     (tempo esgotado) e devolve o entregue — é a entrega automática."""
     agora = _agora(agora)
-    simulado = (db.query(Simulado)
-                .filter(Simulado.owner_id == dono, Simulado.status == "em_andamento")
-                .order_by(Simulado.id.desc()).first())
+    abertos = (db.query(Simulado)
+               .filter(Simulado.owner_id == dono, Simulado.status == "em_andamento")
+               .order_by(Simulado.id.desc()).all())
+    simulado = abertos[0] if abertos else None
+    if len(abertos) > 1:
+        # S-252: corrida de criar() ou reivindicar() pode deixar dois
+        # em_andamento do mesmo dono. So o mais novo (o que a tela
+        # sempre mostrou) vale; o orfao fecha abandonado, sem
+        # tentativa/revisao — senao ele ressuscita depois ou
+        # auto-entrega em branco uma prova que o aluno nunca fez.
+        for orfao in abertos[1:]:
+            orfao.status = "abandonado"
+        db.commit()
     if simulado:
         simulado = reparar_prazo(db, simulado)
         prazo = prazo_efetivo(simulado)
