@@ -185,21 +185,21 @@ def norm(text: str | None) -> str:
 # grupos vulneráveis antes das matérias gerais (ex.: "Direitos Humanos - Estatuto
 # do Idoso" vai para Direito do Idoso).
 _REGRAS: list[tuple[str, list[str]]] = [
-    ("Direito da Pessoa em Situação de Rua", [r"situacao de rua", r"populacao de rua", r"pop rua", r"7 ?053"]),
-    ("Direito do Idoso", [r"\bidos[oa]s?\b", r"pessoa idosa", r"10 ?741"]),
-    ("Direito da Pessoa com Deficiência", [r"deficiencia", r"\bpcd\b", r"13 ?146", r"\blbi\b"]),
-    ("Direito da Criança e do Adolescente", [r"\bcrianca", r"\badolescen", r"\beca\b", r"8 ?069"]),
-    ("Direito da Mulher", [r"\bmulher", r"maria da penha", r"11 ?340", r"violencia domestica", r"feminicidio"]),
-    ("Direito do Consumidor", [r"consumidor", r"\bcdc\b", r"8 ?078", r"\bfornecedor"]),
+    ("Direito da Pessoa em Situação de Rua", [r"situacao de rua", r"populacao de rua", r"pop rua", r"(?<!\d)(?:7 ?053)(?!\d)"]),
+    ("Direito do Idoso", [r"\bidos[oa]s?\b", r"pessoa idosa", r"(?<!\d)(?:10 ?741)(?!\d)"]),
+    ("Direito da Pessoa com Deficiência", [r"deficiencia", r"\bpcd\b", r"(?<!\d)(?:13 ?146)(?!\d)", r"\blbi\b"]),
+    ("Direito da Criança e do Adolescente", [r"\bcrianca", r"\badolescen", r"\beca\b", r"(?<!\d)(?:8 ?069)(?!\d)"]),
+    ("Direito da Mulher", [r"\bmulher", r"maria da penha", r"(?<!\d)(?:11 ?340)(?!\d)", r"violencia domestica", r"feminicidio"]),
+    ("Direito do Consumidor", [r"consumidor", r"\bcdc\b", r"(?<!\d)(?:8 ?078)(?!\d)", r"\bfornecedor"]),
     ("Língua Portuguesa", [r"portugues", r"gramatica", r"interpretacao de texto", r"\bcrase\b", r"concordancia",
                            r"regencia", r"pontuacao", r"ortografia", r"\bsintaxe\b", r"compreensao de texto"]),
-    ("Legislação da Defensoria", [r"\blc ?80\b", r"lei complementar (n )?80\b", r"80 1994", r"80 94\b",
-                                  r"\blc ?205\b", r"205 2024", r"\blc ?58\b", r"58 2003",
+    ("Legislação da Defensoria", [r"\blc ?80\b", r"lei complementar (n )?80\b", r"(?<!\d)(?:80 1994)(?!\d)", r"(?<!\d)(?:80 94)(?!\d)\b",
+                                  r"\blc ?205\b", r"(?<!\d)(?:205 2024)(?!\d)", r"\blc ?58\b", r"(?<!\d)(?:58 2003)(?!\d)",
                                   r"lei organica da defensoria", r"\blegislacao\b"]),
     ("Direitos Humanos", [r"direitos humanos", r"san jose", r"convencao americana", r"declaracao universal",
                           r"\bdudh\b", r"interamerican"]),
-    ("Direito Administrativo", [r"direito administrativo", r"\badministrativ", r"licitac", r"14 ?133",
-                                r"8 ?112", r"improbidade", r"servidor(es)? public"]),
+    ("Direito Administrativo", [r"direito administrativo", r"\badministrativ", r"licitac", r"(?<!\d)(?:14 ?133)(?!\d)",
+                                r"(?<!\d)(?:8 ?112)(?!\d)", r"improbidade", r"servidor(es)? public"]),
     ("Administração Pública Aplicada às Defensorias", [r"administracao", r"orcament", r"financeir",
                                                        r"gestao public", r"planejamento"]),
     ("Direito Constitucional", [r"constitu", r"\bcf\b", r"cf 88"]),
@@ -245,11 +245,11 @@ def disciplina_do_rotulo(label: str | None) -> str | None:
 # Leis próprias dos grupos vulneráveis citadas no enunciado: decidem a disciplina
 # mesmo quando o rótulo antigo era genérico ("Legislação", "Direitos Humanos"...)
 _LEIS_GRUPOS = [
-    ("Direito da Pessoa em Situação de Rua", re.compile(r"situacao de rua|populacao de rua|decreto (n )?7 ?053")),
-    ("Direito do Idoso", re.compile(r"estatuto d[ao] (pessoa )?idos|10 ?741")),
-    ("Direito da Pessoa com Deficiência", re.compile(r"estatuto da pessoa com deficiencia|13 ?146|\blbi\b|pessoa com deficiencia")),
-    ("Direito da Criança e do Adolescente", re.compile(r"\beca\b|estatuto da crianca|8 ?069")),
-    ("Direito da Mulher", re.compile(r"maria da penha|11 ?340|feminicidio|violencia domestica")),
+    ("Direito da Pessoa em Situação de Rua", re.compile(r"situacao de rua|populacao de rua|decreto (n )?(?<!\d)(?:7 ?053)(?!\d)")),
+    ("Direito do Idoso", re.compile(r"estatuto d[ao] (pessoa )?idos|(?<!\d)(?:10 ?741)(?!\d)")),
+    ("Direito da Pessoa com Deficiência", re.compile(r"estatuto da pessoa com deficiencia|(?<!\d)(?:13 ?146)(?!\d)|\blbi\b|pessoa com deficiencia")),
+    ("Direito da Criança e do Adolescente", re.compile(r"\beca\b|estatuto da crianca|(?<!\d)(?:8 ?069)(?!\d)")),
+    ("Direito da Mulher", re.compile(r"maria da penha|(?<!\d)(?:11 ?340)(?!\d)|feminicidio|violencia domestica")),
 ]
 
 

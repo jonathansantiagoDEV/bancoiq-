@@ -1434,6 +1434,14 @@ def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) 
     db.commit()
     if not key:
         msg = "Não consegui ler respostas neste arquivo de gabarito."
+    elif base == "":
+        # S-268: gabarito de nome pelado nao pareia com prova nenhuma;
+        # guarda sem inventar pareamento e diz como aplicar.
+        msg = (f"Gabarito com {len(key)} respostas guardado, mas o nome "
+               f"“{record.original_name}” não diz de qual prova ele é, então "
+               f"não apliquei em nenhuma questão. Renomeie para "
+               f"“nome-da-prova_gabarito” (mesmo nome do arquivo de questões) "
+               f"e envie de novo para aplicar sozinho.")
     elif names:
         msg = f"Gabarito com {len(key)} respostas aplicado em {applied} questões de {', '.join(names)}."
     else:
@@ -1446,7 +1454,7 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     """Arquivo de questões: se o "_gabarito" dele já está no acervo, aplica agora."""
     base = answer_key.base_name(record.original_name)
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
-        if fid != record.id and answer_key.key_base(nome) == base:
+        if fid != record.id and base and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid), permitir_ia)
             qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
             n = answer_key.apply_key(qs, key)
@@ -1537,7 +1545,7 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
 
 def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -> dict:
     """(Re)cria as questões de um arquivo: só questões + gabarito, já padronizadas."""
-    if answer_key.key_base(record.original_name):
+    if answer_key.key_base(record.original_name) is not None:
         return link_answer_file(db, record, permitir_ia)
     path = Path(record.stored_path)
     parsed, method, warning = extract_questions(record.extracted_text or "", path if path.exists() else None, path.suffix, permitir_ia=permitir_ia)
@@ -1781,7 +1789,7 @@ async def import_file(request: Request, file: UploadFile = File(...),
                                           nivel=nivel, fonte=fonte, prova_oficial=prova_oficial)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    eh_gabarito = bool(answer_key.key_base(file.filename or ""))
+    eh_gabarito = answer_key.key_base(file.filename or "") is not None
     if eh_gabarito:
         meta = metadados.montar_metadados()
     elif not metadados.tem_metadados(meta) and metadados.LOTE_RE.match(file.filename or ""):
@@ -1838,7 +1846,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=dono).first()
     if existing:
         have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).scalar() or 0
-        ja_entrou = have > 0 or (answer_key.key_base(existing.original_name)
+        ja_entrou = have > 0 or (answer_key.key_base(existing.original_name) is not None
                                  and existing.status == ImportStatus.completed)
         if ja_entrou:
             # Mesmo conteúdo já importado com sucesso: recusa sem reprocessar,

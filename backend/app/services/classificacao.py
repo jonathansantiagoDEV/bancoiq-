@@ -157,6 +157,9 @@ def _indice_fontes() -> dict:
     return _INDICE_FONTES
 
 
+# S-269: token curto com fronteira de palavra (ata/meta/uniao/vaga/
+# idade/lei/menor/rua/genero/voto/visao/missao) e art N sem digito
+# depois — substring casava dentro de outra palavra/numero maior.
 # Assunto por palavra-chave inequívoca, dentro da disciplina. Texto já
 # normalizado (sem acento). Ordem: específico antes de genérico.
 _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
@@ -193,15 +196,15 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("Instituições do sistema de Justiça", r"ministerio publico|poder judiciario|tribunal|magistrat|advocacia"),
         ("Ética no serviço público", r"\betica\b|moralidade|conduta do servidor"),
         ("Defensoria Pública: papel institucional", r"defensoria publica|defensor publico"),
-        ("Organização do Estado e poderes", r"poder (legislativo|executivo|judiciario)|separacao de poderes|federalismo|uniao|municipio"),
-        ("Direitos e garantias fundamentais", r"direitos fundamentais|garantias fundamentais|art\.? 5|habeas|mandado"),
+        ("Organização do Estado e poderes", r"poder (legislativo|executivo|judiciario)|separacao de poderes|federalismo|\buniao\b|municipio"),
+        ("Direitos e garantias fundamentais", r"direitos fundamentais|garantias fundamentais|art\.? 5(?!\d)|habeas|mandado"),
         ("Normas jurídicas: lei, vigência e interpretação", r"vigencia|revogacao|interpretacao da lei|hermeneutica|lei de introducao|\blin\b|norma juridica|fontes do direito"),
         ("Defensoria Pública: papel institucional", r"defensoria|defensor"),
-        ("Noções de Direito e instituições", r"direito|justica|tribunal|processo|lei|constituicao|estado|democracia|cidadania|politica publica|assistencia social|saude|educacao"),
+        ("Noções de Direito e instituições", r"direito|justica|tribunal|processo|\bleis?\b|constituicao|estado|democracia|cidadania|politica publica|assistencia social|saude|educacao"),
     ],
     "Administração Pública Aplicada às Defensorias": [
-        ("Planejamento estratégico", r"planejamento estrategico|missao|visao|swot|balanced scorecard|\bbsc\b|matriz"),
-        ("Gestão por resultados e indicadores", r"gestao por resultados|indicador|meta|desempenho institucional"),
+        ("Planejamento estratégico", r"planejamento estrategico|\bmissao\b|\bvisao\b|swot|balanced scorecard|\bbsc\b|matriz"),
+        ("Gestão por resultados e indicadores", r"gestao por resultados|indicador|\bmetas?\b|desempenho institucional"),
         ("Gestão de pessoas", r"gestao de pessoas|recursos humanos|treinamento|capacitacao|avaliacao de desempenho|clima organizacional"),
         ("Liderança e motivação", r"lideranca|motivacao|teoria (de|da) (maslow|herzberg|mcgregor)"),
         ("Estrutura e cultura organizacional", r"estrutura organizacional|cultura organizacional|organograma|departamentalizacao|descentralizacao administrativa"),
@@ -210,7 +213,7 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("Atendimento ao usuário e ouvidoria", r"atendimento ao (usuario|publico|cidadao)|ouvidoria|carta de servicos"),
         ("Transparência e governo eletrônico", r"transparencia|governo eletronico|dados abertos|acesso a informacao"),
         ("Modelos de gestão pública", r"nova gestao publica|administracao (patrimonialista|burocratica|gerencial)|reforma administrativa|governanca"),
-        ("Redação oficial e documentos administrativos", r"redacao oficial|oficio|memorando|ata|relatorio administrativo|correspondencia oficial|manual de redacao"),
+        ("Redação oficial e documentos administrativos", r"redacao oficial|oficio|memorando|\batas?\b|relatorio administrativo|correspondencia oficial|manual de redacao"),
         ("Gestão documental, arquivo e protocolo", r"arquivo|protocolo|gestao documental|documento administrativo|tabela de temporalidade"),
         ("Controle interno, externo e auditoria", r"controle (interno|externo)|auditoria|tribunal de contas|fiscalizacao"),
         ("Gestão de materiais, patrimônio e compras", r"gestao de materiais|patrimonio|almoxarifado|compras publicas|licitacao|contrato administrativo"),
@@ -229,16 +232,16 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("Proteção contratual e direito de arrependimento", r"arrependimento|desistencia|fora do estabelecimento"),
     ],
     "Direito Constitucional": [
-        ("Direitos e garantias individuais (art. 5º)", r"art\.? 5|direitos (e garantias )?individuais|habeas|mandado de (seguranca|injuncao)|acao popular"),
+        ("Direitos e garantias individuais (art. 5º)", r"art\.? 5(?!\d)|direitos (e garantias )?individuais|habeas|mandado de (seguranca|injuncao)|acao popular"),
         ("Princípios fundamentais da CF", r"principios fundamentais|fundamentos da republica|objetivos fundamentais|soberania|cidadania|dignidade da pessoa humana"),
-        ("Direitos sociais", r"direitos sociais|art\.? 6|art\.? 7|greve|sindicato"),
-        ("Nacionalidade e direitos políticos", r"nacionalidade|naturaliz|direitos politicos|voto|elegibilidade|inelegibilidade"),
-        ("Organização do Estado e entes federativos", r"organizacao do estado|uniao|estados|municipios|distrito federal|competencia (privativa|concorrente|comum)|intervencao"),
-        ("Administração pública na CF", r"art\.? 37|principios da administracao|concurso publico|servidor publico|acumulacao de cargos"),
+        ("Direitos sociais", r"direitos sociais|art\.? 6(?!\d)|art\.? 7(?!\d)|greve|sindicato"),
+        ("Nacionalidade e direitos políticos", r"nacionalidade|naturaliz|direitos politicos|\bvotos?\b|elegibilidade|inelegibilidade"),
+        ("Organização do Estado e entes federativos", r"organizacao do estado|\buniao\b|estados|municipios|distrito federal|competencia (privativa|concorrente|comum)|intervencao"),
+        ("Administração pública na CF", r"art\.? 37(?!\d)|principios da administracao|concurso publico|servidor publico|acumulacao de cargos"),
         ("Poder Legislativo e processo legislativo", r"poder legislativo|congresso nacional|processo legislativo|emenda constitucional|medida provisoria|lei complementar|lei ordinaria"),
         ("Poder Executivo", r"poder executivo|presidente da republica|ministro de estado"),
         ("Poder Judiciário", r"poder judiciario|supremo tribunal|superior tribunal|magistrat|sumula vinculante"),
-        ("Funções essenciais à Justiça", r"funcoes essenciais|ministerio publico|defensoria publica|advocacia publica|art\.? 13[3-5]"),
+        ("Funções essenciais à Justiça", r"funcoes essenciais|ministerio publico|defensoria publica|advocacia publica|art\.? 13[3-5](?!\d)"),
         ("Controle de constitucionalidade", r"controle de constitucionalidade|acao direta|arguicao de descumprimento|inconstitucionalidade"),
         ("Ordem social: saúde, educação e seguridade", r"ordem social|seguridade social|saude|educacao|assistencia social"),
         ("Remédios constitucionais", r"remedios constitucionais|habeas corpus|habeas data|mandado"),
@@ -268,7 +271,7 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("Convenção Americana e Sistema Interamericano", r"convencao americana|pacto de san jose|interamerican|corte interamericana|comissao interamericana"),
         ("Declaração Universal e tratados de direitos humanos", r"declaracao universal|\bdudh\b|tratado.*direitos humanos|pacto internacional"),
         ("Fundamentos e gerações de direitos humanos", r"geracoes de direitos|dimensoes de direitos|fundamentos dos direitos humanos|dignidade da pessoa humana"),
-        ("Direitos humanos na Constituição", r"prevalencia dos direitos humanos|art\.? 4|tratados.*equivalentes a emendas|art\.? 5.*paragrafo 3"),
+        ("Direitos humanos na Constituição", r"prevalencia dos direitos humanos|art\.? 4(?!\d)|tratados.*equivalentes a emendas|art\.? 5(?!\d).*paragrafo 3"),
         ("ONU e sistema internacional de direitos humanos", r"nacoes unidas|\bonu\b|conselho de direitos humanos|alto comissariado"),
         ("Tortura, refugiados e proteção internacional", r"tortura|refugiado|asilo|apatrida|deslocamento forcado"),
         ("Igualdade, discriminação e grupos vulneráveis", r"discriminacao|racismo|igualdade racial|povos indigenas|quilombola|vulneravel|minoria"),
@@ -279,13 +282,13 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("ECA — direitos fundamentais", r"direito a vida|direito a saude|educacao|convivencia familiar|adocao|guarda|tutela"),
         ("ECA — medidas socioeducativas e SINASE", r"medida socioeducativa|internacao|semiliberdade|liberdade assistida|sinase|12 ?594|ato infracional"),
         ("ECA — medidas de proteção e Conselho Tutelar", r"medida de protecao|conselho tutelar|acolhimento"),
-        ("ECA — trabalho, idade e conceito", r"trabalho infantil|aprendiz|conceito de crianca|adolescente.*12|idade"),
-        ("ECA — direitos da criança e do adolescente", r"crianca|adolescente|\beca\b|menor"),
+        ("ECA — trabalho, idade e conceito", r"trabalho infantil|aprendiz|conceito de crianca|adolescente.*12|\bidade\b"),
+        ("ECA — direitos da criança e do adolescente", r"crianca|adolescente|\beca\b|\bmenor(?:es)?\b"),
     ],
     "Direito do Idoso": [
         ("Estatuto do Idoso — prioridade e conceito", r"prioridade|pessoa idosa|60 anos|80 anos|10 ?741|estatuto d[ao] (pessoa )?idos"),
         ("Estatuto do Idoso — saúde e assistência", r"saude|medicamento|assistencia social|\bbpc\b|beneficio de prestacao continuada"),
-        ("Estatuto do Idoso — transporte e gratuidade", r"transporte|gratuidade|assento|vaga"),
+        ("Estatuto do Idoso — transporte e gratuidade", r"transporte|gratuidade|assento|\bvagas?\b"),
         ("Estatuto do Idoso — violência e crimes", r"violencia|crime|maus tratos|abandono|apropriacao"),
         ("Direitos da pessoa idosa", r"idos|velhice|envelhecimento"),
     ],
@@ -301,12 +304,12 @@ _REGRAS_ASSUNTO: dict[str, list[tuple[str, str]]] = {
         ("Lei Maria da Penha — âmbito e formas de violência", r"maria da penha|11 ?340|violencia (domestica|fisica|psicologica|sexual|patrimonial|moral)|feminicidio"),
         ("Lei Maria da Penha — procedimento e competência", r"juizado|delegacia|inquerito|renuncia|representacao"),
         ("Direitos da mulher e igualdade de gênero", r"igualdade de genero|direitos da mulher|discriminacao contra a mulher"),
-        ("Direitos da mulher", r"mulher|genero|violencia"),
+        ("Direitos da mulher", r"mulher|\bgenero\b|violencia"),
     ],
     "Direito da Pessoa em Situação de Rua": [
         ("Decreto 7.053/2009 — conceito e princípios", r"7 ?053|situacao de rua|populacao de rua|politica nacional.*rua"),
         ("Direitos e atendimento à população em situação de rua", r"acolhimento|abordagem social|centro pop|atendimento.*rua"),
-        ("População em situação de rua: direitos", r"rua|populacao"),
+        ("População em situação de rua: direitos", r"\bruas?\b|populacao"),
     ],
 }
 _REGRAS_C = {d: [(nome, re.compile(p)) for nome, p in regras]

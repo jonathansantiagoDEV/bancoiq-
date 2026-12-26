@@ -266,7 +266,7 @@ def _merge(parts: list[dict]) -> dict:
                       and not isinstance(num_bruto, bool)
                       else _texto(num_bruto)).strip().lstrip("0") \
                 or str(len(questions) + 1)
-            sig = (number, stmt[:120].lower())
+            sig = (number, stmt.lower())  # S-270: inteiro, sem corte de 120
             if sig in seen:
                 continue
             raw_opts = q.get("options")

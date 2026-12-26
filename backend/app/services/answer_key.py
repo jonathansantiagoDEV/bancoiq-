@@ -25,8 +25,14 @@ def _norm(name: str) -> str:
 
 
 def key_base(name: str) -> str | None:
-    """Se o nome é de um arquivo de gabarito, devolve o nome-base das questões."""
+    """Se o nome é de um arquivo de gabarito, devolve o nome-base das
+    questões. S-268: nome pelado ("gabarito.pdf", "respostas.pdf",
+    "gabarito_oficial.pdf") é gabarito sem base nomeada e devolve ""
+    — antes voltava None (lido como arquivo de questões) ou pareava
+    com base "oficial". Quem chama distingue com `is not None`."""
     n = _norm(name)
+    if re.fullmatch(KEY_WORDS, n):
+        return ""
     m = re.fullmatch(rf"(.+?)_(?:{KEY_WORDS})", n) or re.fullmatch(rf"(?:{KEY_WORDS})_(.+)", n)
     return m.group(1) if m else None
 

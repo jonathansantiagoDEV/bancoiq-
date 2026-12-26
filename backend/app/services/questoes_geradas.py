@@ -611,7 +611,7 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
             if not ({(c["num"], c["suffix"]) for c in citas_artigo}
                     & {(c["num"], c["suffix"]) for c in citas_explicacao}):
                 continue
-        key = re.sub(r"\W+", "", statement.lower())[:120]
+        key = re.sub(r"\W+", "", statement.lower())  # S-270: inteiro, sem corte de 120
         if key in seen:
             continue
         seen.add(key)
@@ -806,8 +806,8 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
     fatias = _fatias(texto, labels)
     rng = random.Random()
     ordem = list(range(len(fatias))); rng.shuffle(ordem)
-    seen = {re.sub(r"\W+", "", str(q.get("statement") or "").lower())[:120]
-            for q in ja_tem or []}
+    seen = {re.sub(r"\W+", "", str(q.get("statement") or "").lower())
+            for q in ja_tem or []}  # S-270: inteiro, sem corte de 120
     questions: list[dict] = []
     erros: list[str] = []
     lote_idx = 0

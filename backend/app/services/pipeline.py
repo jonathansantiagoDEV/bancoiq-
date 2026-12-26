@@ -49,7 +49,12 @@ def _completar_com_leitor(ai: dict, heur: dict) -> tuple[dict, int]:
     extras = []
     for q in heur["questions"]:
         n = _norm_stmt(q)
-        if n and any(n == m or (len(n) >= 40 and (n in m or m in n))
+        # S-269: contencao so e a mesma questao se o lado menor for
+        # quase o enunciado inteiro (>=40 e >=80% do maior). Tronco
+        # comum contido em questoes distintas apagava as distintas.
+        if n and any(n == m or (min(len(n), len(m)) >= 40
+                                and min(len(n), len(m)) >= 0.8 * max(len(n), len(m))
+                                and (n in m or m in n))
                      for m in lidas if m):
             continue
         extras.append(q)
