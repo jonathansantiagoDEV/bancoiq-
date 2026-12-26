@@ -38,6 +38,6 @@ assert.equal(montar("#access_token=TOKEN&token_type=bearer", true), "TOKEN",
 assert.equal(montar("#/inicio", true), "", "rota normal segue sem token");
 
 // 4) Cache sobe p/ o celular pegar o bundle novo.
-assert.ok(sw.includes("bancoiq-app-v79"), "sw precisa subir para v79");
+assert.ok(sw.includes("bancoiq-app-v80"), "sw precisa subir para v79");
 
 console.log("s294 ok");

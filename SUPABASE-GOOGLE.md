@@ -51,3 +51,23 @@ efeito do Google ler o token (corrigido no S-294). Backend e
 variáveis estavam certos — token falso responde 401, ou seja, o
 servidor alcança o Supabase e valida. Se voltar a acontecer, o
 erro agora aparece no modal de entrada em vez de home muda.
+
+## Se aparecer "Unable to exchange external code"
+
+Sintoma visto em 2026-12-26 no celular, depois de escolher a conta:
+`Unable to exchange external code: 4/0A...` no modal de entrada.
+Isso é o Supabase não conseguindo trocar o código do Google por
+sessão — causa típica: Client Secret do provedor Google no Supabase
+errado/desatualizado, ou Client ID divergente do Google Cloud.
+Não é o código do site (o `authorize` ao vivo responde 302 pro
+Google com o client_id do projeto e retorno bancoiq.vercel.app).
+
+Conferência manual (sem mandar segredo no chat):
+1. Google Cloud → APIs e serviços → Credenciais → cliente OAuth
+   da Web em uso: origens JavaScript autorizadas com
+   `https://bancoiq.vercel.app` e URI de redirecionamento
+   autorizado `https://imimbgzdlsfspcsmslez.supabase.co/auth/v1/callback`.
+2. Copiar o Client ID e o Client Secret desse mesmo cliente.
+3. Supabase → Authentication → Providers → Google: Client ID e
+   Client Secret iguais aos do Google Cloud. Salvar.
+4. Testar de novo: site → Entrar → Continuar com o Google.

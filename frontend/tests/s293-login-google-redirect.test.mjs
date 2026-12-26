@@ -14,5 +14,5 @@ assert.doesNotMatch(page, /const volta = window\.location\.origin \+ window\.loc
 assert.match(page, /localhost/, "dev local mantem a propria origem");
 assert.match(page, /auth\/v1\/authorize\?provider=google&redirect_to=/, "authorize com redirect_to");
 // sw sobe p/ o aparelho pegar o bundle novo
-assert.match(sw, /bancoiq-app-v79/, "sw v79");
+assert.match(sw, /bancoiq-app-v80/, "sw v79");
 console.log("s293 ok");

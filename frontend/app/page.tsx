@@ -1546,9 +1546,14 @@ export default function Home() {
    window.history.replaceState(null, "", window.location.pathname + window.location.search);
    if(!sbToken){
      // S-294: retorno com erro do Supabase nao volta mudo pra home.
-     const desc = (params.get("error_description") || "").replace(/\+/g, " ").trim();
+     // S-295: descricao vem duplamente codificada (%3A/%2F) e pode trazer
+     // pedaco do codigo; decodifica com seguranca e traduz o erro conhecido.
+     let desc = (params.get("error_description") || "").replace(/\+/g, " ").trim();
+     for(let i=0;i<2;i++){ try{ const n = decodeURIComponent(desc); if(n===desc) break; desc = n; }catch{ break; } }
      setAuthMode("entrar"); setAuthModal(true);
-     setAuthErro(desc ? `Não foi possível entrar com o Google: ${desc}` : "Não foi possível entrar com o Google. Tente de novo ou entre com e-mail e senha.");
+     if(desc.includes("Unable to exchange external code"))
+       setAuthErro("Não foi possível entrar com o Google: o servidor não conseguiu confirmar com o Google. Confira se o Client ID e o Client Secret do provedor Google no Supabase são os mesmos do Google Cloud, ou entre com e-mail e senha.");
+     else setAuthErro(desc ? `Não foi possível entrar com o Google: ${desc}` : "Não foi possível entrar com o Google. Tente de novo ou entre com e-mail e senha.");
      return;
    }
    (async()=>{
