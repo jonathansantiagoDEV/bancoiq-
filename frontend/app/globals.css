@@ -341,6 +341,10 @@ pre, table { max-width: 100%; }
    no hero. Antes 4 gradientes radiais gigantes cobriam a pagina
    inteira e repintavam a cada quadro de rolagem no celular. */
 .landing { background: #0a0a12; position: relative; isolation: isolate; }
+/* Ciclo 30: quem volta (visitante/logado/rota do app) nao ve a
+   landing pre-renderizada piscando antes do app montar; a marca
+   pre-pintura sai quando a landing e intencional (page.tsx). */
+html[data-entrada-app="1"] .landing { display: none !important; }
 .landing::before { content: ""; position: absolute; inset: 0 0 auto 0;
   height: 34rem; z-index: -1; pointer-events: none;
   background:

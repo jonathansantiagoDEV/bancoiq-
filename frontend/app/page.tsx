@@ -1145,6 +1145,7 @@ export default function Home() {
      if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
      else window.history.pushState(null,"",desejado); } }catch{}
    rotaInicialRef.current = false;
+   if(mostrarLanding){ try{ delete document.documentElement.dataset.entradaApp; }catch{} }
    document.title = mostrarLanding ? (concurso ? `Editalize — ${rotuloConcurso(concurso)}` : "Editalize — qualquer concurso, um dia de cada vez")
      : `${shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"} · Editalize`;
  },[view,mostrarLanding,concurso]);
