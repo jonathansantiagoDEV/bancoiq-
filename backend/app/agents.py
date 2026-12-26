@@ -21,7 +21,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, inspect, text
+from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, inspect, or_, text
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .database import Base, engine, get_db
@@ -257,10 +257,12 @@ def _audit(db, k, op, task_id, result, request):
 
 def _expirar(db: Session):
     agora = datetime.utcnow()
+    # S-265: claimed com lease NULL tambem e vencido (sem lease nao ha
+    # dono vivo provavel); filtrar IS NOT NULL deixava preso p/ sempre.
     vencidas = (db.query(AgentTask)
                 .filter(AgentTask.status == "claimed",
-                        AgentTask.lease_expires_at.isnot(None),
-                        AgentTask.lease_expires_at < agora).all())
+                        or_(AgentTask.lease_expires_at.is_(None),
+                            AgentTask.lease_expires_at < agora)).all())
     for t in vencidas:
         esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
         t.status = "blocked" if esgotou else "pending"
@@ -317,9 +319,13 @@ async def criar(request: Request, db: Session = Depends(get_db),
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:create")
     dados = await _payload(request)
-    idem = _texto(dados.get("idempotency_key")).strip()[:120]
+    idem = _texto(dados.get("idempotency_key")).strip()
     if not idem:
         raise HTTPException(422, "idempotency_key required")
+    # S-266: truncar em silencio fazia chaves que so diferem depois do
+    # 120o caractere colidirem (a segunda recebia 200 com a primeira).
+    if len(idem) > 120:
+        raise HTTPException(422, "idempotency_key too long (max 120)")
     existente = (db.query(AgentTask)
                  .filter(AgentTask.sender == k.agent,
                          AgentTask.idempotency_key == idem).first())

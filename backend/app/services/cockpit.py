@@ -795,12 +795,18 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                      "rotulo": f"Revisão · {topico}"},
         })
     # 2) grifos mandados para revisar e vencidos
-    grifos = (db.query(ItemRevisao)
-              .filter(ItemRevisao.owner_id == dono,
-                      ItemRevisao.tipo == "grifo",
-                      ItemRevisao.concluido.isnot(True),
-                      ItemRevisao.vencimento <= agora)
-              .order_by(ItemRevisao.vencimento.asc()).limit(10).all())
+    # S-264: mesmo filtro fora-do-edital da fila de revisão, antes do
+    # teto de 10 do item (grifo previdenciário no preset dpe-pb não
+    # entra nem ocupa vaga de grifo do edital). A mesma lista filtrada
+    # alimenta o item e a contagem revisoes_hoje, mais abaixo.
+    grifos_todos = [g for g in (db.query(ItemRevisao)
+                    .filter(ItemRevisao.owner_id == dono,
+                            ItemRevisao.tipo == "grifo",
+                            ItemRevisao.concluido.isnot(True),
+                            ItemRevisao.vencimento <= agora)
+                    .order_by(ItemRevisao.vencimento.asc()).all())
+                    if not _fora_dpe(preset, g.disciplina)]
+    grifos = grifos_todos[:10]
     if grifos:
         itens.append({
             "tipo": "grifos", "titulo": "Revisar grifos marcados",
@@ -883,7 +889,10 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # 5) Português de manutenção (30 min do dia normal), se houver questões
     portugues = [o for o in outs.values()
                  if preset == "dpe-pb" and o["disciplina"] == "Língua Portuguesa"]
-    if portugues:
+    # S-264: se Português já entrou (matéria do dia, revisão vencida
+    # ou tópico fraco), a manutenção não duplica a disciplina/tópico.
+    if portugues and not any(i["disciplina"] == "Língua Portuguesa"
+                             for i in itens):
         portugues.sort(key=lambda o: (o["score"] is None,
                                       o["score"] if o["score"] is not None else 0))
         o = portugues[0]
@@ -924,11 +933,9 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     questoes_hoje = sum(1 for t in tentativas
                         if t[2] and (_sem_tz(t[2]) + offset).date() == hoje_data)
     acertos = sum(1 for t in tentativas if t[1])
-    grifos_vencidos = (db.query(ItemRevisao)
-                       .filter(ItemRevisao.owner_id == dono,
-                               ItemRevisao.tipo == "grifo",
-                               ItemRevisao.concluido.isnot(True),
-                               ItemRevisao.vencimento <= agora).count())
+    # S-264: contagem da mesma lista filtrada do item (passo 2),
+    # total vencido do edital — não o teto de 10 exibido.
+    grifos_vencidos = len(grifos_todos)
     disciplinas = []
     for disciplina in sorted({_disciplina_edital(preset, o["disciplina"]) for o in outs.values()}):
         itens_d = [o for o in outs.values() if _disciplina_edital(preset, o["disciplina"]) == disciplina]

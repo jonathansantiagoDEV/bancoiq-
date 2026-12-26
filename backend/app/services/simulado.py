@@ -301,6 +301,18 @@ def montar(db: Session, dono: str, owner_acervo: str,
     respondidas = {qid for (qid,) in db.query(Attempt.question_id)
                    .filter(Attempt.owner_id == dono,
                            Attempt.is_correct.isnot(None)).distinct().all()}
+    # S-262: o dedupe pode ter descartado justamente a copia respondida
+    # (pessoal) e mantido outra (base oficial) — por question_id a
+    # mantida contava como nova. "Respondida" propaga pela chave do
+    # enunciado normalizado para todas as copias do pool.
+    if respondidas:
+        chave_por_id = {q.id: curadoria.norm(q.statement)
+                        for q in pool_filtrado}
+        chaves_respondidas = {chave_por_id[qid] for qid in respondidas
+                              if chave_por_id.get(qid)}
+        if chaves_respondidas:
+            respondidas |= {qid for qid, chave in chave_por_id.items()
+                            if chave in chaves_respondidas}
     por_disciplina: dict[str, list[Question]] = {d: [] for d in disciplinas}
     for q in pool:
         por_disciplina[_efetiva(q)].append(q)
@@ -382,7 +394,9 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
     }
     if revelar:
         out.update({"correct_option": _gabarito_respondivel(q) or q.correct_option,
-                    "acertou": bool(item.acertou),
+                    # S-263: invalida e None (nem acerto nem erro);
+                    # bool(None) a mostrava como erro na tela.
+                    "acertou": item.acertou,
                     "explanation": q.explanation or "", "legal_basis": q.legal_basis or ""})
     return out
 
@@ -434,6 +448,11 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
     por_assunto: dict[tuple[str, str], dict] = {}
     erros = []
     for item, q in itens:
+        # S-263: invalida (acertou=None) fora dos totais/erros/wrong/
+        # accuracy — nao e erro do aluno (entrega ja descontou o
+        # peso/total do bloco dela).
+        if item.acertou is None:
+            continue
         disciplina = _disciplina_efetiva(q)
         topico = curadoria.topico_canonico(q.subject, q.topic)
         for alvo in (por_disciplina.setdefault(
@@ -458,7 +477,8 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         "acertos_gerais": simulado.acertos_gerais, "total_gerais": simulado.total_gerais,
         "acertos_especificos": simulado.acertos_especificos,
         "total_especificos": simulado.total_especificos,
-        "em_branco": sum(1 for item, _ in itens if not item.resposta),
+        "em_branco": sum(1 for item, _ in itens
+                         if not item.resposta and item.acertou is not None),
         "tempo_usado_segundos": simulado.tempo_usado_segundos,
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "por_disciplina": fechar(list(por_disciplina.values())),
@@ -484,6 +504,8 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
         tempo_usado = duracao_efetiva(simulado)
     por_questao = tempo_usado // total  # tempo médio, p/ estatística não zerar
     acertos = {"gerais": 0, "especificos": 0}
+    invalidas = {"gerais": 0, "especificos": 0}
+    peso_invalidas = 0
     for item, q in itens:
         gab = _gabarito_respondivel(q)
         # S-187: invalida nao acerta nem erra (None, como S-183);
@@ -494,6 +516,13 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
         item.acertou = acertou
         if acertou:
             acertos[item.bloco] += 1
+        elif acertou is None:
+            # S-263: peso/total da invalida saem da nota maxima e do
+            # total do bloco (desconto abaixo, so nesta entrega —
+            # ja entregue retorna no topo e nao e reescrito).
+            if item.bloco in invalidas:
+                invalidas[item.bloco] += 1
+            peso_invalidas += item.peso or PESOS.get(item.bloco, 0)
         tentativa = Attempt(owner_id=simulado.owner_id, question_id=q.id,
                             selected_option=item.resposta, is_correct=acertou,
                             elapsed_seconds=por_questao,
@@ -504,6 +533,13 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
         revisao_svc.registrar_resultado(db, simulado.owner_id, q.id, acertou, agora)
     simulado.acertos_gerais = acertos["gerais"]
     simulado.acertos_especificos = acertos["especificos"]
+    if peso_invalidas:
+        simulado.total_gerais = max(
+            0, (simulado.total_gerais or 0) - invalidas["gerais"])
+        simulado.total_especificos = max(
+            0, (simulado.total_especificos or 0) - invalidas["especificos"])
+        simulado.nota_maxima = max(
+            0, (simulado.nota_maxima or 0) - peso_invalidas)
     simulado.nota = (acertos["gerais"] * PESOS["gerais"]
                      + acertos["especificos"] * PESOS["especificos"])
     simulado.status = "entregue"

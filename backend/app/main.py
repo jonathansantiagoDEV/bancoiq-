@@ -926,10 +926,25 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
     if data.foto is not None:
         foto = (data.foto or "").strip()
         if foto:
-            if not foto.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+            prefixos = {"data:image/jpeg;base64,": "image/jpeg",
+                        "data:image/png;base64,": "image/png",
+                        "data:image/webp;base64,": "image/webp"}
+            prefixo = next((p for p in prefixos if foto.startswith(p)), None)
+            if not prefixo:
                 raise HTTPException(400, "Foto inválida: envie uma imagem JPEG, PNG ou WebP.")
             if len(foto) > 400_000:  # ~300 KB de imagem já redimensionada
                 raise HTTPException(400, "Foto muito grande. Escolha uma imagem menor.")
+            # S-267: prefixo nao prova imagem; decodifica estrito e
+            # confere a assinatura contra o tipo declarado (lixo e
+            # formato trocado eram gravados e devolvidos no perfil).
+            import base64 as _b64
+            try:
+                dados_foto = _b64.b64decode(foto[len(prefixo):],
+                                            validate=True)
+            except Exception:
+                raise HTTPException(400, "Foto inválida: envie uma imagem JPEG, PNG ou WebP.")
+            if mapas_svc.detectar_tipo(dados_foto) != prefixos[prefixo]:
+                raise HTTPException(400, "Foto inválida: envie uma imagem JPEG, PNG ou WebP.")
         user.foto_perfil = foto
     if data.concurso is not None:
         import json as _json
@@ -3913,8 +3928,11 @@ def legal_spider_status(task_id: _IdPath,
                         db: Session = Depends(get_db)):
     """Estado honesto do pedido Spider (só quem pediu lê)."""
     import json as _json
-    from .agents import AgentTask, _garantir as _garantir_agentes
+    from .agents import AgentTask, _expirar, _garantir as _garantir_agentes
     _garantir_agentes(db)
+    # S-265: sem expirar, claim morto ficava "gerando" para sempre
+    # nesta tela (so as rotas /agents expiravam o lease).
+    _expirar(db)
     tarefa = db.get(AgentTask, task_id)
     if not tarefa or tarefa.sender != _SPIDER_GERADOR_SENDER:
         raise HTTPException(404, "Pedido não encontrado.")
