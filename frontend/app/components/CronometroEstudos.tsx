@@ -404,11 +404,6 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   const [barraRecolhida, setBarraRecolhida] = useState(false);
   const fecharBtnRef = useRef<HTMLButtonElement | null>(null);
   const mioloRef = useRef<HTMLDivElement | null>(null);
-  const [temMaisAbaixo, setTemMaisAbaixo] = useState(false);
-  const atualizarIndicadorRolagem = useCallback(() => {
-    const el = mioloRef.current;
-    setTemMaisAbaixo(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 8);
-  }, []);
   // Escape fecha (tela cheia primeiro, depois o painel) e o foco vai
   // para o botão fechar ao abrir: teclado nunca fica preso no oval.
   useEffect(() => {
@@ -427,15 +422,12 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
     if (!painel) return;
     const t = window.setTimeout(() => {
       fecharBtnRef.current?.focus({ preventScroll: true });
-      atualizarIndicadorRolagem();
     }, 60);
     return () => window.clearTimeout(t);
-  }, [painel, atualizarIndicadorRolagem]);
+  }, [painel]);
   useEffect(() => {
-    if (!painel) return;
-    const t = window.setTimeout(atualizarIndicadorRolagem, 40);
-    return () => window.clearTimeout(t);
-  }, [painel, vistaBola, config, atualizarIndicadorRolagem]);
+    if (painel) mioloRef.current?.scrollTo({ top: 0 });
+  }, [painel, vistaBola]);
   const [modalExterno, setModalExterno] = useState(false);
   // Modal de outra tela aberto (Minha conta/login, confirmações):
   // a bolinha recolhe e sai da frente — nunca flutua dentro do modal.
@@ -1274,7 +1266,8 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // (Antes width=diâmetro quadrado + animação global terminando em
   // border-radius:50% com fill both = oval gigante cortando abas e
   // botões dos cantos, mesmo com rounded-[28px] na classe.)
-  const larguraCartao = Math.max(272, Math.min(560, vw - deslocSidebar - 24));
+  const larguraCartao = Math.max(272, Math.min(640, vw - deslocSidebar - 24));
+  const reservaPainel = vw >= 1024 ? 24 : 68;
   const origemX = Math.min(larguraCartao, Math.max(0,
     posClamp.x + tam / 2 - (deslocSidebar + (vw - deslocSidebar - larguraCartao) / 2)));
   const origemY = posClamp.y + tam / 2 > vh / 2 ? "bottom" : "top";
@@ -1282,201 +1275,236 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
   // branco dentro dela: todo controle usa fundo sólido/translúcido
   // escuro (botões) ou claro com texto escuro (inputs/selects, via
   // globals) — nunca fundo claro com texto branco.
-  const campoSelect = "min-h-11 w-full min-w-0 rounded-full border border-white/40 bg-white px-3 py-2 text-sm font-bold text-slate-900 shadow-sm outline-none focus:ring-2 focus:ring-violet-300";
-  const rotuloCampo = "flex w-full flex-col items-stretch gap-1 text-left text-sm font-bold text-white";
+  const campoSelect = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[15px] font-semibold text-slate-900 shadow-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/15 dark:bg-slate-900 dark:text-white dark:focus:ring-violet-500/40";
+  const rotuloCampo = "flex w-full flex-col items-stretch gap-1.5 text-left text-[13px] font-bold text-slate-700 dark:text-slate-200";
   const interruptor = (rotulo: string, ligado: boolean, aoMudar: () => void) => (
     <button type="button" role="switch" aria-checked={ligado} aria-label={rotulo} onClick={aoMudar}
-      className="flex min-h-11 w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2 text-left text-[15px] font-semibold leading-snug text-white ring-1 ring-white/15 transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+      className="flex min-h-11 w-full items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-left text-sm font-semibold leading-snug text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-white/5 dark:text-slate-100 dark:ring-white/10 dark:hover:bg-white/10">
       <span className="min-w-0 flex-1 break-words">{rotulo}</span>
-      <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition ${ligado ? "bg-violet-400" : "bg-white/30"}`}>
+      <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition ${ligado ? "bg-violet-600" : "bg-slate-300 dark:bg-slate-600"}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${ligado ? "left-[22px]" : "left-0.5"}`}/>
       </span>
     </button>
   );
 
   const secaoAlertas = (
-    <div className="flex flex-col items-center gap-2.5 text-center">
-      <button onClick={testarAlerta}
-        className="flex min-h-11 items-center gap-1.5 rounded-full bg-amber-700 px-4 py-2 text-sm font-bold text-white hover:bg-amber-800">
-        <Volume2 size={14}/> Testar alerta agora
-      </button>
-      <div className="w-full">
+    <div className="flex flex-col gap-3 text-left">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">Alertas</h3>
+          
+        </div>
+        <button onClick={testarAlerta}
+          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-amber-700 px-4 py-2 text-sm font-bold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
+          <Volume2 size={16}/> Testar agora
+        </button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
         {interruptor("Som", prefs.som, () => mudarPrefs({ som: !prefs.som }))}
+        <label className={rotuloCampo}>
+          Avisar antes
+          <select aria-label="Avisar quantos minutos antes do fim do bloco" value={prefs.avisoMin}
+            onChange={e => mudarPrefs({ avisoMin: Number(e.target.value) })}
+            className={campoSelect}>
+            <option value={0}>Não avisar</option>
+            <option value={1}>1 min</option>
+            <option value={5}>5 min</option>
+            <option value={10}>10 min</option>
+          </select>
+        </label>
       </div>
-      <label className={rotuloCampo}>
-        Avisar antes
-        <select aria-label="Avisar quantos minutos antes do fim do bloco" value={prefs.avisoMin}
-          onChange={e => mudarPrefs({ avisoMin: Number(e.target.value) })}
-          className={campoSelect}>
-          <option value={0}>não</option>
-          <option value={1}>1 min</option>
-          <option value={5}>5 min</option>
-          <option value={10}>10 min</option>
-        </select>
-      </label>
-      <div className="w-full">
-        {interruptor("Notificação do navegador ao fim do bloco/pausa", notificacoes,
-          () => void alternarNotificacoes())}
-      </div>
-      <p className="text-[13px] leading-5 text-white/75">No simulado fica silencioso. A notificação só aparece com a permissão que você der ao navegador.</p>
+      {interruptor("Notificação ao fim do bloco/pausa", notificacoes,
+        () => void alternarNotificacoes())}
+      <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+        No simulado, fica silencioso. A notificação depende da permissão do navegador.
+      </p>
     </div>
   );
 
-  const campoPilula = "min-h-11 min-w-0 flex-1 rounded-full border border-white/40 bg-white px-3 py-2.5 text-center text-base font-semibold text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-violet-300";
-  const botaoPilula = "min-h-11 shrink-0 rounded-full bg-violet-600 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/25 hover:bg-violet-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+  const campoPilula = "min-h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-base font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/15 dark:bg-slate-900 dark:text-white dark:focus:ring-violet-500/40";
+  const botaoPilula = "min-h-11 shrink-0 rounded-xl bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500";
   const secaoEditar = !fim ? (
-    <div className="flex w-full flex-col items-center gap-2">
-      <div className="flex w-full gap-1.5">
-        <input value={editFalta} onChange={e => setEditFalta(e.target.value)}
-          inputMode="numeric" placeholder="Falta: mm:ss"
-          aria-label="Editar quanto falta neste bloco, em minutos e segundos" className={campoPilula}/>
-        <button onClick={() => aplicarFaltaBloco(parseTempo(editFalta))} className={botaoPilula}>Aplicar</button>
+    <div className="flex w-full flex-col gap-3 text-left">
+      <div>
+        <h3 className="text-base font-bold text-slate-900 dark:text-white">Editar tempo</h3>
+        
       </div>
-      <button onClick={() => aplicarFaltaBloco(10 * 1000)}
-        className="min-h-11 w-full rounded-full border border-amber-300/70 bg-amber-500/25 py-2 text-sm font-bold text-white hover:bg-amber-500/40">
-        Adiantar p/ faltar 0:10
-      </button>
-      <div className="flex w-full gap-1.5">
-        <input value={editEstudado} onChange={e => setEditEstudado(e.target.value)}
-          inputMode="numeric" placeholder="Já estudado: min"
-          aria-label="Editar total já estudado, em minutos ou horas e minutos" className={campoPilula}/>
-        <button onClick={aplicarEstudado} className={botaoPilula}>Aplicar</button>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+          <label className={rotuloCampo}>
+            Falta neste bloco
+            <span className="flex gap-2">
+              <input value={editFalta} onChange={e => setEditFalta(e.target.value)}
+                inputMode="numeric" placeholder="mm:ss"
+                aria-label="Editar quanto falta neste bloco, em minutos e segundos" className={campoPilula}/>
+              <button onClick={() => aplicarFaltaBloco(parseTempo(editFalta))} className={botaoPilula}>Aplicar</button>
+            </span>
+          </label>
+          <button onClick={() => aplicarFaltaBloco(10 * 1000)}
+            className="mt-2 min-h-11 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-100">
+            Adiantar p/ faltar 0:10
+          </button>
+        </div>
+        <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+          <label className={rotuloCampo}>
+            Já estudado
+            <span className="flex gap-2">
+              <input value={editEstudado} onChange={e => setEditEstudado(e.target.value)}
+                inputMode="numeric" placeholder="min ou h:mm"
+                aria-label="Editar total já estudado, em minutos ou horas e minutos" className={campoPilula}/>
+              <button onClick={aplicarEstudado} className={botaoPilula}>Aplicar</button>
+            </span>
+          </label>
+          <p className="mt-1.5 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+            Ex.: 95 ou 1:35.
+          </p>
+        </div>
       </div>
-      {erroEdicao && <p role="alert" className="rounded-full bg-red-600/85 px-3 py-1.5 text-center text-[13px] font-semibold text-white">{erroEdicao}</p>}
+      {erroEdicao && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-400/30">{erroEdicao}</p>}
     </div>
   ) : null;
 
   const numeroAjuste = (rotulo: string, valor: number, campo: keyof ConfigTimer,
     min: number, max: number) => (
-    <label className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-white/10 px-3 py-1.5 text-left text-sm font-semibold leading-snug text-white ring-1 ring-white/15">
+    <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-1.5 text-left text-sm font-semibold leading-snug text-slate-800 ring-1 ring-slate-200 dark:bg-white/5 dark:text-slate-100 dark:ring-white/10">
       <span className="min-w-0 flex-1 break-words">{rotulo}</span>
       <input type="number" min={min} max={max} value={valor} aria-label={rotulo}
         onChange={e => mudarConfig({ [campo]: Number(e.target.value) } as Partial<ConfigTimer>)}
-        className="min-h-11 w-20 shrink-0 rounded-full border border-white/40 bg-white px-2 py-1 text-center text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-violet-300"/>
+        className="min-h-11 w-20 shrink-0 rounded-xl border border-slate-300 bg-white px-2 py-1 text-center text-sm font-bold text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/15 dark:bg-slate-900 dark:text-white"/>
     </label>
   );
+  const grupoAjustes = (titulo: string, filhos: React.ReactNode) => (
+    <section className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+      <h4 className="mb-2.5 text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{titulo}</h4>
+      <div className="flex flex-col gap-2.5">{filhos}</div>
+    </section>
+  );
   const secaoAjustes = (
-    <div className="flex w-full flex-col gap-2.5 text-left">
-      <label className={rotuloCampo}>
-        Disciplina
-        <select aria-label={`Disciplina para estudar: ${disciplinaTimer}`} title={disciplinaTimer} value={disciplinaTimer}
-          onChange={e => escolherDisciplina(e.target.value)}
-          className={campoSelect}>
-          {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
-            .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
-        </select>
-      </label>
-      <div className="rounded-2xl bg-white/10 p-3 ring-1 ring-white/15">
-        <div className="text-sm font-bold text-white">Cor do cronômetro</div>
-        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Paleta de cores do cronômetro">
-          {PALETA_CRONOMETRO.map(c => (
-            <button key={c.id} type="button" aria-label={`Cor ${c.nome}`}
-              aria-pressed={config.cor === c.id} title={c.nome}
-              onClick={() => mudarConfig({ cor: c.id })}
-              className={`grid h-11 w-11 place-items-center rounded-full text-white ring-2 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-white ${config.cor === c.id ? "ring-white" : "ring-white/30"}`}
-              style={{ background: `linear-gradient(145deg, ${c.cor}, color-mix(in srgb, ${c.cor} 55%, #000))` }}>
-              {config.cor === c.id ? <CheckCircle2 size={18}/> : null}
-            </button>))}
-          <label className="relative grid h-11 w-11 cursor-pointer place-items-center overflow-hidden rounded-full ring-2 ring-white/30 transition hover:scale-105 focus-within:ring-white"
-            title="Cor personalizada" aria-label="Escolher cor personalizada do cronômetro"
-            style={{ background: "conic-gradient(#ef4444,#f59e0b,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)" }}>
-            <Pencil size={16} className="text-white drop-shadow"/>
-            <input type="color" aria-label="Cor personalizada do cronômetro"
-              value={corEscolhida}
-              onChange={e => mudarConfig({ cor: e.target.value })}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/>
+    <div className="flex w-full flex-col gap-3 text-left">
+      <div>
+        <h3 className="text-base font-bold text-slate-900 dark:text-white">Ajustes</h3>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Salvos na conta e neste aparelho.</p>
+      </div>
+      {grupoAjustes("Sessão", <>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <label className={rotuloCampo}>
+            Disciplina
+            <select aria-label={`Disciplina para estudar: ${disciplinaTimer}`} title={disciplinaTimer} value={disciplinaTimer}
+              onChange={e => escolherDisciplina(e.target.value)}
+              className={campoSelect}>
+              {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
+                .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
+            </select>
+          </label>
+          <label className={rotuloCampo}>
+            Modo do timer
+            <select aria-label="Modo do cronômetro" value={config.modo}
+              onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
+              className={campoSelect}>
+              <option value="cronograma">Cronograma 3h (50+10)</option>
+              <option value="progressiva">Contagem progressiva</option>
+              <option value="regressiva">Contagem regressiva</option>
+              <option value="pomodoro">Pomodoro</option>
+              <option value="revisao">Tempo de revisão</option>
+            </select>
           </label>
         </div>
-        <p className="mt-2 text-[13px] leading-5 text-white/75">
-          Vale para a bolinha e o painel. Fica salva na sua conta e neste aparelho.
-        </p>
-      </div>
-      <label className={rotuloCampo}>
-        Modo do timer
-        <select aria-label="Modo do cronômetro" value={config.modo}
-          onChange={e => mudarConfig({ modo: e.target.value as ConfigTimer["modo"] })}
-          className={campoSelect}>
-          <option value="cronograma">Cronograma 3h (50+10)</option>
-          <option value="progressiva">Contagem progressiva</option>
-          <option value="regressiva">Contagem regressiva</option>
-          <option value="pomodoro">Pomodoro</option>
-          <option value="revisao">Tempo de revisão</option>
-        </select>
-      </label>
-      {config.modo === "pomodoro" && <>
-        {numeroAjuste("Foco (min)", config.focoMin, "focoMin", 1, 240)}
-        {numeroAjuste("Pausa curta (min)", config.pausaMin, "pausaMin", 1, 60)}
-        {numeroAjuste("Pausa longa (min)", config.pausaLongaMin, "pausaLongaMin", 1, 120)}
-        {numeroAjuste("Ciclos", config.ciclos, "ciclos", 1, 12)}
-      </>}
-      {config.modo === "regressiva" &&
-        numeroAjuste("Regressiva (min)", config.regressivaMin, "regressivaMin", 1, 600)}
-      {config.modo === "revisao" &&
-        numeroAjuste("Revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
-      {config.modo !== "pomodoro" && config.modo !== "revisao" &&
-        numeroAjuste("Tempo de revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
-      <div className="grid grid-cols-1 gap-1.5">
-        {interruptor("Cronômetro dinâmico (questões/cartões de revisão)", config.dinamico,
-          () => mudarConfig({ dinamico: !config.dinamico }))}
-        {interruptor("Voz avisa faltando 5 min", config.vozAviso,
-          () => mudarConfig({ vozAviso: !config.vozAviso }))}
-        {interruptor("Som ao completar", config.somCompletar,
-          () => mudarConfig({ somCompletar: !config.somCompletar }))}
-        {interruptor("Recolher barra automaticamente", config.recolherBarraAuto,
-          () => mudarConfig({ recolherBarraAuto: !config.recolherBarraAuto }))}
-        {interruptor("Tempo no título da guia", config.tituloGuia,
-          () => mudarConfig({ tituloGuia: !config.tituloGuia }))}
-        {interruptor("Mostrar onde parei ao iniciar", config.mostrarOndeParei,
-          () => mudarConfig({ mostrarOndeParei: !config.mostrarOndeParei }))}
-      </div>
-      <label className={rotuloCampo}>
-        Som enquanto estuda
-        <select aria-label="Som ambiente enquanto estuda" value={config.somAmbiente}
-          onChange={e => { desbloquearSom();
-            mudarConfig({ somAmbiente: e.target.value as SomAmbiente }); }}
-          className={campoSelect}>
-          <option value="nenhum">Nenhum</option>
-          <option value="chuva">Chuva</option>
-          <option value="ondas">Ondas do mar</option>
-          <option value="ventilador">Ventilador</option>
-          <option value="branco">Ruído branco</option>
-          <option value="marrom">Ruído marrom</option>
-        </select>
-      </label>
-      {config.somAmbiente !== "nenhum" && (
-        <label className="flex min-h-11 items-center gap-2 rounded-2xl bg-white/10 px-3 py-2 text-sm font-semibold text-white ring-1 ring-white/15">
-          Volume
-          <input type="range" min={0} max={100} value={config.volumeAmbiente}
-            aria-label="Volume do som ambiente"
-            onChange={e => mudarConfig({ volumeAmbiente: Number(e.target.value) })}
-            className="flex-1 accent-violet-600"/>
-          <span className="w-9 text-right font-semibold">{config.volumeAmbiente}%</span>
-        </label>)}
-      <div className="rounded-2xl bg-white/10 p-2.5 ring-1 ring-white/15">
-        {interruptor("Modo foco", config.focoAtivo,
-          () => mudarConfig({ focoAtivo: !config.focoAtivo }))}
-        <textarea value={config.focoSites.join("\n")} rows={2}
-          aria-label="Sites para evitar durante o foco, um por linha"
-          placeholder={"Sites para evitar, um por linha\nex.: youtube.com"}
-          onChange={e => mudarConfig({ focoSites: e.target.value.split("\n")
-            .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
-          className="mt-2 min-h-11 w-full rounded-xl border border-white/40 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-violet-300"/>
-        <p className="mt-1.5 text-[13px] leading-5 text-white/75">
-          Sem extensão no navegador, o Editalize não bloqueia outros sites.
-          O modo foco registra as saídas da aba e avisa na volta
-          {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
-        </p>
-      </div>
+        {config.modo === "pomodoro" && <div className="grid gap-2 sm:grid-cols-2">
+          {numeroAjuste("Foco (min)", config.focoMin, "focoMin", 1, 240)}
+          {numeroAjuste("Pausa curta (min)", config.pausaMin, "pausaMin", 1, 60)}
+          {numeroAjuste("Pausa longa (min)", config.pausaLongaMin, "pausaLongaMin", 1, 120)}
+          {numeroAjuste("Ciclos", config.ciclos, "ciclos", 1, 12)}
+        </div>}
+        {config.modo === "regressiva" &&
+          numeroAjuste("Regressiva (min)", config.regressivaMin, "regressivaMin", 1, 600)}
+        {config.modo === "revisao" &&
+          numeroAjuste("Revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
+        {config.modo !== "pomodoro" && config.modo !== "revisao" &&
+          numeroAjuste("Tempo de revisão (min)", config.revisaoMin, "revisaoMin", 1, 240)}
+      </>)}
+      {grupoAjustes("Aparência", <>
+        <div>
+          <div className="text-sm font-bold text-slate-800 dark:text-slate-100">Cor do cronômetro</div>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Paleta de cores do cronômetro">
+            {PALETA_CRONOMETRO.map(c => (
+              <button key={c.id} type="button" aria-label={`Cor ${c.nome}`}
+                aria-pressed={config.cor === c.id} title={c.nome}
+                onClick={() => mudarConfig({ cor: c.id })}
+                className={`grid h-11 w-11 place-items-center rounded-full text-white ring-2 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-violet-500 ${config.cor === c.id ? "ring-violet-600 dark:ring-white" : "ring-slate-300 dark:ring-white/30"}`}
+                style={{ background: `linear-gradient(145deg, ${c.cor}, color-mix(in srgb, ${c.cor} 55%, #000))` }}>
+                {config.cor === c.id ? <CheckCircle2 size={18}/> : null}
+              </button>))}
+            <label className="relative grid h-11 w-11 cursor-pointer place-items-center overflow-hidden rounded-full ring-2 ring-slate-300 transition hover:scale-105 focus-within:ring-violet-500 dark:ring-white/30"
+              title="Cor personalizada" aria-label="Escolher cor personalizada do cronômetro"
+              style={{ background: "conic-gradient(#ef4444,#f59e0b,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)" }}>
+              <Pencil size={16} className="text-white drop-shadow"/>
+              <input type="color" aria-label="Cor personalizada do cronômetro"
+                value={corEscolhida}
+                onChange={e => mudarConfig({ cor: e.target.value })}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/>
+            </label>
+          </div>
+        </div>
+      </>)}
+      {grupoAjustes("Avisos e foco", <>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {interruptor("Cronômetro dinâmico", config.dinamico,
+            () => mudarConfig({ dinamico: !config.dinamico }))}
+          {interruptor("Voz faltando 5 min", config.vozAviso,
+            () => mudarConfig({ vozAviso: !config.vozAviso }))}
+          {interruptor("Som ao completar", config.somCompletar,
+            () => mudarConfig({ somCompletar: !config.somCompletar }))}
+          {interruptor("Recolher barra automaticamente", config.recolherBarraAuto,
+            () => mudarConfig({ recolherBarraAuto: !config.recolherBarraAuto }))}
+          {interruptor("Tempo no título da guia", config.tituloGuia,
+            () => mudarConfig({ tituloGuia: !config.tituloGuia }))}
+          {interruptor("Mostrar onde parei", config.mostrarOndeParei,
+            () => mudarConfig({ mostrarOndeParei: !config.mostrarOndeParei }))}
+        </div>
+        <label className={rotuloCampo}>
+          Som enquanto estuda
+          <select aria-label="Som ambiente enquanto estuda" value={config.somAmbiente}
+            onChange={e => { desbloquearSom();
+              mudarConfig({ somAmbiente: e.target.value as SomAmbiente }); }}
+            className={campoSelect}>
+            <option value="nenhum">Nenhum</option>
+            <option value="chuva">Chuva</option>
+            <option value="ondas">Ondas do mar</option>
+            <option value="ventilador">Ventilador</option>
+            <option value="branco">Ruído branco</option>
+            <option value="marrom">Ruído marrom</option>
+          </select>
+        </label>
+        {config.somAmbiente !== "nenhum" && (
+          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-white/10">
+            Volume
+            <input type="range" min={0} max={100} value={config.volumeAmbiente}
+              aria-label="Volume do som ambiente"
+              onChange={e => mudarConfig({ volumeAmbiente: Number(e.target.value) })}
+              className="min-h-11 flex-1 accent-violet-600"/>
+            <span className="w-9 text-right font-semibold">{config.volumeAmbiente}%</span>
+          </label>)}
+        <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-white/10">
+          {interruptor("Modo foco", config.focoAtivo,
+            () => mudarConfig({ focoAtivo: !config.focoAtivo }))}
+          <textarea value={config.focoSites.join("\n")} rows={2}
+            aria-label="Sites para evitar durante o foco, um por linha"
+            placeholder={"Sites para evitar, um por linha\nex.: youtube.com"}
+            onChange={e => mudarConfig({ focoSites: e.target.value.split("\n")
+              .map(v => v.trim()).filter(Boolean).slice(0, 30) })}
+            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200 dark:border-white/15 dark:bg-slate-950 dark:text-white"/>
+          <p className="mt-1.5 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+            Sem extensão, não bloqueia outros sites. Registra saídas da aba
+            {saidasFoco > 0 ? ` (${saidasFoco} nesta sessão)` : ""}.
+          </p>
+        </div>
+      </>)}
       <button onClick={() => iniciar(config)}
-        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-[15px] font-bold text-white hover:bg-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
         <Play size={16}/> Iniciar com estes ajustes
       </button>
-      <p className="pb-1 text-center text-[12px] leading-5 text-white/70">
-        Ajustes ficam salvos na sua conta e neste aparelho.
-      </p>
     </div>
   );
-
 
   return <>
     {/* Estilos locais do cronômetro. Causa do painel oval ao vivo: os
@@ -1499,17 +1527,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         from { transform: scale(1); opacity: 1; }
         to { transform: scale(.18); opacity: .35; }
       }
-      .cronometro-cartao { border-radius: 28px !important; }
-      .cronometro-cartao .bola-conteudo select,
-      .cronometro-cartao .bola-conteudo input,
-      .cronometro-cartao .bola-conteudo textarea {
-        color: #0f172a !important; -webkit-text-fill-color: #0f172a !important;
-        background-color: #ffffff !important; opacity: 1 !important;
-        color-scheme: light;
-      }
-      .cronometro-cartao .bola-conteudo select option {
-        color: #0f172a; background-color: #ffffff;
-      }
+      .cronometro-cartao { border-radius: 24px !important; }
       .cronometro-barra-select { color-scheme: light; }
       html.dark .cronometro-barra-select {
         color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
@@ -1525,11 +1543,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       }
       .cronometro-miolo-rolagem {
         scrollbar-width: thin;
-        scrollbar-color: rgba(255,255,255,.5) transparent;
+        scrollbar-color: rgba(100,116,139,.55) transparent;
       }
       .cronometro-miolo-rolagem::-webkit-scrollbar { width: 6px; }
       .cronometro-miolo-rolagem::-webkit-scrollbar-thumb {
-        background: rgba(255,255,255,.5); border-radius: 999px;
+        background: rgba(100,116,139,.55); border-radius: 999px;
       }
       .cronometro-miolo-rolagem::-webkit-scrollbar-track { background: transparent; }
       .cronometro-cartao .bg-violet-600, .barra-rodape .bg-violet-600 {
@@ -1623,161 +1641,164 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
       </div>
     )}
 
-    {/* painel ao clicar: cartão arredondado proporcional (máx.
-        560px, altura pelo conteúdo com teto), centrado na área de
-        conteúdo acima do rodapé. Três faixas em fluxo — cabeçalho
-        fixo (botões fechar/recolocar/recolher sempre visíveis e
-        clicáveis, sem cobrir o conteúdo), miolo rolável com barra
-        discreta + indicador "role para ver mais" e abas fixas no
-        rodapé do cartão, sempre dentro e visíveis. Escape fecha. */}
+    {/* Painel do cronômetro (ciclo 32): cabeçalho compacto, abas
+        logo abaixo dele e conteúdo isolado por aba. Nada fica
+        sobreposto ao miolo; só Ajustes, que é longo, rola por
+        dentro. A bolinha livre e sua lógica não mudam. */}
     {painel && <>
       <div aria-hidden onClick={fecharPainel}
         className="fixed inset-0 z-[60] bg-slate-950/45 backdrop-blur-[2px]"/>
       <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center"
-        style={{ padding: `12px 12px ${reservaInferior}px ${deslocSidebar + 12}px` }}>
+        style={{ padding: `12px 12px ${reservaPainel}px ${deslocSidebar + 12}px` }}>
       <div role="dialog" aria-modal="true" aria-label="Cronômetro de estudos" data-cronometro-painel
-        className="cronometro-cartao bola-calor pointer-events-auto flex max-h-full w-full flex-col overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.55)] ring-1 ring-white/40"
-        style={{ width: larguraCartao, maxWidth: "100%", borderRadius: 28, ["--cron-cor" as string]: corEscolhida,
-          background: fundoBolaGigante,
-          boxShadow: calor.chamas ? calor.brilho : `0 24px 60px color-mix(in srgb, ${corEscolhida} 45%, transparent)`,
+        className="cronometro-cartao pointer-events-auto flex max-h-full w-full flex-col overflow-hidden bg-white text-slate-900 shadow-[0_24px_60px_rgba(2,6,23,0.35)] ring-1 ring-slate-200 dark:bg-slate-950 dark:text-white dark:ring-white/15"
+        style={{ width: larguraCartao, maxWidth: "100%", borderRadius: 24, ["--cron-cor" as string]: corEscolhida,
+          boxShadow: calor.chamas ? calor.brilho : undefined,
           animation: fechandoPainel
             ? "cronometroCartaoRecolhe .2s ease-in both"
             : "cronometroCartaoCresce .38s cubic-bezier(.22,1.15,.36,1) both",
           transformOrigin: `${origemX}px ${origemY}` }}>
-        <div className="bola-conteudo flex min-h-0 w-full flex-1 flex-col px-5 pb-4 pt-3 sm:px-7">
-          {/* barra de ações em fluxo: nada absoluto sobre o conteúdo */}
-          <div className="relative z-10 flex w-full shrink-0 items-center justify-between gap-2">
+        <header className="shrink-0 px-4 pb-3 pt-2 text-white sm:px-5 sm:pb-4 sm:pt-3"
+          style={{ background: fundoBolaGigante }}>
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">
+              Cronômetro
+            </span>
             <button aria-label="Recolocar bolinha no canto seguro" title="Recolocar bolinha no canto"
               onClick={() => { fecharPainel(); recolocarNoDock(); }}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/40 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={17}/></button>
-            <span className="min-w-0 flex-1 truncate text-center text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">
-              Cronômetro</span>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Crosshair size={17}/></button>
             <button aria-label="Recolher bolinha do cronômetro" title="Recolher bolinha"
               onClick={() => { fecharPainel(); alternarRecolhida(true); }}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/40 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Minimize2 size={17}/></button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Minimize2 size={17}/></button>
             <button ref={fecharBtnRef} aria-label="Fechar painel" title="Fechar (Esc)" onClick={fecharPainel}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20 text-white ring-1 ring-white/50 transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={19}/></button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white ring-1 ring-white/40 transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X size={19}/></button>
           </div>
-          {/* cabeçalho fixo */}
-          <div className="w-full shrink-0 px-2 pt-1 text-center">
-            <div className="mx-auto mt-0.5 max-w-full text-balance break-words font-bold leading-snug text-white" style={{ fontSize: Math.max(15, Math.min(22, larguraCartao * 0.044)) }}>
-              {fim ? "Sessão concluída" : fase ? fase.rotulo : `Sessão de ${fmtHoras(metaAtual)} de estudo`}
+          <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-3 sm:mt-2 sm:grid-cols-[minmax(0,1fr)_240px]">
+            <div className="min-w-0">
+              <div className="max-w-[148px] truncate text-sm font-bold text-white/85 sm:max-w-none">
+                {fim ? "Sessão concluída" : fase ? fase.rotulo : `Sessão de ${fmtHoras(metaAtual)} de estudo`}
+              </div>
+              <div className="font-mono text-[42px] font-bold leading-none tabular-nums text-white sm:text-5xl"
+                style={corAlerta ? { color: corAlerta } : undefined}>
+                {fim ? fmtHoras(metaAtual) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : fmtHoras(metaAtual)}
+              </div>
             </div>
-            <div className="mt-0.5 font-mono font-bold leading-none text-white"
-              style={{ fontSize: Math.max(36, Math.min(64, larguraCartao * 0.12)), ...(corAlerta ? { color: corAlerta } : {}) }}>
-              {fim ? fmtHoras(metaAtual) : fase ? (estado?.modo === "progressiva" ? fmtRelogio(estudado) : fmtRelogio(restante)) : fmtHoras(metaAtual)}
-            </div>
-            <select aria-label="Matéria da sessão" title={disciplinaTimer} value={disciplinaTimer}
-              onChange={e => escolherDisciplina(e.target.value)}
-              className="cronometro-barra-select mx-auto mt-1.5 block min-h-11 w-[min(320px,92%)] max-w-full truncate rounded-full border border-white/25 bg-white/15 px-4 text-center text-base font-bold text-white outline-none hover:bg-white/25 focus:border-violet-300">
-              {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
-                .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
-            </select>
+            <label className="flex min-w-0 flex-col gap-1 text-left text-[12px] font-bold uppercase tracking-wide text-white/75">
+              Matéria
+              <select aria-label="Matéria da sessão" title={disciplinaTimer} value={disciplinaTimer}
+                onChange={e => escolherDisciplina(e.target.value)}
+                className="cronometro-barra-select min-h-11 w-full min-w-0 truncate rounded-xl border border-white/30 bg-white/15 px-3 text-[15px] font-bold normal-case tracking-normal text-white outline-none hover:bg-white/25 focus:border-white focus:ring-2 focus:ring-white/60">
+                {[disciplinaTimer, ...disciplinas.filter(d => d !== disciplinaTimer)]
+                  .map(d => <option key={d} value={d}>{rotuloDisciplinaCurto(d)}</option>)}
+              </select>
+            </label>
           </div>
+        </header>
 
-          <div className="relative mt-1.5 flex min-h-0 w-full flex-1 flex-col border-t border-white/15"
-            style={{ paddingBottom: temMaisAbaixo ? 26 : 0, transition: "padding-bottom .2s" }}>
-          {/* miolo rolável: fases, progresso e a seção da aba ativa.
-              Ajustes/Editar rolam aqui dentro, toggles inteiros. */}
-          <div ref={mioloRef} onScroll={atualizarIndicadorRolagem}
-              className="cronometro-miolo-rolagem min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-12 pt-2 text-center">
-            <div className="font-semibold text-white/80" style={{ fontSize: Math.max(13, Math.min(17, larguraCartao * 0.034)) }}>
-              {semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ")
-                : `Feito ${fmtHoras(estudado)} · falta ${fmtHoras(faltando)}`}
-            </div>
-            {vistaBola === "principal" && <>
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5" aria-label="Fases da sessão">
-              {fasesAtuais.map((f, i) => (
-                <span key={i} className={`rounded-full px-2.5 py-1 font-bold ${
-                  estado && !fim && i === estado.faseIdx ? "bg-violet-500 text-white ring-1 ring-white/40"
-                  : estado && (fim || i < estado.faseIdx) ? "bg-emerald-500/85 text-white"
-                  : "bg-white/15 text-white/85"}`}
-                  style={{ fontSize: Math.max(12, Math.min(15, larguraCartao * 0.03)) }}>
-                  {f.minutos}{f.tipo === "pausa" ? " pausa" : ""}
-                </span>))}
-            </div>
-            <div className="mx-auto mt-2.5 h-3 w-[92%] overflow-hidden rounded-full bg-white/20" aria-hidden>
-              <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
-                style={{ width: `${Math.round(fracaoMeta * 100)}%`,
-                  backgroundColor: corAlerta || corEscolhida }}/>
-            </div>
-            </>}
-            {aviso && <p role="status" className="mt-2 w-full rounded-2xl bg-amber-400/25 px-3 py-2 text-sm font-semibold leading-5 text-white ring-1 ring-amber-300/40">{aviso}</p>}
+        <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-slate-900">
+          <div className="grid w-full grid-cols-4 rounded-xl bg-slate-200/70 p-1 dark:bg-white/10"
+            role="tablist" aria-label="Seções do cronômetro">
+            {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"], ["ajustes", "Ajustes"]] as const).map(([v, rotulo]) => (
+              <button key={v} id={`cronometro-aba-${v}`} role="tab"
+                aria-selected={vistaBola === v} aria-controls={`cronometro-painel-${v}`}
+                onClick={() => setVistaBola(v)}
+                className={`min-h-11 whitespace-nowrap rounded-lg px-1 py-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${vistaBola === v ? "bg-white text-violet-800 shadow-sm dark:bg-violet-700 dark:text-white" : "text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"}`}>
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
 
-            {vistaBola === "principal" && <>
+        <div ref={mioloRef} id={`cronometro-painel-${vistaBola}`} role="tabpanel"
+          aria-labelledby={`cronometro-aba-${vistaBola}`}
+          className="cronometro-miolo-rolagem min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-4">
+          {aviso && <p role="status" className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-5 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/30">{aviso}</p>}
+
+          {vistaBola === "principal" && (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-2 text-left">
+                <div className="rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+                  <div className="text-[12px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Feito</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white">{semSessao && !fim ? "—" : fmtHoras(estudado)}</div>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
+                  <div className="text-[12px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Falta</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white">{semSessao && !fim ? fmtHoras(metaAtual) : fmtHoras(faltando)}</div>
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>{semSessao && !fim ? fasesAtuais.map(f => f.minutos).join(" + ") : "Progresso da sessão"}</span>
+                  <span>{Math.round(fracaoMeta * 100)}%</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/15" aria-hidden>
+                  <div className={`h-full rounded-full ${cor.fundo} transition-all duration-500`}
+                    style={{ width: `${Math.round(fracaoMeta * 100)}%`,
+                      backgroundColor: corAlerta || corEscolhida }}/>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Fases da sessão">
+                  {fasesAtuais.map((f, i) => (
+                    <span key={i} className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${
+                      estado && !fim && i === estado.faseIdx ? "bg-violet-700 text-white"
+                      : estado && (fim || i < estado.faseIdx) ? "bg-emerald-600 text-white"
+                      : "bg-slate-100 text-slate-600 ring-1 ring-slate-200 dark:bg-white/10 dark:text-slate-200 dark:ring-white/10"}`}>
+                      {f.minutos}{f.tipo === "pausa" ? " pausa" : ""}
+                    </span>))}
+                </div>
+              </div>
+
               {semSessao && !fim && (
                 <button onClick={() => iniciar()}
-                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
-                  <Play size={20}/> Iniciar sessão
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-base font-bold text-white hover:bg-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+                  <Play size={18}/> Iniciar sessão
                 </button>
               )}
               {!semSessao && !fim && estado && (
-                <div className="mt-3 flex w-full justify-center gap-1.5">
-                  <span className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-white/15 px-3 py-2.5 text-sm font-bold text-white ring-1 ring-white/20">
-                    {estado.rodando ? "Contando" : "Pausado"}</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {estado.rodando
+                    ? <button onClick={() => { creditarEstudo(estado, Date.now()); salvar(pausar(estado, Date.now())); }}
+                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-base font-bold text-white hover:bg-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+                        <Pause size={17}/> Pausar</button>
+                    : <button onClick={() => salvar(retomar(estado, Date.now()))}
+                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-base font-bold text-white hover:bg-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+                        <Play size={17}/> Retomar</button>}
                   {fase?.tipo === "pausa"
                     ? <button onClick={() => salvar(pularPausa(estado, Date.now()))}
-                        className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 py-2.5 text-base font-bold text-white hover:bg-emerald-500">
+                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-base font-bold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                         <SkipForward size={17}/> Pular pausa</button>
                     : <button onClick={encerrar}
-                        className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-red-300/60 bg-red-500/25 py-2.5 text-base font-bold text-white hover:bg-red-500/40">
+                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-base font-bold text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200">
                         <Square size={17}/> Encerrar</button>}
                 </div>
               )}
               {fim && (
                 <button onClick={() => iniciar()}
-                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-emerald-500">
-                  <Play size={20}/> Nova sessão
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-base font-bold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                  <Play size={18}/> Nova sessão
                 </button>
               )}
-            </>}
-            {vistaBola === "editar" && <div className="mt-3 w-full">{secaoEditar}</div>}
-            {vistaBola === "alertas" && <div className="mt-3 w-full">{secaoAlertas}</div>}
-            {vistaBola === "ajustes" && <div className="mt-3 w-full">{secaoAjustes}</div>}
 
-            {!semSessao && !fim && estado && (
-              estado.rodando
-                ? <button onClick={() => { creditarEstudo(estado, Date.now()); salvar(pausar(estado, Date.now())); }}
-                    className="mx-auto mt-3 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-6 py-2.5 text-base font-bold text-white hover:bg-white/25">
-                    <Pause size={17}/> Pausar</button>
-                : <button onClick={() => salvar(retomar(estado, Date.now()))}
-                    className="mx-auto mt-3 flex min-h-11 w-fit shrink-0 items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
-                    <Play size={17}/> Retomar</button>)}
-            <div className="mx-auto mt-2.5 flex w-fit max-w-full flex-wrap items-center justify-center gap-2">
-            <button onClick={() => { fecharPainel(); setTelaCheia(true); }}
-              className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-5 py-2 text-sm font-bold text-white hover:bg-white/25">
-              <Maximize2 size={16}/> Tela cheia
-            </button>
-            <button onClick={() => void abrirJanelaFlutuante()}
-              aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
-              className={`flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold text-white ring-1 ring-white/25 ${pipAberto ? "bg-violet-600 hover:bg-violet-500" : "border border-white/35 bg-white/15 hover:bg-white/25"}`}>
-              <PictureInPicture2 size={16}/> {pipAberto ? "Fechar janela flutuante" : "Janela flutuante"}
-            </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => { fecharPainel(); setTelaCheia(true); }}
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/15 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-white/10">
+                  <Maximize2 size={16}/> Tela cheia
+                </button>
+                <button onClick={() => void abrirJanelaFlutuante()}
+                  aria-label={pipAberto ? "Fechar janela flutuante do cronômetro" : "Abrir cronômetro em janela flutuante fora da página"}
+                  className={`flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-[13px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:px-4 sm:text-sm ${pipAberto ? "bg-violet-700 text-white hover:bg-violet-600" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-white/10"}`}>
+                  <PictureInPicture2 size={16}/> {pipAberto ? "Fechar janela" : "Janela flutuante"}
+                </button>
+              </div>
+              {!pipSuportado && (
+                <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+                  Neste aparelho, o acompanhamento é pelo título da guia, som/voz e notificação.
+                </p>
+              )}
             </div>
-            <p className="mx-auto mt-1.5 max-w-sm text-center text-[12px] leading-5 text-white/70">
-              {pipSuportado
-                ? "No computador, a janela flutuante acompanha você em outras abas e programas, inclusive nas pausas."
-                : "Neste aparelho o navegador não deixa flutuar sobre outros apps: o acompanhamento é pelo título da guia, som/voz e notificação."}
-            </p>
-          </div>
-
-            {temMaisAbaixo && (
-              <span aria-hidden className="pointer-events-none absolute bottom-0.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-white ring-1 ring-white/30">
-                Role para ver mais <ChevronDown size={14}/>
-              </span>)}
-          </div>
-
-          {/* abas fixas: sempre dentro do cartão e visíveis */}
-          <div className="mt-2 grid w-full shrink-0 grid-cols-4 rounded-full bg-white/15 p-1 ring-1 ring-white/20" role="tablist" aria-label="Seções do cronômetro">
-            {([["principal", "Tempo"], ["editar", "Editar"], ["alertas", "Alertas"], ["ajustes", "Ajustes"]] as const).map(([v, rotulo]) => (
-              <button key={v} role="tab" aria-selected={vistaBola === v}
-                onClick={() => setVistaBola(v)}
-                className={`min-h-11 whitespace-nowrap rounded-full px-1 py-2 font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${vistaBola === v ? "bg-violet-600 text-white shadow" : "text-white/85 hover:bg-white/10 hover:text-white"}`}
-                style={{ fontSize: larguraCartao < 380 ? 13 : 14.5 }}>
-                {rotulo}
-              </button>
-            ))}
-          </div>
+          )}
+          {vistaBola === "editar" && secaoEditar}
+          {vistaBola === "alertas" && secaoAlertas}
+          {vistaBola === "ajustes" && secaoAjustes}
         </div>
       </div>
       </div>
