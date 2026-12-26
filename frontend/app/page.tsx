@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mensagemErro } from "./lib/erroApi";
 import { ArrowLeft, BookOpen, Clock3, FileUp, LayoutDashboard, ListChecks, Target, ChevronRight, ChevronLeft, CheckCircle2, XCircle, RotateCcw, Play, RefreshCw, NotebookPen, Eye, EyeOff, Trash2, X, Pause, Sun, Moon, Monitor, CircleUserRound, LogOut, Landmark, Timer, Search, Sunrise, Layers, MoreHorizontal, BarChart3, CalendarRange, KanbanSquare, Library, Flag, Repeat, NotebookTabs, PanelLeftClose, PanelLeft, Camera, Database, ListTree, UserRound, BadgeCheck, HardDrive, Palette, PanelBottomClose, LayoutGrid, CircleHelp, Settings, Bot } from "lucide-react";
 import Pie, { toSlices, OK_COLOR, ERR_COLOR } from "./components/Pie";
+import { Colunas3D } from "./components/Grafico3D";
 import ErrorBoard from "./components/ErrorBoard";
 import LeiSeca from "./components/LeiSeca";
 import TextoDestaque, { FerramentaDestaque, PainelDestaques, BarraComentarios, CamadaAnotacoes } from "./components/Destaque";
@@ -2786,18 +2787,19 @@ export default function Home() {
     {apiStats?.attempts!==0 && <div className={card}><h2 className="font-bold">Acerto por disciplina</h2>
      <p className="mt-0.5 text-xs text-slate-500">Abaixo de 50%: reforçar. 70%+: firme.</p>
      {!apiStats||apiStats.by_subject.length===0?<p className="mt-2 text-sm leading-6 text-slate-500">Ainda sem respostas por disciplina. <button className="inline-flex min-h-[44px] items-center px-1 font-semibold text-blue-600 underline" onClick={()=>setView("resolver")}>Responder questões</button> e as barras aparecem aqui.</p>
-     :<div className="mt-4 space-y-3">{[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
-       const faixa=p<50?"bg-red-500":p<70?"bg-amber-500":"bg-emerald-500";
-       const rotulo=p<50?"reforçar":p<70?"em construção":"firme";
-       return <div key={s.subject} className="group rounded-xl px-2 py-1.5 transition hover:bg-slate-50">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
-         <span className="min-w-0 break-words font-medium text-slate-700 transition group-hover:font-bold group-hover:text-slate-900">{s.subject}</span>
-         <b className="tabular-nums">{p}% <span className="text-xs font-semibold text-slate-500">· {rotulo}</span> <span className="font-normal text-slate-600">({fmtNum(s.correct)}/{fmtNum(s.total)}{s.total<10?" · amostra pequena":""})</span></b></div>
-        <div className="relative mt-1.5 h-2.5 rounded-full bg-slate-100" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.subject}: ${p}% de acerto`}>
-         <div className={`h-full rounded-full transition-all ${faixa}`} style={{width:`${p}%`}}/>
-         <span className="absolute inset-y-0 left-1/2 w-px bg-white/70" aria-hidden/></div>
-       </div>; })}
-      <div className="flex justify-between px-2 text-[11px] font-semibold text-slate-500" aria-hidden><span>0%</span><span>50%</span><span>100%</span></div>
+     :<div className="mt-2 text-slate-700">
+       <Colunas3D rotuloAria={"Acerto por disciplina em colunas 3D: " + [...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>`${s.subject} ${pct(s.correct,s.total)}%`).join(", ")}
+        dados={[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
+         return { rotulo: s.subject, valor: p, cor: p<50?"#ef4444":p<70?"#f59e0b":"#10b981",
+          detalhe: `${fmtNum(s.correct)}/${fmtNum(s.total)}${s.total<10?" · amostra pequena":""}` }; })}/>
+       <ul className="mt-1 divide-y divide-slate-100">
+        {[...apiStats.by_subject].sort((a,b)=>pct(a.correct,a.total)-pct(b.correct,b.total)).map(s=>{ const p=pct(s.correct,s.total);
+         const rotulo=p<50?"reforçar":p<70?"em construção":"firme";
+         return <li key={s.subject} className="flex flex-wrap items-baseline justify-between gap-x-2 px-1 py-2 text-sm">
+          <span className="min-w-0 break-words font-medium text-slate-700">{s.subject}</span>
+          <b className="tabular-nums">{p}% <span className="text-xs font-semibold text-slate-500">· {rotulo}</span> <span className="font-normal text-slate-600">({fmtNum(s.correct)}/{fmtNum(s.total)}{s.total<10?" · amostra pequena":""})</span></b>
+         </li>; })}
+       </ul>
      </div>}</div>}
     {apiStats && apiStats.attempts>0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3">
      <p className="min-w-0 text-xs leading-5 text-slate-500"><b className="text-slate-700">Gerenciar progresso.</b> Limpar apaga respostas e desempenho {usuario?"da conta, em todos os aparelhos":"neste aparelho"} — pede confirmação antes e não apaga as questões do acervo.</p>

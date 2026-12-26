@@ -44,7 +44,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
   // de 360° não aparece no SVG, então desenhamos um círculo inteiro
   const visible = data.filter(d => d.value > 0);
-  const S = 128, C = S / 2, R = 58;
+  const S = 128, C = S / 2, R = 56, PROF = 13; // profundidade 3D da rosca
   let acc = 0;
   const shown = hover !== null && data[hover]?.value > 0 ? data[hover] : null;
   const rotulos = data.map(d => d.label.toLowerCase()).join(" ");
@@ -77,7 +77,14 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
         </div> : (
         <div className="mt-3 flex flex-col items-center gap-3">
           <div className="relative shrink-0">
-            <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
+            <svg width={S} height={S + PROF} viewBox={`0 0 ${S} ${S + PROF}`} role="img" aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>
+              {/* extrusão 3D: mesmas fatias deslocadas p/ baixo, mais escuras */}
+              <g transform={`translate(0 ${PROF})`} aria-hidden>
+                {visible.length === 1
+                  ? <circle cx={C} cy={C} r={R} fill={visible[0].color} />
+                  : (() => { let a = 0; return data.map((d, i) => { if (d.value <= 0) return null; const a0 = a / total * Math.PI * 2; a += d.value; const a1 = a / total * Math.PI * 2; return <path key={`fundo-${i}`} d={arc(C, C, R, a0, a1)} fill={d.color} />; }); })()}
+                <circle cx={C} cy={C} r={R} fill="#000" fillOpacity="0.34" />
+              </g>
               {visible.length === 1
                 ? <circle cx={C} cy={C} r={R} fill={visible[0].color} stroke="var(--superficie,#fff)" strokeWidth={2.5}
                     onMouseEnter={() => setHover(data.indexOf(visible[0]))} onMouseLeave={() => setHover(null)}>
@@ -94,7 +101,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
               {/* centro na cor do card (claro/escuro): texto nunca branco sobre branco */}
               <circle cx={C} cy={C} r={R * 0.58} fill="var(--superficie,#fff)" pointerEvents="none" />
             </svg>
-            <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
+            <div className="pointer-events-none absolute inset-x-0 top-0 grid place-items-center text-center" style={{ height: S }}>
               <div>
                 <div className="text-[18px] font-extrabold leading-none tabular-nums text-slate-900">
                   {shown ? fmtPct(shown.value) : fmt(total)}</div>

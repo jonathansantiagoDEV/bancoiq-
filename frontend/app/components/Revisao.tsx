@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Play, RefreshCw, TrendingDown } from "lucide-react";
 import SeloOrigem from "./SeloOrigem";
+import { Barra3D } from "./Grafico3D";
 
 // Revisão espaçada + estatísticas por assunto.
 // Regra: errou volta em 1 dia; acertou vencida avança 3 -> 7 -> 15 dias;
@@ -136,7 +137,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
 
   const assuntos = dados?.by_topic ?? [];
   const visiveis = mostrarTodos ? assuntos : assuntos.slice(0, 12);
-  const cor = (a: Assunto) => a.poucos_dados ? "bg-slate-400" : a.accuracy < 50 ? "bg-red-500" : a.accuracy < 75 ? "bg-amber-500" : "bg-emerald-500";
+  const cor = (a: Assunto) => a.poucos_dados ? "#94a3b8" : a.accuracy < 50 ? "#ef4444" : a.accuracy < 75 ? "#f59e0b" : "#10b981";
   const filtroBtn = (ativo: boolean) => `min-h-[44px] rounded-xl border px-3.5 text-[13px] font-bold ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`;
 
   return <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -170,7 +171,7 @@ export function EstatisticasAssuntos({ api, authToken, onAssunto }:
               <div className="text-[11px] tabular-nums text-slate-500">{fmtMilhar(a.correct)}/{fmtMilhar(a.attempts)} {plural(a.attempts,"acerto","acertos")}</div>
             </div>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`Acerto em ${rotuloAssunto(a.topic)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, a.accuracy)))}><div className={`h-2 rounded-full ${cor(a)}`} style={{ width: fmtPct(a.accuracy), minWidth: a.accuracy > 0 ? 6 : 0 }} /></div>
+          <Barra3D valor={a.accuracy} cor={cor(a)} rotuloAria={`Acerto em ${rotuloAssunto(a.topic)}`} />
           <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
             {a.poucos_dados && <span className="font-semibold text-slate-600">poucos dados</span>}
             {a.last_at && <span>última vez em {dataBR(a.last_at)}</span>}
