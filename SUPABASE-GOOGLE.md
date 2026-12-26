@@ -27,3 +27,17 @@ Google usando o mesmo e-mail cai na mesma conta, com todo o progresso.
 ## Bloco 4 — Testar
 Abrir o site → Entrar → "Continuar com o Google" → escolher a conta.
 Se o e-mail for o mesmo da conta atual, entra direto no progresso dele.
+
+## Se cair em localhost:3000 depois de escolher a conta Google
+
+Sintoma visto em 2026-12-26 no celular: `ERR_CONNECTION_REFUSED` em
+`localhost:3000`. Isso é o Supabase ignorando o `redirect_to` por ele
+não estar na allowlist e caindo no Site URL padrão (`localhost:3000`).
+Não é o código: o site pede volta para `https://bancoiq.vercel.app/`.
+
+Correção no painel Supabase (projeto do Editalize):
+1. Authentication → URL Configuration.
+2. **Site URL** = `https://bancoiq.vercel.app`
+3. **Redirect URLs**: adicionar `https://bancoiq.vercel.app/**`
+   (manter `http://localhost:3000/**` só se for desenvolver local).
+4. Salvar e testar de novo: site → Entrar → Continuar com o Google.

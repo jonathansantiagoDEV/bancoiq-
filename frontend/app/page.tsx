@@ -1522,7 +1522,13 @@ export default function Home() {
  };
  const entrarComGoogle = () => {
    if(!GOOGLE_ATIVO){ setAuthErro("Login com Google ainda não ativado. Use e-mail e senha por enquanto."); return; }
-   const volta = window.location.origin + window.location.pathname;
+   // S-293: o Supabase ignora redirect_to fora da allowlist e cai no
+   // Site URL (padrao localhost:3000 — foi o erro no celular do Jon).
+   // Volta canonica unica de producao: uma entrada so na allowlist
+   // (https://bancoiq.vercel.app/**) e preview/custom nao gera redirect
+   // fora da lista. Dev local mantem a propria origem.
+   const ehLocal = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+   const volta = ehLocal ? window.location.origin + window.location.pathname : "https://bancoiq.vercel.app/";
    window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(volta)}`;
  };
  // Retorno do Google (Supabase): access_token vem no hash da URL.
