@@ -46,17 +46,43 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
+def _contem_palavra(fonte_norm: str, termo_norm: str) -> bool:
+    # S-280: substring dentro de outra palavra nao prova nada
+    # ("Arte" em "parte", "Ana" em "semana" passavam como materia/
+    # concurso). _norm so deixa [a-z0-9 ], entao fronteira e espaco.
+    return bool(termo_norm) and f" {termo_norm} " in f" {fonte_norm} "
+
+
 def _evidencia_ok(nome: str, trecho: str, fonte_norm: str) -> bool:
     """Nome precisa estar no edital e o trecho precisa ser literal."""
     # S-209: trecho nao-texto nao prova nada (repr de lista contem
     # o nome e passava); vale vazio, nome literal sozinho nao basta.
     n = _norm(nome) if isinstance(nome, str) else ""
     t = _norm(trecho) if isinstance(trecho, str) else ""
-    if len(n) < 3 or n not in fonte_norm:
+    if len(n) < 3 or not _contem_palavra(fonte_norm, n):
         return False
     # Nome literal no edital já prova; trecho literal ou contendo o
     # nome confirma o contexto. Nome fora do edital nunca passa.
-    return (len(t) >= 8 and t in fonte_norm) or n in t
+    return (len(t) >= 8 and t in fonte_norm) or _contem_palavra(t, n)
+
+
+_MESES = ("janeiro", "fevereiro", "marco", "abril", "maio", "junho",
+          "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+
+
+def _data_evidenciada(data: str, fonte_norm: str) -> bool:
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", data or "")
+    if not m:
+        return False
+    ano, mes, dia = (int(g) for g in m.groups())
+    try:
+        from datetime import date
+        date(ano, mes, dia)
+    except ValueError:
+        return False
+    formas = (f"{ano} {mes:02d} {dia:02d}", f"{dia:02d} {mes:02d} {ano}",
+              f"{dia} {mes} {ano}", f"{dia} de {_MESES[mes - 1]} de {ano}")
+    return any(_contem_palavra(fonte_norm, f) for f in formas)
 
 
 def _limpar_nome(s) -> str:
@@ -118,10 +144,14 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
     # Nome/cargo/banca também só valem se estiverem escritos no edital.
     def _campo(v, limite):
         v = _limpar_nome(v)[:limite]
-        return v if v and _norm(v) in fonte else ""
+        return v if v and _contem_palavra(fonte, _norm(v)) else ""
     _data = conc.get("dataProva")
     data = _data.strip() if isinstance(_data, str) else ""
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data):
+    # S-280: dataProva era o unico campo sem conferencia — data
+    # inexistente (2027-02-30) e data inventada fora do edital
+    # passavam so pelo formato. Agora precisa ser data real E estar
+    # escrita no edital (ISO, DD/MM/AAAA ou por extenso).
+    if not _data_evidenciada(data, fonte):
         data = ""
     mapa = {
         "concurso": {"nome": _campo(conc.get("nome"), 80),

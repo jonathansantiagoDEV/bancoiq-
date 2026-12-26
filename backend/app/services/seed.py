@@ -65,21 +65,30 @@ def _gabarito_valido(q: Question, gab) -> str | None:
     return letra
 
 
+def _texto(valor) -> str:
+    # S-281: campo nao-texto do seed (lista/dict) vale vazio; antes
+    # lista[:120] gravava lista na coluna e enunciado em lista
+    # quebrava a chave de dedup/boot.
+    return valor if isinstance(valor, str) else ""
+
+
 def _apply_item(q: Question, item: dict) -> None:
     """Preenche questão NOVA a partir do item do seed (só inserção)."""
     alts = item.get("alts")
     if not isinstance(alts, dict):
         alts = {}
-    q.source_question_number = str(item.get("id") or item.get("num") or "")[:40]
-    q.subject = (item.get("disciplina_edital") or "A classificar")[:120]
-    q.topic = (item.get("topico") or "Não classificado")[:160]
-    q.statement = item.get("enunciado") or ""
-    q.option_a = alts.get("A", "")
-    q.option_b = alts.get("B", "")
-    q.option_c = alts.get("C", "")
-    q.option_d = alts.get("D", "")
-    q.option_e = alts.get("E", "")
-    q.explanation = item.get("comentario") or ""
+    _num = item.get("id") or item.get("num") or ""
+    q.source_question_number = (str(_num) if isinstance(_num, (str, int))
+                                and not isinstance(_num, bool) else "")[:40]
+    q.subject = (_texto(item.get("disciplina_edital")) or "A classificar")[:120]
+    q.topic = (_texto(item.get("topico")) or "Não classificado")[:160]
+    q.statement = _texto(item.get("enunciado"))
+    q.option_a = _texto(alts.get("A"))
+    q.option_b = _texto(alts.get("B"))
+    q.option_c = _texto(alts.get("C"))
+    q.option_d = _texto(alts.get("D"))
+    q.option_e = _texto(alts.get("E"))
+    q.explanation = _texto(item.get("comentario"))
     q.legal_basis = ""
     # Gabarito inválido/ausente no seed: questão entra sem gabarito e
     # vai para a Curadoria, nunca conferida impossível de acertar.
@@ -97,7 +106,7 @@ def _apply_item(q: Question, item: dict) -> None:
     if item.get("comentario_truncado"):
         motivos.append("comentário a revisar")
     q.review_reasons = "; ".join(motivos)
-    q.original_subject = (item.get("header") or "")[:160]
+    q.original_subject = _texto(item.get("header"))[:160]
 
 
 def _new_question(owner: str, marker_id: int, item: dict) -> Question:
@@ -121,6 +130,7 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
 
     def preencher(campo: str, valor, limite: int | None = None) -> None:
         nonlocal mudou
+        valor = _texto(valor)
         if valor and _vazio(getattr(q, campo, "")):
             setattr(q, campo, valor[:limite] if limite else valor)
             mudou = True
@@ -149,6 +159,16 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
             q.correct_option = gab_seed
             q.answer_verified = True
             mudou = True
+            # S-281: gabarito preenchido resolve o motivo que mandou
+            # para a Curadoria; needs_review ficava ligado para
+            # sempre mesmo com gabarito conferido. So sai esse
+            # motivo; outro motivo gravado mantem a revisao.
+            motivos = [m.strip() for m in (q.review_reasons or "").split(";")
+                       if m.strip()
+                       and m.strip() != "gabarito ausente ou inválido no seed"]
+            q.review_reasons = "; ".join(motivos)
+            if not motivos:
+                q.needs_review = False
     return mudou
 
 
@@ -195,8 +215,9 @@ def ensure_seed(db: Session, owner: str) -> dict:
             number = str(item.get("id") or item.get("num") or "")[:40]
             q = by_number.get(number)
             if q is None:
-                alts = item.get("alts") or {}
-                key = curadoria.chave(item.get("enunciado") or "", alts)
+                alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
+                key = curadoria.chave(_texto(item.get("enunciado")),
+                                      {k: _texto(v) for k, v in alts.items()})
                 q = by_key.get(key)
             if q is None:
                 q = _new_question(owner, marker.id, item)
@@ -205,6 +226,9 @@ def ensure_seed(db: Session, owner: str) -> dict:
                 inserted += 1
                 if number:
                     by_number[number] = q
+                # S-281: duplicata do mesmo item no arquivo novo
+                # inseria de novo (by_key nao era atualizado).
+                by_key[curadoria.chave(q.statement, curadoria.opcoes_de(q))] = q
             else:
                 if _preencher_vazios(q, item):
                     updated += 1
@@ -246,8 +270,9 @@ def ensure_seed(db: Session, owner: str) -> dict:
 
     inserted = 0
     for item in items:
-        alts = item.get("alts") or {}
-        key = curadoria.chave(item.get("enunciado") or "", alts)
+        alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
+        key = curadoria.chave(_texto(item.get("enunciado")),
+                              {k: _texto(v) for k, v in alts.items()})
         if key in chaves:
             continue
         q = _new_question(owner, marker.id, item)

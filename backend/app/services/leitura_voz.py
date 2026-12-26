@@ -42,6 +42,11 @@ _ABREVIATURAS = [
     (r"(?i:\barts\.\s*)", "artigos "),
     (r"(?i:\bart\.\s*)", "artigo "),
     (r"§\s*(\d+)\s*[ºo]?", r"parágrafo \1"),
+    # S-282: paragrafo unico/inciso/alinea/folhas nao expandiam
+    (r"§\s*único", "parágrafo único"),
+    (r"(?i:\binc\.\s*)", "inciso "),
+    (r"(?i:\bfls\.\s*)", "folhas "),
+    (r"(?i:\bpág\.\s*)", "página "),
     (r"(?i:\bn(?:º|o\.|\.)\s*)", "número "),
     (r"\bCF/88\b", "Constituição Federal de 1988"),
     (r"\bCF\b", "Constituição Federal"),
@@ -60,7 +65,18 @@ def preparar_texto(texto: str) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     for padrao, troca in _ABREVIATURAS:
         t = re.sub(padrao, troca, t)
-    return re.sub(r"\s+", " ", t).strip()[:MAX_CHARS]
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t) > MAX_CHARS:
+        # S-282: corte seco em 6000 partia palavra/frase no meio e
+        # a leitura terminava truncada sem aviso. Corta na ultima
+        # frase completa dentro do teto (ou ultima palavra).
+        corte = t[:MAX_CHARS]
+        fim = max(corte.rfind(". "), corte.rfind("! "), corte.rfind("? "))
+        if fim > MAX_CHARS // 2:
+            t = corte[:fim + 1]
+        else:
+            t = corte.rsplit(" ", 1)[0]
+    return t
 
 
 def _hash(chave: str) -> str:

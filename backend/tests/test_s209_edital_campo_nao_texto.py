@@ -26,7 +26,8 @@ if "httpx" not in sys.modules:
 from app.services.edital_verticalizado import validar_mapa  # noqa: E402
 
 TEXTO = ("Edital concurso. Direito Administrativo: atos administrativos "
-         "e licitacoes. Direito Constitucional: direitos fundamentais.")
+         "e licitacoes. Direito Constitucional: direitos fundamentais. "
+         "Prova em 28/02/2027.")
 
 
 def test_nome_em_lista_nao_vira_materia_com_repr():

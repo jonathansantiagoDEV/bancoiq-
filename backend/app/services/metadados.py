@@ -126,14 +126,19 @@ def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = ""
     banca_limpa = limpar_texto(banca, 80)
     ano_int = None
     if ano not in (None, ""):
-        try:
-            ano_int = int(str(ano).strip())
-        except (TypeError, ValueError):
+        # S-286: int("2_023") aceita underscore e bool/float viravam
+        # ano; ano so vale inteiro de 4 digitos (texto ou int).
+        if isinstance(ano, bool) or not re.fullmatch(r"\d{4}", str(ano).strip()):
             raise ValueError("Ano inválido: informe um ano com 4 dígitos, ex.: 2023.")
+        ano_int = int(str(ano).strip())
         if not 1900 <= ano_int <= 2100:
             raise ValueError("Ano inválido: informe um ano com 4 dígitos, ex.: 2023.")
     fonte_norm = normalizar_fonte(fonte)
-    if not fonte_norm and prova_oficial and banca_limpa.upper() in ("", "FCC"):
+    # S-286: banca por extenso ("Fundação Carlos Chagas") nao virava
+    # oficial_fcc, so a sigla.
+    _banca_norm = _sem_acento(banca_limpa)
+    if not fonte_norm and prova_oficial and _banca_norm in (
+            "", "fcc", "fundacao carlos chagas"):
         fonte_norm = "oficial_fcc"
     return {
         "banca": banca_limpa,
@@ -220,10 +225,12 @@ def backfill(db: Session, owner: str) -> dict:
     # contador atribuía tudo à FCC. Limpa a banca de quem não é oficial
     # (só o default exato; banca real de outra fonte não é tocada aqui
     # porque fonte vazia não entra nesta regra).
+    # S-286: default gravado como "fcc"/" FCC " nao era limpo (so o
+    # exato "FCC"); caixa/espaco nao mudam a atribuicao errada.
     resultado["banca_limpa"] = (db.query(Question)
         .filter(Question.owner_id == owner,
                 Question.fonte.in_(("inedita", "material_john")),
-                Question.exam_board == "FCC")
+                func.lower(func.trim(func.coalesce(Question.exam_board, ""))) == "fcc")
         .update({Question.exam_board: ""}, synchronize_session=False))
     # o registro do arquivo acompanha (sem sobrescrever o que já foi informado)
     for f in arquivos:

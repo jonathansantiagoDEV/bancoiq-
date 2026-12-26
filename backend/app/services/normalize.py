@@ -20,7 +20,7 @@ _CHAR_MAP = {
 # alternativa no início da linha: "A)", "(A)", "a)", "A.", "A -", "A –", "[A]", "A:"
 _OPT_FORMS = re.compile(r"^\s*(?:[\(\[]\s*([A-Ea-e])\s*[\)\]]\s*|([A-Ea-e])\s*\)\s*|([A-Ea-e])\s*[\.\-–—:]\s+)(?=\S)")
 # várias alternativas na mesma linha: "... b) texto c) texto"
-_INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\].:]\s+(?=\S)")
+_INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\].:]\s+(?=\S)|\s+([B-Eb-e])\s*[-–—]\s+(?=\S)")
 _Q_FORMS = re.compile(
     r"^\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:n\.?\s*[ºo°]|n[ºo°]|N[ºo°])?\s*[\.\-–—]?\s*|Q[\.\s]?)(\d{1,4})\b"
 )
@@ -40,7 +40,7 @@ def _fix_options(line: str) -> list[str]:
     expected = chr(ord(first) + 1)
     pos = 0
     for im in _INLINE_OPT.finditer(rest):
-        letter = im.group(1).upper()
+        letter = (im.group(1) or im.group(2)).upper()
         if letter != expected:
             continue
         # S-275: "alinea b) do inciso I e a alinea c)..." e referencia
@@ -92,7 +92,7 @@ def normalize_text(text: str) -> str:
         text = text.replace(k, v)
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0c", "\n")
     # palavra quebrada: "consti-\ntucional" -> "constitucional"
-    text = re.sub(r"([a-záéíóúâêôãõç])-\n([a-záéíóúâêôãõç])", r"\1\2", text)
+    text = re.sub(r"([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ])-\n([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ])", r"\1\2", text)
     # S-256: prepara as linhas antes para a divisao de 2 alternativas
     # enxergar a vizinha (corroboracao em _par_corroborado).
     preparadas: list[str] = []

@@ -154,6 +154,9 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
     for item in itens:
         comentario = _texto(item.get("comentario")).strip()
         if not comentario:
+            # S-284: item sem comentario sumia da contabilidade
+            # (catalogo != atualizadas+ja+sem)
+            sem += 1
             continue
         candidatas = [q for q in oficiais if q.id not in usadas and _casa(item, q)]
         if len(candidatas) != 1:

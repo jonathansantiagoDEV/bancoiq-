@@ -333,10 +333,10 @@ async def criar(request: Request, db: Session = Depends(get_db),
         _audit(db, k, "tasks:create", existente.id, "duplicate", request)
         db.commit()
         return JSONResponse(_task_out(existente), status_code=200)
-    tipo = (_texto(dados.get("type")) or "correction").lower()
+    tipo = (_texto(dados.get("type")).strip().lower() or "correction")
     if tipo not in TYPE_ENUM:
         raise HTTPException(422, "type must be one of " + "|".join(sorted(TYPE_ENUM)))
-    prioridade = (_texto(dados.get("priority")) or "normal").lower()
+    prioridade = (_texto(dados.get("priority")).strip().lower() or "normal")
     if prioridade not in PRIORITY_ENUM:
         raise HTTPException(422, "priority must be one of " + "|".join(sorted(PRIORITY_ENUM)))
     bruto_schema = dados.get("schema_version")
@@ -377,6 +377,8 @@ def listar(request: Request,
     _exigir(k, "tasks:read")
     _expirar(db)
     q = db.query(AgentTask).filter(AgentTask.id > since)
+    # S-283: status=Pending voltava vazio (parecia fila vazia)
+    status = (status or "").strip().lower()
     if status:
         q = q.filter(AgentTask.status == status)
     tarefas = q.order_by(AgentTask.id).limit(50).all()
@@ -468,7 +470,7 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
         _audit(db, k, "tasks:respond", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not claimed by you or lease expired")
-    resultado = (_texto(dados.get("result")) or "done").lower()
+    resultado = (_texto(dados.get("result")).strip().lower() or "done")
     if resultado not in ("done", "failed", "blocked"):
         raise HTTPException(422, "result must be done|failed|blocked")
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="entrega",
@@ -502,7 +504,7 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
         _audit(db, k, "tasks:audit", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not awaiting audit")
-    veredito = _texto(dados.get("verdict")).lower()
+    veredito = _texto(dados.get("verdict")).strip().lower()
     if veredito not in ("approved", "reproved"):
         raise HTTPException(422, "verdict must be approved|reproved")
     if veredito == "approved":
