@@ -327,6 +327,7 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     if user is None:
         return False
     user.password_hash = hash_senha(nova_senha)
+    user.senha_definida = True  # S-261: agora conhece a senha
     linha.used_at = agora
     (db.query(AuthSession).filter_by(user_id=user.id)
      .delete(synchronize_session=False))

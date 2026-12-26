@@ -125,6 +125,10 @@ def _manutencao_boot():
                 # o vínculo pelo Google pede a senha atual uma vez.
                 if "email_verificado" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN email_verificado BOOLEAN DEFAULT FALSE"))
+                # S-261: NULL = conta legada (caminho antigo); True =
+                # senha conhecida; False = so Google.
+                if "senha_definida" not in _cols_user:
+                    _con.execute(_text("ALTER TABLE users ADD COLUMN senha_definida BOOLEAN"))
                 if "termos_versao" not in _cols_user:
                     _con.execute(_text("ALTER TABLE users ADD COLUMN termos_versao VARCHAR(20) DEFAULT ''"))
                 if "termos_aceitos_em" not in _cols_user:
@@ -381,7 +385,7 @@ class _LerIn(_BaseModel):
 # com teto por usuário — sem isto, qualquer pessoa com a URL da API gasta
 # a cota. Tetos generosos p/ o uso real e baixos p/ abuso. Memória do
 # processo, mesmo padrão do limite de login; reiniciar zera a janela.
-_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30, "mapear_edital": 10, "importar_ia": 30, "registrar": 10, "importar_visitante": 20, "mapa": 30, "destaque_novo": 2000, "tentativa_nova": 2000, "sessao_nova": 120, "simulado_novo": 30, "item_revisao_novo": 500, "nota_nova": 200, "reivindicar_novo": 20, "reprocessar_visitante": 30, "acervo_pesado": 10, "banco_base_novo": 20, "entrar_google": 60, "offline_pacote": 30, "questoes_lista": 120, "quadro_erros": 120, "busca_global": 600, "busca_indice": 60, "tela_hoje": 300, "cockpit_topicos": 300, "cockpit_topico": 600, "estatisticas": 1200, "revisao_hoje": 600, "stats_assuntos": 300, "questoes_facetas": 1200, "questoes_sessao": 300, "disciplinas_lista": 600, "destaques_lista": 600, "mapas_lista": 300, "imports_lista": 600, "provas_catalogo": 600, "tentativas_resumo": 1200, "acervo_problemas": 300, "lei_seca_catalogo": 600, "lei_seca_texto": 600, "sessao_estudo_atual": 1200, "sessao_estudo_resumo": 600, "sessao_estudo_historico": 600, "simulado_atual": 3600, "simulados_historico": 600, "simulado_detalhe": 600, "imports_preview": 600, "mapa_arquivo": 300, "banco_status": 600, "cronograma_leitura": 600, "cronometro_leitura": 600, "estado_leitura": 600, "simulado_resposta": 3600, "simulado_entregar": 300, "simulado_abandonar": 300, "item_revisao_concluir": 1200, "sessao_estudo_encerrar": 600, "import_apagar": 300, "import_sem_gabarito": 300, "mapa_apagar": 300, "progresso_apagar": 60, "preferencias": 600, "termos_aceitar": 60, "sair": 600, "redefinir_senha": 120, "cronograma_escrita": 600, "cronometro_escrita": 1200, "estado_escrita": 1200, "gabarito_curadoria": 600, "lei_refresh": 60, "lei_fonte": 60, "questoes_banco": 600, "classificacao_leitura": 300, "auth_eu": 1200, "termos_leitura": 600, "imports_status": 600}  # por hora, por usuário (registrar/importar_visitante, mapa, destaque, tentativa, sessao, simulado, item de revisao, nota, reprocessar, acervo pesado e ativar base de visitante entrar_google, pacote offline e lista de questoes e quadro de erros de visitante: por IP real, S-019/S-022/S-023/S-024/S-026/S-027/S-028/S-031/S-032/S-039/S-040/S-041/S-042/S-043/S-044/S-045/S-046/S-047/S-048/S-050/S-051 escritas e rotas restantes (sair/redefinir sempre pelo IP real; logado pela conta, visitante pelo IP real; 404 nao queima); S-049 (lei seca sempre pelo IP real, rota publica sem aluno; simulado_atual 3600 pelo polling de 5 s da tela de prova); reivindicar_novo pela conta, S-030)
+_LIMITES_USO = {"leitura": 120, "gerar_questoes": 30, "mapear_edital": 10, "importar_ia": 30, "registrar": 10, "importar_visitante": 20, "mapa": 30, "destaque_novo": 2000, "tentativa_nova": 2000, "sessao_nova": 120, "simulado_novo": 30, "item_revisao_novo": 500, "nota_nova": 200, "reivindicar_novo": 20, "reprocessar_visitante": 30, "acervo_pesado": 10, "banco_base_novo": 20, "entrar_google": 60, "offline_pacote": 30, "questoes_lista": 120, "quadro_erros": 120, "busca_global": 600, "busca_indice": 60, "tela_hoje": 300, "cockpit_topicos": 300, "cockpit_topico": 600, "estatisticas": 1200, "revisao_hoje": 600, "stats_assuntos": 300, "questoes_facetas": 1200, "questoes_sessao": 300, "disciplinas_lista": 600, "destaques_lista": 600, "mapas_lista": 300, "imports_lista": 600, "provas_catalogo": 600, "tentativas_resumo": 1200, "acervo_problemas": 300, "lei_seca_catalogo": 600, "lei_seca_texto": 600, "sessao_estudo_atual": 1200, "sessao_estudo_resumo": 600, "sessao_estudo_historico": 600, "simulado_atual": 3600, "simulados_historico": 600, "simulado_detalhe": 600, "imports_preview": 600, "mapa_arquivo": 300, "banco_status": 600, "cronograma_leitura": 600, "cronometro_leitura": 600, "estado_leitura": 600, "simulado_resposta": 3600, "simulado_entregar": 300, "simulado_abandonar": 300, "item_revisao_concluir": 1200, "sessao_estudo_encerrar": 600, "import_apagar": 300, "import_sem_gabarito": 300, "mapa_apagar": 300, "progresso_apagar": 60, "preferencias": 600, "termos_aceitar": 60, "sair": 600, "redefinir_senha": 120, "cronograma_escrita": 600, "cronometro_escrita": 1200, "estado_escrita": 1200, "gabarito_curadoria": 600, "lei_refresh": 60, "lei_fonte": 60, "questoes_banco": 600, "classificacao_leitura": 300, "auth_eu": 1200, "termos_leitura": 600, "imports_status": 600, "entrar": 300, "recuperar_senha": 60, "reivindicar_repete": 60}  # por hora, por usuário (registrar/importar_visitante, mapa, destaque, tentativa, sessao, simulado, item de revisao, nota, reprocessar, acervo pesado e ativar base de visitante entrar_google, pacote offline e lista de questoes e quadro de erros de visitante: por IP real, S-019/S-022/S-023/S-024/S-026/S-027/S-028/S-031/S-032/S-039/S-040/S-041/S-042/S-043/S-044/S-045/S-046/S-047/S-048/S-050/S-051 escritas e rotas restantes (sair/redefinir sempre pelo IP real; logado pela conta, visitante pelo IP real; 404 nao queima); S-049 (lei seca sempre pelo IP real, rota publica sem aluno; simulado_atual 3600 pelo polling de 5 s da tela de prova); reivindicar_novo pela conta, S-030)
 _uso_recente: dict[str, list[float]] = {}
 # S-035: teto de CHAVES do contador acima. A chave leva o IP real do
 # visitante (registrar, importar_visitante e os demais tetos de
@@ -603,7 +607,7 @@ def registrar(data: RegistrarIn, request: Request, db: Session = Depends(get_db)
     # IA/leitura por usuário. Conta só cadastro que vai criar conta
     # (inválido/duplicado acima não queima a cota do mesmo NAT).
     _limitar_uso_dono(f"ip:{_ip_real(request)}", "registrar")
-    user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha),
+    user = User(email=email, name=(data.nome or "").strip()[:80], password_hash=auth_svc.hash_senha(data.senha), senha_definida=True,  # S-261
                 termos_versao=auth_svc.TERMOS_VERSAO if data.aceitou_termos else "",
                 termos_aceitos_em=datetime.utcnow() if data.aceitou_termos else None)
     try:
@@ -641,6 +645,10 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
         auth_svc.registrar_falha(email, ip)
         raise HTTPException(401, "E-mail ou senha incorretos. Confira e tente de novo.")
     auth_svc.limpar_falhas(email, ip)
+    # S-259: freio de falhas nao cobre sucesso em loop (sessao nova
+    # a cada chamada). Teto generoso pelo IP real (NAT de escola);
+    # cobrado so no sucesso, falha segue no freio proprio.
+    _limitar_uso_dono(f"ip:{ip}", "entrar")
     token, expira = auth_svc.criar_sessao(db, user)
     return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
 
@@ -774,6 +782,7 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     user = db.query(User).filter_by(email=email).first()
     if user is None:
         user = User(email=email, name=nome, email_verificado=True,
+                    senha_definida=False,  # S-261: senha aleatoria desconhecida
                     password_hash=auth_svc.hash_senha(auth_svc.secrets.token_urlsafe(32)))
         try:
             db.add(user); db.commit(); db.refresh(user)
@@ -800,6 +809,7 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
                                      "Para vincular o Google a ela, informe a senha atual da conta uma única vez.")
         auth_svc.limpar_falhas(email, ip)
         user.email_verificado = True
+        user.senha_definida = True  # S-261: provou a senha atual
         if nome and not (user.name or "").strip():
             user.name = nome
         db.commit()
@@ -828,6 +838,10 @@ def recuperar_senha(data: RecuperarSenhaIn, request: Request, db: Session = Depe
     # proxy a chave virava só e-mail e um atacante queimava a cota
     # de reset da vítima, que ficava sem conseguir pedir o link.
     ip = _ip_real(request)
+    # S-259: freio por email|IP nao cobre rodar e-mails (consulta
+    # ao banco e, com SMTP, e-mail para vitimas em massa). Teto
+    # pelo IP real; 429 nao revela se o e-mail tem conta.
+    _limitar_uso_dono(f"ip:{ip}", "recuperar_senha")
     chave = f"{email}|{ip}"
     configurado = auth_svc.email_configurado()
     if not auth_svc.reset_bloqueado(chave):
@@ -1224,6 +1238,10 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
         # rodava a varredura de migracao inteira, sem limite. Repetir
         # aparelho ja vinculado a propria conta nao queima cota.
         _limitar_uso(user, "reivindicar_novo")
+    else:
+        # S-259: repetir aparelho ja vinculado repetia a varredura
+        # de migracao inteira sem cota. Teto pela conta.
+        _limitar_uso(user, "reivindicar_repete")
     # S-077 (auditoria G2): o update em massa de Attempt estourava o
     # unique (owner_id, client_id) quando a mesma tentativa ja tinha
     # sincronizado logada e existia tambem no visitante — 500 inteiro

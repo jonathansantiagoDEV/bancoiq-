@@ -141,9 +141,20 @@ def _pedidos_spider(db: Session, user_id: int) -> list:
     from .agents import AgentTask
     if not _tabela_existe(db, AgentTask):
         return []
+    # S-260: pre-filtro no SQL pelo user_id gravado no body
+    # (formato do json.dumps do pedido) — sem ele, exportar/
+    # contar/excluir carregava o trecho (ate 90 mil caracteres)
+    # de TODAS as contas e filtrava em Python. Candidato que so
+    # cita o padrao no trecho cai na conferencia exata abaixo.
+    from sqlalchemy import or_ as _or
+    padroes = [f'%"user_id": {user_id},%', f'%"user_id": {user_id}}}%',
+               f'%"user_id":{user_id},%', f'%"user_id":{user_id}}}%',
+               f'%"user_id": "{user_id}"%', f'%"user_id":"{user_id}"%']
     pedidos = []
     for tarefa in (db.query(AgentTask)
-                   .filter(AgentTask.sender == _SPIDER_GERADOR_SENDER)
+                   .filter(AgentTask.sender == _SPIDER_GERADOR_SENDER,
+                           _or(*[AgentTask.body.like(p)
+                                 for p in padroes]))
                    .order_by(AgentTask.id).all()):
         try:
             corpo = json.loads(tarefa.body or "{}")
@@ -366,9 +377,13 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
             raise HTTPException(401, "Senha incorreta. "
                                      "Nada foi excluído.")
     elif not (getattr(user, "email_verificado", False)
+              and getattr(user, "senha_definida", None) is not True
               and auth_svc.normalizar_email(data.email or "")
               == user.email):
-        # Sem senha: só conta Google verificada, digitando o e-mail.
+        # Sem senha: só conta Google verificada SEM senha definida
+        # (S-261: vinculada com senha conhecida exige a senha —
+        # quem rouba a sessao sabe o e-mail), digitando o e-mail.
+        # Legada NULL mantem o caminho antigo.
         raise HTTPException(
             401, "Informe sua senha atual para excluir a conta. "
                  "Se você entra com o Google, digite o e-mail "

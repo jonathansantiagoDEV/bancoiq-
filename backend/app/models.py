@@ -170,6 +170,11 @@ class User(Base):
     # estranho cadastra o e-mail alheio e o dono cai na conta dele ao entrar
     # pelo Google (sequestro P0.1).
     email_verificado: Mapped[bool] = mapped_column(Boolean, default=False)
+    # S-261: True = pessoa conhece a senha (cadastro, vinculo Google
+    # provando a senha, redefinir); False = conta so Google (senha
+    # aleatoria desconhecida); NULL = legada, anterior a marca.
+    # Excluir conta com senha definida exige a senha, nao so o e-mail.
+    senha_definida: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
     tema: Mapped[str] = mapped_column(String(20), default="automatico")  # claro | escuro | automatico
     foto_perfil: Mapped[str] = mapped_column(Text, default="")  # data URL JPEG 256x256 (pequena)
     concurso_json: Mapped[str] = mapped_column(Text, default="")  # concurso da conta (nome/cargo/banca/data/matérias) em JSON
