@@ -1142,7 +1142,13 @@ export default function Home() {
  // Tela -> hash (primeira vez replace, depois push p/ voltar funcionar)
  useEffect(()=>{
    const desejado = mostrarLanding ? "#/inicio" : `#/${ROTA_POR_TELA[view]}`;
-   try{ if(window.location.hash!==desejado){
+   // S-294: este efeito roda na montagem ANTES do retorno do Google;
+   // sem esta guarda o replaceState(#/inicio) apagava o hash
+   // #access_token=... e a pessoa voltava pra home sem logar e sem
+   // erro. Hash de retorno de autenticacao (token ou erro do
+   // Supabase) quem consome e limpa e o efeito do Google.
+   const ehRetornoAuth = /[#&](access_token|error)=/.test(window.location.hash);
+   try{ if(!ehRetornoAuth && window.location.hash!==desejado){
      if(rotaInicialRef.current) window.history.replaceState(null,"",desejado);
      else window.history.pushState(null,"",desejado); } }catch{}
    rotaInicialRef.current = false;
@@ -1534,11 +1540,17 @@ export default function Home() {
  // Retorno do Google (Supabase): access_token vem no hash da URL.
  useEffect(()=>{
    const hash = window.location.hash || "";
-   if(!hash.includes("access_token=")) return;
+   if(!/[#&](access_token|error)=/.test(hash)) return;
    const params = new URLSearchParams(hash.replace(/^#/, ""));
    const sbToken = params.get("access_token") || "";
    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-   if(!sbToken) return;
+   if(!sbToken){
+     // S-294: retorno com erro do Supabase nao volta mudo pra home.
+     const desc = (params.get("error_description") || "").replace(/\+/g, " ").trim();
+     setAuthMode("entrar"); setAuthModal(true);
+     setAuthErro(desc ? `Não foi possível entrar com o Google: ${desc}` : "Não foi possível entrar com o Google. Tente de novo ou entre com e-mail e senha.");
+     return;
+   }
    (async()=>{
      try{
        const r = await fetch(`${API}/auth/supabase-google`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:sbToken})});

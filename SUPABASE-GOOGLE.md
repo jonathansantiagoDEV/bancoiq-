@@ -41,3 +41,13 @@ Correção no painel Supabase (projeto do Editalize):
 3. **Redirect URLs**: adicionar `https://bancoiq.vercel.app/**`
    (manter `http://localhost:3000/**` só se for desenvolver local).
 4. Salvar e testar de novo: site → Entrar → Continuar com o Google.
+
+## Se escolher a conta e voltar pra tela inicial sem logar
+
+Sintoma visto em 2026-12-26: o Google aceita, volta pro site e cai
+na home sem logar e sem erro. Causa era o frontend: o efeito de
+rota apagava o hash `#access_token=...` do retorno antes de o
+efeito do Google ler o token (corrigido no S-294). Backend e
+variáveis estavam certos — token falso responde 401, ou seja, o
+servidor alcança o Supabase e valida. Se voltar a acontecer, o
+erro agora aparece no modal de entrada em vez de home muda.
