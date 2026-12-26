@@ -21,10 +21,10 @@ assert.match(g, /export function Barra3D/);
 assert.match(g, /ponta lateral/);
 assert.match(rev, /<Barra3D valor=\{a\.accuracy\}/);
 // pizza com extrusao
-assert.match(pie, /extrusão 3D/);
-assert.match(pie, /PROF = 13/);
+assert.match(pie, /extrusão profunda/); // S-272 aprofundou
+assert.match(pie, /PROF = 36/);
 // disciplina usa colunas 3D mantendo detalhe textual
 assert.match(page, /<Colunas3D/);
 assert.match(page, /amostra pequena/);
-assert.match(sw, /bancoiq-app-v74/);
+assert.match(sw, /bancoiq-app-v75/);
 console.log("s271 ok");
