@@ -98,9 +98,19 @@ def status(db: Session, dono: str) -> dict:
             .filter(Question.owner_id == OWNER_BASE,
                     Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     ativada = base_ativada(db, dono)
+    total = pessoal + (base if ativada else 0)
+    if ativada and dono != OWNER_BASE and pessoal and base:
+        # S-289: copia pessoal + copia da base da mesma questao sao
+        # uma so na sessao/busca (deduplicar_questoes); o total nao
+        # pode contar duas. Enunciado vazio conta por linha.
+        enunciados = [e for (e,) in db.query(Question.statement)
+                      .filter(Question.owner_id.in_([dono, OWNER_BASE]),
+                              Question.needs_review.isnot(True),
+                              Question.arquivada.isnot(True)).all()]
+        chaves = [chave_enunciado(e) for e in enunciados]
+        total = len({c for c in chaves if c}) + sum(1 for c in chaves if not c)
     return {"base_ativada": ativada, "questoes_pessoais": pessoal,
-            "questoes_base": base,
-            "total": pessoal + (base if ativada else 0)}
+            "questoes_base": base, "total": total}
 
 
 # ------------------------------------------- sessão filtrada e dedupe

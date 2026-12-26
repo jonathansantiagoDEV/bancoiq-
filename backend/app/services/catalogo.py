@@ -187,8 +187,8 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
                                 "O site oficial demorou demais para entregar "
                                 "o arquivo (tempo total esgotado); nada foi "
                                 "importado. Tente de novo mais tarde.")
-                        if len(inicio) < 8:
-                            inicio = (inicio + chunk)[:8]
+                        if len(inicio) < 64:
+                            inicio = (inicio + chunk)[:64]
                         total += len(chunk)
                         if total > limite:
                             raise DownloadOficialError(
@@ -202,7 +202,7 @@ def _baixar(url: str, *, espera_pdf: bool) -> int:
         raise DownloadOficialError(
             "Não consegui falar com o site oficial da FCC agora (rede ou site fora do ar). "
             "Nada foi importado; tente de novo em alguns minutos.")
-    if espera_pdf and not inicio.startswith(b"%PDF"):
+    if espera_pdf and not _eh_pdf(inicio):
         raise DownloadOficialError(
             "O endereço oficial não devolveu um PDF de prova (pode ter mudado de lugar). "
             "Nada foi importado.")
@@ -222,8 +222,21 @@ def baixar_oficial(prova: dict) -> dict:
     return {"prova_bytes": pdf, "gabarito_bytes": gab}
 
 
+def _eh_pdf(inicio: bytes) -> bool:
+    # S-292: PDF oficial com BOM/espaco antes do cabecalho e PDF de
+    # verdade; HTML citando %PDF no meio nao e.
+    return (inicio or b"").lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"%PDF-")
+
+
 def arquivo_preparado(prova: dict) -> Path:
     # S-208: nao-texto vale vazio (arquivo ausente, erro amigavel da
     # rota), nao TypeError cru depois do download oficial.
-    nome = Path(_texto(prova.get("arquivo_preparado", ""))).name  # nunca sai da pasta
+    # S-292: separador Windows ("..\\prova.json") nao era cortado
+    # no Linux e o preparado existente nao era achado; "."/".."
+    # apontavam p/ a pasta/pai. Contencao S-208 mantida: so o
+    # nome final, sempre dentro de provas.
+    nome = Path(_texto(prova.get("arquivo_preparado", ""))
+                .strip().replace("\\", "/")).name
+    if nome in ("", ".", ".."):
+        return PROVAS_DIR  # contrato S-208: ausente, erro amigavel
     return PROVAS_DIR / nome

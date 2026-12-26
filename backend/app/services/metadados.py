@@ -288,6 +288,30 @@ def normalizar_filtros(brutos: dict) -> dict:
 _DIMENSOES_OFICIAIS = {"banca", "ano", "orgao", "cargo"}
 
 
+_ACENTOS_POR_BASE = {
+    "a": "áàâãÁÀÂÃ", "e": "éêÉÊ", "i": "íÍ", "o": "óôõÓÔÕ",
+    "u": "úÚ", "c": "çÇ", "n": "ñÑ", "y": "ýÝ",
+}
+
+
+def _coluna_sem_acento(coluna, valor_norm: str):
+    """S-291: coluna normalizada no SQL (sem acento/caixa, espacos
+    colapsados) p/ filtro casar "sao paulo" com "São  Paulo" em
+    SQLite e Postgres, sem unaccent. So troca os acentos das
+    letras do valor buscado: cadeia inteira estoura o parser do
+    SQLite (stack overflow com ~35 replace aninhados)."""
+    expr = func.coalesce(coluna, "")
+    for base in sorted(set(valor_norm) & set(_ACENTOS_POR_BASE)):
+        for letra in _ACENTOS_POR_BASE[base]:
+            expr = func.replace(expr, letra, base)
+    expr = func.replace(func.replace(expr, "  ", " "), "  ", " ")
+    return func.lower(func.trim(expr))
+
+
+def _valor_sem_acento(valor) -> str:
+    return " ".join(_sem_acento(str(valor)).split())
+
+
 def aplicar_filtros(query, filtros: dict, ignorar: str | None = None):
     """Aplica os filtros numa query de Question (opcionalmente pulando uma
     dimensão — usado nas facetas, para a contagem de cada opção refletir os
@@ -319,10 +343,13 @@ def aplicar_filtros(query, filtros: dict, ignorar: str | None = None):
             query = query.filter(
                 func.lower(func.coalesce(coluna, "")).in_(rotulos))
         elif nome in _POR_TRECHO:
-            trecho = str(valor).lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            query = query.filter(func.lower(coluna).like(f"%{trecho}%", escape="\\"))
+            trecho = (_valor_sem_acento(valor).replace("\\", "\\\\")
+                      .replace("%", "\\%").replace("_", "\\_"))
+            query = query.filter(
+                _coluna_sem_acento(coluna, trecho).like(f"%{trecho}%", escape="\\"))
         else:
-            query = query.filter(func.lower(func.coalesce(coluna, "")) == str(valor).lower())
+            alvo = _valor_sem_acento(valor)
+            query = query.filter(_coluna_sem_acento(coluna, alvo) == alvo)
     return query
 
 
@@ -438,6 +465,7 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
             aplicar_filtros(q, filtros, ignorar=dimensao), preset)
     linhas = q.group_by(coluna).all()
     cont = {}
+    rotulos: dict = {}
     for valor, n in linhas:
         chave = "" if valor is None else valor
         if dimensao == "disciplina":
@@ -446,9 +474,21 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
             # sem o subject aqui, tópico igual a nome de disciplina
             # também é "sem tópico" (ver curadoria.topico_canonico)
             chave = curadoria.topico_canonico("", str(chave))
-        cont[chave] = cont.get(chave, 0) + n
+        if dimensao == "ano":
+            cont[chave] = cont.get(chave, 0) + n
+            continue
+        # S-291: "São Paulo"/"Sao Paulo"/"são  paulo" e "FCC"/"fcc"
+        # sao o mesmo valor da faceta; rotulo = grafia mais comum.
+        chave_norm = _valor_sem_acento(chave)
+        cont[chave_norm] = cont.get(chave_norm, 0) + n
+        if chave_norm not in rotulos or n > rotulos[chave_norm][1]:
+            rotulos[chave_norm] = (" ".join(str(chave).split()), n)
+    if dimensao != "ano":
+        cont = {rotulos[k][0]: n for k, n in cont.items()}
     for valor in sempre:
-        cont.setdefault(valor, 0)
+        if not any(_valor_sem_acento(k) == _valor_sem_acento(valor)
+                   for k in cont):
+            cont.setdefault(valor, 0)
     itens = [{"valor": v, "questoes": n} for v, n in cont.items()]
     # opções com questões primeiro (mais numerosas), vazias por último
     itens.sort(key=lambda i: (i["valor"] == "", -i["questoes"], str(i["valor"])))

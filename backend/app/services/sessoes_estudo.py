@@ -76,7 +76,10 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
         "iniciado_em": _iso(s.iniciado_em),
         "encerrado_em": _iso(s.encerrado_em),
         "pausas_segundos": s.pausas_segundos or 0,
-        "duracao_segundos": s.duracao_segundos,
+        # S-287: duracao legada fora de 0..12h nao vaza p/ a tela
+        "duracao_segundos": (max(0, min(DURACAO_MAX_SEGUNDOS,
+                                         s.duracao_segundos))
+                             if s.duracao_segundos is not None else None),
         "decorrido_segundos": decorrido,
         "meta_segundos": s.meta_segundos,
     }
@@ -197,7 +200,8 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
                   if not s.iniciado_em
                   or s.iniciado_em <= agora + timedelta(minutes=5)]
     for s in encerradas:
-        dur = s.duracao_segundos or 0
+        # S-287: legado sem clamp (negativo/>12h) inflava o resumo
+        dur = max(0, min(DURACAO_MAX_SEGUNDOS, s.duracao_segundos or 0))
         total_seg += dur
         if s.iniciado_em:
             dia_local = (s.iniciado_em + offset).date()

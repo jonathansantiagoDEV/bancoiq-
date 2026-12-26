@@ -61,11 +61,44 @@ def detectar_tipo(dados: bytes) -> str | None:
             return "image/heic"
         if marca in (b"mif1", b"mif2", b"msf1", b"heif"):
             return "image/heif"
-    # SVG é texto: aceita com ou sem declaração XML, mas exige a tag <svg
-    inicio = dados[:4096].decode("utf-8", errors="ignore").lstrip("\ufeff \t\r\n")
-    # S-172 (L17): <SVG maiusculo e SVG valido; comparar sem caixa.
+    # SVG é texto: aceita com ou sem declaração XML, mas a RAIZ tem
+    # que ser <svg (S-288: html com svg dentro virava image/svg+xml)
+    # e conteudo ativo e recusado (script/evento/foreignObject/
+    # entity/javascript:/href externo) — mapa e imagem, nao programa.
+    texto = dados.decode("utf-8", errors="ignore")
+    baixo_todo = texto.lower()
+    import re as _re
+    if ("<script" in baixo_todo or "<foreignobject" in baixo_todo
+            or "<!entity" in baixo_todo or "javascript:" in baixo_todo
+            or _re.search(r"\son[a-z]+\s*=", baixo_todo)
+            or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']\s*(?:https?:)?//",
+                          baixo_todo)):
+        return None
+    inicio = texto[:8192].lstrip("\ufeff \t\r\n")
+    # pula declaracao XML, doctype simples (sem subconjunto interno)
+    # e comentarios ate a raiz
+    while True:
+        baixo = inicio.lower()
+        if baixo.startswith("<?xml"):
+            fim = inicio.find("?>")
+            if fim < 0:
+                return None
+            inicio = inicio[fim + 2:].lstrip(" \t\r\n")
+        elif baixo.startswith("<!--"):
+            fim = inicio.find("-->")
+            if fim < 0:
+                return None
+            inicio = inicio[fim + 3:].lstrip(" \t\r\n")
+        elif baixo.startswith("<!doctype"):
+            fim = inicio.find(">")
+            if fim < 0 or "[" in inicio[:fim]:
+                return None
+            inicio = inicio[fim + 1:].lstrip(" \t\r\n")
+        else:
+            break
     baixo = inicio.lower()
-    if baixo.startswith(("<svg", "<?xml", "<!doctype svg")) and "<svg" in baixo:
+    if baixo.startswith("<svg") and (len(baixo) == 4
+                                     or baixo[4] in " \t\r\n>/"):
         return "image/svg+xml"
     return None
 

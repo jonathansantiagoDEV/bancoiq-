@@ -385,7 +385,11 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
     texto = _sem_acento(_texto(args.get("texto")))
     # Filtro sem acento em memória sobre janela recente e limitada:
     # o acervo é de poucos milhares e o teto protege o servidor.
-    candidatas = q.order_by(Question.id.desc()).limit(3000).all()
+    # S-290: busca 1 a mais p/ saber se a janela cortou o acervo;
+    # sem aviso, vazio/parcial parecia "nao existe" p/ a IA.
+    candidatas = q.order_by(Question.id.desc()).limit(3001).all()
+    janela_truncada = len(candidatas) > 3000
+    candidatas = candidatas[:3000]
     achadas = []
     for item in candidatas:
         # S-188: so questao respondivel sai para a IA do aluno.
@@ -400,8 +404,14 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
         achadas.append(item)
         if len(achadas) >= limite:
             break
-    return {"total_retornado": len(achadas),
-            "questoes": [_questao_out(i, gabarito) for i in achadas]}
+    saida = {"total_retornado": len(achadas),
+             "questoes": [_questao_out(i, gabarito) for i in achadas],
+             "janela_truncada": janela_truncada}
+    if janela_truncada:
+        saida["aviso"] = ("Busca limitada as 3000 questoes mais recentes "
+                          "do acervo; pode haver mais questoes fora "
+                          "desta janela. Refine disciplina/assunto/texto.")
+    return saida
 
 
 def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
