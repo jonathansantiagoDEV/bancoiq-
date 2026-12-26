@@ -26,6 +26,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -229,6 +230,14 @@ def _limitar_exportacao(user_id: int) -> None:
                 del _exportacoes_recentes[chave]
 
 
+def _donos(db: Session, user: User) -> list[str]:
+    """Donos da conta: user:<id> + aluno:<id> vinculados (S-304)."""
+    vinculados = [local_id for (local_id,) in
+                  db.query(LocalClaim.local_id)
+                  .filter(LocalClaim.user_id == user.id).all()]
+    return [f"user:{user.id}", *vinculados]
+
+
 @router.get("/auth/meus-dados")
 def exportar_meus_dados(user: User = Depends(_usuario_atual),
                         db: Session = Depends(get_db)):
@@ -240,10 +249,13 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
     grande derrubava o processo para todo mundo.
     """
     _limitar_exportacao(user.id)  # S-059
-    dono = f"user:{user.id}"
+    # S-304: dado sob aluno:<id> vinculado e da conta (o claim ja
+    # bloqueia outra conta); exportar so user:<id> escondia o que
+    # foi gravado deslogado no aparelho vinculado.
+    donos = _donos(db, user)
 
     def _q_dono(modelo):
-        q = db.query(modelo).filter(modelo.owner_id == dono)
+        q = db.query(modelo).filter(modelo.owner_id.in_(donos))
         return q.order_by(modelo.id) if hasattr(modelo, "id") else q
 
     def _q_user(modelo):
@@ -390,31 +402,34 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
                  "da conta no campo indicado.")
     auth_svc.limpar_falhas(user.email, ip)
 
-    dono = f"user:{user.id}"
+    # S-304: donos capturados ANTES de apagar o claim — apagar o
+    # vinculo sem apagar o dado aluno:<id> tornava o aparelho
+    # herdavel pela proxima conta que reivindicasse.
+    donos = _donos(db, user)
     apagados: dict = {}
     try:
-        # 1) Filhos de simulado e tabelas pessoais (só owner = dono).
+        # 1) Filhos de simulado e tabelas pessoais (donos da conta).
         ids_sim = [i for (i,) in db.query(Simulado.id)
-                   .filter(Simulado.owner_id == dono).all()]
+                   .filter(Simulado.owner_id.in_(donos)).all()]
         apagados["simulado_questoes"] = (
             db.query(SimuladoQuestao)
             .filter(SimuladoQuestao.simulado_id.in_(ids_sim or [0]))
             .delete(synchronize_session=False))
         apagados["simulados"] = (
-            db.query(Simulado).filter(Simulado.owner_id == dono)
+            db.query(Simulado).filter(Simulado.owner_id.in_(donos))
             .delete(synchronize_session=False))
         for nome, modelo in _TABELAS_DONO:
             if modelo in (Question, SourceFile):
                 continue  # tratados abaixo, com a trava de referência
             apagados[nome] = (
-                db.query(modelo).filter(modelo.owner_id == dono)
+                db.query(modelo).filter(modelo.owner_id.in_(donos))
                 .delete(synchronize_session=False))
 
         # 2) Questões pessoais: apaga as que ninguém mais referencia.
         #    Referenciada por outra pessoa = desvincula, não apaga
         #    dado alheio junto.
         ids_q = [i for (i,) in db.query(Question.id)
-                 .filter(Question.owner_id == dono).all()]
+                 .filter(Question.owner_id.in_(donos)).all()]
         referenciadas = set()
         if ids_q:
             for modelo_ref in (Attempt, RevisaoEspacada,
@@ -422,6 +437,24 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
                 referenciadas |= {
                     qid for (qid,) in db.query(modelo_ref.question_id)
                     .filter(modelo_ref.question_id.in_(ids_q)).all()}
+            # S-304: card de erro (ref fraca) e destaque (scope
+            # q:<id>:) de outra conta tambem referenciam — sem
+            # eles a questao era apagada e os dois ficavam orfaos
+            # (padrao que o S-245 ja usa no apagar import).
+            refs = {str(i) for i in ids_q}
+            referenciadas |= {
+                int(ref) for (ref,) in db.query(ItemRevisao.ref)
+                .filter(ItemRevisao.tipo == "erro",
+                        ItemRevisao.ref.in_(refs)).distinct().all()
+                if ref.isdigit()}
+            for ini in range(0, len(ids_q), 500):
+                referenciadas |= {
+                    int(scope.split(":")[1])
+                    for (scope,) in db.query(DestaqueTexto.scope)
+                    .filter(or_(*[DestaqueTexto.scope.like(f"q:{i}:%")
+                                  for i in ids_q[ini:ini + 500]]))
+                    .distinct().all()
+                    if scope.split(":")[1].isdigit()}
             # As referências da própria conta já foram apagadas no
             # passo 1; o que restou é de outra pessoa.
         desvinculadas = 0
@@ -429,18 +462,18 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
             desvinculadas = (
                 db.query(Question)
                 .filter(Question.id.in_(referenciadas),
-                        Question.owner_id == dono)
+                        Question.owner_id.in_(donos))
                 .update({Question.owner_id: OWNER_EXCLUIDO},
                         synchronize_session=False))
         apagados["questoes_pessoais"] = (
-            db.query(Question).filter(Question.owner_id == dono)
+            db.query(Question).filter(Question.owner_id.in_(donos))
             .delete(synchronize_session=False))
 
         # 3) Arquivos importados: apaga os sem questão restante;
         #    referenciado por questão que ficou = desvincula e limpa
         #    nome/texto (podem ser documento pessoal).
         ids_f = [i for (i,) in db.query(SourceFile.id)
-                 .filter(SourceFile.owner_id == dono).all()]
+                 .filter(SourceFile.owner_id.in_(donos)).all()]
         arquivos_presos = set()
         if ids_f:
             arquivos_presos = {
@@ -450,13 +483,13 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
         if arquivos_presos:
             db.query(SourceFile).filter(
                 SourceFile.id.in_(arquivos_presos),
-                SourceFile.owner_id == dono).update(
+                SourceFile.owner_id.in_(donos)).update(
                 {SourceFile.owner_id: OWNER_EXCLUIDO,
                  SourceFile.original_name: "arquivo removido",
                  SourceFile.extracted_text: ""},
                 synchronize_session=False)
         apagados["arquivos_importados"] = (
-            db.query(SourceFile).filter(SourceFile.owner_id == dono)
+            db.query(SourceFile).filter(SourceFile.owner_id.in_(donos))
             .delete(synchronize_session=False))
 
         # 4) Sessões, recuperação, vínculos e a conta em si.

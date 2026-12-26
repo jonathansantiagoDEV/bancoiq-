@@ -155,6 +155,17 @@ def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
         elif parte_q["kind"] == p["kind"] and (
                 _id_parte_canonico(parte_q["kind"], parte_q.get("id"))
                 == _id_parte_canonico(p["kind"], p.get("id"))):
+            # S-306: pai pedido (alinea a do paragrafo 2) nao casa
+            # etiqueta sem pai igual — indistinguivel da alinea a
+            # do paragrafo 1; fail-closed, faltam avisa.
+            if p.get("pai"):
+                def _norm_pai(v):
+                    v = str(v or "").strip()
+                    if v.lower() in ("unico", "único"):
+                        return "unico"
+                    return v.upper() if v.isalpha() else v
+                if _norm_pai(parte_q.get("pai")) != _norm_pai(p["pai"]):
+                    continue
             return True
     return False
 

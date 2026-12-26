@@ -300,6 +300,21 @@ def _label(k: dict) -> str:
         return base
     nomes = []
     for p in k["partes"]:
+        # S-305: pai da alinea/inciso entra no rotulo — sem ele a
+        # selecao "5 § 2 alinea a" virava "art. 5, alinea a" e o
+        # escopo perdia o paragrafo (citacao legitima completa
+        # era rejeitada).
+        pai = str(p.get("pai") or "")
+        if pai and p["kind"] in ("alinea", "inciso"):
+            if pai in ("unico", "único"):
+                nome_pai = "parágrafo único"
+            elif pai[0].isdigit():
+                num, _, suf = pai.partition("-")
+                nome_pai = f"§ {num}º" + (f"-{suf.upper()}" if suf else "")
+            else:
+                nome_pai = pai.upper()
+            if nome_pai not in nomes:
+                nomes.append(nome_pai)
         if p["kind"] == "caput":
             nomes.append("caput")
         elif p["kind"] == "inciso":
@@ -443,9 +458,13 @@ def _citacoes(texto: str) -> list[dict]:
         if mi and ROMAN.match(mi.group(1).upper()):
             inciso = mi.group(1).upper() + (f"-{mi.group(2).upper()}" if mi.group(2) else "")
         else:
-            mi2 = re.match(r"\s*,\s*([IVXLC]{1,7})(?:-([A-Z]))?\b", texto[m.end():m.end() + 20])
-            if mi2 and ROMAN.match(mi2.group(1)):
-                inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
+            # S-305: inciso depois do paragrafo ("art. 5, § 1, IX")
+            # nao era lido e escapava da validacao de escopo.
+            seg = texto[m.end():m.end() + 60].split(".")[0].split(";")[0]
+            for mi2 in re.finditer(r",\s*([IVXLC]{1,7})(?:-([A-Z]))?\b", seg):
+                if ROMAN.match(mi2.group(1)):
+                    inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
+                    break
         ma = re.search(r"alinea\s+([a-z])\b", janela)
         citas.append({
             "num": num, "suffix": suffix,
@@ -518,6 +537,23 @@ def _selecionados(texto: str, labels: list[str] | None) -> dict:
                     e["partes"].update(partes)
             else:
                 e["partes"] = None  # artigo inteiro selecionado
+    # S-305: partes exatas presentes no trecho (filhos do
+    # paragrafo/inciso selecionado, S-255): sem isto, tirar o
+    # escape generico rejeitaria alinea legitima do paragrafo
+    # certo. Blocos do trecho comecam com "[rotulo]".
+    for m in re.finditer(r"^\[([^\]]+)\]\n(.*?)(?=^\[|\Z)",
+                         texto or "", re.M | re.S):
+        for cit in _citacoes(m.group(1)):
+            e = sel.get((cit["num"], cit["suffix"]))
+            if e is None or e["partes"] is None:
+                continue
+            for linha in m.group(2).splitlines():
+                mi = re.match(r"^([IVXLC]+)(?:-([A-Z]))?\s*[-–—.]\s", linha)
+                if mi and ROMAN.match(mi.group(1)):
+                    iid = mi.group(1) + (f"-{mi.group(2)}" if mi.group(2) else "")
+                    e["partes"].add(("inciso", iid))
+                for ma in re.finditer(r"(?:^|[;:]\s)([a-z])\)\s", linha):
+                    e["partes"].add(("alinea", ma.group(1)))
     for bloco in split_articles(texto or ""):
         e = entrada(bloco["num"], bloco["suffix"])
         e["adct"].add(bool(bloco["adct"]))
@@ -547,16 +583,16 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
         elif (("paragrafo", cit["paragrafo"]) not in partes
               and ("paragrafos", None) not in partes):
             return False
+    # S-305: sem escape generico — inciso/alinea citados so
+    # passam se existem de fato no trecho (partes exatas
+    # coletadas em _selecionados) ou se o plural foi selecionado.
+    # Antes qualquer paragrafo selecionado liberava alinea de
+    # outro paragrafo e inciso inexistente.
     if cit["inciso"] and not (
             ("inciso", cit["inciso"]) in partes
-            or ("incisos", None) in partes
-            or ("paragrafos", None) in partes
-            or any(k == "paragrafo" for k, _ in partes)):
+            or ("incisos", None) in partes):
         return False
-    if cit["alinea"] and not (
-            ("alinea", cit["alinea"]) in partes
-            or ("incisos", None) in partes
-            or any(k in ("inciso", "paragrafo") for k, _ in partes)):
+    if cit["alinea"] and ("alinea", cit["alinea"]) not in partes:
         return False
     return True
 

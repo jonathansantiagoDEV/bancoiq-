@@ -28,6 +28,10 @@ def _zoom_com_teto(largura: float, altura: float, zoom: float) -> float:
     if largura > 0 and altura > 0 and (largura * zoom) * (altura * zoom) > _MAX_PIXELS:
         return zoom * (_MAX_PIXELS / ((largura * zoom) * (altura * zoom))) ** 0.5
     return zoom
+# S-307: marcador minusculo explicito no inicio do bloco.
+_OPT_MINUSCULA = re.compile(r"^[\(\[]?\s*([a-e])\s*[\)\].]\s*(?=\S)")
+_PROSA_ANTES = re.compile(
+    r"(al[ií]nea|inciso|artigo|par[áa]grafo|item|letra)\s*$", re.IGNORECASE)
 ANALYSIS = re.compile(r"^\(([A-E])\)\s*(Correta|Incorreta|Certa|Errada)?", re.IGNORECASE)
 # S-296: so forma explicita. O padrao antigo (IGNORECASE, "correta e a"
 # opcional) transformava o artigo "a" e a conjuncao "e" em gabarito
@@ -260,6 +264,16 @@ def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classi
             cur["head"].append(t)
         elif k == "left":
             cur["analysis"].append(t)  # texto da resolução depois das alternativas
+        elif (_om := _OPT_MINUSCULA.match(t)) and not cur["analysis"] and (
+                # S-307: marcador minusculo da letra esperada abre
+                # alternativa (antes fundia na anterior e deslocava
+                # as letras); prosa "alinea b)..." segue fundindo.
+                (_om.group(1).upper() == LETTERS[len(cur["opts"])]
+                 if len(cur["opts"]) < 5 else _om.group(1) == "a")
+                and not (cur["opts"] and _PROSA_ANTES.search(cur["opts"][-1]))):
+            if len(cur["opts"]) >= 5:
+                new("?")  # a) da proxima questao nao funde na E
+            cur["opts"].append(t[_om.end():].strip())
         elif cur["opts"] and t[:1].islower():
             cur["opts"][-1] += " " + t  # alternativa que continua na página seguinte
         elif len(cur["opts"]) >= 5:
