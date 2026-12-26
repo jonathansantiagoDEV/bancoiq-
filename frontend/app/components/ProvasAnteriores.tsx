@@ -413,12 +413,12 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
   };
 
   const segmentado = (campo: "nivel" | "fonte", opcoesSeg: { valor: string; rotulo: string; n: number | null }[]) => (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
+    <div className={`grid gap-2 ${campo === "fonte" ? "grid-cols-2" : "grid-cols-3"}`} role="group" aria-label={campo === "nivel" ? "Nível" : "Fonte"}>
       {opcoesSeg.map(o => {
         const ativo = filtros[campo] === o.valor;
         return <button key={o.valor || "todos"} onClick={() => mudar(campo, o.valor)} aria-pressed={ativo}
-          className={`min-h-[44px] min-w-[104px] flex-1 basis-[104px] break-words rounded-xl border px-3 py-2 text-left text-[13px] font-bold transition sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
-          {o.rotulo} <span className={`font-normal ${ativo ? "text-violet-100" : "text-slate-500"}`}>· {fmtN(o.n, "questão", "questões")}</span>
+          className={`min-h-[44px] min-w-0 break-words rounded-xl border px-2 py-1.5 text-center text-[13px] font-bold leading-tight transition sm:text-sm ${ativo ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-violet-50"}`}>
+          {o.rotulo} <span className={`block text-[11px] font-normal leading-tight ${ativo ? "text-violet-100" : "text-slate-500"}`}>{fmtN(o.n, "questão", "questões")}</span>
         </button>;
       })}
     </div>

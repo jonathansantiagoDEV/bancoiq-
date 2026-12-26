@@ -807,7 +807,7 @@ function Sessoes(p:Props & {acerto:number|null}){
       {msgSessao && <p role={msgSessao.erro?"alert":"status"} className={`w-full text-sm font-medium ${msgSessao.erro?"text-red-700":"text-emerald-800"}`}>{msgSessao.texto}</p>}
     </form>
     {!tem ? <div className={`${card} mx-auto flex max-w-xl flex-col items-center px-6 py-7 text-center`}>
-      <span className="grid h-12 w-12 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={18}/></span>
+      <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-100 text-violet-700"><Clock3 size={18}/></span>
       <div className="mt-3 text-lg font-extrabold text-slate-900">Nenhuma sessão registrada ainda</div>
       <p className="mt-1.5 max-w-md text-sm leading-6 text-slate-600">Inicie o cronômetro ou responda questões: esta tela passa a mostrar hoje, últimos 7 e 30 dias, dias seguidos, ritmo por questão e o gráfico de acertos e erros — só com dado real. Seu acervo já tem {p.questions.length} {plural(p.questions.length,"questão","questões")} esperando.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -1576,7 +1576,7 @@ function Flashcards(p:Props){
       ? <div role="status" aria-label="carregando flashcards" className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm"><div className="text-lg font-extrabold text-slate-900">Carregando seus flashcards…</div><p className="mt-2 text-sm text-slate-600">Buscando os cards dos seus erros e os salvos neste aparelho/conta.</p><div className="mx-auto mt-4 max-w-sm space-y-2" aria-hidden="true">{[0,1].map(i=><div key={i} className="h-3.5 animate-pulse rounded bg-slate-200"/>)}</div></div>
       : baralho.length===0 && !estudando
       ? <div className="rounded-2xl bg-white px-5 py-8 text-center shadow-sm">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-3xl bg-violet-100 text-violet-700">
+          <span className="mx-auto grid h-10 w-10 place-items-center rounded-2xl bg-violet-100 text-violet-700">
             <Layers size={18}/></span>
           <div className="mt-3 text-xl font-extrabold text-slate-900">Nenhum flashcard ainda</div>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
@@ -1649,7 +1649,7 @@ function Flashcards(p:Props){
           </div>
           {!virado
             ? <button onClick={()=>setVirado(true)}
-                className="mt-4 min-h-[52px] w-full rounded-full bg-violet-700 py-3.5 text-base font-bold text-white hover:bg-violet-800">
+                className="mt-4 min-h-[48px] w-full rounded-full bg-violet-700 py-2.5 text-[15px] font-bold text-white hover:bg-violet-800">
                 Mostrar resposta</button>
             : <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Avaliar o cartão">
                 {([["Errei",1,"border-red-300 bg-red-50 text-red-700 hover:bg-red-100"],
@@ -1660,7 +1660,7 @@ function Flashcards(p:Props){
                     const dias = [iv.errei,iv.dificil,iv.bom,iv.facil][nota-1];
                     return <button key={rotulo} onClick={()=>responder(nota)}
                       aria-label={`${rotulo}, volta em ${rotuloIntervalo(dias)}`}
-                      className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-2 text-sm font-bold ${cor}`}>
+                      className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-2 text-sm font-bold ${cor}`}>
                       <span className="text-[11px] font-semibold opacity-80">{rotuloIntervalo(dias)}</span>
                       <span>{rotulo}</span></button>; })}
               </div>}
@@ -1753,7 +1753,7 @@ function Vespera(p:Props & {dias:number}){
     <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
       <div className={card}>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-100 text-violet-700"><Flag size={18}/></span>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700"><Flag size={18}/></span>
           <div className="min-w-0 flex-1 basis-64">
             <div className="text-xl font-extrabold text-slate-900">{!temData?"Aguardando a data da prova":passou?"A prova já passou":aberta?"Aberta — reta final!":`Abre em ${Math.max(0,p.dias-abreEm)} ${plural(Math.max(0,p.dias-abreEm),"dia","dias")}`}</div>
             <p className="mt-1 text-sm leading-6 text-slate-600">

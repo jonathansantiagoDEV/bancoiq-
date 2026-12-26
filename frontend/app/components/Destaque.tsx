@@ -1429,14 +1429,14 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
         {grupo.ferramentas.map(({ id, rotulo: r, curto, Icone, cor }) => <button key={id} type="button"
           aria-label={r} aria-pressed={ferramenta === id} title={`${r} — ${DICAS[id]}`}
           onClick={() => escolher(id)}
-          className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition ${
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition ${
             ferramenta === id ? "bg-violet-600/40 text-white ring-1 ring-violet-300" : "bg-white/5 text-violet-100/90 hover:bg-white/10"}`}>
           <Icone size={18} strokeWidth={1.75} className={cor} />
           <span className="text-center text-[11px] font-semibold leading-tight">{curto}</span>
         </button>)}
         {grupo.titulo === "Apagar" && <button type="button" title="Desfazer última anotação" aria-label="Desfazer última anotação"
           onClick={() => desfazer(prefixoBusca)}
-          className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-white/5 px-1 py-1.5 text-violet-100/90 transition hover:bg-white/10 disabled:opacity-35">
+          className="flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-white/5 px-1 py-1.5 text-violet-100/90 transition hover:bg-white/10 disabled:opacity-35">
           <Undo2 size={18} strokeWidth={1.75} className="text-red-400" />
           <span className="text-center text-[11px] font-semibold leading-tight">Desfazer</span>
         </button>}

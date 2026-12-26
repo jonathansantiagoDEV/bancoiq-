@@ -1468,7 +1468,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         </p>
       </div>
       <button onClick={() => iniciar(config)}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-3 text-base font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
+        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
         <Play size={16}/> Iniciar com estes ajustes
       </button>
       <p className="pb-1 text-center text-[12px] leading-5 text-white/70">
@@ -1707,7 +1707,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
             {vistaBola === "principal" && <>
               {semSessao && !fim && (
                 <button onClick={() => iniciar()}
-                  className="mt-3.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-3 text-lg font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
+                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-violet-600 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-violet-500">
                   <Play size={20}/> Iniciar sessão
                 </button>
               )}
@@ -1726,7 +1726,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
               )}
               {fim && (
                 <button onClick={() => iniciar()}
-                  className="mt-3.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3 text-lg font-bold text-white ring-1 ring-white/25 hover:bg-emerald-500">
+                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-base font-bold text-white ring-1 ring-white/25 hover:bg-emerald-500">
                   <Play size={20}/> Nova sessão
                 </button>
               )}

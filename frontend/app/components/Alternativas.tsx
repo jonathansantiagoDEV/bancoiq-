@@ -91,7 +91,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
           onClick={clicar(letra, cortada)}
           onDoubleClick={duploClique(letra)}
           onKeyDown={tecla(letra, cortada)}
-          className={`flex min-h-[52px] w-full min-w-0 items-center gap-3 rounded-xl border py-2.5 pl-[44px] pr-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
+          className={`flex min-h-[48px] w-full min-w-0 items-center gap-3 rounded-xl border py-2.5 pl-[44px] pr-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${bloqueado ? "cursor-default" : "cursor-pointer"} ${style}`}>
           <span className="sr-only">{resultado ? `Alternativa ${letra}${isRight ? ", gabarito" : ""}${isMine ? ", sua resposta" : ""}:` : cortada ? `Alternativa ${letra} eliminada, toque para restaurar:` : `Marcar alternativa ${letra}:`}</span>
           <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${!resultado && isMarcada ? "bg-violet-600 text-white" : "border border-current/20"}`}>{letra}</span>
           <span className={`min-w-0 flex-1 cursor-text select-text break-words text-[15px] leading-6 ${cortada ? "line-through decoration-2" : ""}`}>{renderTexto(letra)}</span>

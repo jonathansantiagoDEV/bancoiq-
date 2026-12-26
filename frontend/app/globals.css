@@ -2828,3 +2828,23 @@ html.dark .barra-rodape{background:#1b1433!important}
 :where(label:has(>input[type="checkbox"]),label:has(>input[type="radio"])){
   min-height:44px}
 :where(summary){min-height:44px}
+
+/* Ciclo 31 (Jon 26/12 estetica, botoes exagerados): padrao unico
+   proporcional — alvo de toque 44px, primario 48 no maximo,
+   sem botao de 52-72px. Barra inferior media 57px em 360 e 69px
+   em 320 (min-height 60/56 + rotulo em 2 linhas); volta a 48 com
+   pilula 24 e rotulo numa linha. Questao mobile ref 50/48 -> 46/44.
+   Bolinha livre intocada (tamanho dela e desenho do Jon). */
+@media(max-width:1023px){
+  nav[aria-label="Menu"] button{min-height:48px;padding-top:6px;padding-bottom:4px;}
+  nav[aria-label="Menu"] button>span:first-child{height:24px;width:44px;}
+  nav[aria-label="Menu"] button>span:last-child{font-size:10.5px;line-height:1.1;
+    letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+}
+@media(max-width:640px){
+  .alternativas-ref>div>div[role="button"]{min-height:46px;}
+  .confirmar-ref>button{min-height:46px;}
+  .questao-proxima-ref{min-height:46px;padding-top:10px;padding-bottom:10px;}
+  .questao-nav-ref button{min-height:44px;padding-top:8px;padding-bottom:8px;}
+}
+.entrada-cartao aside[aria-label="Sua conta"]>div:last-child button{min-height:44px;}

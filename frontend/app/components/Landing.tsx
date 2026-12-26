@@ -51,7 +51,7 @@ function QuestaoAmostra() {
   const [confirmou, setConfirmou] = useState(false);
   const [grifou, setGrifou] = useState(false);
   const acertou = confirmou && marcada === AMOSTRA.certa;
-  return <div className="relative mx-auto w-full max-w-xl rounded-[1.75rem] border border-amber-300/30 bg-[#15151f] p-5 shadow-[0_16px_40px_-16px_rgba(124,58,237,.55)] sm:p-7">
+  return <div className="relative mx-auto w-full max-w-xl rounded-3xl border border-amber-300/30 bg-[#15151f] p-4 shadow-[0_16px_40px_-16px_rgba(124,58,237,.55)] sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500 px-3.5 py-1.5 text-[13px] font-bold text-white">Questão de exemplo</span>
       <span className="text-[13px] font-semibold text-amber-300">toque, corte e confirme</span>
@@ -73,12 +73,12 @@ function QuestaoAmostra() {
         return <div key={letra} className="group relative flex items-stretch gap-1.5">
           <button type="button" disabled={confirmou} aria-pressed={escolhida}
             onClick={() => setMarcada(letra)}
-            className={`flex min-h-[52px] flex-1 items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left text-base leading-6 transition ${
+            className={`flex min-h-[48px] flex-1 items-center gap-3 rounded-2xl border-2 px-3.5 py-2.5 text-left text-[15px] leading-6 transition ${
               certa ? "border-emerald-400 bg-emerald-400/15 font-bold"
               : errada ? "border-red-400 bg-red-400/15 font-bold"
               : escolhida ? "border-amber-300 bg-amber-300/10 font-bold"
               : "border-white/15 hover:border-violet-400/70 hover:bg-violet-500/10"} ${cortada ? "opacity-45" : ""}`}>
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-extrabold ${escolhida || certa ? "bg-amber-300 text-[#1c2433]" : "bg-violet-600/30 text-violet-200"}`}>{letra}</span>
+            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-extrabold ${escolhida || certa ? "bg-amber-300 text-[#1c2433]" : "bg-violet-600/30 text-violet-200"}`}>{letra}</span>
             <span className={cortada ? "line-through" : ""}>{texto}</span>
             {certa && <CheckCircle2 size={22} className="ml-auto shrink-0 text-emerald-400" />}
             {errada && <XCircle size={22} className="ml-auto shrink-0 text-red-400" />}
@@ -95,7 +95,7 @@ function QuestaoAmostra() {
     </div>
     {!confirmou
       ? <button type="button" disabled={!marcada} onClick={() => setConfirmou(true)}
-          className="mt-5 inline-flex h-13 min-h-[52px] w-full items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-6 text-base font-bold text-white transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
+          className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
           {marcada ? "Confirmar resposta" : "Marque uma alternativa"}
         </button>
       : <div className={`mt-5 rounded-2xl border p-4 text-[15px] leading-6 ${acertou ? "border-emerald-400/50 bg-emerald-400/10" : "border-red-400/50 bg-red-400/10"}`} role="status">
@@ -163,8 +163,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         {logado
           ? null
           : <>
-            <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-12 items-center rounded-2xl border border-white/25 px-5 text-base font-semibold text-white transition hover:bg-white/10">Entrar</button>
-            <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex h-12 items-center whitespace-nowrap rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-base font-bold text-white transition hover:brightness-110">Criar conta grátis</button>
+            <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Entrar</button>
+            <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex h-11 items-center whitespace-nowrap rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta grátis</button>
           </>}
       </nav>
     </header>
@@ -183,15 +183,15 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         <div className="mt-9 flex flex-col items-stretch gap-3 sm:items-start">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             {logado
-              ? <button onClick={onVoltarApp} className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-7 text-base font-bold text-white transition hover:brightness-110">
+              ? <button onClick={onVoltarApp} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">
                   Voltar ao estudo{primeiroNome ? `, ${primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1)}` : ""} <ArrowRight size={18} />
                 </button>
-              : <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-7 text-base font-bold text-white transition hover:brightness-110">
+              : <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">
                   Criar conta grátis <ArrowRight size={18} />
                 </button>}
-            <button onClick={irComoFunciona} className="inline-flex min-h-[56px] items-center justify-center rounded-2xl border border-white/25 px-7 text-base font-semibold text-white transition hover:bg-white/10">Ver como funciona</button>
+            <button onClick={irComoFunciona} className="inline-flex min-h-[44px] items-center justify-center rounded-2xl border border-white/25 px-5 text-[15px] font-semibold text-white transition hover:bg-white/10">Ver como funciona</button>
           </div>
-          {!logado && <button onClick={onVisitante} className="inline-flex min-h-[48px] items-center justify-center self-center rounded-2xl px-4 text-base font-semibold text-violet-200 underline-offset-4 transition hover:bg-white/10 hover:underline sm:self-start">Continuar como visitante</button>}
+          {!logado && <button onClick={onVisitante} className="inline-flex min-h-[44px] items-center justify-center self-center rounded-2xl px-4 text-[15px] font-semibold text-violet-200 underline-offset-4 transition hover:bg-white/10 hover:underline sm:self-start">Continuar como visitante</button>}
         </div>
         <p className="mt-7 inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-4 py-2 text-sm font-semibold text-violet-200">
           <Sparkles size={16} strokeWidth={1.75} /> Grátis no acesso atual, sem plano
@@ -217,8 +217,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <h2 className="landing-revela text-[28px] font-extrabold tracking-tight sm:text-4xl">Veja por dentro, sem criar conta</h2>
       <p className="landing-revela mt-3 max-w-2xl text-base leading-7 text-violet-100/75 sm:text-lg">Amostras ilustrativas das telas que você usa todo dia. Na sua conta, tudo nasce do seu edital e do seu progresso.</p>
       <div className="mt-9 grid gap-5 md:grid-cols-3">
-        <article className="landing-revela rounded-[1.6rem] border border-white/10 bg-white/[.04] p-6">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><Sunrise size={24} strokeWidth={1.75} /></span>
+        <article className="landing-revela rounded-3xl border border-white/10 bg-white/[.04] p-5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><Sunrise size={20} strokeWidth={1.75} /></span>
           <h3 className="mt-5 text-xl font-extrabold">Hoje, sem pensar</h3>
           <ul className="mt-4 space-y-3 text-base leading-6">
             {[["Revisões vencidas", "comece por elas"], ["Matéria principal", "bloco do dia"], ["Manutenção", "bloco curto"], ["Lista de erros", "lei e artigo"]].map(([a, b]) =>
@@ -229,16 +229,16 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           </ul>
           <p className="mt-4 text-sm leading-6 text-violet-100/70">A fila do dia monta sozinha a partir das suas matérias e revisões.</p>
         </article>
-        <article className="landing-revela rounded-[1.6rem] border border-white/10 bg-white/[.04] p-6">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><BookOpen size={24} strokeWidth={1.75} /></span>
+        <article className="landing-revela rounded-3xl border border-white/10 bg-white/[.04] p-5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><BookOpen size={20} strokeWidth={1.75} /></span>
           <h3 className="mt-5 text-xl font-extrabold">Lei seca com grifo</h3>
           <p className="mt-4 rounded-2xl bg-black/25 p-4 text-base leading-7">
             <b className="text-amber-300">Art. 6º</b> São direitos sociais a <mark className="rounded bg-amber-300/80 px-1 font-semibold text-[#1c2433]">educação</mark>, a <mark className="rounded bg-emerald-300/70 px-1 font-semibold text-[#1c2433]">saúde</mark>, a alimentação, o trabalho, a moradia, o transporte, o lazer…
           </p>
           <p className="mt-4 text-sm leading-6 text-violet-100/70">Busque o artigo, grife em 8 cores, anote ao lado e gere questões só daquele trecho.</p>
         </article>
-        <article className="landing-revela rounded-[1.6rem] border border-white/10 bg-white/[.04] p-6">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><NotebookTabs size={24} strokeWidth={1.75} /></span>
+        <article className="landing-revela rounded-3xl border border-white/10 bg-white/[.04] p-5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white"><NotebookTabs size={20} strokeWidth={1.75} /></span>
           <h3 className="mt-5 text-xl font-extrabold">Cartões dos seus erros</h3>
           <div className="mt-4 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-4">
             <p className="text-[13px] font-bold uppercase tracking-widest text-amber-300">Frente do cartão</p>
@@ -256,7 +256,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
       <p className="landing-revela mt-3 max-w-2xl text-base leading-7 text-violet-100/75 sm:text-lg">O cronograma nasce só das matérias que você cadastrar — nada vem presumido.</p>
       <div className="landing-revela mt-9 grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
         {DISCIPLINAS.map(([nome, foco]) =>
-          <div key={nome} className="min-w-0 rounded-[1.4rem] border border-white/10 bg-white/[.04] p-6 transition hover:border-amber-300/50 hover:bg-violet-500/10">
+          <div key={nome} className="min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-5 transition hover:border-amber-300/50 hover:bg-violet-500/10">
             <h3 className="break-words text-lg font-bold leading-snug">{nome}</h3>
             <p className="mt-3 text-base leading-6 text-violet-100/80">{foco}</p>
           </div>)}
@@ -272,12 +272,12 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
 
     {/* módulos + score */}
     <section className="landing-secao mx-auto grid w-full max-w-6xl items-stretch gap-5 px-4 pb-14 sm:px-6 lg:grid-cols-2">
-      <div className="landing-revela flex h-full flex-col rounded-[1.6rem] border border-white/10 bg-white/[.04] p-6 sm:p-7">
+      <div className="landing-revela flex h-full flex-col rounded-3xl border border-white/10 bg-white/[.04] p-5 sm:p-7">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Módulos incluídos</h2>
         <div className="mt-6 flex flex-1 flex-col gap-5">
           {MODULOS.map(([titulo, texto, Icon]) =>
             <div key={titulo} className="flex gap-4">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-600/25 text-violet-300"><Icon size={22} strokeWidth={1.75} /></span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-600/25 text-violet-300"><Icon size={20} strokeWidth={1.75} /></span>
               <div className="min-w-0">
                 <h3 className="text-lg font-bold leading-snug">{titulo}</h3>
                 <p className="mt-1 text-base leading-6 text-violet-100/75">{texto}</p>
@@ -286,7 +286,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
         </div>
         <p className="mt-6 border-t border-white/10 pt-4 text-base leading-6 text-violet-100/75">IA e áudio pedem conta grátis.</p>
       </div>
-      <div className="landing-revela flex h-full flex-col rounded-[1.6rem] border border-amber-300/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-6 sm:p-7">
+      <div className="landing-revela flex h-full flex-col rounded-3xl border border-amber-300/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-5">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Pontuação que você entende</h2>
         <p className="mt-3 text-base leading-7 text-violet-100/85 sm:text-lg">Nota de 0 a 100 por tópico, com o motivo à vista — sem caixa-preta.</p>
         <ul className="mt-5 flex-1 divide-y divide-white/[.08] text-base">
@@ -294,10 +294,10 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             <li key={a} className="flex items-baseline justify-between py-3.5"><span className="font-semibold">{a}</span><b className="text-lg text-amber-300">{b}</b></li>)}
         </ul>
         <div className="mt-6 flex items-center gap-4 rounded-2xl bg-black/25 p-4">
-          <img src="/icon.svg" alt="" aria-hidden width={56} height={56} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-2xl ring-1 ring-amber-300/50" />
+          <img src="/icon.svg" alt="" aria-hidden width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-2xl ring-1 ring-amber-300/50" />
           <p className="text-base leading-6"><b>Pronto para começar do seu edital?</b><br /><span className="text-violet-100/75">Conta nova zerada, no seu ritmo.</span></p>
         </div>
-        {!logado && <button aria-haspopup="dialog" onClick={onCriar} className="mt-5 inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-7 text-base font-bold text-white transition hover:brightness-110">Criar conta grátis <ArrowRight size={18} /></button>}
+        {!logado && <button aria-haspopup="dialog" onClick={onCriar} className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta grátis <ArrowRight size={18} /></button>}
       </div>
     </section>
     </main>
@@ -317,8 +317,8 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           {logado
             ? null
             : <>
-              <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-12 items-center rounded-2xl border border-white/25 px-5 text-base font-semibold text-white transition hover:bg-white/10">Entrar</button>
-              <button onClick={onVisitante} className="inline-flex h-12 items-center rounded-2xl border border-white/25 px-5 text-base font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
+              <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Entrar</button>
+              <button onClick={onVisitante} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
             </>}
         </span>
       </div>
