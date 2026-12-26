@@ -406,9 +406,14 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
 
 def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
     limite = _limite_int(args.get("limite"), 10, 1, 30)
+    # S-277: mesmo escopo de donos visiveis das questoes (S-091) —
+    # attempt cruzado (sync/importacao/legado) nao expoe questao
+    # privada de outra conta com gabarito nos erros recentes.
+    donos = banco_svc.owners_visiveis(db, f"user:{user.id}")
     linhas = (db.query(Attempt, Question)
               .join(Question, Question.id == Attempt.question_id)
               .filter(Attempt.owner_id == f"user:{user.id}",
+                      Question.owner_id.in_(donos),
                       Attempt.is_correct.is_(False))
               .order_by(Attempt.id.desc()).limit(limite).all())
     erros = []
@@ -462,7 +467,16 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
               and not isinstance(_art, bool)
               else _texto(_art)).strip()
     if artigo:
-        m = re.search(rf"(?im)^\s*Art\.?\s*{re.escape(artigo)}\b", texto)
+        # S-276: "Art. 5o" ordinal do Planalto nao casava (o \b apos o
+        # numero falha antes do ordinal) e "Art. 5-A" casava como se
+        # fosse o Art. 5. Ordinal opcional so no numero pelado e nada
+        # de letra/digito/hifen colado depois do pedido.
+        pedido = artigo.rstrip("\u00ba\u00b0").strip()
+        if pedido.isdigit():
+            padrao = rf"(?im)^\s*Art\.?\s*{pedido}(?:\u00ba|\u00b0)?(?![\w-])"
+        else:
+            padrao = rf"(?im)^\s*Art\.?\s*{re.escape(pedido)}(?![\w-])"
+        m = re.search(padrao, texto)
         if not m:
             raise ValueError(f"Artigo {artigo} não encontrado no texto guardado desta norma.")
         resto = texto[m.start():]

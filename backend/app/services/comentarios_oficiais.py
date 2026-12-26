@@ -128,7 +128,12 @@ def _casa(item: dict, q) -> bool:
     correta_q = _norm(opcoes_q.get(letra_q, "")) if letra_q else ""
     if correta_item and correta_q and correta_item != correta_q:
         # Tolerância: um contém o outro (corte de linha/pontuação do PDF).
-        if correta_item not in correta_q and correta_q not in correta_item:
+        # S-274: contencao so vale com texto longo e parecido — alternativa
+        # curta ("i" de "I.", "nao") esta contida em qualquer outra
+        # ("ii", "nao e permitido...") e casava comentario de outra questao.
+        menor, maior = sorted((correta_item, correta_q), key=len)
+        if not (len(menor) >= 10 and len(menor) >= 0.6 * len(maior)
+                and menor in maior):
             return False
     return True
 

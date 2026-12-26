@@ -43,6 +43,13 @@ def _fix_options(line: str) -> list[str]:
         letter = im.group(1).upper()
         if letter != expected:
             continue
+        # S-275: "alinea b) do inciso I e a alinea c)..." e referencia
+        # interna na prosa, nao alternativa — a guarda do par (S-256)
+        # nao cobria divisao em 3+ e as B/C reais eram engolidas.
+        antes = rest[max(0, im.start() - 24):im.start()].lower()
+        if re.search(r"(al[ií]nea|inciso|artigo|par[áa]grafo|item|letra)\s*$",
+                     antes):
+            continue
         out[-1] += rest[pos:im.start()]
         out.append(f"{letter}) ")
         pos = im.end()
@@ -66,7 +73,9 @@ def _par_corroborado(par: list[str], anterior: str, proxima: str) -> bool:
     primeira, segunda = _letra_opcao(par[0]), _letra_opcao(par[1])
     if not primeira or not segunda:
         return False
-    textos = [re.sub(r"^[A-E]\)\s*", "", t).strip().lower() for t in par]
+    # S-279: "Certo."/"Errado," com pontuacao tambem corrobora o par.
+    textos = [re.sub(r"^[A-E]\)\s*", "", t).strip().lower().rstrip(".,;:!?")
+              for t in par]
     if (primeira, segunda) == ("A", "B") and textos == ["certo", "errado"]:
         return True
     if anterior and ord(anterior) == ord(primeira) - 1:

@@ -351,7 +351,14 @@ def _efetiva_e_fora(subject, statement, cache: dict):
     posicoes = [st.find(sep) for sep in _SEPARADORES_PREFIXO]
     posicoes = [p for p in posicoes if p > 0]
     if posicoes:
-        candidato = _NOMES_PREFIXO.get(st[:min(posicoes)])
+        bruto = st[:min(posicoes)].strip()
+        candidato = _NOMES_PREFIXO.get(bruto)
+        # S-278: so o fora-do-edital casa em qualquer caixa/acento/
+        # espacos ("direito previdenciario  - ..." vazava do preset
+        # DPE-PB); nome do edital em minuscula segue prosa, nao
+        # prefixo explicito (regra S-017).
+        if candidato is None and curadoria.norm(bruto) == "direito previdenciario":
+            candidato = "Direito Previdenciário"
     chave = (subject, candidato)
     if chave not in cache:
         canonica = curadoria.disciplina_canonica(candidato or subject)
