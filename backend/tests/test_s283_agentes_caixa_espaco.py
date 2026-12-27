@@ -38,8 +38,9 @@ def test_caixa_e_espaco_normalizam():
     assert r.status_code == 200, r.text
 
 def test_fora_do_enum_segue_422():
+    # S-317: status fora do enum nao volta mais vazio silencioso
     r = client.get("/agents/tasks?status=voando", headers=SPIDER)
-    assert r.status_code == 200 and r.json()["tasks"] == []
+    assert r.status_code == 422, r.text
     r = client.post("/agents/tasks", headers=MENGAO, json={
         "idempotency_key": f"s283-{uuid.uuid4().hex[:8]}", "type": "voando"})
     assert r.status_code == 422, r.text

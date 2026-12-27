@@ -466,9 +466,18 @@ def _citacoes(texto: str) -> list[dict]:
                     inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
                     break
         ma = re.search(r"alinea\s+([a-z])\b", janela)
+        # S-322: ADCT so colado a citacao. "adct" solto na janela de
+        # 60 chars depois ("art. 5, conforme o ADCT") marcava artigo
+        # da CF como ADCT e rejeitava questao valida do trecho.
+        adct = bool(
+            re.search(r"\badct\s*,?\s*$", antes.rstrip())
+            or re.match(r"\s*,?\s*(do|da|das|de)\s+(adct|ato\s+das\s+"
+                        r"disposicoes\s+constitucionais\s+transitorias|"
+                        r"disposicoes\s+constitucionais\s+transitorias)\b",
+                        depois))
         citas.append({
             "num": num, "suffix": suffix,
-            "adct": "adct" in antes + depois or "disposicoes constitucionais transitorias" in antes + depois,
+            "adct": adct,
             "paragrafo": paragrafo, "inciso": inciso,
             "alinea": ma.group(1) if ma else None,
             "caput": "caput" in janela,

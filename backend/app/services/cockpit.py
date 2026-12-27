@@ -674,7 +674,8 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
 def _item_out(i: ItemRevisao) -> dict:
     return {"id": i.id, "tipo": i.tipo, "ref": i.ref, "titulo": i.titulo,
             "disciplina": i.disciplina, "topico": i.topico, "etapa": i.etapa,
-            "intervalo_dias": INTERVALOS[min(i.etapa, len(INTERVALOS) - 1)],
+            # S-320: etapa legada negativa nao indexa do fim (15 dias)
+            "intervalo_dias": INTERVALOS[max(0, min(i.etapa or 0, len(INTERVALOS) - 1))],
             "vencimento": i.vencimento.isoformat() + "Z" if i.vencimento else None,
             "concluido": bool(i.concluido)}
 
@@ -690,8 +691,14 @@ def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> Non
                            criado_em=agora)
         db.add(item)
     item.titulo = (questao.statement or "")[:400]
-    item.disciplina = curadoria.disciplina_canonica(questao.subject)
-    item.topico = curadoria.topico_canonico(questao.subject, questao.topic)
+    # S-319: disciplina efetiva do prefixo explicito (classe S-309);
+    # pelo subject cru, Previdenciario virava card de Constitucional.
+    _disc, _top = curadoria.corrigir_disciplina(
+        questao.subject, questao.topic, questao.statement)
+    _disc = _disc if isinstance(_disc, str) else ""
+    _top = _top if isinstance(_top, str) else ""
+    item.disciplina = curadoria.disciplina_canonica(_disc)
+    item.topico = curadoria.topico_canonico(_disc, _top)
     item.etapa = 0
     item.vencimento = agora + timedelta(days=INTERVALOS[0])
     item.concluido = False
@@ -707,6 +714,8 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
     if item is None or item.concluido or item.vencimento > agora:
         return
     item.atualizado_em = agora
+    # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
+    item.etapa = max(0, item.etapa or 0)
     if item.etapa >= len(INTERVALOS) - 1:
         item.concluido = True
     else:
@@ -746,6 +755,8 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
     if item is None:
         return None
     item.atualizado_em = agora
+    # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
+    item.etapa = max(0, item.etapa or 0)
     if item.etapa >= len(INTERVALOS) - 1:
         item.concluido = True
     else:

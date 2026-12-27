@@ -402,6 +402,13 @@ def listar(request: Request,
     q = db.query(AgentTask).filter(AgentTask.id > since)
     # S-283: status=Pending voltava vazio (parecia fila vazia)
     status = (status or "").strip().lower()
+    # S-317: status com typo voltava lista vazia silenciosa, igual a
+    # fila vazia de verdade. Fora do enum conhecido -> 422; vazio
+    # segue listando tudo.
+    if status and status not in ("pending", "claimed", "done",
+                                 "blocked", "failed"):
+        raise HTTPException(
+            422, "status must be pending|claimed|done|blocked|failed")
     if status:
         q = q.filter(AgentTask.status == status)
     tarefas = q.order_by(AgentTask.id).limit(50).all()
@@ -533,12 +540,16 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
     if veredito == "approved":
         # S-160 (L8): approved repetido e idempotente; sem isso cada
         # chamada gravava resposta + auditoria novas sem fim.
-        _ja_aprovada = (db.query(AgentResponse)
-                        .filter(AgentResponse.task_id == task_id,
-                                AgentResponse.kind == "auditoria",
-                                AgentResponse.body.like("approved:%"))
-                        .first())
-        if _ja_aprovada:
+        # S-316: idempotente so se a ULTIMA resposta (entrega ou
+        # auditoria) ja for um approved — approved antigo com
+        # reproved/reentrega depois nao pode engolir a reaprovacao.
+        _ultima = (db.query(AgentResponse)
+                   .filter(AgentResponse.task_id == task_id,
+                           AgentResponse.kind.in_(("auditoria", "entrega")))
+                   .order_by(AgentResponse.id.desc())
+                   .first())
+        if (_ultima is not None and _ultima.kind == "auditoria"
+                and (_ultima.body or "").startswith("approved:")):
             return _task_out(t)
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="auditoria",
                          body=f"{veredito}: {_texto(dados.get('body'))}"))

@@ -78,6 +78,8 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
                 "mensagem": "Acertou, mas a revisão programada continua valendo."}
     linha.acertos_seguidos = (linha.acertos_seguidos or 0) + 1
     linha.atualizado_em = agora
+    # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
+    linha.etapa = max(0, linha.etapa or 0)
     if linha.etapa >= len(INTERVALOS) - 1:
         linha.concluida = True
         return {"na_fila": False, "etapa": linha.etapa, "intervalo_dias": INTERVALOS[-1],

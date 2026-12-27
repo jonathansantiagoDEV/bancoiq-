@@ -872,6 +872,11 @@ def redefinir_senha(data: RedefinirSenhaIn, request: Request, db: Session = Depe
     _limitar_uso_dono(f"ip:{_ip_real(request)}", "redefinir_senha")
     if len(data.nova_senha or "") < 8:
         raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
+    # S-318: senha longa demais caia no generico "Link invalido ou
+    # expirado" sem consumir o token, mandando pedir link novo a toa.
+    if len(data.nova_senha or "") > auth_svc.SENHA_MAX:
+        raise HTTPException(400, "A senha é longa demais. Use no máximo "
+                                 f"{auth_svc.SENHA_MAX} caracteres.")
     if not auth_svc.redefinir_senha(db, data.token or "", data.nova_senha):
         raise HTTPException(400, "Link inválido ou expirado. Peça um novo link de recuperação.")
     return {"ok": True, "message": "Senha redefinida. Entre com a nova senha."}

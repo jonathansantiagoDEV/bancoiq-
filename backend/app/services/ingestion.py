@@ -11,7 +11,7 @@ import subprocess
 import zipfile
 
 import fitz  # PyMuPDF
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageSequence
 
 try:  # fotos .heic/.heif do iPhone
     from pillow_heif import register_heif_opener
@@ -36,6 +36,10 @@ _MAX_ZIP_ENTRADA = 64 * 1024 * 1024
 # (PIL so barra acima de ~178 Mpx, ~700 MB em RGB). 60 Mpx cobre
 # foto de celular atual com folga.
 _MAX_PIXELS = 60_000_000
+# S-321: teto de paginas/frames de TIFF/GIF no OCR (documento
+# escaneado legitimo cabe; arquivo forjado com milhares de frames
+# nao vira OCR sem fim).
+_MAX_PAGINAS_IMAGEM = 100
 # S-064: saida do antiword (.doc legado) lida em fluxo com teto.
 # capture_output guardava a saida inteira na RAM: arquivo forjado
 # fazia o subprocesso despejar GB e derrubar o processo. Acima do
@@ -393,7 +397,16 @@ def extract_text(path: Path, suffix: str, ocr: bool = True) -> str:
         aberta = Image.open(path)
         _conferir_pixels(aberta)  # S-062: recusa nao vira "OCR indisponivel"
         try:
-            return ocr_image(aberta)
+            # S-321: TIFF/GIF multipagina so OCR da 1a pagina/frame;
+            # o resto do documento sumia em silencio. Todas as
+            # paginas/frames com teto, texto juntado na ordem.
+            textos = []
+            for frame in ImageSequence.Iterator(aberta):
+                if len(textos) >= _MAX_PAGINAS_IMAGEM:
+                    break
+                _conferir_pixels(frame)
+                textos.append(ocr_image(frame.copy()))
+            return "\n\n".join(textos)
         except Exception as exc:
             return f"[OCR indisponível: {exc}]"
     raise ValueError("Formato não suportado. Envie PDF, Word, ODT, RTF, TXT, HTML ou foto.")
