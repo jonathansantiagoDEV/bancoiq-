@@ -186,10 +186,18 @@ def _answer_of(analysis: list, head: str, n_opts: int = 0) -> str | None:
             return right[0]
         if len(wrong) == 1 and len(right) == n_opts - 1:
             return wrong[0]  # "assinale a INCORRETA": as outras são corretas
-    m = SAYS_ANSWER.search(head or "")
-    if not m:
-        return None
-    return next(g for g in m.groups() if g).upper()
+    # S-328: mencao a alternativa ERRADA no cabecalho da resolucao
+    # ("alternativa B esta incorreta", "quem marcou a letra B
+    # errou") nao e declaracao de gabarito. Pula o match quando o
+    # veredito negativo vem colado nele e procura o proximo.
+    for m in SAYS_ANSWER.finditer(head or ""):
+        depois = (head or "")[m.end():m.end() + 30]
+        if re.match(r"\s*,?\s*(?:está\s+|esta\s+|é\s+)?"
+                    r"(?:incorreta|incorreto|errada|errado|errou)\b",
+                    depois, re.IGNORECASE):
+            continue
+        return next(g for g in m.groups() if g).upper()
+    return None
 
 
 def parse_layout_pdf(path: Path, ocr_lang: str = "", subject: str = "Não classificada") -> dict:

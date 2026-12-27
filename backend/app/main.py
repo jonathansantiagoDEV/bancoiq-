@@ -2969,7 +2969,8 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     # 1200/h fica bem acima do uso real sem deixar loop livre.
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "estatisticas")
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
+    donos = _owners(db, aluno)
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo), pela
     # disciplina efetiva (prefixo explícito do enunciado manda sobre o
     # subject gravado), igual à lista de Questões e a Disciplinas —
@@ -2977,7 +2978,10 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     rows = (db.query(Question.subject, Question.topic, Question.statement,
                      Attempt.is_correct)
             .join(Attempt, Attempt.question_id == Question.id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+            # S-324: escopo de dono tambem na questao — attempt
+            # cruzado (legado/sync) nao contamina a estatistica
+            # com questao privada de outra conta (residual S-277).
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
             .all())
     # apelidos antigos da mesma disciplina somam juntos ("Português" +
     # "Língua Portuguesa"), como nas outras telas
@@ -2997,7 +3001,7 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     # (corrigivel, fora de revisao, nao arquivada) — antes arquivada e
     # tentativa sem correcao puxavam a media sem entrar na contagem
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
-           .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
+           .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     attempts = sum(v[0] for v in agrupado.values()); correct = sum(v[1] for v in agrupado.values())
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -3018,9 +3022,11 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     preset = cockpit_svc.preset_efetivo(db, aluno, preset)
     # S-173 (L9): arquivada fora do quadro, igual a /stats e a lista —
     # historico preservado no banco, so nao conta como erro atual
+    # S-324: escopo de dono tambem na questao — attempt cruzado
+    # nao expoe enunciado privado de outra conta no quadro.
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
             .order_by(Attempt.id.asc()).all())
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}

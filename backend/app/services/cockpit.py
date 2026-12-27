@@ -933,7 +933,10 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         })
     # fecha dentro da meta da conta (horasDia); sem meta, 180 como
     # antes. Corta o rabo, nunca a revisão vencida (1º item fica).
-    fila_final, total = _fechar_fila(itens[:6], meta_minutos)
+    # S-331: sem itens[:6] — o corte fixo derrubava o Portugues de
+    # manutencao (7o item) mesmo com o total abaixo da meta; quem
+    # fecha na meta e o _fechar_fila.
+    fila_final, total = _fechar_fila(itens, meta_minutos)
     # indicadores do topo (dados reais; sem dado = None, nunca inventado)
     semana = agora - timedelta(days=7)
     # S-253: mesmo recorte de /stats (S-173) — tentativa de questao

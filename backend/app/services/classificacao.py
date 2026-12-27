@@ -340,8 +340,13 @@ _ASSUNTOS_AMPLOS = {
 
 def classificar_questao(subject, topic, statement, explanation=""):
     """(disciplina, assunto, evidencia) ou None se incerta. Não grava nada."""
-    disc_atual = C.disciplina_canonica(subject)
-    if C.fora_do_edital_dpe(subject):
+    # S-329: disciplina EFETIVA (prefixo explicito do enunciado)
+    # manda, como nas outras telas (S-008/S-309): Previdenciario
+    # pelo prefixo gravado como Constitucional era tocado e
+    # reescrito. Fora do edital pela efetiva: nao toca.
+    efetiva, _topico_ef = C.corrigir_disciplina(subject, topic, statement)
+    disc_atual = C.disciplina_canonica(efetiva)
+    if C.fora_do_edital_dpe(efetiva):
         return None  # fora do edital: não toca, não usa como destino
     fonte = _indice_fontes().get(C.norm(statement))
     if fonte:

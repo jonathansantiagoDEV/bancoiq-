@@ -66,7 +66,13 @@ def detectar_tipo(dados: bytes) -> str | None:
     # e conteudo ativo e recusado (script/evento/foreignObject/
     # entity/javascript:/href externo) — mapa e imagem, nao programa.
     texto = dados.decode("utf-8", errors="ignore")
-    baixo_todo = texto.lower()
+    # S-330: o navegador decodifica entidade e remove tab/CR/LF da
+    # URL — href="java&#x73;cript:..." e "java<TAB>script:..."
+    # passavam do S-313. Checar sobre o texto decodificado e sem
+    # esses caracteres (mais estrito, nunca mais frouxo).
+    import html as _html
+    baixo_todo = _html.unescape(texto).lower()
+    baixo_todo = baixo_todo.replace("\t", "").replace("\r", "").replace("\n", "")
     import re as _re
     # S-313: @import e url( com esquema ou // carregam CSS/recurso
     # externo; href com qualquer esquema ("https:evil" sem //,
