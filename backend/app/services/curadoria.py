@@ -434,6 +434,25 @@ def avisos(q: dict) -> list[str]:
     return []
 
 
+def eh_certo_errado(opts) -> bool:
+    """S-310: questao Certo/Errado com alternativas explicitas
+    A) Certo / B) Errado (C/D/E vazias). Caixa e pontuacao final
+    nao importam ("Certo.", "errado,"). Helper unico de parsing,
+    curadoria e answer_key — antes cada um comparava o texto cru
+    e "Certo." perdia o gabarito / virava "alternativas faltando".
+    Fica aqui porque curadoria nao importa de parsing/answer_key
+    (sem import circular)."""
+    if not isinstance(opts, dict):
+        return False
+    def _norm(letra):
+        valor = opts.get(letra)
+        if not isinstance(valor, str):
+            return ""
+        return valor.strip().casefold().rstrip(".,;:!?").strip()
+    return (_norm("A") == "certo" and _norm("B") == "errado"
+            and not any(_norm(L) for L in "CDE"))
+
+
 def problemas(q: dict) -> list[str]:
     """Só o que impede resolver a questão: enunciado, alternativas e gabarito.
     Aceita 5 alternativas (FCC), 4 (várias bancas) e Certo/Errado (A/B)."""
@@ -457,9 +476,7 @@ def problemas(q: dict) -> list[str]:
         valor = opts.get(letra)
         return valor.strip() if isinstance(valor, str) else ""
     filled = [L for L in "ABCDE" if _txt(L)]
-    certo_errado = (filled == ["A", "B"]
-                    and _txt("A").lower() == "certo"
-                    and _txt("B").lower() == "errado")
+    certo_errado = eh_certo_errado(opts)  # S-310
     if not certo_errado and filled not in (list("ABCD"), list("ABCDE")):
         faltando = [L for L in "ABCDE" if L not in filled]
         r.append("alternativas faltando: " + ", ".join(faltando))

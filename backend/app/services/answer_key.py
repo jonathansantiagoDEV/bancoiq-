@@ -11,6 +11,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from .curadoria import eh_certo_errado
 from .parsing import ANS_TOKEN, GAB_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
 
 KEY_WORDS = r"(?:gabaritos?|respostas?)(?:_(?:oficial|definitivo|preliminar|final))?"
@@ -76,7 +77,7 @@ def apply_key(questions, key: dict[int, str]) -> int:
         if not ans:
             continue
         opts = {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d, "E": q.option_e}
-        is_ce = (q.option_a or "").strip().lower() == "certo" and (q.option_b or "").strip().lower() == "errado"
+        is_ce = eh_certo_errado(opts)  # S-310: "Certo."/"Errado." tambem
         if ans in ("CERTO", "ERRADO") or (is_ce and ans in ("C", "E")):
             cand = "A" if ans in ("CERTO", "C") else "B"
             # S-195: CERTO/ERRADO tambem so grava em alternativa com texto

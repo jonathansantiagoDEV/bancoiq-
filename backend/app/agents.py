@@ -326,17 +326,41 @@ async def criar(request: Request, db: Session = Depends(get_db),
     # 120o caractere colidirem (a segunda recebia 200 com a primeira).
     if len(idem) > 120:
         raise HTTPException(422, "idempotency_key too long (max 120)")
+    # S-314: forma normalizada que a criacao grava (strip/caixa dos
+    # enums S-283, defaults correction/normal, nao-texto vale vazio
+    # S-212; titulo/corpo sem strip). Calculada antes da checagem de
+    # idempotencia para comparar o retry na mesma forma, sem 409
+    # falso por caixa/espaco de enum nem por default explicito. A
+    # validacao dos enums segue depois da checagem: retry identico
+    # nao vira 422.
+    tipo = (_texto(dados.get("type")).strip().lower() or "correction")
+    prioridade = (_texto(dados.get("priority")).strip().lower() or "normal")
+    titulo = _texto(dados.get("title"))
+    corpo = _texto(dados.get("body"))
     existente = (db.query(AgentTask)
                  .filter(AgentTask.sender == k.agent,
                          AgentTask.idempotency_key == idem).first())
     if existente:
+        # S-314: mesma chave com payload diferente devolvia a tarefa
+        # antiga com 200 em silencio e a nova nunca nascia. Divergiu
+        # em type/title/body/priority -> 409; igual -> 200 idempotente.
+        divergentes = [campo for campo, recebido, gravado in (
+            ("type", tipo, existente.type or "correction"),
+            ("title", titulo, existente.title or ""),
+            ("body", corpo, existente.body or ""),
+            ("priority", prioridade, existente.priority or "normal"))
+            if recebido != gravado]
+        if divergentes:
+            _audit(db, k, "tasks:create", existente.id, "conflict", request)
+            db.commit()
+            raise HTTPException(
+                409, "idempotency_key already used with different payload ("
+                + ", ".join(divergentes) + ")")
         _audit(db, k, "tasks:create", existente.id, "duplicate", request)
         db.commit()
         return JSONResponse(_task_out(existente), status_code=200)
-    tipo = (_texto(dados.get("type")).strip().lower() or "correction")
     if tipo not in TYPE_ENUM:
         raise HTTPException(422, "type must be one of " + "|".join(sorted(TYPE_ENUM)))
-    prioridade = (_texto(dados.get("priority")).strip().lower() or "normal")
     if prioridade not in PRIORITY_ENUM:
         raise HTTPException(422, "priority must be one of " + "|".join(sorted(PRIORITY_ENUM)))
     bruto_schema = dados.get("schema_version")
@@ -351,12 +375,11 @@ async def criar(request: Request, db: Session = Depends(get_db),
             raise HTTPException(422, "schema_version invalid")
     if schema_v != SCHEMA_VERSION:
         raise HTTPException(422, f"schema_version must be {SCHEMA_VERSION}")
-    titulo = _texto(dados.get("title"))
     if len(titulo) > 300:
         raise HTTPException(422, "title too long (max 300)")
     request_id = (_texto(dados.get("request_id")) or uuid.uuid4().hex)[:64]
     t = AgentTask(sender=k.agent, idempotency_key=idem, type=tipo,
-                  title=titulo, body=_texto(dados.get("body")),
+                  title=titulo, body=corpo,
                   priority=prioridade, schema_version=schema_v,
                   request_id=request_id)
     db.add(t)

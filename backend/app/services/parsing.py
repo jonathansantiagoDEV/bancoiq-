@@ -16,7 +16,7 @@ import re
 from collections import Counter
 
 from .normalize import normalize_text
-from .curadoria import is_label_lixo, disciplina_do_rotulo
+from .curadoria import is_label_lixo, disciplina_do_rotulo, eh_certo_errado
 
 LETTERS = "ABCDE"
 Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Za-zÀ-ú]))?\s*([\.\)\-–—:\|]?)\s*(.*)$", re.IGNORECASE)
@@ -769,6 +769,14 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 if trailing_heading:
                     subject = topic = trailing_heading
                 continue
+        elif eh_certo_errado(options):
+            # S-310: A) Certo / B) Errado explicitas — gabarito por
+            # extenso ou C/E (Certo/Errado) mapeia p/ A/B; antes
+            # CERTO/ERRADO era zerado e C/E apontava p/ alternativa
+            # vazia e tambem zerava. Sem gabarito no arquivo, segue
+            # None (nao inventa); A/B ja sao as letras certas.
+            correct = {"CERTO": "A", "ERRADO": "B",
+                       "C": "A", "E": "B"}.get(correct or "", correct)
         elif correct in ("CERTO", "ERRADO"):
             correct = None
         if not statement:

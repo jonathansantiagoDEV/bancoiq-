@@ -560,24 +560,38 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         return None
     ids = t["question_ids"]
     # sessão sugerida: erros primeiro, depois não respondidas, depois o resto
+    # S-315: ultima tentativa pela DATA da resposta, nao pela ordem de
+    # chegada (id) — erro antigo sincronizado tarde ressuscitava erro
+    # ja superado. Mesmo criterio de revisao.garantir_fila (S-247):
+    # maximo por (created_at, id), created_at None vale minimo.
     ultima: dict[int, bool] = {}
-    for qid, ok in (db.query(Attempt.question_id, Attempt.is_correct)
-                    .filter(Attempt.owner_id == dono,
-                            Attempt.question_id.in_(ids),
-                            Attempt.is_correct.isnot(None))
-                    .order_by(Attempt.id.asc()).all()):
-        ultima[qid] = bool(ok)
+    _chave_ultima: dict[int, tuple] = {}
+    for qid, ok, quando, attempt_id in (
+            db.query(Attempt.question_id, Attempt.is_correct,
+                     Attempt.created_at, Attempt.id)
+            .filter(Attempt.owner_id == dono,
+                    Attempt.question_id.in_(ids),
+                    Attempt.is_correct.isnot(None)).all()):
+        chave = (_sem_tz(quando) or datetime.min, attempt_id or 0)
+        if qid not in _chave_ultima or chave > _chave_ultima[qid]:
+            _chave_ultima[qid] = chave
+            ultima[qid] = bool(ok)
     erros_ids = [i for i in ids if ultima.get(i) is False]
     novas_ids = [i for i in ids if i not in ultima]
     resto = [i for i in ids if ultima.get(i) is True]
     sessao_ids = (erros_ids + novas_ids + resto)[:20]
     erros_recentes = []
+    # S-315: recente e pela data da resposta (created_at None = minimo,
+    # vai para o fim), desempate pelo id — nao pela chegada do sync.
     for tentativa, questao in (db.query(Attempt, Question)
                                .join(Question, Question.id == Attempt.question_id)
                                .filter(Attempt.owner_id == dono,
                                        Attempt.is_correct.is_(False),
                                        Question.id.in_(ids))
-                               .order_by(Attempt.id.desc()).limit(10).all()):
+                               .order_by(case((Attempt.created_at.is_(None), 1),
+                                              else_=0).asc(),
+                                         Attempt.created_at.desc(),
+                                         Attempt.id.desc()).limit(10).all()):
         erros_recentes.append({
             "question_id": questao.id, "statement": questao.statement[:280],
             "quando": tentativa.created_at.isoformat() + "Z"
@@ -996,16 +1010,22 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
               .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
-        if _fora_dpe(preset, q.subject):
+        # S-309: disciplina efetiva (prefixo explicito manda), padrao
+        # S-009 — subject gravado contaminado nao filtra, nao casa e
+        # nao rotula a busca (previdenciario pelo prefixo vazava como
+        # Constitucional no preset; a inversa sumia).
+        subj_ef, top_ef = curadoria.corrigir_disciplina(
+            q.subject, q.topic, q.statement)
+        if _fora_dpe(preset, subj_ef):
             continue
-        if alvo in _sem_acento(f"{q.subject} {q.topic} {q.statement}"):
+        if alvo in _sem_acento(f"{subj_ef} {top_ef} {q.statement}"):
             _chave = _banco.chave_enunciado(q.statement)
             if _chave and _chave in _enunciados_vistos:
                 continue
             _enunciados_vistos.add(_chave)
-            # topic cru igual à disciplina vira "Idoso - Idoso" na tela
-            _topico = "" if (q.topic or "").strip().lower() == (q.subject or "").strip().lower() else q.topic
-            questoes.append({"id": q.id, "disciplina": q.subject,
+            # topico igual à disciplina vira "Idoso - Idoso" na tela
+            _topico = "" if (top_ef or "").strip().lower() == (subj_ef or "").strip().lower() else top_ef
+            questoes.append({"id": q.id, "disciplina": subj_ef,
                              "topico": _topico,
                              "trecho": (q.statement or "")[:220]})
             if len(questoes) >= limite:
@@ -1127,14 +1147,18 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
               .filter(Question.owner_id.in_(_owners(db, dono)),
                       Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
-        if _fora_dpe(preset, q.subject):
+        # S-309: disciplina efetiva (prefixo explicito manda), padrao
+        # S-009 — igual a busca: subject cru nao filtra nem rotula.
+        subj_ef, top_ef = curadoria.corrigir_disciplina(
+            q.subject, q.topic, q.statement)
+        if _fora_dpe(preset, subj_ef):
             continue
         chave = _banco.chave_enunciado(q.statement)
         if chave and chave in vistos:
             continue
         vistos.add(chave)
-        topico = "" if (q.topic or "").strip().lower() == (q.subject or "").strip().lower() else q.topic
-        questoes.append({"id": q.id, "disciplina": q.subject,
+        topico = "" if (top_ef or "").strip().lower() == (subj_ef or "").strip().lower() else top_ef
+        questoes.append({"id": q.id, "disciplina": subj_ef,
                          "topico": topico, "trecho": (q.statement or "")[:220]})
     anotacoes, grupos = [], set()
     for d in (db.query(DestaqueTexto)

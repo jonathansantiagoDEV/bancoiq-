@@ -316,19 +316,38 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     """Consome o token (uso único, dentro da validade) e troca a senha,
     revogando todas as sessões. False genérico para token inválido,
     expirado ou já usado — sem dizer qual foi o caso."""
+    # Senha inválida recusa antes de tocar no token: não consome.
     if not token or not 8 <= len(nova_senha or "") <= SENHA_MAX:
         return False
-    linha = (db.query(PasswordResetToken)
-             .filter_by(token_hash=_hash_token(token)).first())
     agora = datetime.utcnow()
-    if linha is None or linha.used_at is not None or linha.expires_at < agora:
+    token_hash = _hash_token(token)
+    # S-308: reivindica o token num UPDATE atômico ANTES de trocar a
+    # senha. Antes era check-then-act (lia used_at NULL, rodava o
+    # scrypt lento e só marcava used_at no commit): duas chamadas
+    # simultâneas com o mesmo token passavam as duas e as duas
+    # trocavam a senha. Agora quem perde a corrida espera o commit da
+    # vencedora, reavalia o WHERE e recebe rowcount 0. A fronteira de
+    # validade é a mesma de antes (expirado é expires_at < agora). A
+    # reivindicação vai na mesma transação da troca: se algo falhar
+    # depois, o rollback devolve o token.
+    reivindicados = (db.query(PasswordResetToken)
+                     .filter(PasswordResetToken.token_hash == token_hash,
+                             PasswordResetToken.used_at.is_(None),
+                             PasswordResetToken.expires_at >= agora)
+                     .update({PasswordResetToken.used_at: agora},
+                             synchronize_session=False))
+    if reivindicados != 1:
+        db.rollback()
         return False
-    user = db.query(User).filter_by(id=linha.user_id).first()
+    linha = (db.query(PasswordResetToken)
+             .filter_by(token_hash=token_hash).first())
+    user = (db.query(User).filter_by(id=linha.user_id).first()
+            if linha is not None else None)
     if user is None:
+        db.rollback()  # conta sumiu: não consome o token
         return False
     user.password_hash = hash_senha(nova_senha)
     user.senha_definida = True  # S-261: agora conhece a senha
-    linha.used_at = agora
     (db.query(AuthSession).filter_by(user_id=user.id)
      .delete(synchronize_session=False))
     db.commit()

@@ -121,9 +121,11 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     # S-171 (L12): fluxo com aborto no teto — antes carregava e
     # serializava TODAS as questoes so para medir e recusar depois.
     # Tamanho exato do JSON final: 2 (colchetes) + itens + virgulas.
+    from . import banco as _banco
     questoes: list[dict] = []
     tamanho = 2
     excluidas_invalidas = 0
+    _enunciados_vistos: set = set()
     for x in q.order_by(Question.id.asc()).yield_per(500):
         if alvo is not None and _cur.disciplina_canonica(
                 _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]) != alvo:
@@ -135,6 +137,17 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
         if _gabarito_respondivel(x) is None:
             excluidas_invalidas += 1
             continue
+        # S-312: copia pessoal + copia da base (mesmo enunciado) sao
+        # uma so, igual sessao/busca e ao total do banco.status
+        # (S-289): dedupe por chave_enunciado, fica a primeira por id
+        # (ordem do laco). Enunciado sem chave nao deduplica; so marca
+        # quem entrou, entao gemea valida de invalida excluida entra.
+        # Duplicada nao conta no teto nem em excluidas_invalidas.
+        _chave = _banco.chave_enunciado(x.statement)
+        if _chave and _chave in _enunciados_vistos:
+            continue
+        if _chave:
+            _enunciados_vistos.add(_chave)
         item = _questao_dict(x)
         tamanho += len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
         tamanho += 2 if questoes else 0  # separador ", " do json.dumps

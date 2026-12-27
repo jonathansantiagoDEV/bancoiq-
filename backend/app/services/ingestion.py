@@ -172,6 +172,29 @@ def _pdf(path: Path, ocr: bool = True) -> str:
     return "\n\n".join(parts)
 
 
+def _docx_texto(elemento, W: str) -> str:
+    """S-311: texto de paragrafo/celula percorrendo os descendentes
+    em ordem: w:t entra, w:br/w:cr viram quebra de linha e w:tab
+    vira tab. Antes "".join so de w:t descartava as quebras
+    internas e as alternativas colavam ("A) xB) y"), zerando o
+    parse. Paragrafo novo dentro da celula tambem quebra linha."""
+    partes: list[str] = []
+    primeiro_paragrafo = True
+    for el in elemento.iter():
+        if el.tag == W + "t":
+            partes.append(el.text or "")
+        elif el.tag in (W + "br", W + "cr"):
+            partes.append("\n")
+        elif el.tag == W + "tab":
+            partes.append("\t")
+        elif el.tag == W + "p":
+            if primeiro_paragrafo:
+                primeiro_paragrafo = False
+            else:
+                partes.append("\n")
+    return "".join(partes)
+
+
 def _docx(path: Path) -> str:
     """Parágrafos e tabelas na ordem do documento. Se o Word numerou sozinho
     (lista automática 1., 2. / a), b)), recoloca os números/letras no texto."""
@@ -187,7 +210,7 @@ def _docx(path: Path) -> str:
     opt_count = 0
     for child in doc.element.body.iterchildren():
         if child.tag == W + "p":
-            text = "".join(t.text or "" for t in child.iter(W + "t")).strip()
+            text = _docx_texto(child, W).strip()
             num_id, lvl = None, 0
             num = child.find(f"{W}pPr/{W}numPr")
             if num is not None:
@@ -214,7 +237,7 @@ def _docx(path: Path) -> str:
             lines.append(text)
         elif child.tag == W + "tbl":
             for row in child.iter(W + "tr"):
-                cells = [" ".join((t.text or "") for t in c.iter(W + "t")).strip() for c in row.iter(W + "tc")]
+                cells = [_docx_texto(c, W).strip() for c in row.iter(W + "tc")]
                 lines.append(" | ".join(c for c in cells if c))
     return "\n".join(lines)
 

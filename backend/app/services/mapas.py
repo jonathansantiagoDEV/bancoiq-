@@ -68,10 +68,18 @@ def detectar_tipo(dados: bytes) -> str | None:
     texto = dados.decode("utf-8", errors="ignore")
     baixo_todo = texto.lower()
     import re as _re
+    # S-313: @import e url( com esquema ou // carregam CSS/recurso
+    # externo; href com qualquer esquema ("https:evil" sem //,
+    # data:, file:...) tambem — a trava do S-288 so pegava
+    # "(https?:)?//". href interno (#id) e url(#id) seguem aceitos.
     if ("<script" in baixo_todo or "<foreignobject" in baixo_todo
             or "<!entity" in baixo_todo or "javascript:" in baixo_todo
+            or _re.search(r"@import\b", baixo_todo)
             or _re.search(r"\son[a-z]+\s*=", baixo_todo)
-            or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']\s*(?:https?:)?//",
+            or _re.search(r"url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.\-]*:|//)",
+                          baixo_todo)
+            or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
+                          r"(?:[a-z][a-z0-9+.\-]*:|//)",
                           baixo_todo)):
         return None
     inicio = texto[:8192].lstrip("\ufeff \t\r\n")
