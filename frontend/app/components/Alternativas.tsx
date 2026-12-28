@@ -67,7 +67,7 @@ export function AlternativasQuestao({ letras, renderTexto, ancora, marcada, onMa
     e.preventDefault();
     if (cortada) onCortar(letra); else onMarcar(letra);
   };
-  return <div className="alternativas-ref mt-4 w-full space-y-2">
+  return <div className="alternativas-ref mt-3 w-full space-y-2">
     {letras.map((letra) => {
       const cortada = cortadas.includes(letra);
       const isMarcada = marcada === letra;

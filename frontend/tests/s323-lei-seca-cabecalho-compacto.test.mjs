@@ -11,6 +11,6 @@ for (const rotulo of ["Voltar", "PDF", "Inéditas", "Gerar IA", "Gerar Spider", 
 // compacto/proporcional: sem botao gigante h-11 no cabecalho, altura enxuta
 assert(!head.includes("h-11"), "cabecalho ainda tem botao h-11 (44px) desproporcional ao texto 13px");
 assert(!head.includes("min-h-[44px]"), "cabecalho ainda tem min-h 44px");
-assert(head.includes("h-9"), "botoes do cabecalho nao estao compactos (h-9)");
-assert(head.includes("gap-1.5"), "espacamento do cabecalho nao esta enxuto (gap-1.5)");
+assert(head.includes("h-8"), "botoes do cabecalho nao estao compactos (h-8, S-349 pedido direto Jon)");
+assert(head.includes("gap-1"), "espacamento do cabecalho nao esta enxuto (gap-1, S-349)");
 console.log("s323 ok");
