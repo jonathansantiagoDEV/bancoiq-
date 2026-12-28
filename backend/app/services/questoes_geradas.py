@@ -493,6 +493,27 @@ def _citacoes(texto: str) -> list[dict]:
                     inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
                     break
         ma = re.search(r"alinea\s+([a-z])\b", janela)
+        alinea = ma.group(1) if ma else None
+        if alinea is None:
+            # S-351: alinea pelada, sem a palavra ("art. 5, § 2, b",
+            # "art. 5, II, b", "art. 5, b") escapava do escopo: so
+            # "alinea b" era lida e a questao citando alinea fora do
+            # trecho passava. Letra solta apos paragrafo/inciso (ou
+            # direto apos o artigo) e alinea; "a"/"e"/"o" de prosa
+            # ("§ 1, a administracao...") nao sao: essas so contam
+            # com pontuacao/fim depois da letra.
+            for mb in re.finditer(
+                    r"(?:^\s*|,\s*(?:§\s*\d+o?(?:-[a-z])?"
+                    r"|paragrafo\s+(?:\d+o?|unico)|caput"
+                    r"|(?:inciso\s+)?([ivxlc]{1,7})(?:-[a-z])?)\s*)"
+                    r",\s*([a-z])($|[\s,;.):])", depois):
+                if mb.group(1) and not ROMAN.match(mb.group(1).upper()):
+                    continue
+                if mb.group(2) in "aeo" and mb.group(3).isspace() \
+                        and depois[mb.end():].strip():
+                    continue
+                alinea = mb.group(2)
+                break
         # S-322: ADCT so colado a citacao. "adct" solto na janela de
         # 60 chars depois ("art. 5, conforme o ADCT") marcava artigo
         # da CF como ADCT e rejeitava questao valida do trecho.
@@ -506,7 +527,7 @@ def _citacoes(texto: str) -> list[dict]:
             "num": num, "suffix": suffix,
             "adct": adct,
             "paragrafo": paragrafo, "inciso": inciso,
-            "alinea": ma.group(1) if ma else None,
+            "alinea": alinea,
             "caput": "caput" in janela,
         })
         # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"

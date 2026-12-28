@@ -14,7 +14,13 @@ from pathlib import Path
 from .curadoria import eh_certo_errado
 from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
 
-KEY_WORDS = r"(?:gabaritos?|respostas?)(?:_(?:oficial|definitivo|preliminar|final))?"
+# S-354: "_comentado" tambem e qualificador do gabarito
+# ("simulado_gabarito_comentado" pareia com "simulado"), inclusive
+# encadeado ("_oficial_comentado"). Sem gabarito/respostas no nome
+# ("simulado_comentado") continua nao sendo arquivo de gabarito.
+KEY_WORDS = (r"(?:gabaritos?|respostas?)"
+             r"(?:_(?:oficial|definitivo|preliminar|final|"
+             r"comentados?|comentadas?))*")
 
 
 def _norm(name: str) -> str:

@@ -113,9 +113,24 @@ def _casa(item: dict, q) -> bool:
     # O enunciado importado pode trazer o cabeçalho disciplina/tema colado
     # no início; o texto do catálogo tem de estar contido nele (ou o
     # contrário), usando um trecho longo o bastante para ser único.
-    trecho = enun_item[-240:] if len(enun_item) > 240 else enun_item
-    if trecho not in enun_q and enun_q[-240:] not in enun_item:
-        return False
+    # S-357: contencao frouxa — enunciado generico/curto ("assinale a
+    # alternativa correta") esta contido em qualquer questao do mesmo
+    # orgao/ano/nivel e colava o comentario de outra questao (idem o
+    # inverso). Fora do exato, o trecho contido tem de ser longo o
+    # bastante para ser especifico, ou quase exato (proporcao alta,
+    # padrao S-274); sem casamento inequivoco, nao casa.
+    if enun_item != enun_q:
+        trecho = enun_item[-240:] if len(enun_item) > 240 else enun_item
+        if trecho in enun_q:
+            contido = trecho
+        elif enun_q[-240:] in enun_item:
+            contido = enun_q[-240:]
+        else:
+            return False
+        menor, maior = sorted((len(enun_item), len(enun_q)))
+        if not (len(contido) >= 80
+                or (len(contido) >= 50 and menor >= 0.6 * maior)):
+            return False
     # Alternativa correta idêntica (normalizada) fecha o casamento.
     alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
     # S-193: letra crua ("b"/"F") nao e chave: normaliza e so vale

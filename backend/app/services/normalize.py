@@ -108,14 +108,28 @@ def normalize_text(text: str) -> str:
     preparadas: list[str] = []
     for raw in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", raw).strip()
-        # negrito de Markdown em volta da alternativa: "**C) texto**" = gabarito destacado -> vira "C) ✓ texto"
-        line = re.sub(r"^\*\*\s*([\(\[]?[A-Ea-e]\s*[\)\].])\s*", r"\1 ✓ ", line)
-        # S-177 (L20): fecha o negrito da alternativa ("**C) texto**"
-        # deixava o "**" final grudado no texto da opcao)
-        line = re.sub(r"\s*\*\*$", "", line) if re.match(r"^[A-Ea-e][\)\]] ✓ ", line) else line
-        # bullets antes da alternativa: "• A) ..." / "- (A) ..."
+        # bullets antes da alternativa: "• A) ..." / "- (A) ..." / "- **A)** ..."
         # (S-177: o hifen prometido no comentario faltava na regex)
-        line = re.sub(r"^[•\*·\-]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]])", "", line)
+        line = re.sub(r"^[•\*·\-]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]]|\*\*[A-Ea-e])", "", line)
+        # S-355: marcador em negrito markdown ("**A)** texto", "**A.** texto",
+        # "**A**) texto") e so formatacao do marcador, nao gabarito
+        # destacado: o negrito fecha logo apos o marcador. Antes virava
+        # "A) ✓ ** texto" em TODAS as alternativas e o parser inventava
+        # o gabarito A. Negrito comum ("**Considere**", "**A** lei") nao
+        # casa: exige letra A-E isolada + pontuacao de marcador.
+        _marc = re.match(r"^\*\*\s*([\(\[]?[A-Ea-e]\s*[\)\].])\*\*\s*(.*)$", line) \
+            or re.match(r"^\*\*\s*([A-Ea-e])\*\*\s*([\)\].])\s*(.*)$", line)
+        if _marc:
+            _resto = re.sub(r"\s*\*\*$", "", _marc.group(_marc.lastindex))
+            line = " ".join(p for p in (
+                "".join(_marc.groups()[:-1]).replace(" ", ""), _resto) if p)
+        else:
+            # negrito de Markdown em volta da alternativa inteira:
+            # "**C) texto**" = gabarito destacado -> vira "C) ✓ texto"
+            line = re.sub(r"^\*\*\s*([\(\[]?[A-Ea-e]\s*[\)\].])\s*", r"\1 ✓ ", line)
+            # S-177 (L20): fecha o negrito da alternativa ("**C) texto**"
+            # deixava o "**" final grudado no texto da opcao)
+            line = re.sub(r"\s*\*\*$", "", line) if re.match(r"^[A-Ea-e][\)\]] ✓ ", line) else line
         qm = _Q_FORMS.match(line)
         if qm and not _MATRIX_LINE.match(line):  # "Q001: B" é gabarito, não questão
             line = f"QUESTÃO {int(qm.group(1))}{line[qm.end():]}"

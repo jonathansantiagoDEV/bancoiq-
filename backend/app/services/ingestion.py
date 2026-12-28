@@ -5,7 +5,9 @@ HTML e imagens (JPG, PNG, WEBP, TIFF, BMP, GIF, HEIC de celular).
 PDF escaneado: páginas sem texto passam por OCR automaticamente.
 """
 from pathlib import Path
+import csv as _csv
 import io
+import unicodedata
 import re
 import subprocess
 import zipfile
@@ -420,11 +422,248 @@ def _rtf(path: Path) -> str:
     return rtf_to_text(_read_text(path))
 
 
+
+# ---------------------------------------------------------------- CSV/TSV
+# S-352: .csv/.tsv era lido como texto cru e o parser nao reconhecia
+# a linha delimitada (found=0). Com cabecalho conhecido
+# (enunciado/alternativas/gabarito e variantes), cada linha vira o
+# formato de texto que o parser ja le. Sem cabecalho conhecido, o
+# texto volta cru (planilha qualquer nao vira questao forcada).
+# Gabarito ausente/invalido fica ausente: Curadoria, nunca chute.
+_CSV_ENUNCIADO = {"enunciado", "pergunta", "questao", "statement",
+                  "question", "stem", "texto_da_questao"}
+_CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
+_CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
+                 "correct", "correct_answer", "answer", "gab"}
+_CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
+                   "explanation", "comentario_do_gabarito"}
+_CSV_DISCIPLINA = {"disciplina", "materia", "subject"}
+_CSV_ASSUNTO = {"assunto", "topico", "tema", "topic"}
+_CSV_NUMERO = {"numero", "num", "n", "numero_da_questao", "id"}
+
+
+def _csv_norm(cabecalho: str) -> str:
+    h = unicodedata.normalize("NFKD", cabecalho or "")
+    h = "".join(c for c in h if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9]+", "_", h).strip("_")
+
+
+def _csv_colunas(cabecalhos: list[str]) -> dict | None:
+    cols: dict = {"opcoes": {}}
+    for i, bruto in enumerate(cabecalhos):
+        h = _csv_norm(bruto)
+        m = re.fullmatch(
+            r"(?:alternativa|opcao|alt|option)_?([a-e])", h)
+        if m:
+            cols["opcoes"][m.group(1).upper()] = i
+        elif h in "abcde" and len(h) == 1:
+            cols["opcoes"][h.upper()] = i
+        elif h in _CSV_ENUNCIADO:
+            # "questao" ao lado de "enunciado" e o numero, nao o texto
+            if h == "questao" and "enunciado" in cols:
+                cols.setdefault("numero", i)
+            elif h != "questao" and cols.get("_enunciado_fraco"):
+                cols.setdefault("numero", cols["enunciado"])
+                cols["enunciado"] = i
+                cols["_enunciado_fraco"] = False
+            elif "enunciado" not in cols:
+                cols["enunciado"] = i
+                cols["_enunciado_fraco"] = h == "questao"
+        elif h in _CSV_ALTERNATIVAS:
+            cols["alternativas"] = i
+        elif h in _CSV_GABARITO:
+            cols["gabarito"] = i
+        elif h in _CSV_COMENTARIO:
+            cols["comentario"] = i
+        elif h in _CSV_DISCIPLINA:
+            cols["disciplina"] = i
+        elif h in _CSV_ASSUNTO:
+            cols["assunto"] = i
+        elif h in _CSV_NUMERO:
+            cols["numero"] = i
+    if "enunciado" not in cols:
+        return None
+    if len(cols["opcoes"]) < 2 and "alternativas" not in cols:
+        # planilha so de gabarito (questao;gabarito): pares p/ o
+        # extract_key ler, sem inventar questao
+        if "gabarito" in cols and len(cabecalhos) <= 3:
+            cols["so_gabarito"] = True
+            return cols
+        return None
+    return cols
+
+
+def _csv_opcoes_juntas(bruto: str) -> list[str]:
+    texto = (bruto or "").strip()
+    if not texto:
+        return []
+    # "A) x | B) y" ou "A) x B) y": corta nos marcadores em ordem
+    marcadores = list(re.finditer(
+        r"(?:^|[|\n])\s*\(?([A-Ea-e])\s*[\)\.]\s*", texto))
+    letras = [m.group(1).upper() for m in marcadores]
+    if len(marcadores) >= 2 and letras == list("ABCDE"[:len(letras)]):
+        partes = []
+        for k, m in enumerate(marcadores):
+            fim = marcadores[k + 1].start() if k + 1 < len(marcadores) else len(texto)
+            partes.append(texto[m.end():fim].strip(" |\n"))
+        return partes
+    partes = [p.strip() for p in re.split(r"[|\n]", texto) if p.strip()]
+    return [re.sub(r"^\(?[A-Ea-e]\s*[\)\.]\s*", "", p) for p in partes]
+
+
+def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
+    g = (bruto or "").strip()
+    m = re.fullmatch(
+        r"(?:letra\s*|alternativa\s*|opcao\s*)?\(?([A-Ea-e])\)?[\.:]?",
+        g)
+    if m:
+        letra = m.group(1).upper()
+        return letra if opcoes.get(letra) else None
+    if re.fullmatch(r"(?i)certo|certa|correto", g):
+        return "CERTO"
+    if re.fullmatch(r"(?i)errado|errada|incorreto", g):
+        return "ERRADO"
+    # gabarito como texto exato da alternativa certa
+    alvo = _csv_norm(g)
+    if alvo:
+        for letra, texto in opcoes.items():
+            if _csv_norm(texto) == alvo:
+                return letra
+    return None
+
+
+def _csv_texto(texto: str, suffix: str) -> str:
+    delimitadores = ["\t", ";", ",", "|"] if suffix == ".tsv" \
+        else [";", ",", "\t", "|"]
+    for delim in delimitadores:
+        try:
+            linhas = [l for l in _csv.reader(
+                io.StringIO(texto), delimiter=delim)
+                if any(c.strip() for c in l)]
+        except _csv.Error:
+            continue
+        if len(linhas) < 2:
+            continue
+        cols = _csv_colunas(linhas[0])
+        if not cols:
+            continue
+
+        def cel(linha, chave):
+            i = cols.get(chave)
+            return linha[i].strip() if i is not None and i < len(linha) else ""
+
+        if cols.get("so_gabarito"):
+            pares = []
+            for linha in linhas[1:]:
+                numero = re.sub(r"\D", "", cel(linha, "enunciado"))
+                letra = _csv_gabarito(cel(linha, "gabarito"),
+                                      {l: l for l in "ABCDE"})
+                if numero and letra:
+                    pares.append(f"{int(numero)}-{letra}")
+            if pares:
+                return "GABARITO\n" + " ".join(pares)
+            continue
+        blocos = []
+        for ordem, linha in enumerate(linhas[1:], start=1):
+            enunciado = cel(linha, "enunciado")
+            opcoes = {letra: " ".join(linha[i].split())
+                      for letra, i in cols["opcoes"].items()
+                      if i < len(linha) and linha[i].strip()}
+            if not opcoes and "alternativas" in cols:
+                juntas = _csv_opcoes_juntas(cel(linha, "alternativas"))
+                opcoes = {letra: " ".join(t.split())
+                          for letra, t in zip("ABCDE", juntas) if t}
+            if not enunciado or len(opcoes) < 2:
+                continue
+            numero_bruto = re.sub(r"\D", "", cel(linha, "numero"))
+            numero = int(numero_bruto) if numero_bruto else ordem
+            disciplina, assunto = cel(linha, "disciplina"), cel(linha, "assunto")
+            if disciplina:
+                cabeca = f"QUESTAO {numero} | {disciplina}"
+                if assunto:
+                    cabeca += f" - {assunto}"
+                bloco = [cabeca, enunciado]
+            else:
+                bloco = [f"QUESTAO {numero}. {enunciado}"]
+            bloco += [f"{letra}) {opcoes[letra]}"
+                      for letra in "ABCDE" if letra in opcoes]
+            gabarito = _csv_gabarito(cel(linha, "gabarito"), opcoes)
+            if gabarito:
+                bloco.append(f"Gabarito: {gabarito}")
+            comentario = cel(linha, "comentario")
+            if comentario:
+                bloco.append(f"Comentario: {comentario}")
+            blocos.append("\n".join(bloco))
+        if blocos:
+            return "\n\n".join(blocos)
+    return texto
+
+
 def _html(path: Path) -> str:
     from bs4 import BeautifulSoup
     soup = BeautifulSoup(_read_text(path), "lxml")
     for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
+    # S-353: get_text("\n") punha cada celula em linha propria e a
+    # tabela vertical de gabarito (<td>1</td><td>B</td>) sumia.
+    # Linha de tabela vira "celula | celula" (mesmo formato do DOCX);
+    # tabela em contexto explicito de gabarito (titulo/legenda/
+    # cabecalho) com linhas numero-letra vira pares "1-B 2-C" sob
+    # titulo GABARITO. Tabela comum do enunciado, sem esse contexto,
+    # nao vira gabarito (S-325).
+    for tabela in soup.find_all("table"):
+        if tabela.parent is None:
+            continue  # ja substituida com a tabela externa
+        linhas = []
+        for tr in tabela.find_all("tr"):
+            celulas = [c.get_text(" ", strip=True)
+                       for c in tr.find_all(["td", "th"], recursive=False)]
+            if any(celulas):
+                linhas.append(celulas)
+        contexto = ""
+        legenda = tabela.find("caption")
+        if legenda:
+            contexto = legenda.get_text(" ", strip=True)
+        if not re.search(r"gabarito|respostas", contexto, re.IGNORECASE):
+            titulo = tabela.find_previous(
+                ["h1", "h2", "h3", "h4", "h5", "h6"])
+            contexto = titulo.get_text(" ", strip=True) if titulo else ""
+        cabecalho = " ".join(linhas[0]) if linhas else ""
+        eh_gabarito = bool(
+            re.search(r"gabarito", contexto, re.IGNORECASE)
+            or re.search(r"gabarito", cabecalho, re.IGNORECASE)
+            or (re.search(r"quest", cabecalho, re.IGNORECASE)
+                and re.search(r"resposta", cabecalho, re.IGNORECASE)))
+        pares, extras = [], []
+        if eh_gabarito:
+            for celulas in linhas:
+                if len(celulas) < 2:
+                    continue
+                m_num = re.fullmatch(
+                    r"(?:quest\w*\s*)?(\d{1,4})\s*[\.\)]?",
+                    celulas[0], re.IGNORECASE)
+                m_letra = re.fullmatch(
+                    r"\(?([A-Ea-eXx\*]|CERTO|ERRADO)\)?[\.:]?",
+                    celulas[1], re.IGNORECASE)
+                if m_num and m_letra:
+                    pares.append(f"{int(m_num.group(1))}-"
+                                 f"{m_letra.group(1).upper()}")
+                    if len(celulas) > 2 and any(celulas[2:]):
+                        extras.append(" | ".join(c for c in celulas[2:] if c))
+        if len(pares) >= 2:
+            m_tipo = re.search(r"tipo\s*(\d{1,3})", contexto,
+                               re.IGNORECASE)
+            titulo = (f"GABARITO - TIPO {m_tipo.group(1)}"
+                      if m_tipo else "GABARITO")
+            texto = "\n" + titulo + "\n" + " ".join(pares) + "\n"
+            if extras:
+                texto += "\n".join(extras) + "\n"
+            tabela.replace_with(texto)
+        else:
+            tabela.replace_with(
+                "\n" + "\n".join(
+                    " | ".join(c for c in celulas if c)
+                    for celulas in linhas) + "\n")
     return soup.get_text("\n")
 
 
@@ -455,6 +694,8 @@ def extract_text(path: Path, suffix: str, ocr: bool = True) -> str:
         return _rtf(path)
     if suffix in {".html", ".htm"}:
         return _html(path)
+    if suffix in {".csv", ".tsv"}:
+        return _csv_texto(_read_text(path), suffix)
     if suffix in TEXT_SUFFIXES:
         return _read_text(path)
     if suffix in IMAGE_SUFFIXES:

@@ -125,6 +125,43 @@ def _clean(text: str) -> list[str]:
     return out
 
 
+# S-350: cabecalho de texto-base compartilhado. So formas ancoradas
+# no inicio da linha e curtas: mencao a "texto" no meio do enunciado
+# ou do comentario nao e cabecalho. Com numeros ("questoes 1 e 2"),
+# o intervalo manda; sem numeros ("Considere o texto a seguir."),
+# acompanha a proxima questao e as seguintes que referenciam o texto.
+_BASE_NUM = re.compile(
+    r"quest[õo]es?\s+(?:de\s+)?(\d{1,3})\s*(?:a|e|-|–|—|at[ée])\s*(\d{1,3})",
+    re.IGNORECASE)
+_BASE_HDR = re.compile(
+    r"^(?:(?:considere|leia|analise|observe)\b.*\btexto\b"
+    r"|texto\b.*\bquest[õo]es?\b"
+    r"|texto\s+(?:de\s+apoio|base)\b"
+    r"|as\s+quest[õo]es?\b.*\btexto\b"
+    r"|para\s+(?:responder\s+)?(?:[àa]s\s+)?quest[õo]es?\b.*\btexto\b"
+    r"|com\s+base\s+no\s+texto\b"
+    r"|o\s+texto\s+(?:a\s+seguir|abaixo|seguinte)\b)",
+    re.IGNORECASE)
+_REF_TEXTO = re.compile(
+    r"\b(?:o|no|do|ao|pelo|nesse|neste)\s+texto\b"
+    r"|\btexto\s+(?:acima|anterior|apresentado|base)\b", re.IGNORECASE)
+
+
+def _base_header(line: str) -> tuple[int | None, int | None] | None:
+    """(inicio, fim) do intervalo de questoes do texto-base, ou
+    (None, None) sem numeros; None se a linha nao e cabecalho."""
+    if not line or len(line) > 160 or not _BASE_HDR.match(line):
+        return None
+    m = _BASE_NUM.search(line)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        return (lo, hi) if lo <= hi else None
+    if re.search(r"\b(?:a\s+seguir|abaixo|seguinte|de\s+apoio|base)\b",
+                 line, re.IGNORECASE):
+        return (None, None)
+    return None
+
+
 def _is_heading(line: str) -> bool:
     if not (6 <= len(line) <= 70) or not line.isupper():
         return False
@@ -314,12 +351,17 @@ def _chains(cands, max_gap: int) -> list[list[tuple]]:
 
 
 def _has_options(block: list[str]) -> bool:
-    want = 0
+    # S-356: sequencia crescente de letras distintas; questao sem o
+    # marcador B (A, C, D, E) continua sendo questao (vai sinalizada
+    # para a Curadoria), nao pode derrubar a cadeia inteira.
+    seen: list[str] = []
     for l in block:
         m = OPT_START.match(l)
-        if m and want < 5 and m.group(1).upper() == LETTERS[want]:
-            want += 1
-    return want >= 2
+        if m:
+            letra = m.group(1).upper()
+            if letra not in seen and (not seen or letra > seen[-1]):
+                seen.append(letra)
+    return len(seen) >= 2
 
 
 def _pick_question_starts(lines, cands, max_gap, answers_hint):
@@ -726,14 +768,75 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
     if unique_numbers and not matrix and not table:
         table = _gabarito_table_loose(lines, starts[-1][0])  # tabela no fim sem o título "Gabarito"
 
+    # S-350: texto-base compartilhado antes das questoes que ele
+    # referencia. Sem isto o texto sumia (preambulo descartado) ou
+    # vazava na ultima alternativa da questao anterior (meio da
+    # prova). So vale com a proxima questao logo depois do texto,
+    # sem alternativa/gabarito/comentario entre cabecalho e ela, e
+    # com o numero dela dentro do intervalo declarado.
+    base_por_start: dict[int, str] = {}
+    base_headers: set[int] = set()
+    base_linhas: set[int] = set()
+    _start_idx = [s[0] for s in starts]
+    for i, line in enumerate(lines):
+        if i in _start_idx or not line or line == PART:
+            continue
+        hdr = _base_header(line)
+        if hdr is None:
+            continue
+        nxt_pos = next((k for k, s in enumerate(starts) if s[0] > i), None)
+        if nxt_pos is None:
+            continue
+        nxt = starts[nxt_pos]
+        meio = [l for l in lines[i + 1:nxt[0]] if l and l != PART]
+        if any(OPT_START.match(l) or ANSWER_INLINE.match(l)
+               or EXPL_START.match(l) or GAB_HEADING.match(l) for l in meio):
+            continue  # cabecalho dentro de questao/comentario: nao e base
+        lo, hi = hdr
+        if lo is not None and not lo <= nxt[1] <= hi:
+            continue
+        # texto na mesma linha do cabecalho, apos os dois-pontos
+        cauda = line.split(":", 1)[1].strip() if ":" in line else ""
+        partes = ([cauda] if len(cauda) >= 20 else []) + meio
+        base = " ".join(partes).strip()[:10000]
+        if len(base) < 20:
+            continue
+        if lo is not None:
+            alvos = []
+            for s in starts[nxt_pos:]:
+                if chain_of.get(s[0], 0) != chain_of.get(nxt[0], 0) \
+                        or not lo <= s[1] <= hi:
+                    break
+                alvos.append(s)
+        else:
+            alvos = [nxt]
+            for s in starts[nxt_pos + 1:nxt_pos + 6]:
+                if chain_of.get(s[0], 0) != chain_of.get(nxt[0], 0):
+                    break
+                trecho = " ".join([s[3]] + lines[s[0] + 1:s[0] + 4])
+                if not _REF_TEXTO.search(trecho):
+                    break
+                alvos.append(s)
+        for s in alvos:
+            base_por_start.setdefault(s[0], base)
+        base_headers.add(i)
+        base_linhas.update(range(i, nxt[0]))
+
     subject, topic = "Não classificada", "Não classificado"
-    for line in lines[:starts[0][0]]:
+    for j, line in enumerate(lines[:starts[0][0]]):
+        if j in base_linhas:
+            continue  # texto-base nao vira disciplina
         if _is_heading(line) and not is_label_lixo(line):  # título de simulado/duração não vira disciplina
             subject = topic = line.title()
 
     questions = []
     for idx, number, sep, first in starts:
         end = next((b for b in boundaries if b > idx), len(lines))
+        # S-350: cabecalho de texto-base dentro do bloco e da proxima
+        # questao; corta aqui para nao vazar na ultima alternativa.
+        corte = next((h for h in sorted(base_headers) if idx < h < end), None)
+        if corte is not None:
+            end = corte
         raw = ([first] if first else []) + lines[idx + 1:end]
         cabecalho = _cabecalho_disciplina_assunto(sep, first)
         if cabecalho:
@@ -762,7 +865,8 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         cur, want = "stmt", 0
         trailing_heading = None
         inline = None
-        for line in raw:
+        destaques: list[str] = []
+        for pos, line in enumerate(raw):
             if line == PART:
                 break
             if not line:
@@ -786,12 +890,32 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                     expl.append(rest_line)
                 continue
             om = OPT_START.match(line)
-            if cur != "expl" and om and want < 5 and om.group(1).upper() == LETTERS[want]:
+            letra = om.group(1).upper() if om else ""
+            # S-356: marcador faltando no meio (A, C, D, E sem o B):
+            # aceita a letra pulada e deixa a faltante vazia -- a
+            # questao sobrevive sinalizada para a Curadoria
+            # ("alternativas faltando: B"), sem inventar alternativa
+            # nem gabarito. So com A ja capturada e a sequencia
+            # continuando depois do pulo (proximo marcador e a letra
+            # seguinte, ou nao ha outro): referencia interna no texto
+            # da alternativa ("C) alinea..." seguida do B real) nao
+            # desloca as alternativas de verdade.
+            if cur != "expl" and om and want >= 1 and letra not in opts \
+                    and LETTERS.index(letra) > want:
+                prox = next((OPT_START.match(l).group(1).upper()
+                             for l in raw[pos + 1:]
+                             if l and OPT_START.match(l)), None)
+                if prox is None or prox == chr(ord(letra) + 1):
+                    want = LETTERS.index(letra)
+            if cur != "expl" and om and want < 5 and letra == LETTERS[want]:
                 cur = LETTERS[want]
                 texto_opt = om.group(2).strip()
                 # gabarito destacado no próprio arquivo: "C) ✓ texto", "C) texto (correta)", "C) texto**"
+                # S-355: destaque em varias alternativas e formatacao
+                # (negrito em todas), nao gabarito: so vale se unico,
+                # e gabarito explicito do arquivo manda sobre ele.
                 if re.match(r"^[✓✔☑]\s*", texto_opt) or re.search(r"[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", texto_opt, re.IGNORECASE):
-                    inline = inline or cur
+                    destaques.append(cur)
                     texto_opt = re.sub(r"^[✓✔☑]\s*|[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", "", texto_opt, flags=re.IGNORECASE).strip()
                 opts[cur] = [texto_opt.rstrip("*").strip()]
                 want += 1
@@ -807,12 +931,19 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 opts[cur].append(line)
 
         statement = " ".join(stmt).strip()
+        # S-350: texto-base compartilhado acompanha o enunciado
+        _base = base_por_start.get(idx)
+        if _base and _base not in statement:
+            statement = f"{_base}\n\n{statement}" if statement else _base
         explanation = " ".join(expl).strip()
         if explanation:
             am = ANSWER_INLINE.match(explanation)
             if am:
                 inline = inline or _inline_value(am)
                 explanation = explanation[am.end():].lstrip(" .:-–—").strip()
+        # S-355: destaque unico vira gabarito so sem gabarito explicito
+        if not inline and len(set(destaques)) == 1:
+            inline = destaques[0]
         chain_no = chain_of.get(idx, 0)
         c = comments.get((chain_no, number), {})
         # S-325: gabarito inline explicito da propria questao manda
