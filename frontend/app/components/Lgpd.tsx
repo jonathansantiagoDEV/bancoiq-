@@ -237,6 +237,10 @@ export default function PainelLgpd({
                 placeholder="EXCLUIR"
                 className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
             </label>
+            <p className="text-sm leading-6 text-slate-600">
+              Tem senha? Use ela — mesmo se também entra com o Google.
+              Só usa o e-mail quem entra com o Google e nunca criou senha.
+            </p>
             <label className="block text-sm font-medium text-slate-700">
               Sua senha atual
               <input type="password" value={senha}
@@ -246,7 +250,7 @@ export default function PainelLgpd({
                 className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
             </label>
             <label className="block text-sm font-medium text-slate-700">
-              Entra com o Google e não tem senha? Digite o e-mail da conta
+              Só Google, sem senha? Digite o e-mail da conta
               <input type="email" value={emailDigitado}
                 onChange={(e) => setEmailDigitado(e.target.value)}
                 autoComplete="email" inputMode="email"

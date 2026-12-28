@@ -36,7 +36,7 @@ assert.doesNotMatch(pie, /onMouseEnter/);
 assert.match(rosca, /touchAction = "pan-y"/);
 assert.match(rosca, /backdrop-blur-md/);
 assert.match(pie, /#10B981/); assert.match(pie, /#EF4444/);
-assert.match(sw, /bancoiq-app-v77/);
+assert.match(sw, /bancoiq-app-v(77|[8-9]\d|\d{3,})/);
 
 // Simulacao da maquina de estados do gesto (espelho das regras acima):
 // sequencia real do celular: down -> up (seleciona) -> leave touch ->

@@ -4,7 +4,7 @@ const d = readFileSync(new URL("../app/components/Destaque.tsx", import.meta.url
 const barra = d.slice(d.indexOf("export function BarraComentarios"), d.indexOf("Camada espacial"));
 // organizacao: folha inferior largura inteira, abas, rotulo inteiro
 for (const t of ["fixed inset-x-2 bottom-[84px]", 'role="tablist"', "grid-cols-4",
-  "min-h-[56px]", "Ferramenta ativa", ">Trocar<", ">Sair<"])
+  "min-h-[44px]", "Ferramenta ativa", ">Trocar<", ">Sair<"])
   assert.ok(barra.includes(t), `sem ${t}`);
 assert.ok(!barra.includes("truncate"), "rotulo/dica nao pode cortar");
 assert.ok(!barra.includes("grid-cols-5"), "grade espremida de 5 fora");

@@ -20,7 +20,7 @@ assert.match(g, /parede do fundo em perspectiva/);
 // barra de assunto grossa com face de cima e ponta largas
 assert.match(g, /h-\[34px\]/);
 assert.match(g, /w-\[14px\]/);
-assert.match(sw, /bancoiq-app-v77/);
+assert.match(sw, /bancoiq-app-v(77|[8-9]\d|\d{3,})/);
 console.log("s272 ok");
 
 // spec Jon 10:27: Three.js puro lazy-load, orbit, hover, tooltip glass

@@ -1710,7 +1710,7 @@ html.dark .perfil-concurso-nome{color:#f8fafc;}
 .perfil-concurso-nota{margin-top:3px;font-size:11.5px;color:#92400e;}
 html.dark .perfil-concurso-nota{color:#fcd34d;}
 .perfil-concurso-botao{position:absolute;right:12px;bottom:12px;
-  display:inline-flex;align-items:center;gap:2px;min-height:36px;
+  display:inline-flex;align-items:center;gap:2px;min-height:44px;
   padding:7px 12px;border-radius:999px;border:0;cursor:pointer;
   background:#7c3aed;color:#fff;font-size:12.5px;font-weight:700;}
 .perfil-concurso-botao:hover{background:#6d28d9;}
@@ -2254,8 +2254,9 @@ article p,article li,.lei-texto p,.lei-texto li,[data-leitura] p,[data-leitura] 
   white-space:nowrap;font-size:16px}
 .sidebar-app .sidebar-subtitulo{white-space:normal;overflow:visible;
   text-overflow:clip;overflow-wrap:break-word;line-height:1.3}
+/* ciclo 34: alvo 44px do padrao (era 36, vencia o h-11 do page) */
 .sidebar-app>div:first-child>button:last-child{
-  width:36px;height:36px;min-width:36px;min-height:36px;flex:none}
+  width:44px;height:44px;min-width:44px;min-height:44px;flex:none}
 
 /* v17.20b: cabecalho Hoje compacto (print John: vazio enorme,
    busca/ajuda flutuando, saudacao longe do topo). Causa: a regra

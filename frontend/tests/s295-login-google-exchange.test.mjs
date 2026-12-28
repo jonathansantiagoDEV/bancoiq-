@@ -31,6 +31,6 @@ assert.equal(limpar("100% pronto"), "100% pronto", "% invalido nao quebra");
 
 // 4) Sintoma documentado + cache sobe.
 assert.ok(doc.includes("Unable to exchange external code"), "SUPABASE-GOOGLE.md precisa do sintoma");
-assert.ok(sw.includes("bancoiq-app-v80"), "sw precisa subir para v80");
+assert.ok(/bancoiq-app-v(80|[8-9]\d|\d{3,})/.test(sw), "sw precisa subir para v80");
 
 console.log("s295 ok");
