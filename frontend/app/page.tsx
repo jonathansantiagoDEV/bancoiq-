@@ -28,7 +28,7 @@ import { CRONOGRAMA, diaVigente, pendenciaCronograma, concluidosCronograma, naoE
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta, lerPrefDono, gravarPrefDono } from "./lib/estadoConta";
 import { CONCURSO_DPE, concursoValido, materiasEditalDpe, materiasDoConcurso, gradeSemanaConta, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
-import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, type PacoteOffline, type RespostaFila } from "./lib/offline";
+import { lerPacote, salvarPacote, apagarPacote, enfileirarResposta, listarFila, removerDaFila, marcarRecusadas, novoClientId, salvarCacheDados, lerCacheDados, type PacoteOffline, type RespostaFila } from "./lib/offline";
 
 // Disciplinas vêm do concurso configurado na conta (preset DPE-PB do
 // John ou o edital que outro usuário montar); "A classificar" fecha a lista.
@@ -788,14 +788,22 @@ export default function Home() {
  const buscarCache = useCallback((chave:string, url:string, headers:Record<string,string>, ttl=30000, forcar=false)=>{
    const agora=Date.now(); const c=cacheRef.current[chave];
    if(!forcar && c && agora-c.em<ttl) return c.promessa;
-   const promessa=fetch(url,{headers}).then(async r=>r.ok?r.json():null).catch(()=>null);
+   const promessa=fetch(url,{headers,signal:AbortSignal.timeout(12000)}).then(async r=>r.ok?r.json():null).catch(()=>null);
    cacheRef.current[chave]={em:agora,promessa}; return promessa;
  },[]);
+ const chaveDados = (nome:string)=>`${donoOffline}:${nome}:${presetAtual||""}`;
  const loadQuestions = useCallback(async(forcar=false)=>{ const d=await buscarCache(`q:${authToken||"v"}:${presetAtual}`,comAluno(`${API}/questions${presetAtual?`?preset=${encodeURIComponent(presetAtual)}`:""}`),authToken?{Authorization:`Bearer ${authToken}`}:{},60000,forcar);
-   if(d){ setApiQuestions(d); limparErroRede("questoes"); } else marcarErroRede("questoes","Não consegui carregar as questões do servidor — a lista pode estar incompleta ou vazia por falha de conexão, não porque seu banco esteja vazio.");
-   setLoaded(true); },[authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual]);
+   if(d){ setApiQuestions(d); salvarCacheDados(chaveDados("questoes"),d); limparErroRede("questoes"); }
+   else { const copia=await lerCacheDados<any[]>(chaveDados("questoes"));
+     if(copia?.length){ setApiQuestions(copia); marcarErroRede("questoes","Sem internet agora: mostrando as questões guardadas neste aparelho."); }
+     else marcarErroRede("questoes","Não consegui carregar as questões do servidor — a lista pode estar incompleta ou vazia por falha de conexão, não porque seu banco esteja vazio."); }
+   setLoaded(true); },[authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual,donoOffline]);
  const loadSources = useCallback(async(forcar=false)=>{ const d=await buscarCache(`s:${authToken||"v"}`,comAluno(`${API}/imports`),authToken?{Authorization:`Bearer ${authToken}`}:{},30000,forcar);
-   if(d){ setSources(d); limparErroRede("acervo"); } else marcarErroRede("acervo","Não consegui carregar os arquivos do acervo — se a lista aparecer vazia, é falha de conexão, não arquivo apagado."); return d; },[authToken,buscarCache,limparErroRede,marcarErroRede]);
+   if(d){ setSources(d); salvarCacheDados(chaveDados("fontes"),d); limparErroRede("acervo"); }
+   else { const copia=await lerCacheDados<any[]>(chaveDados("fontes"));
+     if(copia){ setSources(copia); marcarErroRede("acervo","Sem internet agora: mostrando o acervo guardado neste aparelho."); }
+     else marcarErroRede("acervo","Não consegui carregar os arquivos do acervo — se a lista aparecer vazia, é falha de conexão, não arquivo apagado."); }
+   return d; },[authToken,buscarCache,limparErroRede,marcarErroRede,donoOffline,presetAtual]);
  const loadBanco = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/banco/status`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}});
    if(r.ok){ setBancoStatus(await r.json()); limparErroRede("banco"); } else marcarErroRede("banco","Não consegui conferir o estado do acervo base no servidor."); }
    catch{ marcarErroRede("banco","Sem conexão para conferir o estado do acervo base."); } },[authToken,limparErroRede,marcarErroRede]);
@@ -826,11 +834,15 @@ export default function Home() {
  const copiarTexto = async(texto:string,rotulo:string)=>{ try{ await navigator.clipboard.writeText(texto); setMcpMsg(`${rotulo} copiado.`); }
    catch{ setMcpMsg("Não consegui copiar automaticamente. Selecione o texto e copie."); } };
  const loadStats = useCallback(async(forcar=false)=>{ const d=await buscarCache(`st:${authToken||"v"}:${presetAtual}`,comAluno(`${API}/stats${presetAtual?`?preset=${encodeURIComponent(presetAtual)}`:""}`),authHeaders(),15000,forcar);
-   if(d){ setApiStats(d); setStatsAt(new Date()); limparErroRede("estatisticas"); }
-   else marcarErroRede("estatisticas","Não consegui carregar suas estatísticas — números zerados ou parados aqui são falha de conexão, não perda de progresso."); },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual]);
+   if(d){ setApiStats(d); setStatsAt(new Date()); salvarCacheDados(chaveDados("stats"),d); limparErroRede("estatisticas"); }
+   else { const copia=await lerCacheDados<any>(chaveDados("stats"));
+     if(copia){ setApiStats(copia); marcarErroRede("estatisticas","Sem internet agora: mostrando suas estatísticas guardadas neste aparelho."); }
+     else marcarErroRede("estatisticas","Não consegui carregar suas estatísticas — números zerados ou parados aqui são falha de conexão, não perda de progresso."); } },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual,donoOffline]);
  const loadHistory = useCallback(async(forcar=false)=>{ const d=await buscarCache(`h:${authToken||"v"}`,comAluno(`${API}/attempts/resumo`),authHeaders(),15000,forcar);
-   if(d){ setHistory(d); limparErroRede("historico"); }
-   else marcarErroRede("historico","Não consegui carregar seu histórico de respostas — erros e acertos podem não refletir tudo agora."); },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede]);
+   if(d){ setHistory(d); salvarCacheDados(chaveDados("historico"),d); limparErroRede("historico"); }
+   else { const copia=await lerCacheDados<any>(chaveDados("historico"));
+     if(copia){ setHistory(copia); marcarErroRede("historico","Sem internet agora: mostrando seu histórico guardado neste aparelho."); }
+     else marcarErroRede("historico","Não consegui carregar seu histórico de respostas — erros e acertos podem não refletir tudo agora."); } },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,donoOffline,presetAtual]);
  const tentarDeNovoRede = useCallback(()=>{ loadQuestions(true); loadSources(true); loadStats(true); loadHistory(true); loadBanco(); },
    [loadQuestions,loadSources,loadStats,loadHistory,loadBanco]);
  // Backend no plano gratuito dorme sem uso e demora a acordar (cold start).
@@ -974,11 +986,11 @@ export default function Home() {
  useEffect(()=>{ // rede caiu/voltou: indicador + sincronização automática
    const atualizar = () => setOnline(navigator.onLine);
    atualizar();
-   const voltou = () => { atualizar(); sincronizarOffline(); loadQuestions(); };
+   const voltou = () => { atualizar(); sincronizarOffline(); tentarDeNovoRede(); };
    window.addEventListener("online", voltou);
    window.addEventListener("offline", atualizar);
    return ()=>{ window.removeEventListener("online", voltou); window.removeEventListener("offline", atualizar); };
- },[sincronizarOffline,loadQuestions]);
+ },[sincronizarOffline,tentarDeNovoRede]);
  useEffect(()=>{ if(authChecked && online) sincronizarOffline(); },[authChecked,online,sincronizarOffline]);
  // Fonte única do próximo bloco: relê a grade ao trocar de tela (editar
  // no Planejamento reflete aqui), ao focar a aba e quando outra aba muda.

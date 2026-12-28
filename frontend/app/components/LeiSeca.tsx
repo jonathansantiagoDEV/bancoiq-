@@ -397,7 +397,13 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               fetched_at: typeof t.fetched_at === "string" ? t.fetched_at : null })) }))
         .filter(g => g.topics.length > 0);
       setCatalog(grupos); setCatalogErro("");
-    } catch { setCatalogErro("Não consegui carregar o catálogo de leis agora. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
+      try { localStorage.setItem("bancoiq_lei_catalogo", JSON.stringify(grupos)); } catch {}
+    } catch {
+      // S-359 offline: lista guardada abre as leis ja baixadas.
+      try { const copia = JSON.parse(localStorage.getItem("bancoiq_lei_catalogo") || "null");
+        if (Array.isArray(copia) && copia.length) { setCatalog(copia);
+          setCatalogErro("Sem internet agora: mostrando a lista de leis guardada neste aparelho. Leis já abertas abrem da cópia local."); return; } } catch {}
+      setCatalogErro("Não consegui carregar o catálogo de leis agora. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
   }, [api]);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 

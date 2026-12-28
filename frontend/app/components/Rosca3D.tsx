@@ -15,7 +15,7 @@ import type { Slice } from "./Pie";
  * ou com a aba oculta. Se WebGL falhar, chama onFalha e o Pie mostra
  * o fallback SVG — nunca tela vazia.
  */
-export default function Rosca3D({ data, total, hover, setHover, fixada, setFixada, fmt, fmtPct, onFalha }: {
+export default function Rosca3D({ data, total, hover, setHover, fixada, setFixada, fmt, fmtPct, onFalha, onPronto }: {
   data: Slice[];
   total: number;
   hover: number | null;
@@ -28,6 +28,7 @@ export default function Rosca3D({ data, total, hover, setHover, fixada, setFixad
   fmt: (n: number) => string;
   fmtPct: (v: number) => string;
   onFalha: () => void;
+  onPronto?: () => void;
 }) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<number | null>(hover);
@@ -49,7 +50,13 @@ export default function Rosca3D({ data, total, hover, setHover, fixada, setFixad
     (async () => {
       let THREE: typeof import("three");
       try {
-        THREE = await import("three");
+        // S-359: chunk pendurado (sem internet/sinal fraco) nao pode
+        // deixar caixa vazia: 4s e o Pie mostra o fallback SVG.
+        THREE = await Promise.race([
+          import("three"),
+          new Promise<never>((_, rejeitar) =>
+            setTimeout(() => rejeitar(new Error("three timeout")), 4000)),
+        ]);
       } catch {
         if (vivo) onFalha();
         return;
@@ -70,7 +77,11 @@ export default function Rosca3D({ data, total, hover, setHover, fixada, setFixad
       renderer.domElement.style.height = "100%";
       renderer.domElement.style.touchAction = "pan-y"; // scroll vertical livre
       renderer.domElement.style.cursor = "grab";
+      renderer.domElement.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault(); if (vivo) onFalha();
+      });
       caixa.appendChild(renderer.domElement);
+      onPronto?.();
 
       const cena = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
@@ -310,6 +321,7 @@ export default function Rosca3D({ data, total, hover, setHover, fixada, setFixad
         chao.geometry.dispose();
         (chao.material as import("three").Material).dispose();
         renderer.dispose();
+        renderer.forceContextLoss?.();
         el.remove();
       };
     })();

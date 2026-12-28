@@ -6,13 +6,31 @@
 // - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v85";
+const CACHE_APP = "bancoiq-app-v86";
+// Assets com hash sao imutaveis: cache SEPARADO que sobrevive a deploy.
+// Antes o activate apagava tudo a cada versao, inclusive o chunk lazy
+// do Three.js — offline depois de atualizar, o 3D nao carregava (S-359).
+const CACHE_ASSETS = "bancoiq-assets-v1";
 const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg?v=logo20261224"];
+
+async function precacheAssetsDaHome() {
+  // Baixa ja na instalacao os chunks que a home referencia, para o app
+  // abrir offline depois da primeira visita (sem depender de navegar).
+  try {
+    const r = await fetch("/", { cache: "no-store" });
+    if (!r.ok) return;
+    const html = await r.clone().text();
+    const urls = [...new Set([...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map(m => m[1]))];
+    const cache = await caches.open(CACHE_ASSETS);
+    await Promise.all(urls.map(u => cache.add(u).catch(() => {})));
+  } catch (e) { /* sem rede na instalacao: runtime cache cobre depois */ }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_APP)
       .then((cache) => cache.addAll(ESSENCIAIS).catch(() => {}))
+      .then(precacheAssetsDaHome)
       .then(() => self.skipWaiting())
   );
 });
@@ -21,7 +39,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((nomes) => Promise.all(
-        nomes.filter((n) => n !== CACHE_APP)
+        nomes.filter((n) => n !== CACHE_APP && n !== CACHE_ASSETS)
           .map((n) => caches.delete(n))))
       .then(() => self.clients.claim())
   );
@@ -78,7 +96,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(req).then((emCache) => emCache || fetch(req).then((resposta) => {
         if (resposta.ok) {
           const copia = resposta.clone();
-          caches.open(CACHE_APP)
+          caches.open(CACHE_ASSETS)
             .then((cache) => cache.put(req, copia)).catch(() => {});
         }
         return resposta;

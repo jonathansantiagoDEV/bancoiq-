@@ -47,6 +47,9 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   // legenda e rosca compartilham para nao dessincronizar.
   const [fixada, setFixada] = useState<number | null>(null);
   const [webglFalhou, setWebglFalhou] = useState(false);
+  // S-359: SVG 3D aparece na hora; o Three so entra quando pronto.
+  // Sem internet/chunk pendurado, nunca caixa vazia.
+  const [pronto3d, setPronto3d] = useState(false);
   const total = data.reduce((n, d) => n + d.value, 0);
   // fatias com valor 0 não são desenhadas: com uma só fatia (ex.: 0 acertos e 5 erros) o arco
   // de 360° não aparece no SVG, então desenhamos um círculo inteiro
@@ -111,11 +114,12 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
           <p className="min-w-0 text-sm leading-6 text-slate-500">{empty}</p>
         </div> : (
         <div className="mt-3 flex flex-col items-center gap-2">
-          {!webglFalhou ? (
-            <div className="relative w-full">
+          {!webglFalhou && (
+            <div className={pronto3d ? "relative w-full" : "hidden"} aria-hidden={!pronto3d}>
               <Rosca3D data={data} total={total} hover={hover} setHover={setHover}
                 fixada={fixada} setFixada={setFixada}
-                fmt={fmt} fmtPct={fmtPct} onFalha={() => setWebglFalhou(true)} />
+                fmt={fmt} fmtPct={fmtPct} onFalha={() => setWebglFalhou(true)}
+                onPronto={() => setPronto3d(true)} />
               <div className="pointer-events-none absolute inset-x-0 top-0 grid place-items-center text-center" style={{ height: 218 }}>
                 <div>
                   <div className="text-[24px] font-extrabold leading-none tabular-nums text-slate-900">
@@ -128,7 +132,8 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
               <p className="mt-0.5 text-center text-[11px] font-medium text-slate-500">
                 Arraste para girar e inspecionar em 3D</p>
             </div>
-          ) : (
+          )}
+          {(webglFalhou || !pronto3d) && (
           <div className="relative shrink-0">
             <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img"
               aria-label={`${title}: ` + data.map(d => `${d.label} ${d.value}`).join(", ")}>

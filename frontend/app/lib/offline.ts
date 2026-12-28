@@ -63,7 +63,7 @@ export function formatarTamanho(bytes: number): string {
 }
 
 const DB_NOME = "bancoiq-offline";
-const DB_VERSAO = 1;
+const DB_VERSAO = 2;
 
 function abrirDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -76,6 +76,9 @@ function abrirDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains("pacotes")) {
         db.createObjectStore("pacotes", { keyPath: "dono" });
+      }
+      if (!db.objectStoreNames.contains("cache")) {
+        db.createObjectStore("cache", { keyPath: "chave" });
       }
       if (!db.objectStoreNames.contains("fila")) {
         const fila = db.createObjectStore("fila", { keyPath: "client_id" });
@@ -175,4 +178,23 @@ export async function apagarOfflineDoDono(dono: string): Promise<void> {
   await apagarPacote(dono).catch(() => {});
   const fila = await listarFila(dono).catch(() => []);
   if (fila.length) await removerDaFila(fila.map((f) => f.client_id)).catch(() => {});
+}
+
+/* Snapshot de dados por dono (S-359, regra do John: site todo offline
+   depois de baixado): questoes/estatisticas/historico/fontes guardados
+   no aparelho a cada carga online; offline, as telas abrem com a copia
+   em vez de "Carregando..." eterno ou lista vazia. */
+export async function salvarCacheDados(chave: string, valor: unknown): Promise<void> {
+  try {
+    await transacao("cache", "readwrite", (s) =>
+      s.put({ chave, valor, em: new Date().toISOString() }));
+  } catch { /* quota/sem IDB: online continua normal */ }
+}
+
+export async function lerCacheDados<T>(chave: string): Promise<T | null> {
+  try {
+    const r = await transacao<{ valor: T } | undefined>(
+      "cache", "readonly", (s) => s.get(chave));
+    return r ? r.valor : null;
+  } catch { return null; }
 }
