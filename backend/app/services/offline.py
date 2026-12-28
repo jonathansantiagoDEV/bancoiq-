@@ -85,8 +85,15 @@ def _gabarito_respondivel(q: Question) -> str | None:
 
 
 def _questao_dict(q: Question) -> dict:
+    # S-368: rotulo pela disciplina EFETIVA canonica, igual ao filtro
+    # do pacote (S-009) e as outras telas — subject cru contaminado
+    # (Previdenciario gravado, Constitucional pelo prefixo) entrava
+    # no pacote DPE-PB rotulado fora do edital no aparelho.
+    from . import curadoria as _cur
+    subj_ef, top_ef = _cur.corrigir_disciplina(q.subject, q.topic, q.statement)
     return {
-        "id": q.id, "subject": q.subject, "topic": q.topic,
+        "id": q.id, "subject": _cur.disciplina_canonica(subj_ef),
+        "topic": _cur.topico_canonico(subj_ef, top_ef),
         "statement": q.statement,
         "option_a": q.option_a, "option_b": q.option_b,
         "option_c": q.option_c, "option_d": q.option_d,

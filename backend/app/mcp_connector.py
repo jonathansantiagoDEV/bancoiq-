@@ -34,7 +34,7 @@ from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .database import Base, engine, get_db
-from .models import Attempt, LegalText, Question, RevisaoEspacada, SessaoEstudo, User
+from .models import Attempt, LegalText, LocalClaim, Question, RevisaoEspacada, SessaoEstudo, User
 from .services import auth as auth_svc
 from .services import banco as banco_svc
 from .services import lei_seca
@@ -276,29 +276,46 @@ def _ferramenta_edital(db: Session, user: User, args: dict) -> dict:
     return {"concurso": c}
 
 
+def _donos_conta(db: Session, user: User) -> list[str]:
+    """S-364: donos da conta = user:<id> + aluno:<id> vinculados
+    (LocalClaim), mesmo escopo da LGPD (S-304): dado gravado
+    deslogado no aparelho vinculado e da conta. Vinculo de outra
+    conta nunca entra."""
+    from sqlalchemy import inspect as _inspect
+    try:
+        if not _inspect(db.bind).has_table(LocalClaim.__tablename__):
+            return [f"user:{user.id}"]  # sem tabela, so a conta
+    except Exception:
+        return [f"user:{user.id}"]
+    vinculados = [local_id for (local_id,) in
+                  db.query(LocalClaim.local_id)
+                  .filter(LocalClaim.user_id == user.id).all()]
+    return [f"user:{user.id}", *vinculados]
+
+
 def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
-    dono = f"user:{user.id}"
+    donos = _donos_conta(db, user)  # S-364
     # S-336: mesma populacao de por_disciplina (join Question);
     # tentativa orfa nao entra no denominador.
     total, certas = db.query(func.count(Attempt.id),
                              func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0)) \
         .join(Question, Question.id == Attempt.question_id) \
-        .filter(Attempt.owner_id == dono).one()
+        .filter(Attempt.owner_id.in_(donos)).one()
     por_disciplina = []
     linhas = (db.query(Question.subject, func.count(Attempt.id),
                        func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0))
               .join(Question, Question.id == Attempt.question_id)
-              .filter(Attempt.owner_id == dono)
+              .filter(Attempt.owner_id.in_(donos))
               .group_by(Question.subject).all())
     for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
         por_disciplina.append({"disciplina": disciplina, "respostas": n, "acertos": int(ok or 0),
                                "acerto_pct": round(100 * (ok or 0) / n) if n else None})
     vencidas = (db.query(func.count(RevisaoEspacada.id))
-                .filter(RevisaoEspacada.owner_id == dono,
+                .filter(RevisaoEspacada.owner_id.in_(donos),
                         RevisaoEspacada.concluida.is_(False),
                         RevisaoEspacada.vencimento <= datetime.utcnow()).scalar() or 0)
     segundos = (db.query(func.coalesce(func.sum(SessaoEstudo.duracao_segundos), 0))
-                .filter(SessaoEstudo.owner_id == dono).scalar() or 0)
+                .filter(SessaoEstudo.owner_id.in_(donos)).scalar() or 0)
     minutos = int(segundos) // 60
     return {"respostas": total or 0, "acertos": int(certas or 0),
             "acerto_pct": round(100 * (certas or 0) / total) if total else None,
@@ -375,7 +392,10 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
     # S-091 (auditoria M3): base só com ativação explícita do banco
     # pessoal, igual ao site (owners_visiveis); antes o MCP lia o
     # acervo base de conta nova que nunca ativou.
-    donos = banco_svc.owners_visiveis(db, f"user:{user.id}")
+    # S-364: questao pessoal do aparelho vinculado entra junto.
+    donos = list(dict.fromkeys(
+        banco_svc.owners_visiveis(db, f"user:{user.id}")
+        + _donos_conta(db, user)))
     q = (db.query(Question)
          .filter(Question.owner_id.in_(donos),
                  Question.needs_review.is_(False),
@@ -422,10 +442,12 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
     # S-277: mesmo escopo de donos visiveis das questoes (S-091) —
     # attempt cruzado (sync/importacao/legado) nao expoe questao
     # privada de outra conta com gabarito nos erros recentes.
-    donos = banco_svc.owners_visiveis(db, f"user:{user.id}")
+    donos_conta = _donos_conta(db, user)  # S-364
+    donos = list(dict.fromkeys(
+        banco_svc.owners_visiveis(db, f"user:{user.id}") + donos_conta))
     linhas = (db.query(Attempt, Question)
               .join(Question, Question.id == Attempt.question_id)
-              .filter(Attempt.owner_id == f"user:{user.id}",
+              .filter(Attempt.owner_id.in_(donos_conta),
                       Question.owner_id.in_(donos),
                       Attempt.is_correct.is_(False))
               .order_by(Attempt.id.desc()).limit(limite).all())

@@ -514,8 +514,11 @@ def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(
     Token presente mas inválido/expirado = 401 (o site pede login de novo,
     em vez de cair silenciosamente no progresso do aparelho)."""
     token = _token_do_header(authorization)
-    if token:
-        user = auth_svc.usuario_do_token(db, token)
+    if (authorization or "").strip():
+        # S-366: cabecalho presente sem "Bearer <token>" ("Bearer"
+        # pelado, outro esquema, token cru) e token presente
+        # invalido: 401, nunca cair no visitante do ?aluno=.
+        user = auth_svc.usuario_do_token(db, token) if token else None
         if not user:
             raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
         return f"user:{user.id}"

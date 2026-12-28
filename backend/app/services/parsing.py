@@ -35,18 +35,27 @@ ANS_ESTRITO = (r"((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
                r"|(?i:certo|errado|correto|incorreto|errada|certa)"
                r"|(?-i:[a-e])(?=\s*(?:[.):\-–—]|$)))")
 ANSWER_INLINE = re.compile(
-    r"(?:gabarito(?:\s+oficial)?|resposta(?:\s+correta)?|alternativa\s+correta)"
+    # S-361: qualificador do gabarito ("definitivo", "comentado"...) e
+    # "resposta/alternativa certa" sao cabeca, nao valor: sem isso a
+    # linha vazava na ultima alternativa e "Resposta certa: B"
+    # casava CERTA como gabarito CERTO inventado.
+    r"(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
+    r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa))"
     r"(?:\s*[:\-–—]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
     + ANS_TOKEN + r"[\"'\)]?|[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?)"
-    r"|\s+(?:[ée]\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
+    r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
-    r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E]))\)?"
-    r"|\s+(?:[ée]\s+)?(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA)(?=\s*(?:[.:)]|$)))"
+    # S-361: CERTA solta apos a cabeca e qualificador, nao valor
+    # ("Resposta certa" sozinha nao inventa CERTO); com "e" ou
+    # separador ("Resposta: certa") segue valendo CERTO.
+    r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|[A-E]))\)?"
+    r"|\s+(?:[ée]\s+(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA)"
+    r"|(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA))(?=\s*(?:[.:)]|$)))"
     r"(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )
-ANSWER_NULL = re.compile(r"^\s*(?:gabarito|resposta)\s*[:\-–—]?\s*(?:X|\*|anulada|sem\s+gabarito|nula)\b", re.IGNORECASE)
-HEADER_ANSWER = re.compile(r"GABARITO\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas
+ANSWER_NULL = re.compile(r"^\s*(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:X|\*|anulada|sem\s+gabarito|nula)\b", re.IGNORECASE)
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*([A-E])\b")
 EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo

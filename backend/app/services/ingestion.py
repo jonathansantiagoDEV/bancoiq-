@@ -497,17 +497,22 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
     texto = (bruto or "").strip()
     if not texto:
         return []
-    # "A) x | B) y" ou "A) x B) y": corta nos marcadores em ordem
+    # "A) x | B) y", "A) x; B) y" (S-363) ou "A) x B) y": corta nos
+    # marcadores em ordem; ";" dentro do texto da alternativa
+    # (sem marcador depois) nao corta
     marcadores = list(re.finditer(
-        r"(?:^|[|\n])\s*\(?([A-Ea-e])\s*[\)\.]\s*", texto))
+        r"(?:^|[|\n;])\s*\(?([A-Ea-e])\s*[\)\.]\s*", texto))
     letras = [m.group(1).upper() for m in marcadores]
     if len(marcadores) >= 2 and letras == list("ABCDE"[:len(letras)]):
         partes = []
         for k, m in enumerate(marcadores):
             fim = marcadores[k + 1].start() if k + 1 < len(marcadores) else len(texto)
-            partes.append(texto[m.end():fim].strip(" |\n"))
+            partes.append(texto[m.end():fim].strip(" |\n;"))
         return partes
-    partes = [p.strip() for p in re.split(r"[|\n]", texto) if p.strip()]
+    # sem marcadores: "x; y; z" tambem separa (S-363); com marcadores
+    # fora de ordem, ";" pode ser da prosa e nao separa
+    padrao = r"[|\n]" if marcadores else r"[|\n;]"
+    partes = [p.strip() for p in re.split(padrao, texto) if p.strip()]
     return [re.sub(r"^\(?[A-Ea-e]\s*[\)\.]\s*", "", p) for p in partes]
 
 
@@ -523,12 +528,15 @@ def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
         return "CERTO"
     if re.fullmatch(r"(?i)errado|errada|incorreto", g):
         return "ERRADO"
-    # gabarito como texto exato da alternativa certa
+    # gabarito como texto exato da alternativa certa; S-363: texto
+    # presente em duas alternativas e ambiguo — sem gabarito
+    # (Curadoria), nunca a primeira letra em silencio
     alvo = _csv_norm(g)
     if alvo:
-        for letra, texto in opcoes.items():
-            if _csv_norm(texto) == alvo:
-                return letra
+        casam = [letra for letra, texto in opcoes.items()
+                 if _csv_norm(texto) == alvo]
+        if len(casam) == 1:
+            return casam[0]
     return None
 
 

@@ -285,7 +285,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
     canonico: dict[int, int] = {}
-    _vistos_dup: dict[str, int] = {}
+    _vistos_dup: dict[str, tuple[int, tuple[str, str]]] = {}
     _chave_cache: dict[tuple[str, str], tuple[str, str] | None] = {}
     for qid, disciplina, topico, enunciado in questoes:
         # disciplina efetiva (prefixo explícito manda), igual à tela de
@@ -307,25 +307,33 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
             _chave_cache[(disciplina, topico)] = chave
         if chave is None:
             continue
+        if multi:
+            # S-367: dedupe ANTES do setdefault/alvo — copia com
+            # disciplina/topico gravados divergentes criava topico
+            # fantasma (0 questoes) e a tentativa nela contava no
+            # topico errado. A copia aponta p/ a chave canonica (a
+            # da 1a copia por id, S-343), nao p/ a chave dela.
+            chave_dup = _banco.chave_enunciado(enunciado)
+            if chave_dup and chave_dup in _vistos_dup:
+                canon_id, canon_chave = _vistos_dup[chave_dup]
+                canonico[qid] = canon_id
+                if alvo is None or canon_chave == alvo:
+                    questao_topico[qid] = canon_chave
+                    topicos[canon_chave]["alias_ids"][qid] = canon_id
+                continue
+            if chave_dup:
+                _vistos_dup[chave_dup] = (qid, chave)
         if alvo is not None and chave != alvo:
             continue
         questao_topico[qid] = chave
         t = topicos.setdefault(chave, {
             "disciplina": chave[0], "topico": chave[1], "questoes": 0,
-            "question_ids": [], "tentativas": 0, "acertos": 0, "erros": 0,
+            "question_ids": [], "alias_ids": {}, "tentativas": 0,
+            "acertos": 0, "erros": 0,
             "ultima_pratica": None, "respondidas": set(),
             "revisao_ativas": 0, "revisao_vencidas": 0,
             "revisao_concluidas": 0, "proxima_revisao": None,
         })
-        if multi:
-            chave_dup = _banco.chave_enunciado(enunciado)
-            if chave_dup and chave_dup in _vistos_dup:
-                # copia duplicada: nao conta questao de novo, mas
-                # tentativa/revisao nela valem p/ a questao canonica
-                canonico[qid] = _vistos_dup[chave_dup]
-                continue
-            if chave_dup:
-                _vistos_dup[chave_dup] = qid
         t["questoes"] += 1
         t["question_ids"].append(qid)
     # Agregado por questão no SQL: tentativas/acertos/última prática
@@ -581,6 +589,11 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     if t is None:
         return None
     ids = t["question_ids"]
+    # S-367: tentativa/destaque na copia duplicada (pessoal+base) vale
+    # p/ a questao canonica — sem o alias o erro na copia sumia do
+    # detalhe e a canonica aparecia como nova na sessao sugerida.
+    alias = t.get("alias_ids") or {}
+    todos_ids = ids + list(alias)
     # sessão sugerida: erros primeiro, depois não respondidas, depois o resto
     # S-315: ultima tentativa pela DATA da resposta, nao pela ordem de
     # chegada (id) — erro antigo sincronizado tarde ressuscitava erro
@@ -592,8 +605,9 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
             db.query(Attempt.question_id, Attempt.is_correct,
                      Attempt.created_at, Attempt.id)
             .filter(Attempt.owner_id == dono,
-                    Attempt.question_id.in_(ids),
+                    Attempt.question_id.in_(todos_ids),
                     Attempt.is_correct.isnot(None)).all()):
+        qid = alias.get(qid, qid)
         chave = (_sem_tz(quando) or datetime.min, attempt_id or 0)
         if qid not in _chave_ultima or chave > _chave_ultima[qid]:
             _chave_ultima[qid] = chave
@@ -609,13 +623,14 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
                                .join(Question, Question.id == Attempt.question_id)
                                .filter(Attempt.owner_id == dono,
                                        Attempt.is_correct.is_(False),
-                                       Question.id.in_(ids))
+                                       Question.id.in_(todos_ids))
                                .order_by(case((Attempt.created_at.is_(None), 1),
                                               else_=0).asc(),
                                          Attempt.created_at.desc(),
                                          Attempt.id.desc()).limit(10).all()):
         erros_recentes.append({
-            "question_id": questao.id, "statement": questao.statement[:280],
+            "question_id": alias.get(questao.id, questao.id),
+            "statement": questao.statement[:280],
             "quando": tentativa.created_at.isoformat() + "Z"
                       if tentativa.created_at else None,
             "legal_basis": questao.legal_basis or "",
@@ -625,7 +640,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     linhas = (db.query(DestaqueTexto)
               .filter(DestaqueTexto.owner_id == dono)
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(2000).all())
-    ids_set = set(ids)
+    ids_set = set(todos_ids)
     for d in linhas:
         m = re.match(r"^q:(\d+):", d.scope or "")
         do_topico = (d.rotulo == disciplina) or (m and int(m.group(1)) in ids_set)
@@ -776,6 +791,12 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
             .filter_by(id=item_id, owner_id=dono).first())
     if item is None:
         return None
+    # S-369: repetir concluir (duplo toque/retry) antes de vencer nao
+    # avanca etapa — mesma regra do registrar_acerto; sem a guarda,
+    # 4 chamadas em segundos pulavam 1/3/7/15 e concluiam o card.
+    # Ja concluido tambem nao mexe (legado etapa<3 avancava de novo).
+    if item.concluido or (item.vencimento and item.vencimento > agora):
+        return _item_out(item)
     item.atualizado_em = agora
     # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
     item.etapa = max(0, item.etapa or 0)

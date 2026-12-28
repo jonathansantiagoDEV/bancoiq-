@@ -20,6 +20,7 @@ import base64
 import enum
 import json
 import time
+from pathlib import Path
 from collections import deque
 from datetime import datetime
 
@@ -407,6 +408,7 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
     # herdavel pela proxima conta que reivindicasse.
     donos = _donos(db, user)
     apagados: dict = {}
+    caminhos_disco: list = []  # S-365: stored_path dos arquivos apagados
     try:
         # 1) Filhos de simulado e tabelas pessoais (donos da conta).
         ids_sim = [i for (i,) in db.query(Simulado.id)
@@ -472,8 +474,9 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
         # 3) Arquivos importados: apaga os sem questão restante;
         #    referenciado por questão que ficou = desvincula e limpa
         #    nome/texto (podem ser documento pessoal).
-        ids_f = [i for (i,) in db.query(SourceFile.id)
-                 .filter(SourceFile.owner_id.in_(donos)).all()]
+        arquivos_conta = (db.query(SourceFile.id, SourceFile.stored_path)
+                          .filter(SourceFile.owner_id.in_(donos)).all())
+        ids_f = [i for (i, _p) in arquivos_conta]
         arquivos_presos = set()
         if ids_f:
             arquivos_presos = {
@@ -491,6 +494,10 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
         apagados["arquivos_importados"] = (
             db.query(SourceFile).filter(SourceFile.owner_id.in_(donos))
             .delete(synchronize_session=False))
+        # S-365: so os que sairam de verdade (preso/desvinculado fica);
+        # o unlink e depois do commit, conferindo referencia restante.
+        caminhos_disco = [p for (fid, p) in arquivos_conta
+                          if fid not in arquivos_presos and p]
 
         # 4) Sessões, recuperação, vínculos e a conta em si.
         apagados["sessoes_login"] = (
@@ -535,6 +542,22 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
         raise HTTPException(
             500, "Não consegui excluir agora. Nada foi apagado; "
                  "tente de novo em instantes.")
+    # S-365: a linha saiu no commit, mas o arquivo pessoal seguia no
+    # disco orfao. Remove so caminho sem nenhuma linha restante
+    # (outra conta pode referenciar o mesmo stored_path, padrao do
+    # delete_import); falha de disco nao desfaz a exclusao ja feita.
+    removidos_disco = 0
+    for caminho in dict.fromkeys(caminhos_disco):
+        restante = (db.query(SourceFile.id)
+                    .filter(SourceFile.stored_path == caminho).first())
+        if restante is not None:
+            continue
+        try:
+            Path(caminho).unlink(missing_ok=True)
+            removidos_disco += 1
+        except OSError:
+            pass
+    apagados["arquivos_disco_removidos"] = removidos_disco
     return {"ok": True, "apagados": apagados,
             "questoes_desvinculadas": desvinculadas,
             "message": "Conta e dados pessoais excluídos. O acervo "

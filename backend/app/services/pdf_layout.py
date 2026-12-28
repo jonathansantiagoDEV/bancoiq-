@@ -40,7 +40,8 @@ ANALYSIS = re.compile(r"^\(([A-E])\)\s*(Correta|Incorreta|Certa|Errada)?", re.IG
 # so apos dois-pontos/traco explicito.
 SAYS_ANSWER = re.compile(
     r"\b(?i:alternativa)\s+(?i:correta)\s+(?:é|e)\s+(?:a\s+)?\(?([A-E])\)?\b"
-    r"|\b(?i:gabarito|alternativa|letra)\s*(?:[:\-–]\s*\(?([A-Ea-e])\)?\b|\(?([A-E])\)?\b)")
+    # S-362: "Resposta correta: C" / "resposta: C" tambem declara
+    r"|\b(?i:gabarito|resposta|alternativa|letra)(?:\s+(?i:correta|certa))?\s*(?:[:\-–]\s*\(?([A-Ea-e])\)?\b|\(?([A-E])\)?\b)")
 
 
 def fix_ligatures(text: str) -> str:
@@ -192,8 +193,14 @@ def _answer_of(analysis: list, head: str, n_opts: int = 0) -> str | None:
     # veredito negativo vem colado nele e procura o proximo.
     for m in SAYS_ANSWER.finditer(head or ""):
         depois = (head or "")[m.end():m.end() + 30]
-        if re.match(r"\s*,?\s*(?:está\s+|esta\s+|é\s+)?"
-                    r"(?:incorreta|incorreto|errada|errado|errou)\b",
+        # S-362: negacao tambem e veredito negativo ("nao esta
+        # correta", "e falsa", "nao acertou"), nao so incorreta/errada
+        if re.match(r"\s*,?\s*(?:(?:não|nao)\s+"
+                    r"(?:está\s+|esta\s+|é\s+|e\s+|foi\s+)?(?:a\s+)?"
+                    r"(?:correta|correto|certa|certo|acertou)\b"
+                    r"|(?:está\s+|esta\s+|é\s+|e\s+)?"
+                    r"(?:incorreta|incorreto|errada|errado|errou|"
+                    r"falsa|falso)\b)",
                     depois, re.IGNORECASE):
             continue
         return next(g for g in m.groups() if g).upper()
