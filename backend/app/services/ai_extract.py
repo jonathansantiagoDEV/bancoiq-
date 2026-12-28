@@ -200,7 +200,9 @@ def _loads(text: str) -> dict:
     if start > 0:
         text = text[start:]
     try:
-        parsed = json.loads(text)
+        # S-335: texto da IA depois do JSON ("Espero ter ajudado")
+        # derrubava o loads e perdia as questoes validas.
+        parsed, _ = json.JSONDecoder().raw_decode(text)
         # S-070: JSON valido mas lista/string nao serve p/ quem chama
         return parsed if isinstance(parsed, dict) else {}
     except json.JSONDecodeError:

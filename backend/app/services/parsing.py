@@ -37,16 +37,16 @@ ANS_ESTRITO = (r"((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
 ANSWER_INLINE = re.compile(
     r"(?:gabarito(?:\s+oficial)?|resposta(?:\s+correta)?|alternativa\s+correta)"
     r"(?:\s*[:\-–—]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
-    + ANS_TOKEN + r"\)?|\(?" + ANS_ESTRITO + r"\)?)"
-    r"|\s+(?:[ée]\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)\(?"
-    + ANS_TOKEN + r"\)?"
+    + ANS_TOKEN + r"[\"'\)]?|[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?)"
+    r"|\s+(?:[ée]\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
+    + ANS_TOKEN + r"[\"'\)]?"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E]))\)?"
     r"|\s+(?:[ée]\s+)?(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA)(?=\s*(?:[.:)]|$)))"
     r"(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )
 ANSWER_NULL = re.compile(r"^\s*(?:gabarito|resposta)\s*[:\-–—]?\s*(?:X|\*|anulada|sem\s+gabarito|nula)\b", re.IGNORECASE)
-HEADER_ANSWER = re.compile(r"GABARITO\s*[:\-–—]\s*\(?" + ANS_ESTRITO + r"\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)
+HEADER_ANSWER = re.compile(r"GABARITO\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*([A-E])\b")
 EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 GAB_HEADING = re.compile(

@@ -278,8 +278,11 @@ def _ferramenta_edital(db: Session, user: User, args: dict) -> dict:
 
 def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
     dono = f"user:{user.id}"
+    # S-336: mesma populacao de por_disciplina (join Question);
+    # tentativa orfa nao entra no denominador.
     total, certas = db.query(func.count(Attempt.id),
                              func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0)) \
+        .join(Question, Question.id == Attempt.question_id) \
         .filter(Attempt.owner_id == dono).one()
     por_disciplina = []
     linhas = (db.query(Question.subject, func.count(Attempt.id),

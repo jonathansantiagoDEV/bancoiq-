@@ -2281,7 +2281,7 @@ def resumo_tentativas(request: Request = None, aluno: str = Depends(aluno_id), d
     _limitar_uso_dono(dono_cota, "tentativas_resumo")
     rows = (db.query(Attempt.question_id, Attempt.is_correct)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
-            .order_by(Attempt.id.asc()).all())
+            .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
     last: dict[int, bool] = {}
     for qid, ok in rows:
         last[qid] = bool(ok)
@@ -2551,6 +2551,8 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
         if client_id in vistos:
             continue  # duplicado no mesmo lote nao duplica linha (S-023)
         vistos.add(client_id)
+        existente = (db.query(DestaqueTexto)
+                     .filter_by(owner_id=aluno, client_id=client_id).first())
         try:
             bruto = datetime.fromisoformat((item.atualizado_em or "").replace("Z", "+00:00"))
             # Converte para UTC de verdade: só apagar o fuso gravava
@@ -2560,9 +2562,11 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
                 bruto = bruto.astimezone(_tz.utc).replace(tzinfo=None)
             atualizado = min(bruto, datetime.utcnow() + timedelta(minutes=5))
         except ValueError:
+            # S-333: data quebrada virava agora e sobrescrevia a
+            # versao mais nova do servidor; existente fica, novo entra.
+            if existente:
+                continue
             atualizado = datetime.utcnow()
-        existente = (db.query(DestaqueTexto)
-                     .filter_by(owner_id=aluno, client_id=client_id).first())
         if existente and existente.atualizado_em and min(existente.atualizado_em, datetime.utcnow() + timedelta(minutes=5)) > atualizado:
             continue  # versão do servidor é mais nova; não regride
         campos = dict(grupo=(item.grupo or client_id)[:80], scope=scope,
@@ -3027,7 +3031,7 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
             .join(Question, Question.id == Attempt.question_id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
-            .order_by(Attempt.id.asc()).all())
+            .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
     for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
@@ -3208,7 +3212,7 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
         dono = dono_sessao
         rows = (db.query(Attempt.question_id, Attempt.is_correct)
                 .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
-                .order_by(Attempt.id.asc()).all())
+                .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
         ultimo: dict[int, bool] = {}
         for qid, ok in rows:
             ultimo[qid] = bool(ok)
@@ -3635,10 +3639,17 @@ def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
     proprio, nunca oficial, fora da estatistica de oficiais).
     Dedup por enunciado normalizado na conta: gerar de novo/cache
     nao duplica. Gabarito so o validado contra o trecho."""
+    import hashlib as _hashlib
     import re as _re
     dono = f"user:{user_id}"
+    # S-334: chave era o enunciado normalizado cortado em 160;
+    # questoes distintas com o mesmo prefixo colidiam e a segunda
+    # sumia. Hash do enunciado inteiro.
+    def _chave(enunciado):
+        return _hashlib.sha256(
+            _re.sub(r"\W+", "", (enunciado or "").lower()).encode()).hexdigest()
     existentes = {
-        _re.sub(r"\W+", "", (st or "").lower())[:160]
+        _chave(st)
         for (st,) in db.query(Question.statement).filter(
             Question.owner_id == dono,
             Question.fonte.in_(("gerada_ia", "gerada_spider"))).all()}
@@ -3652,7 +3663,7 @@ def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
         if not isinstance(q, dict):
             continue
         enunciado = _texto(q.get("statement"))
-        chave = _re.sub(r"\W+", "", enunciado.lower())[:160]
+        chave = _chave(enunciado)
         opts = q.get("options")
         if not isinstance(opts, dict):
             opts = {}

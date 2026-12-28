@@ -286,7 +286,11 @@ async def _payload(request: Request) -> dict:
         dados = await request.json() if bruto else {}
     except Exception:
         raise HTTPException(422, "invalid json")
-    return dados if isinstance(dados, dict) else {}
+    # S-332: payload nao-dict (lista/texto/numero) virava {} e
+    # responder concluida a tarefa done com corpo vazio.
+    if not isinstance(dados, dict):
+        raise HTTPException(422, "payload must be a JSON object")
+    return dados
 
 
 def _task_out(t: AgentTask) -> dict:

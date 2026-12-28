@@ -91,8 +91,18 @@ def normalize_text(text: str) -> str:
     for k, v in _CHAR_MAP.items():
         text = text.replace(k, v)
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0c", "\n")
-    # palavra quebrada: "consti-\ntucional" -> "constitucional"
-    text = re.sub(r"([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ])-\n([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ])", r"\1\2", text)
+    # palavra quebrada: "consti-\ntucional" -> "constitucional";
+    # S-339: composta com prefixo ("pos-\ngraduacao") mantem o hifen.
+    _prefixos = {"pos", "pós", "pre", "pré", "pro", "pró", "anti", "contra",
+                 "infra", "intra", "inter", "multi", "semi", "sub", "super",
+                 "supra", "ultra", "vice", "ex", "bem", "mal", "recem",
+                 "recém", "alem", "além", "aquem", "aquém", "auto", "co"}
+    def _junta(m):
+        esquerda = re.search(r"([A-Za-záéíóúâêôãõçÁÉÍÓÚÂÊÔÃÕÇ]+)$", m.group(1))
+        if esquerda and esquerda.group(1).lower() in _prefixos:
+            return m.group(1) + "-" + m.group(2)
+        return m.group(1) + m.group(2)
+    text = re.sub(r"([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ]+)-\n([a-záéíóúâêôãõçA-ZÁÉÍÓÚÂÊÔÃÕÇ])", _junta, text)
     # S-256: prepara as linhas antes para a divisao de 2 alternativas
     # enxergar a vizinha (corroboracao em _par_corroborado).
     preparadas: list[str] = []
