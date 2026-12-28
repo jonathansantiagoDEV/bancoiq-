@@ -33,8 +33,15 @@ def _db_com_questoes(n, tamanho=10):
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine)()
     for i in range(n):
+        # S-376: enunciado distinto por questao. A fixture antiga
+        # repetia "x"*tamanho em todas; com o dedupe do pacote
+        # offline (S-312, mesma chave_enunciado = uma so), as n
+        # copias colapsavam em 1, o teto L12 nunca cruzava e o
+        # total dentro do teto era 1, nao n. O codigo estava
+        # certo (S-312); a fixture e que media outra coisa.
         db.add(Question(owner_id="dono-s171", subject="Direito Administrativo",
-                        topic="Atos", statement="x" * tamanho,
+                        topic="Atos",
+                        statement=f"questao numero {i} " + "x" * tamanho,
                         option_a="a", option_b="b", option_c="c",
                         option_d="d", option_e="e", correct_option="A",
                         nivel="medio"))

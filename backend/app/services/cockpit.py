@@ -364,10 +364,20 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         quando = _sem_tz(quando)
         if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
             t["ultima_pratica"] = quando
+    # S-378: ordem deterministica p/ o dedupe abaixo — copia ativa
+    # (nao concluida, NULL legado conta ativa) sempre vence a
+    # concluida, e entre ativas fica a de vencimento mais antigo.
+    # Sem order_by, quem entrava primeiro no banco decidia se o
+    # topico tinha revisao vencida ou concluida (divergindo da
+    # fila, que conta a copia ativa).
     q_revisao = (db.query(RevisaoEspacada.question_id,
                           RevisaoEspacada.vencimento,
                           RevisaoEspacada.concluida)
-                 .filter(RevisaoEspacada.owner_id == dono))
+                 .filter(RevisaoEspacada.owner_id == dono)
+                 .order_by(case((RevisaoEspacada.concluida.is_(True), 1),
+                                else_=0),
+                           RevisaoEspacada.vencimento.asc(),
+                           RevisaoEspacada.question_id.asc()))
     if alvo is not None:
         q_revisao = q_revisao.filter(
             RevisaoEspacada.question_id.in_(list(questao_topico)))

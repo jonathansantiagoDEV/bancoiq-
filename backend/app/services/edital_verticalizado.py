@@ -126,6 +126,12 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
                 continue
             chave = (_norm(nome_bloco), _norm(nome))
             existente = por_bloco_materia.get(chave)
+            # S-377: teto de 40 materias vale entre blocos (o break
+            # antigo so saia do bloco atual e cada bloco seguinte
+            # somava mais 1). Materia existente segue fundindo
+            # topicos (S-344); nova acima do teto nao entra.
+            if existente is None and total_materias >= 40:
+                continue
             topicos = existente["topicos"] if existente else []
             vistos_topico = {_norm(t) for t in topicos}
             for top in _lista(mat.get("topicos")):
@@ -138,17 +144,17 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
                 if not _evidencia_ok(tnome, ttrecho, fonte):
                     avisos.append(f"Tópico descartado por não conferir no edital: {tnome}")
                     continue
-                vistos_topico.add(_norm(tnome))
-                topicos.append(tnome)
+                # S-377: conferir o teto ANTES de anexar — materia
+                # repetida com 200 topicos ja cheios anexava o 201o.
                 if len(topicos) >= 200:
                     break
+                vistos_topico.add(_norm(tnome))
+                topicos.append(tnome)
             if existente is None:
                 entrada = {"nome": nome, "topicos": topicos}
                 por_bloco_materia[chave] = entrada
                 materias_out.append(entrada)
                 total_materias += 1
-                if total_materias >= 40:
-                    break
         if materias_out:
             blocos_out.append({"nome": nome_bloco, "materias": materias_out})
     conc = bruto.get("concurso") if isinstance(bruto.get("concurso"), dict) else {}
@@ -194,6 +200,7 @@ def _chunks(texto: str) -> list[str]:
 def _mesclar(mapas: list[dict]) -> dict:
     concurso = {"nome": "", "cargo": "", "banca": "", "dataProva": ""}
     blocos: dict[str, dict] = {}
+    total_materias = 0  # S-377: teto de validar_mapa vale na soma dos chunks
     for mapa in mapas:
         for k in concurso:
             concurso[k] = concurso[k] or (mapa.get("concurso") or {}).get(k, "")
@@ -201,9 +208,17 @@ def _mesclar(mapas: list[dict]) -> dict:
             destino = blocos.setdefault(_norm(bloco["nome"]),
                                         {"nome": bloco["nome"], "materias": {}})
             for mat in bloco["materias"]:
+                chave_mat = _norm(mat["nome"])
+                if chave_mat not in destino["materias"] \
+                        and total_materias >= 40:
+                    continue
+                if chave_mat not in destino["materias"]:
+                    total_materias += 1
                 atual = destino["materias"].setdefault(
-                    _norm(mat["nome"]), {"nome": mat["nome"], "topicos": []})
+                    chave_mat, {"nome": mat["nome"], "topicos": []})
                 for topico in mat["topicos"]:
+                    if len(atual["topicos"]) >= 200:
+                        break
                     if _norm(topico) not in {_norm(t) for t in atual["topicos"]}:
                         atual["topicos"].append(topico)
     blocos_out = [{"nome": b["nome"], "materias": list(b["materias"].values())}

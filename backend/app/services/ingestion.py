@@ -518,8 +518,9 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
 
 def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
     g = (bruto or "").strip()
+    # S-373: letra entre aspas na celula ("'b'") tambem e gabarito
     m = re.fullmatch(
-        r"(?:letra\s*|alternativa\s*|opcao\s*)?\(?([A-Ea-e])\)?[\.:]?",
+        r"(?:letra\s*|alternativa\s*|opcao\s*)?[\"'\(]?([A-Ea-e])[\"'\)]?[\.:]?",
         g)
     if m:
         letra = m.group(1).upper()
@@ -679,6 +680,19 @@ def _read_text(path: Path) -> str:
     data = path.read_bytes()
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "ignore")
+    # S-370b: UTF-16 SEM BOM (exportacao comum do Windows/Word):
+    # utf-8-sig "decodifica" os bytes com NUL entre as letras e o
+    # texto vira lixo (0 questoes). NUL sistematico num lado so
+    # dos pares de bytes denuncia a codificacao.
+    amostra = data[:8192]
+    if len(amostra) >= 8 and b"\x00" in amostra:
+        pares = len(amostra) // 2
+        zeros_impar = amostra[1::2].count(0)  # utf-16le: ASCII + NUL
+        zeros_par = amostra[0::2].count(0)    # utf-16be: NUL + ASCII
+        if zeros_impar > pares * 0.3 and zeros_par < pares * 0.05:
+            return data.decode("utf-16le", "ignore")
+        if zeros_par > pares * 0.3 and zeros_impar < pares * 0.05:
+            return data.decode("utf-16be", "ignore")
     for enc in ("utf-8-sig", "cp1252"):
         try:
             return data.decode(enc)

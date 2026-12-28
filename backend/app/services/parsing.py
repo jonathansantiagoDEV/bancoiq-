@@ -20,10 +20,13 @@ from .curadoria import is_label_lixo, disciplina_do_rotulo, eh_certo_errado
 
 LETTERS = "ABCDE"
 Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Za-zÀ-ú]))?\s*([\.\)\-–—:\|]?)\s*(.*)$", re.IGNORECASE)
-Q_PLAIN = re.compile(r"^\s*(\d{1,3})\s*([\.\)\-–—:\|])\s*(.*)$")
-Q_SPACE = re.compile(r"^\s*(\d{1,3})()\s+([A-ZÀ-Ú].{15,})$")
+# S-370: 1000+ tambem sem a palavra QUESTAO ("1000.", "1.000."):
+# com teto de 3 digitos a questao sumia/vazava na anterior.
+Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})\s*([\.\)\-–—:\|])\s*(.*)$")
+Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$")
 OPT_START = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.\-–—]\s*(.*)$")
-ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
+# S-371: VERDADEIRO/FALSO e o mesmo item binario de CERTO/ERRADO
+ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO|[A-E])"
 # Gabarito inline exige separador, "letra/alternativa" explícito ou letra
 # MAIÚSCULA: "resposta a situações críticas" (continuação da alternativa B
 # da TRT18 Q45) não pode virar gabarito A e engolir as alternativas C-E.
@@ -31,9 +34,13 @@ ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
 # minuscula solta so vale sozinha ou com pontuacao — "Gabarito: a lei
 # preve..." casava o artigo "a" como gabarito A inventado. Maiuscula
 # e CERTO/ERRADO por extenso seguem valendo com texto depois.
-ANS_ESTRITO = (r"((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|[A-E])"
-               r"|(?i:certo|errado|correto|incorreto|errada|certa)"
-               r"|(?-i:[a-e])(?=\s*(?:[.):\-–—]|$)))")
+# S-371: VERDADEIRO/FALSO por extenso valem como CERTO/ERRADO.
+# S-373: minuscula entre aspas ("Gabarito: 'b'") — a aspa de
+# fechamento tambem encerra a letra solta (S-338 so cobria a
+# maiuscula); sem isso a linha vazava na ultima alternativa.
+ANS_ESTRITO = (r"((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO|[A-E])"
+               r"|(?i:certo|errado|correto|incorreto|errada|certa|verdadeiro|falso)"
+               r"|(?-i:[a-e])(?=\s*(?:[.):\-–—\"']|$)))")
 ANSWER_INLINE = re.compile(
     # S-361: qualificador do gabarito ("definitivo", "comentado"...) e
     # "resposta/alternativa certa" sao cabeca, nao valor: sem isso a
@@ -48,13 +55,16 @@ ANSWER_INLINE = re.compile(
     # S-361: CERTA solta apos a cabeca e qualificador, nao valor
     # ("Resposta certa" sozinha nao inventa CERTO); com "e" ou
     # separador ("Resposta: certa") segue valendo CERTO.
-    r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|[A-E]))\)?"
-    r"|\s+(?:[ée]\s+(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA)"
-    r"|(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA))(?=\s*(?:[.:)]|$)))"
+    r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|VERDADEIRO|FALSO|[A-E]))\)?"
+    r"|\s+(?:[ée]\s+(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO)"
+    r"|(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|VERDADEIRO|FALSO))(?=\s*(?:[.:)]|$)))"
     r"(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )
-ANSWER_NULL = re.compile(r"^\s*(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:X|\*|anulada|sem\s+gabarito|nula)\b", re.IGNORECASE)
+# S-374: "questão anulada" / "sem resposta" tambem sao anulada, e
+# "*" sozinho nunca casava (o \b final nao casa apos asterisco) —
+# a linha vazava grudada na ultima alternativa.
+ANSWER_NULL = re.compile(r"^\s*(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*)", re.IGNORECASE)
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*([A-E])\b")
 EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
@@ -89,9 +99,9 @@ def _answer_value(tok: str | None) -> str | None:
     if not tok:
         return None
     t = tok.strip().upper()
-    if t in ("CERTO", "CERTA", "CORRETO"):
+    if t in ("CERTO", "CERTA", "CORRETO", "VERDADEIRO"):  # S-371
         return "CERTO"
-    if t in ("ERRADO", "ERRADA", "INCORRETO"):
+    if t in ("ERRADO", "ERRADA", "INCORRETO", "FALSO"):
         return "ERRADO"
     return t if t in LETTERS else None
 
@@ -122,7 +132,7 @@ def _clean(text: str) -> list[str]:
                 continue
         # cabeçalho/rodapé repetido em várias páginas
         if l and freq[l] >= 4 and len(l) < 140 and not OPT_START.match(l) and not Q_KW.match(l) \
-                and not re.fullmatch(r"[A-E]\)?|CERTO|ERRADO", l, re.IGNORECASE) \
+                and not re.fullmatch(r"[A-E]\)?|CERTO|ERRADO|VERDADEIRO|FALSO", l, re.IGNORECASE) \
                 and l.isupper() and len(l) >= 8:
             continue
         if re.match(r"^\(?QUEST[ÕO]ES\s+\d+\s+A\s+\d+\)?$", l, re.IGNORECASE):
@@ -140,7 +150,7 @@ def _clean(text: str) -> list[str]:
 # o intervalo manda; sem numeros ("Considere o texto a seguir."),
 # acompanha a proxima questao e as seguintes que referenciam o texto.
 _BASE_NUM = re.compile(
-    r"quest[õo]es?\s+(?:de\s+)?(\d{1,3})\s*(?:a|e|-|–|—|at[ée])\s*(\d{1,3})",
+    r"quest[õo]es?\s+(?:de\s+)?(\d{1,4})\s*(?:a|e|-|–|—|at[ée])\s*(\d{1,4})",
     re.IGNORECASE)
 _BASE_HDR = re.compile(
     r"^(?:(?:considere|leia|analise|observe)\b.*\btexto\b"
@@ -239,7 +249,17 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
             continue
         region = []
         for l in lines[i + 1:i + 400]:
-            if len(l) > 90 or l == PART or Q_KW.match(l):
+            # S-372: linha longa de pares/colunas (30 questoes) e
+            # tabela, nao prosa: nao corta a regiao do gabarito
+            # "QUESTAO 1 2 3 4 5 6" (linha Q da tabela, normalizada)
+            # nao e inicio de questao: nao corta a regiao
+            if l == PART or (Q_KW.match(l) and not re.fullmatch(
+                    r"QUEST[ÃA]O\s+[\d\s|]+", l, re.IGNORECASE)) \
+                    or (len(l) > 90
+                    and not _pares_gabarito_densos([l])
+                    and not re.fullmatch(
+                        r"(?:quest\w*|gabarito|gab\.?|respostas?|q)?"
+                        r"[\s:|.\dA-EXa-ex*]+", l, re.IGNORECASE)):
                 break
             region.append(l)
         # subtitulo "TIPO n" dentro da regiao abre outra tabela
@@ -275,11 +295,13 @@ def _column_pairs(region: list[str]) -> dict[int, str]:
     """Gabarito em colunas: uma linha só de números e, logo abaixo, uma linha só de letras."""
     out: dict[int, str] = {}
     for a, b in zip(region, region[1:]):
-        a2 = re.sub(r"^(?:quest[õo]es?|n[ºo°]|q)\s*[:|]?", "", a, flags=re.IGNORECASE).strip(" |")
-        b2 = re.sub(r"^(?:gabarito|resposta|resp\.?)\s*[:|]?", "", b, flags=re.IGNORECASE).strip(" |")
+        # S-372: rotulo singular/abreviado ("Questao 1 2 3",
+        # "Q | 1 | 2", "Gab | B | C") tambem e linha de colunas
+        a2 = re.sub(r"^(?:quest\w*|n[ºo°]\.?|q)\s*[:|]?\s*", "", a, flags=re.IGNORECASE).strip(" |")
+        b2 = re.sub(r"^(?:gabarito|gab\.?|respostas?|resp\.?)\s*[:|]?\s*", "", b, flags=re.IGNORECASE).strip(" |")
         nums = re.findall(r"\d{1,4}", a2)
-        lets = re.findall(r"(?<![A-Za-z])(CERTO|ERRADO|[A-EX\*])(?![A-Za-z])", b2, re.IGNORECASE)
-        if len(nums) >= 3 and len(nums) == len(lets) and re.fullmatch(r"[\d\s|]+", a2) and re.fullmatch(r"[\sA-EXa-ex\*|CERTODcertod]+", b2):
+        lets = re.findall(r"(?<![A-Za-z])(CERTO|ERRADO|VERDADEIRO|FALSO|[A-EX\*])(?![A-Za-z])", b2, re.IGNORECASE)
+        if len(nums) >= 3 and len(nums) == len(lets) and re.fullmatch(r"[\d\s|]+", a2) and re.fullmatch(r"[\sA-EXa-ex\*|CERTODIFALSUVcertodifalsuv]+", b2):
             for n, l in zip(nums, lets):
                 v = _answer_value(l)
                 if v:
@@ -338,7 +360,9 @@ def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[
             # "" in ",.;:!?)]" e True em Python e descartava o candidato.
             if not (m.group(2) or "") and resto[:1] and resto[:1] in ",.;:!?)]":
                 continue
-            out.append((idx, int(m.group(1)), m.group(2) or "", resto))
+            # S-370: "1.000" (ponto de milhar) e o numero 1000
+            out.append((idx, int(m.group(1).replace(".", "")),
+                        m.group(2) or "", resto))
     return out
 
 
@@ -397,6 +421,25 @@ def _pick_question_starts(lines, cands, max_gap, answers_hint):
         for k, c in enumerate(kept):
             covered.append((c[0], kept[k + 1][0] if k + 1 < len(kept) else c[0] + 1))
         accepted.append(kept)
+    # S-370: candidato com salto de numeracao ("2026. Foi o ano...")
+    # dentro do enunciado da questao anterior, antes das opcoes/
+    # gabarito dela, e ano no texto roubando as alternativas, nao
+    # questao nova. Salto legitimo (nova parte) vem depois das
+    # opcoes ou do gabarito da anterior e fica.
+    flat = sorted((c for ch in accepted for c in ch), key=lambda c: c[0])
+    drop = set()
+    prev = None
+    for c in flat:
+        if prev is not None and c[1] > prev[1] + max_gap and not any(
+                OPT_START.match(l) or ANSWER_INLINE.match(l)
+                for l in lines[prev[0] + 1:c[0]] if l):
+            drop.add(c[0])
+            continue
+        prev = c
+    if drop:
+        accepted = [[c for c in ch if c[0] not in drop]
+                    for ch in accepted]
+        accepted = [ch for ch in accepted if ch]
     return accepted, rejected
 
 

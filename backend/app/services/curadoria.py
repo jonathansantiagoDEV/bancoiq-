@@ -449,7 +449,9 @@ def eh_certo_errado(opts) -> bool:
         if not isinstance(valor, str):
             return ""
         return valor.strip().casefold().rstrip(".,;:!?").strip()
-    return (_norm("A") == "certo" and _norm("B") == "errado"
+    # S-371: A) Verdadeiro / B) Falso e o mesmo item binario
+    return ((_norm("A"), _norm("B")) in (("certo", "errado"),
+                                         ("verdadeiro", "falso"))
             and not any(_norm(L) for L in "CDE"))
 
 

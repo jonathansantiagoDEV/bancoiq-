@@ -76,7 +76,8 @@ def _par_corroborado(par: list[str], anterior: str, proxima: str) -> bool:
     # S-279: "Certo."/"Errado," com pontuacao tambem corrobora o par.
     textos = [re.sub(r"^[A-E]\)\s*", "", t).strip().lower().rstrip(".,;:!?")
               for t in par]
-    if (primeira, segunda) == ("A", "B") and textos == ["certo", "errado"]:
+    if (primeira, segunda) == ("A", "B") and textos in (
+            ["certo", "errado"], ["verdadeiro", "falso"]):  # S-371
         return True
     if anterior and ord(anterior) == ord(primeira) - 1:
         return True
@@ -130,6 +131,23 @@ def normalize_text(text: str) -> str:
             # S-177 (L20): fecha o negrito da alternativa ("**C) texto**"
             # deixava o "**" final grudado no texto da opcao)
             line = re.sub(r"\s*\*\*$", "", line) if re.match(r"^[A-Ea-e][\)\]] ✓ ", line) else line
+        # S-371: "( ) Verdadeiro ( ) Falso" inline ou "( ) Verdadeiro"
+        # em linhas vira alternativa A/B; sem isso a questao fundia
+        # com a seguinte. So a linha inteira nesse formato.
+        _vf = re.fullmatch(
+            r"\(\s*\)\s*(Verdadeiro|Certo)\s*\(\s*\)\s*(Falso|Errado)\.?",
+            line, re.IGNORECASE)
+        if _vf:
+            preparadas.append(f"A) {_vf.group(1).capitalize()}")
+            line = f"B) {_vf.group(2).capitalize()}"
+        else:
+            _vf1 = re.fullmatch(
+                r"\(\s*\)\s*(Verdadeiro|Falso|Certo|Errado)\.?",
+                line, re.IGNORECASE)
+            if _vf1:
+                letra = "A" if _vf1.group(1).lower() in (
+                    "verdadeiro", "certo") else "B"
+                line = f"{letra}) {_vf1.group(1).capitalize()}"
         qm = _Q_FORMS.match(line)
         if qm and not _MATRIX_LINE.match(line):  # "Q001: B" é gabarito, não questão
             line = f"QUESTÃO {int(qm.group(1))}{line[qm.end():]}"

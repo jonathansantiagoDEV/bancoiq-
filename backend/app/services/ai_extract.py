@@ -222,7 +222,7 @@ def _chunks(text: str) -> list[str]:
     limit = GEMINI_CHUNK_CHARS if provider() == "gemini" else CHUNK_CHARS
     lines = normalize_text(text).split("\n")
     chunks, cur, size = [], [], 0
-    q_start = re.compile(r"^\s*(?:QUEST[ÃA]O\s+\d+|\d{1,3}\s*[\.\)\-–—])", re.IGNORECASE)
+    q_start = re.compile(r"^\s*(?:QUEST[ÃA]O\s+\d+|\d{1,4}\s*[\.\)\-–—])", re.IGNORECASE)  # S-370
     for line in lines:
         # corta preferencialmente no início de uma questão
         if size > limit and (q_start.match(line) or size > limit * 1.4):
