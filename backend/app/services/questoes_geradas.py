@@ -109,6 +109,11 @@ def _parse_selection(selection: str) -> list[dict]:
     total_partes = 0
 
     def get_key(num, suffix, adct):
+        # S-409: artigo 0 nao existe; rotulava "art. 0o" em silencio
+        if num < 1:
+            raise ValueError(
+                "Artigo invalido na selecao: escreva o numero do "
+                "artigo (ex.: 5, 37, ADCT 10).")
         kid = f"{'A' if adct else 'C'}{num}{suffix}"
         if kid not in by_id:
             if len(keys) >= _MAX_ARTIGOS_SELECAO:

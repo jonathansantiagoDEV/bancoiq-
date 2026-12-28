@@ -134,6 +134,13 @@ def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = ""
         if not 1900 <= ano_int <= 2100:
             raise ValueError("Ano inválido: informe um ano com 4 dígitos, ex.: 2023.")
     fonte_norm = normalizar_fonte(fonte)
+    # S-408: prova_oficial em texto ("false"/"nao") era truthy e
+    # etiquetava material como oficial; so verdade explicita vale.
+    if isinstance(prova_oficial, str):
+        prova_oficial = _sem_acento(prova_oficial).strip() in (
+            "true", "sim", "1", "verdadeiro", "oficial")
+    else:
+        prova_oficial = bool(prova_oficial)
     # S-286: banca por extenso ("Fundação Carlos Chagas") nao virava
     # oficial_fcc, so a sigla.
     _banca_norm = _sem_acento(banca_limpa)
@@ -147,7 +154,9 @@ def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = ""
         "cargo": limpar_texto(cargo, 160),
         "nivel": normalizar_nivel(nivel),
         "fonte": fonte_norm,
-        "prova_oficial": bool(prova_oficial) or fonte_norm == "oficial_fcc",
+        # S-408: fonte inedita/material manda sobre a marcacao
+        "prova_oficial": fonte_norm == "oficial_fcc"
+        or (prova_oficial and fonte_norm in ("", "oficial_fcc")),
     }
 
 

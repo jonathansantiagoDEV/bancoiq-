@@ -121,8 +121,37 @@ def _inline_value(m) -> str | None:
 
 
 # ---------------------------------------------------------------- limpeza
+def _sem_markdown(l: str) -> str:
+    # S-405: prova colada de chat/material em markdown: citacao
+    # "> ", titulo "## ", lista "- A)" e negrito "**A)**" grudavam
+    # no marcador e nenhuma questao era achada. So o marcador de
+    # formatacao sai; o texto fica.
+    while l.startswith(">"):
+        l = l[1:].lstrip()
+    l = re.sub(r"^#{1,6}\s+", "", l)
+    l = re.sub(r"^[-*+]\s+(?=(?:QUEST[ÃA]O\b|\(?[A-Ea-e]\s*[\)\.\-–—]|"
+               r"gabarito\b|resposta\b))", "", l, flags=re.IGNORECASE)
+    l = l.replace("**", "").replace("__", "")
+    return l.strip()
+
+
 def _clean(text: str) -> list[str]:
-    lines = [l.strip() for l in normalize_text(text).split("\n")]
+    lines = [_sem_markdown(l.strip())
+             for l in normalize_text(text).split("\n")]
+    # S-406: gabarito na mesma linha da ultima alternativa
+    # ("E) quinta Gabarito: B") vazava grudado nela; separa em
+    # duas linhas para o leitor inline aplicar. Mencao sem
+    # separador/letra nao casa ANSWER_INLINE e nao separa.
+    separadas = []
+    for l in lines:
+        if OPT_START.match(l):
+            m = ANSWER_INLINE.search(l)
+            if m and m.start() > 3 and _inline_value(m):
+                separadas.append(l[:m.start()].rstrip())
+                separadas.append(l[m.start():].strip())
+                continue
+        separadas.append(l)
+    lines = separadas
     freq = Counter(l for l in lines if l)
     out = []
     for l in lines:
@@ -632,6 +661,55 @@ def _numeric_options_lines(lines):
     return out if converted else None
 
 
+# S-407: alternativas romanas I..V viram A-E no mesmo fallback.
+# Gabarito romano ("Gabarito: II") vira a letra correspondente.
+_ROMAN_OPT = re.compile(
+    r"^\s*\(?((?:I{1,3}|IV|V))\s*[\)\.\-–—]\s+(.+)$")
+_ROMAN_GAB = re.compile(
+    r"^(gabarito|resposta)(\s*[:\-–—]\s*)(I{1,3}|IV|V)\s*\.?$",
+    re.IGNORECASE)
+_ROMAN_NUM = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5}
+
+
+def _roman_options_lines(lines):
+    out = list(lines)
+    converted, i = False, 0
+    while i < len(out):
+        m = _ROMAN_OPT.match(out[i])
+        if not m or _ROMAN_NUM[m.group(1)] != 1:
+            i += 1
+            continue
+        pos, expected, j, gap = [], 1, i, 0
+        while j < len(out) and expected <= 5:
+            mm = _ROMAN_OPT.match(out[j])
+            if mm and _ROMAN_NUM[mm.group(1)] == expected:
+                pos.append(j)
+                expected += 1
+                gap = 0
+            elif mm or Q_KW.match(out[j]) or GAB_HEADING.match(out[j]) \
+                    or ANSWER_INLINE.match(out[j]) or _ROMAN_GAB.match(out[j]):
+                break
+            else:
+                gap += 1
+                if gap > 8:
+                    break
+            j += 1
+        if len(pos) >= 4:
+            for k, p_ in enumerate(pos):
+                out[p_] = f"{LETTERS[k]}) {_ROMAN_OPT.match(out[p_]).group(2)}"
+            converted, i = True, pos[-1] + 1
+        else:
+            i += 1
+    if not converted:
+        return None
+    for k, l in enumerate(out):
+        gm = _ROMAN_GAB.match(l)
+        if gm:
+            out[k] = (f"{gm.group(1)}{gm.group(2)}"
+                      f"{LETTERS[_ROMAN_NUM[gm.group(3).upper()] - 1]}")
+    return out
+
+
 def parse_questions(text: str) -> dict:
     lines = _clean(text or "")
     empty = {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
@@ -652,9 +730,9 @@ def parse_questions(text: str) -> dict:
             res = _parse_with(lines, pattern, 3)
             if res["found"] > best["found"]:
                 best = res
-    # S-382: fallback alternativas numericas, idem
+    # S-382/S-407: fallback alternativas numericas/romanas, idem
     if best["found"] == 0:
-        numeric = _numeric_options_lines(lines)
+        numeric = _numeric_options_lines(lines) or _roman_options_lines(lines)
         if numeric:
             for pattern, max_gap in ((Q_KW, 3), (Q_PLAIN, 1),
                                      (Q_SPACE, 1), (Q_BRACKET, 3),

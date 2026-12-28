@@ -382,7 +382,11 @@ async def criar(request: Request, db: Session = Depends(get_db),
         raise HTTPException(422, f"schema_version must be {SCHEMA_VERSION}")
     if len(titulo) > 300:
         raise HTTPException(422, "title too long (max 300)")
-    request_id = (_texto(dados.get("request_id")) or uuid.uuid4().hex)[:64]
+    # S-413: truncar request_id em silencio colidia ids que so
+    # diferem depois do 64o caractere (mesma classe do S-266)
+    if len(_texto(dados.get("request_id"))) > 64:
+        raise HTTPException(422, "request_id too long (max 64)")
+    request_id = _texto(dados.get("request_id")) or uuid.uuid4().hex
     t = AgentTask(sender=k.agent, idempotency_key=idem, type=tipo,
                   title=titulo, body=corpo,
                   priority=prioridade, schema_version=schema_v,

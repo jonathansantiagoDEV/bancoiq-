@@ -525,6 +525,12 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
                          "Abra a lei no site uma vez e tente de novo.")
     texto = row.content
     _art = args.get("artigo")
+    # S-414: artigo=5.0 (float inteiro de cliente JSON) era
+    # ignorado e devolvia a lei inteira; float quebrado e erro.
+    if isinstance(_art, float) and not isinstance(_art, bool):
+        if not _art.is_integer():
+            raise ValueError("Artigo invalido: informe o numero do artigo (ex.: 53).")
+        _art = int(_art)
     artigo = (str(_art) if isinstance(_art, int)
               and not isinstance(_art, bool)
               else _texto(_art)).strip()

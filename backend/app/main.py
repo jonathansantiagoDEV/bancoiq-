@@ -3528,7 +3528,10 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     if row and row.content and len(text) < len(row.content) * 0.8:
         marker = entry.get("marker", "")
         antiga_truncada = bool(marker and not lei_seca.marker_present(marker, row.content))
-        if not antiga_truncada:
+        # S-412: antiga truncada nao autoriza trocar por download
+        # ainda menor sem o marcador: pior que a copia guardada.
+        nova_completa = bool(marker and lei_seca.marker_present(marker, text))
+        if not antiga_truncada or not nova_completa:
             row.last_error = "download novo menor que a copia guardada; mantida a copia anterior"
             db.commit()
             raise HTTPException(502, "A fonte oficial devolveu um texto menor que o guardado, entao mantive a copia completa atual. Tente de novo em instantes.")
@@ -3613,7 +3616,8 @@ def legal_text(key: _ChavePath, request: Request, db: Session = Depends(get_db))
         or lei_seca.texto_fragmentado(row.content)
         or lei_seca.texto_com_historico(row.content)
         or lei_seca.texto_com_residuo(row.content)))
-    stale = row is None or not row.content or truncated or (row.url and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
+    # S-411: fetched_at NULL (legado) derrubava a comparacao (500)
+    stale = row is None or not row.content or truncated or (row.url and row.fetched_at and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
             row = _refresh_legal_automatico(db, entry)  # S-020: cooldown/single-flight
@@ -3623,7 +3627,7 @@ def legal_text(key: _ChavePath, request: Request, db: Session = Depends(get_db))
             warning = "Mostrando a cópia guardada neste servidor; a fonte oficial não respondeu agora."
     if not row or not row.content:
         raise HTTPException(404, "Ainda não há texto desta norma. Informe o link oficial ou cole o texto.")
-    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": warning}
+    return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat() if row.fetched_at else None, "text": _sanitizar_texto_lei(row.content), "warning": warning}
 
 @app.post("/lei-seca/{key}/refresh")
 def legal_refresh(key: _ChavePath, user: User = Depends(_exigir_login), db: Session = Depends(get_db)):

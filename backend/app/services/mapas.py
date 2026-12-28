@@ -82,6 +82,11 @@ def detectar_tipo(dados: bytes) -> str | None:
             or "<!entity" in baixo_todo or "javascript:" in baixo_todo
             or _re.search(r"@import\b", baixo_todo)
             or _re.search(r"\son[a-z]+\s*=", baixo_todo)
+            # S-410: <set>/<animate attributeName="on.../href">
+            # instala handler/link sem atributo on*/href literal
+            or _re.search(
+                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href)\b",
+                baixo_todo)
             or _re.search(r"url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.\-]*:|//)",
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"

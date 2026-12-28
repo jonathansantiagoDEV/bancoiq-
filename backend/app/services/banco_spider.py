@@ -204,7 +204,8 @@ def buscar(law_key: str, selection: str, quantidade: int,
     chaves = _parse_selection(selection)
     if not chaves:
         raise ValueError("Selecione ao menos um artigo para buscar no banco.")
-    excluir = set(excluir or [])
+    # S-409: excluir sujo (lista/dict) derrubava com TypeError
+    excluir = {x for x in (excluir or []) if isinstance(x, str)}
     candidatas: list[dict] = []
     for q in _carregar():
         if q["lei"] != lei or q["id"] in excluir:
