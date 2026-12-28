@@ -20,9 +20,12 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # ("simulado_comentado") continua nao sendo arquivo de gabarito.
 # S-375: "_tipo1"/"_tipo_1" idem ("prova_gabarito_tipo_1" pareia
 # com "prova"); sem gabarito/respostas ("prova_tipo1") nao pareia.
-KEY_WORDS = (r"(?:gabaritos?|respostas?)"
+# S-383: "gabarito2"/"gabarito_v2"/"gabarito_2" idem (versao do
+# gabarito); "_v2" sem gabarito/respostas ("prova_v2") nao pareia
+# e a versao da prova ("prova_v2_gabarito") fica na base.
+KEY_WORDS = (r"(?:gabaritos?|respostas?)\d*"
              r"(?:_(?:oficial|definitivo|preliminar|final|"
-             r"comentados?|comentadas?|tipo_?\d+))*")
+             r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+))*")
 
 
 def _norm(name: str) -> str:

@@ -38,6 +38,7 @@ from .models import Attempt, LegalText, LocalClaim, Question, RevisaoEspacada, S
 from .services import auth as auth_svc
 from .services import banco as banco_svc
 from .services import lei_seca
+from .services import sessoes_estudo as sessoes_svc
 
 router = APIRouter(tags=["mcp"])
 
@@ -297,26 +298,47 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
     donos = _donos_conta(db, user)  # S-364
     # S-336: mesma populacao de por_disciplina (join Question);
     # tentativa orfa nao entra no denominador.
-    total, certas = db.query(func.count(Attempt.id),
-                             func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0)) \
+    # S-385: cast do booleano legado (2/-1 no SQLite) virava
+    # 200%/negativo; acertos clampados em [0, respostas] abaixo.
+    _acerto = func.coalesce(
+        func.sum(func.cast(Attempt.is_correct, Integer)), 0)
+    total, certas = db.query(func.count(Attempt.id), _acerto) \
         .join(Question, Question.id == Attempt.question_id) \
         .filter(Attempt.owner_id.in_(donos)).one()
+    certas = max(0, min(total or 0, int(certas or 0)))
     por_disciplina = []
     linhas = (db.query(Question.subject, func.count(Attempt.id),
-                       func.coalesce(func.sum(func.cast(Attempt.is_correct, Integer)), 0))
+                       _acerto)
               .join(Question, Question.id == Attempt.question_id)
               .filter(Attempt.owner_id.in_(donos))
               .group_by(Question.subject).all())
     for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
-        por_disciplina.append({"disciplina": disciplina, "respostas": n, "acertos": int(ok or 0),
-                               "acerto_pct": round(100 * (ok or 0) / n) if n else None})
+        ok = max(0, min(n or 0, int(ok or 0)))  # S-385: clamp
+        por_disciplina.append({"disciplina": disciplina, "respostas": n, "acertos": ok,
+                               "acerto_pct": round(100 * ok / n) if n else None})
     vencidas = (db.query(func.count(RevisaoEspacada.id))
                 .filter(RevisaoEspacada.owner_id.in_(donos),
                         RevisaoEspacada.concluida.is_(False),
                         RevisaoEspacada.vencimento <= datetime.utcnow()).scalar() or 0)
-    segundos = (db.query(func.coalesce(func.sum(SessaoEstudo.duracao_segundos), 0))
-                .filter(SessaoEstudo.owner_id.in_(donos)).scalar() or 0)
-    minutos = int(segundos) // 60
+    # S-385: clamp 0..12h por sessao (S-287) e sessao com inicio
+    # no futuro fora (S-167); somar a duracao crua contava legado
+    # negativo, sessao de 100h e estudo que ainda nao aconteceu.
+    from datetime import timedelta, timezone
+    agora = datetime.utcnow()
+    segundos = 0
+    for duracao, iniciado in (db.query(SessaoEstudo.duracao_segundos,
+                                       SessaoEstudo.iniciado_em)
+                              .filter(SessaoEstudo.owner_id.in_(donos))
+                              .all()):
+        if iniciado is not None:
+            if iniciado.tzinfo:
+                iniciado = iniciado.astimezone(
+                    timezone.utc).replace(tzinfo=None)
+            if iniciado > agora + timedelta(minutes=5):
+                continue
+        segundos += max(0, min(sessoes_svc.DURACAO_MAX_SEGUNDOS,
+                               duracao or 0))
+    minutos = segundos // 60
     return {"respostas": total or 0, "acertos": int(certas or 0),
             "acerto_pct": round(100 * (certas or 0) / total) if total else None,
             "por_disciplina": por_disciplina,
@@ -515,8 +537,12 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
         if not m:
             raise ValueError(f"Artigo {artigo} não encontrado no texto guardado desta norma.")
         resto = texto[m.start():]
-        prox = re.search(r"(?im)^\s*Art\.?\s*\d+", resto[10:])
-        texto = resto[:10 + prox.start()] if prox else resto
+        # S-386: procura o proximo artigo a partir do fim do
+        # cabecalho casado; resto[10:] pressupunha artigo longo e
+        # "Art. 1 X\nArt. 2 ..." vazava o artigo seguinte inteiro.
+        inicio = m.end() - m.start()
+        prox = re.search(r"(?im)^\s*Art\.?\s*\d+", resto[inicio:])
+        texto = resto[:inicio + prox.start()] if prox else resto
     return {"chave": chave, "titulo": entry["title"], "fonte_oficial": row.url or entry.get("url"),
             "baixado_em": row.fetched_at.isoformat() + "Z" if row.fetched_at else None,
             "artigo": artigo or None, "texto": texto[:limite],

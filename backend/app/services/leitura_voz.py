@@ -80,7 +80,11 @@ def preparar_texto(texto: str) -> str:
 
 
 def _hash(chave: str) -> str:
-    return hashlib.sha256(f"{VERSAO_VOZ}:{VOZ_EDGE}:{chave}".encode("utf-8")).hexdigest()
+    # S-392: ritmo entra na chave; mudar RITMO_EDGE sem trocar
+    # VERSAO_VOZ servia audio sintetizado no ritmo antigo.
+    return hashlib.sha256(
+        f"{VERSAO_VOZ}:{VOZ_EDGE}:{RITMO_EDGE}:{chave}".encode("utf-8")
+    ).hexdigest()
 
 
 def _cache_buscar(chave: str) -> tuple[bytes, str] | None:
@@ -91,7 +95,13 @@ def _cache_buscar(chave: str) -> tuple[bytes, str] | None:
         linha = db.get(LeituraAudioCache, _hash(chave))
         if linha is None or not linha.dados or len(linha.dados) < 1000:
             return None
-        audio, media = bytes(linha.dados), linha.media_type or "audio/mpeg"
+        audio = bytes(linha.dados)
+        # S-392: media_type gravado nao e servido cru (linha com
+        # "text/html" servia os bytes como HTML); so audio/* vale.
+        media = (linha.media_type
+                 if (linha.media_type or "").startswith("audio/")
+                 else "audio/mpeg")
+        linha.tamanho = len(audio)
         linha.ultimo_uso = datetime.utcnow()
         db.commit()
         return audio, media
@@ -111,16 +121,26 @@ def _cache_guardar(chave: str, audio: bytes, media: str) -> None:
         linha.media_type, linha.tamanho, linha.dados = media, len(audio), audio
         linha.ultimo_uso = datetime.utcnow()
         db.commit()
-        total = db.query(func.coalesce(func.sum(LeituraAudioCache.tamanho), 0)).scalar() or 0
+        # S-392: conta os bytes reais, nao a coluna tamanho (linha
+        # legada com tamanho=0/errado nao contava e o cache real
+        # passava do teto sem limpar nada).
+        tam_real = func.coalesce(func.length(LeituraAudioCache.dados), 0)
+        total = db.query(func.coalesce(func.sum(tam_real), 0)).scalar() or 0
         if total > CACHE_MAX_BYTES:
-            antigos = (db.query(LeituraAudioCache.hash, LeituraAudioCache.tamanho)
+            antigos = (db.query(LeituraAudioCache.hash, tam_real)
                        .filter(LeituraAudioCache.hash != h)
-                       .order_by(LeituraAudioCache.ultimo_uso.asc()).all())
+                       .order_by(LeituraAudioCache.ultimo_uso
+                                 .asc().nulls_first()).all())
             for hash_antigo, tamanho in antigos:
                 if total <= CACHE_MAX_BYTES:
                     break
                 db.query(LeituraAudioCache).filter_by(hash=hash_antigo).delete()
                 total -= tamanho or 0
+            if total > CACHE_MAX_BYTES:
+                # Audio unico maior que o teto: nao fica guardado
+                # acima do limite (o audio ja foi servido; so nao
+                # entra no cache). Eviccao de cache, nao de dados.
+                db.query(LeituraAudioCache).filter_by(hash=h).delete()
             db.commit()
 
 

@@ -203,11 +203,37 @@ def _baixar_bytes(url: str) -> bytes:
                     dados = bytearray(); total = None  # ignorou o Range: recomeça
                 codificado_gzip = gzip_resp
                 crange = r.headers.get("Content-Range") or ""
-                m = re.search(r"/(\d+)\s*$", crange)
-                if m:
-                    total = int(m.group(1))
+                # S-388: conferir o inicio do Content-Range. 206
+                # desalinhado anexava os bytes aos ja guardados e a
+                # lei saia duplicada/corrompida; comecando do zero o
+                # corpo serve como recomeco, outro inicio descarta
+                # tudo e a proxima tentativa baixa sem Range.
+                m = re.match(r"\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$",
+                             crange)
+                if status == 206:
+                    if not m:
+                        dados = bytearray(); total = None
+                        codificado_gzip = None
+                        raise ValueError(
+                            "Content-Range invalido; recomeçando")
+                    inicio = int(m.group(1))
+                    if inicio != len(dados):
+                        if inicio == 0:
+                            dados = bytearray()
+                        else:
+                            dados = bytearray(); total = None
+                            codificado_gzip = None
+                            raise ValueError(
+                                "Range desalinhado; recomeçando")
+                    if m.group(3) != "*":
+                        total = int(m.group(3))
+                elif m and m.group(3) != "*":
+                    total = int(m.group(3))
                 elif r.headers.get("Content-Length") and not dados:
-                    total = int(r.headers["Content-Length"])
+                    try:
+                        total = int(r.headers["Content-Length"])
+                    except ValueError:
+                        total = None  # header invalido: sem total
                 while True:
                     bloco = r.read(256 * 1024)
                     if not bloco:
@@ -216,9 +242,27 @@ def _baixar_bytes(url: str) -> bytes:
                     if len(dados) > 30 * 1024 * 1024:
                         raise ValueError("Arquivo grande demais.")
             if total is None or len(dados) >= total:
-                bruto = bytes(dados)
+                # S-388: corpo alem do total declarado nao entra
+                bruto = bytes(dados[:total]) if total else bytes(dados)
                 return _descomprimir_gzip(bruto) if codificado_gzip else bruto
             ultimo_erro = ValueError(f"incompleto: {len(dados)} de {total} bytes")
+        except urllib.error.HTTPError as exc:
+            # S-388: 416 com os bytes ja completos (Content-Range
+            # bytes */total) aceita o que tem; repetir o mesmo
+            # Range fora do limite nunca ia completar. Sem total
+            # conferivel, descarta e recomeça sem Range.
+            if exc.code == 416 and dados:
+                m = re.search(r"/(\d+)\s*$",
+                              (exc.headers or {}).get(
+                                  "Content-Range") or "")
+                if m and len(dados) >= int(m.group(1)):
+                    bruto = bytes(dados[:int(m.group(1))])
+                    return (_descomprimir_gzip(bruto)
+                            if codificado_gzip else bruto)
+                dados = bytearray(); total = None
+                codificado_gzip = None
+            ultimo_erro = exc
+            time.sleep(min(0.5 * (tentativa + 1), 2.0))
         except Exception as exc:  # corta no meio: retoma de onde parou
             ultimo_erro = exc
             if isinstance(exc, ValueError) and ("grande demais" in str(exc)
@@ -433,16 +477,33 @@ def html_to_text(html: str) -> str:
     """Converte a página do Planalto em texto corrido, só com a redação
     vigente de cada trecho (históricas tachadas fora)."""
     soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style", "noscript"]):
+    # S-389: head/title/template/iframe/svg nao sao texto da lei
+    # (o fallback get_text vazava o <title>); oculto por
+    # display/visibility/hidden tambem nao e texto vigente.
+    for tag in soup(["script", "style", "noscript", "head",
+                     "template", "iframe", "svg"]):
         tag.decompose()
+    for tag in list(soup.find_all(True)):
+        if tag.attrs is None or tag.parent is None:
+            continue  # ja removido junto com um ancestral
+        estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
+        if tag.has_attr("hidden") or "display:none" in estilo \
+                or "visibility:hidden" in estilo:
+            tag.decompose()
     _remover_revogados(soup)
     for br in soup.find_all("br"):
         br.replace_with("\x02")
-    blocks = soup.find_all(["p", "h1", "h2", "h3", "h4", "li", "div", "td"])
+    # S-389: th/caption (anexo em tabela), dt/dd, blockquote e
+    # section/article/main com texto direto sumiam fora da lista.
+    _blocos = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "div",
+               "td", "th", "caption", "dt", "dd", "blockquote",
+               "pre", "section", "article", "main", "address",
+               "figcaption", "summary"]
+    blocks = soup.find_all(_blocos)
     lines = []
     for b in blocks:
         # evita duplicar: só pega blocos que não contêm outros blocos
-        if b.find(["p", "h1", "h2", "h3", "h4", "li", "div", "table"]):
+        if b.find(_blocos + ["table"]):
             continue
         # cada bloco é UM parágrafo lógico: as quebras de linha do HTML
         # fonte (fragmentos de ~70 caracteres) viram espaço, só o <br>

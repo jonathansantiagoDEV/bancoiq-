@@ -21,7 +21,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, inspect, or_, text
+from sqlalchemy import (DateTime, Integer, String, Text, UniqueConstraint,
+                        case, func, inspect, or_, text, update)
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .database import Base, engine, get_db
@@ -452,22 +453,43 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
     k = _auth(request, db, x_agent_key)
     _exigir(k, "tasks:claim")
     _expirar(db)
-    q = db.query(AgentTask).filter(AgentTask.id == task_id)
-    if engine.dialect.name == "postgresql":
-        q = q.with_for_update(skip_locked=True)
-    t = q.first()
-    if not t:
-        raise HTTPException(404, "not found")
-    if t.status != "pending":
+    # S-390: claim atomico e com teto. Check-then-act deixava dois
+    # claims simultaneos incrementarem attempts duas vezes pela
+    # mesma tentativa (sqlite sem lock; no Postgres o skip_locked
+    # devolvia 404), e pending ja no teto (legado) claimava para
+    # attempts 4, 5... sem nunca virar blocked. Attempts
+    # negativo/NULL legado normaliza para a 1a tentativa.
+    stmt = (update(AgentTask)
+            .where(AgentTask.id == task_id,
+                   AgentTask.status == "pending",
+                   func.coalesce(AgentTask.attempts, 0) < MAX_ATTEMPTS)
+            .values(status="claimed",
+                    attempts=case(
+                        (or_(AgentTask.attempts.is_(None),
+                             AgentTask.attempts < 0), 1),
+                        else_=AgentTask.attempts + 1),
+                    claimed_by=k.agent,
+                    lease_expires_at=(datetime.utcnow()
+                                      + timedelta(minutes=LEASE_MIN))))
+    if db.execute(stmt).rowcount != 1:
+        db.rollback()
+        t = db.get(AgentTask, task_id)
+        if not t:
+            raise HTTPException(404, "not found")
+        if t.status == "pending" and (t.attempts or 0) >= MAX_ATTEMPTS:
+            t.status = "blocked"
+            t.claimed_by = ""
+            t.lease_expires_at = None
+            db.add(AgentResponse(
+                task_id=t.id, author="system", kind="expiracao",
+                body=(f"Teto de {MAX_ATTEMPTS} tentativas ja atingido; "
+                      "tarefa blocked/dead-letter, sem novo claim.")))
         _audit(db, k, "tasks:claim", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "already claimed")
-    t.status = "claimed"
-    t.attempts = (t.attempts or 0) + 1
-    t.claimed_by = k.agent
-    t.lease_expires_at = datetime.utcnow() + timedelta(minutes=LEASE_MIN)
     _audit(db, k, "tasks:claim", task_id, "claimed", request)
     db.commit()
+    t = db.get(AgentTask, task_id)
     db.refresh(t)
     return _task_out(t)
 

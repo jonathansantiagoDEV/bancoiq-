@@ -24,6 +24,13 @@ Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Z
 # com teto de 3 digitos a questao sumia/vazava na anterior.
 Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})\s*([\.\)\-–—:\|])\s*(.*)$")
 Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$")
+# S-380: fallback "[1]" / numeral romano ("I.", "II)") — so entra
+# quando o leitor normal nao acha questao nenhuma (parse_questions),
+# para item romano dentro do enunciado nao virar questao. Romano
+# restrito a I/V/X/L (1-99): "C."/"D." seguem sendo alternativa.
+_ROMANO = r"(?=[IVXL])(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})"
+Q_BRACKET = re.compile(r"^\s*\[(\d{1,4}|" + _ROMANO + r")\]()\s*(.*)$")
+Q_ROMAN = re.compile(r"^\s*(" + _ROMANO + r")\s*([\.\)\-–—])\s+(.*)$")
 OPT_START = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.\-–—]\s*(.*)$")
 # S-371: VERDADEIRO/FALSO e o mesmo item binario de CERTO/ERRADO
 ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO|[A-E])"
@@ -199,7 +206,8 @@ def _is_heading(line: str) -> bool:
 # letra/alternativa explicito, a letra tem de ser maiuscula ("1 a" e
 # artigo, "2 e" e conjuncao; "1 B" e gabarito).
 _PAIR_DENSE = re.compile(
-    r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*([\-–—\.\)\:=|]*)\s*"
+    # S-381: "1/B" e "1_b" tambem sao par numero-letra
+    r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*([\-–—\.\)\:=|/_]*)\s*"
     r"(letra\s*|alternativa\s*)?\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
     re.IGNORECASE)
 
@@ -219,7 +227,7 @@ def _pares_gabarito_densos(linhas) -> dict[int, str]:
         # resultado; sem remove-lo do resto, tabela com muitas
         # anulacoes estourava o teto e TODOS os gabaritos sumiam.
         anulados = [m for m in re.finditer(
-            r"\b\d{1,4}\s*[\-–—\.\)\:=|]\s*[Xx\*](?![A-Za-zÀ-ú])",
+            r"\b\d{1,4}\s*[\-–—\.\)\:=|/_]\s*[Xx\*](?![A-Za-zÀ-ú])",
             linha)]
         if not pares and not anulados:
             continue
@@ -322,7 +330,7 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
         return {}
     result: dict[int, str] = {}
     numeros: set[int] = set()
-    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=]\s*\(?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)
+    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_]\s*\(?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381
     for line in lines[begin:]:
         pairs = pair_re.findall(line)
         if len(pairs) < 2:
@@ -345,7 +353,79 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
     return {}
 
 
+# S-379: tabela de gabarito SEM titulo no fim do arquivo vazava
+# grudada na alternativa E da ultima questao (e nas formas em
+# colunas/vertical nem era aplicada). So vale tabela TRAILING:
+# depois das alternativas da ultima questao, consumindo ate o fim
+# do arquivo (prosa depois = nao e tabela) e com a maioria dos
+# numeros casando com questoes reais — associacao de colunas no
+# enunciado (S-325, antes das alternativas) fica fora.
+_PAIR_SINGLE = re.compile(
+    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_]\s*\(?("
+    + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?\s*$", re.IGNORECASE)
+
+
+def _trailing_loose_table(lines, begin, valid):
+    """(indice do corte, {numero: letra}) ou (None, {})."""
+    for i in range(begin, len(lines)):
+        if not lines[i] or lines[i] == PART:
+            continue
+        if len(_pares_gabarito_densos([lines[i]])) < 2 \
+                and not _PAIR_SINGLE.match(lines[i]) \
+                and not (i + 1 < len(lines)
+                         and _column_pairs(lines[i:i + 2])):
+            continue
+        table, numeros, vertical, j = {}, set(), 0, i
+        while j < len(lines):
+            linha = lines[j]
+            if not linha or linha == PART:
+                j += 1
+                continue
+            cols = _column_pairs(lines[j:j + 2]) if j + 1 < len(lines) else {}
+            if len(cols) >= 3:
+                numeros.update(cols)
+                for n, v in cols.items():
+                    table.setdefault(n, v)
+                j += 2
+                continue
+            dense = _pares_gabarito_densos([linha])
+            if len(dense) >= 2:
+                numeros.update(dense)
+                for n, v in dense.items():
+                    table.setdefault(n, v)
+                j += 1
+                continue
+            m = _PAIR_SINGLE.match(linha)
+            if m:
+                vertical += 1
+                numeros.add(int(m.group(1)))
+                valor = _answer_value(m.group(2))
+                if valor:
+                    table.setdefault(int(m.group(1)), valor)
+                j += 1
+                continue
+            break
+        if any(l and l != PART for l in lines[j:]):
+            continue  # prosa depois: nao e tabela no fim
+        if vertical and vertical == len(numeros) and vertical < 3:
+            continue  # par vertical solto nao prova tabela
+        inter = numeros & valid
+        if len(inter) >= 2 and len(inter) * 2 >= len(numeros):
+            return i, {n: v for n, v in table.items() if n in valid}
+    return None, {}
+
+
 # ---------------------------------------------------------------- inícios de questão
+def _roman_to_int(romano: str) -> int:
+    valores = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+    total, anterior = 0, 0
+    for letra in reversed(romano.upper()):
+        valor = valores.get(letra, 0)
+        total += -valor if valor < anterior else valor
+        anterior = max(anterior, valor)
+    return total
+
+
 def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[int, int, str, str]]:
     out = []
     for idx in range(min(stop, len(lines))):
@@ -361,8 +441,10 @@ def _candidates(lines: list[str], pattern: re.Pattern, stop: int) -> list[tuple[
             if not (m.group(2) or "") and resto[:1] and resto[:1] in ",.;:!?)]":
                 continue
             # S-370: "1.000" (ponto de milhar) e o numero 1000
-            out.append((idx, int(m.group(1).replace(".", "")),
-                        m.group(2) or "", resto))
+            bruto = m.group(1)
+            numero = int(bruto.replace(".", "")) if bruto[:1].isdigit() \
+                else _roman_to_int(bruto)  # S-380
+            out.append((idx, numero, m.group(2) or "", resto))
     return out
 
 
@@ -474,6 +556,46 @@ def _cabecalho_disciplina_assunto(sep: str, first: str) -> tuple[str, str] | Non
 
 
 # ---------------------------------------------------------------- principal
+# S-382: alternativas numeradas ("1) ... 5)", "(1) ...", "1. ...")
+# viram A-E numa copia das linhas, so como fallback (leitor com
+# letras achou 0). Exige sequencia 1..4/5 com marcadores proximos;
+# lista numerada no enunciado de questao com A-E nunca chega aqui.
+_NUM_OPT = re.compile(
+    r"^\s*(?:\(([1-5])\)|([1-5])\s*[\)\.\-–—])\s+(.+)$")
+
+
+def _numeric_options_lines(lines):
+    out = list(lines)
+    converted, i = False, 0
+    while i < len(out):
+        m = _NUM_OPT.match(out[i])
+        if not m or int(m.group(1) or m.group(2)) != 1:
+            i += 1
+            continue
+        pos, expected, j, gap = [], 1, i, 0
+        while j < len(out) and expected <= 5:
+            mm = _NUM_OPT.match(out[j])
+            if mm and int(mm.group(1) or mm.group(2)) == expected:
+                pos.append(j)
+                expected += 1
+                gap = 0
+            elif mm or Q_KW.match(out[j]) or GAB_HEADING.match(out[j]) \
+                    or ANSWER_INLINE.match(out[j]):
+                break
+            else:
+                gap += 1
+                if gap > 8:  # continuacao longa demais: nao e sequencia
+                    break
+            j += 1
+        if len(pos) >= 4:
+            for k, p in enumerate(pos):
+                out[p] = f"{LETTERS[k]}) {_NUM_OPT.match(out[p]).group(3)}"
+            converted, i = True, pos[-1] + 1
+        else:
+            i += 1
+    return out if converted else None
+
+
 def parse_questions(text: str) -> dict:
     lines = _clean(text or "")
     empty = {"questions": [], "found": 0, "with_answer": 0, "with_explanation": 0}
@@ -488,6 +610,24 @@ def parse_questions(text: str) -> dict:
             best = res
         if pattern is Q_KW and res["found"] >= 3:
             break
+    # S-380: fallback "[n]"/romano so sem nenhuma questao normal
+    if best["found"] == 0:
+        for pattern in (Q_BRACKET, Q_ROMAN):
+            res = _parse_with(lines, pattern, 3)
+            if res["found"] > best["found"]:
+                best = res
+    # S-382: fallback alternativas numericas, idem
+    if best["found"] == 0:
+        numeric = _numeric_options_lines(lines)
+        if numeric:
+            for pattern, max_gap in ((Q_KW, 3), (Q_PLAIN, 1),
+                                     (Q_SPACE, 1), (Q_BRACKET, 3),
+                                     (Q_ROMAN, 3)):
+                res = _parse_with(numeric, pattern, max_gap)
+                if res["found"] > best["found"]:
+                    best = res
+                if best["found"] >= 3:
+                    break
     # Alternativas SEM letras (blocos indentados ou parágrafos em sequência):
     # só usa se o leitor com letras achou pouco, ou se este acha bem mais.
     unl = parse_unlettered(text or "")
@@ -819,6 +959,20 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
     table = _gabarito_tables(lines, starts[0][0]) if unique_numbers and not matrix else {}
     if unique_numbers and not matrix and not table:
         table = _gabarito_table_loose(lines, starts[-1][0])  # tabela no fim sem o título "Gabarito"
+    # S-379: corta a tabela sem titulo do bloco da ultima questao
+    # (nao vaza na alternativa E) e aplica colunas/vertical, que o
+    # _gabarito_table_loose nao lia. Inline/titulo/matriz mandam:
+    # a regiao so preenche quando nao ha outra fonte.
+    if unique_numbers:
+        _opts_idx = [k for k in range(starts[-1][0], len(lines))
+                     if OPT_START.match(lines[k])]
+        if len(_opts_idx) >= 2:
+            _cut, _region = _trailing_loose_table(
+                lines, _opts_idx[1], set(numbers))
+            if _cut is not None:
+                boundaries = sorted(set(boundaries) | {_cut})
+                if not table and not matrix:
+                    table = _region
 
     # S-350: texto-base compartilhado antes das questoes que ele
     # referencia. Sem isto o texto sumia (preambulo descartado) ou

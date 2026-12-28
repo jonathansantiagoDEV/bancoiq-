@@ -968,14 +968,9 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
         materias = list(dict.fromkeys(
             _texto(m, 160) for m in _lista(c.get("materias"))
             if _texto(m, 160)))[:30]
-        bruto_horas = c.get("horasDia")
-        try:
-            horas = (0 if isinstance(bruto_horas, bool)
-                     else float(bruto_horas or 0))
-        except (TypeError, ValueError):
-            horas = 0
-        if horas != horas or horas in (float("inf"), float("-inf")):
-            horas = 0
+        # S-391: aceita "horasdia" minusculo e "2,5" com virgula,
+        # gravando sempre o canonico horasDia (capa em 24 abaixo).
+        horas = cockpit_svc._horas_dia_bruto(c) or 0
         preset = _texto(c.get("preset"), 20)
         if preset:
             # Preset/matéria padrão não entra em conta nova: só continua

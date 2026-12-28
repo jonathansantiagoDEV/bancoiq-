@@ -35,16 +35,34 @@ def _horas_dia_num(concurso: dict) -> float | None:
     derrubava o Hoje (float sem try na semente da grade e
     Overflow no meta). Invalido vira "sem meta", nunca 500.
     """
-    bruto = (concurso or {}).get("horasDia")
-    if isinstance(bruto, bool):
-        # S-217: horasDia=true virava meta de 1h inventada
-        # (float(True)=1.0); bool vale sem meta, padrao S-211.
-        return None
-    try:
-        horas = float(bruto or 0)
-    except (TypeError, ValueError):
-        return None
-    return horas if 0 < horas <= 24 else None
+    horas = _horas_dia_bruto(concurso)
+    return horas if horas is not None and horas <= 24 else None
+
+
+def _horas_dia_bruto(concurso: dict) -> float | None:
+    """Primeiro horasDia positivo e finito da conta, ou None.
+
+    S-391: "horasdia" tudo minusculo (cliente/legado) era ignorado
+    e a meta zerava; idem texto com virgula decimal pt-BR ("2,5").
+    Canonico valido vence o alias. Bool nao vale (S-217:
+    horasDia=true virava meta de 1h inventada). Sem o teto de 24:
+    quem grava (preferencias) capa em 24 como antes; quem le a
+    meta (_horas_dia_num) recusa acima de 24 como antes.
+    """
+    for chave in ("horasDia", "horasdia"):
+        bruto = (concurso or {}).get(chave)
+        if isinstance(bruto, bool) or bruto is None:
+            continue
+        if isinstance(bruto, str):
+            bruto = bruto.strip().replace(",", ".")
+        try:
+            horas = float(bruto or 0)
+        except (TypeError, ValueError):
+            continue
+        if horas > 0 and horas not in (float("inf"), float("-inf")) \
+                and horas == horas:
+            return horas
+    return None
 
 
 def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
@@ -75,8 +93,8 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             return pedido if pedido == salvo else salvo
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
-        criado = getattr(u, "created_at", None)
-        if criado is not None and _sem_tz(criado) < datetime(2026, 12, 21, 3, 0):
+        criado = _sem_tz(getattr(u, "created_at", None))
+        if criado is not None and criado < datetime(2026, 12, 21, 3, 0):
             return "dpe-pb"  # legado: nasceu no preset, preserva
         return ""
     # Visitante (sem conta): preset só quando ele mesmo pede
@@ -376,6 +394,12 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
                  .filter(RevisaoEspacada.owner_id == dono)
                  .order_by(case((RevisaoEspacada.concluida.is_(True), 1),
                                 else_=0),
+                           # S-387: NULL por ultimo nos dois bancos
+                           # (SQLite poe primeiro, Postgres por
+                           # ultimo): copia ativa sem data nao
+                           # esconde a ativa vencida no dedupe.
+                           case((RevisaoEspacada.vencimento.is_(None), 1),
+                                else_=0),
                            RevisaoEspacada.vencimento.asc(),
                            RevisaoEspacada.question_id.asc()))
     if alvo is not None:
@@ -641,7 +665,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         erros_recentes.append({
             "question_id": alias.get(questao.id, questao.id),
             "statement": questao.statement[:280],
-            "quando": tentativa.created_at.isoformat() + "Z"
+            "quando": _sem_tz(tentativa.created_at).isoformat() + "Z"
                       if tentativa.created_at else None,
             "legal_basis": questao.legal_basis or "",
         })
@@ -682,7 +706,9 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
                      ItemRevisao.disciplina == disciplina,
                      ItemRevisao.topico == topico,
                      ItemRevisao.concluido.isnot(True))
-             .order_by(ItemRevisao.vencimento.asc()).limit(50).all()]
+             .order_by(case((ItemRevisao.vencimento.is_(None), 1),
+                            else_=0),
+                       ItemRevisao.vencimento.asc()).limit(50).all()]
     return {
         **_topico_out(t, agora),
         "sessao_ids": sessao_ids,
@@ -692,7 +718,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         "mapas": mapas,
         "erros_recentes": erros_recentes,
         "nota": nota.texto if nota else "",
-        "nota_atualizada_em": nota.atualizado_em.isoformat() + "Z"
+        "nota_atualizada_em": _sem_tz(nota.atualizado_em).isoformat() + "Z"
                               if nota and nota.atualizado_em else None,
         "itens_revisao": itens,
     }
@@ -723,7 +749,8 @@ def _item_out(i: ItemRevisao) -> dict:
             "disciplina": i.disciplina, "topico": i.topico, "etapa": i.etapa,
             # S-320: etapa legada negativa nao indexa do fim (15 dias)
             "intervalo_dias": INTERVALOS[max(0, min(i.etapa or 0, len(INTERVALOS) - 1))],
-            "vencimento": i.vencimento.isoformat() + "Z" if i.vencimento else None,
+            "vencimento": _sem_tz(i.vencimento).isoformat() + "Z"
+                          if i.vencimento else None,
             "concluido": bool(i.concluido)}
 
 
@@ -758,7 +785,11 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
     agora = _agora(agora)
     item = (db.query(ItemRevisao)
             .filter_by(owner_id=dono, tipo="erro", ref=str(question_id)).first())
-    if item is None or item.concluido or item.vencimento > agora:
+    # S-387: vencimento aware (timestamptz) ou NULL legado nao
+    # quebra; NULL = sem data, nao bloqueia (igual concluir_item).
+    vencimento = _sem_tz(item.vencimento) if item is not None else None
+    if item is None or item.concluido or (vencimento
+                                          and vencimento > agora):
         return
     item.atualizado_em = agora
     # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
@@ -805,7 +836,8 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
     # avanca etapa — mesma regra do registrar_acerto; sem a guarda,
     # 4 chamadas em segundos pulavam 1/3/7/15 e concluiam o card.
     # Ja concluido tambem nao mexe (legado etapa<3 avancava de novo).
-    if item.concluido or (item.vencimento and item.vencimento > agora):
+    vencimento = _sem_tz(item.vencimento)  # S-387: aware/NULL
+    if item.concluido or (vencimento and vencimento > agora):
         return _item_out(item)
     item.atualizado_em = agora
     # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
@@ -1002,7 +1034,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                           Question.needs_review.isnot(True),
                           Question.arquivada.isnot(True)).all())
     segundos_semana = sum(min(max(t[0] or 0, 0), 600) for t in tentativas
-                          if t[2] and t[2] >= semana)
+                          if t[2] and _sem_tz(t[2]) >= semana)  # S-387
     # Sessões do cronômetro gravadas no servidor: quando existem, são a
     # fonte dos minutos (o tempo por tentativa é só estimativa). Usa o
     # maior dos dois para não somar o mesmo estudo duas vezes.
