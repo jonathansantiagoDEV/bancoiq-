@@ -420,21 +420,36 @@ def _itens_contagem(cont: dict) -> list[dict]:
     return itens
 
 
+def _donos(owner) -> list:
+    return list(owner) if isinstance(owner, (list, tuple)) else [owner]
+
+
 def _contagens_disciplina(db: Session, owner, filtros: dict,
                           preset: str | None = None) -> list[dict]:
     # Contagem por disciplina efetiva, refletindo os OUTROS filtros:
     # agrupar pelo subject gravado fazia o contador divergir da lista
     # filtrada (Constitucional 264 no contador x 293 na lista).
-    q = (db.query(Question.subject, _prefixo_enunciado())
-         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
+    # S-343: com pessoal+base, a mesma questao (enunciado normalizado)
+    # conta uma vez, igual sessao/status; dono unico mantem o prefixo
+    # leve do S-004 (sem enunciado inteiro).
+    multi = len(_donos(owner)) > 1
+    enunciado = Question.statement if multi else _prefixo_enunciado()
+    q = (db.query(Question.subject, enunciado)
+         .filter(Question.owner_id.in_(_donos(owner)),
                  Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     q = aplicar_filtros(q, filtros, ignorar="disciplina")
     cont: dict[str, int] = {}
     cache: dict = {}
-    for subject, statement in q.all():
+    vistos: set[str] = set()
+    for subject, statement in q.order_by(Question.id).all():
         chave, fora = _efetiva_e_fora(subject, statement, cache)
         if preset == "dpe-pb" and fora:
             continue
+        if multi:
+            chave_dup = curadoria.norm(statement)
+            if chave_dup and chave_dup in vistos:
+                continue
+            vistos.add(chave_dup)
         cont[chave] = cont.get(chave, 0) + 1
     return _itens_contagem(cont)
 
@@ -445,8 +460,16 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     if dimensao == "disciplina":
         return _contagens_disciplina(db, owner, filtros, preset=preset)
     coluna = DIMENSOES[dimensao]
-    q = (db.query(coluna, func.count(Question.id))
-         .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+    # S-343: pessoal+base deduplica por enunciado nesta dimensao
+    # (apos os filtros dela, igual a sessao); dono unico segue no
+    # group_by leve.
+    multi = len(_donos(owner)) > 1
+    if multi:
+        q = (db.query(coluna, Question.id, Question.statement)
+             .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+    else:
+        q = (db.query(coluna, func.count(Question.id))
+             .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
         q = q.filter(Question.fonte == "oficial_fcc")
@@ -463,7 +486,18 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     else:
         q = _sem_fora_do_edital(
             aplicar_filtros(q, filtros, ignorar=dimensao), preset)
-    linhas = q.group_by(coluna).all()
+    if multi:
+        linhas_dict: dict = {}
+        vistos: set[str] = set()
+        for valor, _qid, statement in q.order_by(Question.id).all():
+            chave_dup = curadoria.norm(statement)
+            if chave_dup and chave_dup in vistos:
+                continue
+            vistos.add(chave_dup)
+            linhas_dict[valor] = linhas_dict.get(valor, 0) + 1
+        linhas = list(linhas_dict.items())
+    else:
+        linhas = q.group_by(coluna).all()
     cont = {}
     rotulos: dict = {}
     for valor, n in linhas:
@@ -499,22 +533,34 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     """Contagens por filtro + total e ids do filtro atual (para a UI mostrar
     quantas questões a sessão terá antes de começar, inclusive cruzando com
     só-erros/só-não-respondidas no cliente)."""
-    base = (db.query(Question.id, Question.subject, _prefixo_enunciado())
-            .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+    # S-343: pessoal+base deduplica por enunciado normalizado (1a
+    # copia por id, igual sessao); dono unico mantem prefixo leve.
+    multi = len(_donos(owner)) > 1
+    enunciado = Question.statement if multi else _prefixo_enunciado()
+    base = (db.query(Question.id, Question.subject, enunciado)
+            .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
     # disciplina filtra pela efetiva (prefixo), fora do SQL, igual à lista
     _sem_disc = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
     _alvo = curadoria.disciplina_canonica(str(filtros["disciplina"])) if (filtros or {}).get("disciplina") else ""
     ids = []
     cont_disc: dict[str, int] = {}
     _cache: dict = {}
+    _vistos_cont: set[str] = set()
+    _vistos_ids: set[str] = set()
     for _i, _subj, _st in aplicar_filtros(base, _sem_disc).order_by(Question.id).all():
         _efetiva, _fora = _efetiva_e_fora(_subj, _st, _cache)
         if preset == "dpe-pb" and _fora:
             continue
+        _chave_dup = curadoria.norm(_st) if multi else ""
         # contagem por disciplina reflete os OUTROS filtros (sem ela)
-        cont_disc[_efetiva] = cont_disc.get(_efetiva, 0) + 1
+        if not (_chave_dup and _chave_dup in _vistos_cont):
+            _vistos_cont.add(_chave_dup)
+            cont_disc[_efetiva] = cont_disc.get(_efetiva, 0) + 1
         if _alvo and _efetiva != _alvo:
             continue
+        if _chave_dup and _chave_dup in _vistos_ids:
+            continue
+        _vistos_ids.add(_chave_dup)
         ids.append(_i)
     # S-006: ids da disciplina efetiva p/ as contagens das outras
     # dimensões. Sem outro filtro, são os próprios ids; com outro

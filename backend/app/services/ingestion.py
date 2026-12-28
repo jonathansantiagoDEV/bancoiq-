@@ -160,11 +160,56 @@ def scanned_pdf_pages(path: Path) -> list[int]:
         return [i for i, p in enumerate(doc) if len(p.get_text("text").strip()) < 40]
 
 
+def _pdf_pagina_texto(page) -> str:
+    """S-340: pagina em 2 colunas lida coluna a coluna. O
+    get_text(sort=True) ordena por y e intercala as colunas linha
+    a linha ("A) ... A) ..." na mesma linha), fundindo questoes e
+    perdendo metade; os blocos do PyMuPDF tambem fundem as duas
+    colunas, por isso a unidade aqui e a LINHA (dict). So desvia
+    do sort=True com duas colunas claras: linhas dos dois lados
+    do meio, sobreposicao vertical e pouco texto atravessando o
+    meio (titulo/rodape que atravessa vai antes/depois)."""
+    linhas = []
+    for bloco in page.get_text("dict")["blocks"]:
+        if bloco.get("type") != 0:
+            continue
+        for linha in bloco["lines"]:
+            texto = "".join(s["text"] for s in linha["spans"]).strip()
+            if texto:
+                x0, y0, x1, y1 = linha["bbox"]
+                linhas.append((x0, y0, x1, y1, texto))
+    meio = page.rect.width / 2
+    esquerda = [l for l in linhas if l[2] <= meio + 10]
+    direita = [l for l in linhas if l[0] >= meio - 10]
+    _ids = {id(l) for l in esquerda + direita}
+    atravessa = [l for l in linhas if id(l) not in _ids]
+    def _chars(ls):
+        return sum(len(l[4]) for l in ls)
+    total = _chars(linhas)
+    if (len(esquerda) < 3 or len(direita) < 3 or not total
+            or _chars(esquerda) < 0.2 * total
+            or _chars(direita) < 0.2 * total
+            or _chars(atravessa) > 0.25 * total):
+        return page.get_text("text", sort=True)
+    # colunas de verdade se sobrepoem na vertical; texto recuado
+    # embaixo do enunciado nao e segunda coluna
+    topo = max(min(l[1] for l in esquerda), min(l[1] for l in direita))
+    base = min(max(l[3] for l in esquerda), max(l[3] for l in direita))
+    if base - topo < 50:
+        return page.get_text("text", sort=True)
+    ordem = lambda ls: sorted(ls, key=lambda l: (l[1], l[0]))
+    antes = [l for l in atravessa if l[3] <= topo]
+    _antes = {id(l) for l in antes}
+    depois = [l for l in atravessa if id(l) not in _antes]
+    return "\n".join(l[4] for l in
+                      ordem(antes) + ordem(esquerda) + ordem(direita) + ordem(depois))
+
+
 def _pdf(path: Path, ocr: bool = True) -> str:
     parts = []
     with fitz.open(path) as doc:  # S-121: fecha o PDF
         for page in doc:
-            text = page.get_text("text", sort=True)  # ordem de leitura (ajuda em PDF de 2 colunas)
+            text = _pdf_pagina_texto(page)
             if ocr and len(text.strip()) < 40:  # página escaneada (só imagem) -> OCR
                 try:
                     z = _zoom_com_teto(page, 2.0)  # S-062
@@ -212,6 +257,7 @@ def _docx(path: Path) -> str:
     q_count: dict[str, int] = {}
     q_list = None  # a primeira lista decimal do documento é a das questões
     opt_count = 0
+    opt_list = None  # numId da lista de alternativas em andamento
     for child in doc.element.body.iterchildren():
         if child.tag == W + "p":
             text = _docx_texto(child, W).strip()
@@ -230,6 +276,11 @@ def _docx(path: Path) -> str:
                 if re.match(r"^[\(\[]?[A-Ea-e]\s*[\)\]\.]", text) or re.match(r"^\d+\s*[\.\)]", text):
                     pass  # já tem marcador escrito
                 elif "letter" in kind.lower() or lvl > 0 or (q_list and num_id != q_list):
+                    # S-342: lista nova (numId trocou = Word reiniciou)
+                    # recomeca em A; antes so a 1a questao ganhava letras
+                    if opt_list is not None and num_id != opt_list:
+                        opt_count = 0
+                    opt_list = num_id
                     opt_count += 1
                     if opt_count <= 5:
                         text = f"{'ABCDE'[opt_count - 1]}) {text}"
@@ -237,7 +288,20 @@ def _docx(path: Path) -> str:
                     q_list = q_list or num_id
                     q_count[num_id] = q_count.get(num_id, 0) + 1
                     opt_count = 0
+                    opt_list = None
                     text = f"QUESTÃO {q_count[num_id]}. {text}"
+            elif text and opt_count and (
+                    opt_count >= 4
+                    or re.match(r"(?i)^(\d+\s*[\.\)]|quest[ãa]o\b|"
+                                r"gabarito\b|resposta\b)", text)):
+                # S-342: enunciado digitado/"Gabarito: X" entre as
+                # alternativas = proxima questao recomeca em A.
+                # Antes opt_count so zerava em lista decimal de
+                # questoes e passava de 5 para sempre (so a 1a
+                # questao ganhava letras). Continuacao de
+                # alternativa (sem marcador, antes da D) nao zera.
+                opt_count = 0
+                opt_list = None
             lines.append(text)
         elif child.tag == W + "tbl":
             for row in child.iter(W + "tr"):

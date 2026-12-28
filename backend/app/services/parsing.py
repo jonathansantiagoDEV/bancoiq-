@@ -49,11 +49,19 @@ ANSWER_NULL = re.compile(r"^\s*(?:gabarito|resposta)\s*[:\-–—]?\s*(?:X|\*|an
 HEADER_ANSWER = re.compile(r"GABARITO\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*([A-E])\b")
 EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+# S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
+# de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
+# vazava na ultima alternativa e o fallback solto aplicava o
+# Tipo 1 em silencio mesmo com o Tipo 2 no mesmo arquivo.
 GAB_HEADING = re.compile(
     r"^\s*(?:folha\s+de\s+|quadro\s+de\s+|chave\s+de\s+)?(?:gabarito|respostas)"
-    r"(?:\s+(?:oficial|definitivo|preliminar|da\s+prova|das\s+quest[õo]es|final))*\s*:?\s*$",
+    r"(?:\s+(?:oficial|definitivo|preliminar|da\s+prova|das\s+quest[õo]es|final))*"
+    r"(?:\s*[-–—:]?\s*tipo\s*(\d{1,3})(?:\s*[-–—:]\s*.+)?)?\s*:?\s*$",
     re.IGNORECASE,
 )
+# Subtitulo solto dentro da regiao do gabarito: "TIPO 1" / "Prova tipo 2"
+TIPO_HEADING = re.compile(
+    r"^\s*(?:prova\s+)?tipo\s*[:\-–—]?\s*(\d{1,3})\s*:?\s*$", re.IGNORECASE)
 PART = "\x00PART"
 LAW_RE = re.compile(
     r"\bArt(?:igo)?s?\.?\s*\d+[A-Za-zºo°\-]*(?:\s*,?\s*(?:§\s*\d+[ºo°]?|caput|inciso\s+[IVXLC]+|par[áa]grafo\s+[úu]nico))*"
@@ -173,22 +181,48 @@ def _pares_gabarito_densos(linhas) -> dict[int, str]:
     return out
 
 def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
-    """Tabelas de gabarito depois de um título 'GABARITO' (formato 1-B 2-C… ou em colunas)."""
-    result: dict[int, str] = {}
+    """Tabelas de gabarito depois de um título 'GABARITO' (formato 1-B 2-C… ou em colunas).
+    S-341: tabelas de Tipos diferentes (Tipo 1 x Tipo 2) nao se
+    sobrescrevem — sem saber o tipo da prova do usuario, so vale
+    a resposta em que TODOS os tipos concordam (e que aparece em
+    todos); divergente fica sem gabarito, para a Curadoria."""
+    tabelas: list[tuple[str | None, dict[int, str]]] = []
     for i in range(begin, len(lines)):
-        if not GAB_HEADING.match(lines[i]):
+        m = GAB_HEADING.match(lines[i])
+        if not m:
             continue
         region = []
         for l in lines[i + 1:i + 400]:
             if len(l) > 90 or l == PART or Q_KW.match(l):
                 break
             region.append(l)
-        pairs = _pares_gabarito_densos(region)
-        cols = _column_pairs(region)
-        found = cols if len(cols) > len(pairs) else pairs
-        if len(found) >= 3:
-            result.update({k: v for k, v in found.items() if v})
-    return result
+        # subtitulo "TIPO n" dentro da regiao abre outra tabela
+        segmentos: list[tuple[str | None, list[str]]] = [(m.group(1), [])]
+        for l in region:
+            tm = TIPO_HEADING.match(l)
+            if tm:
+                segmentos.append((tm.group(1), []))
+            else:
+                segmentos[-1][1].append(l)
+        for tipo, seg in segmentos:
+            pairs = _pares_gabarito_densos(seg)
+            cols = _column_pairs(seg)
+            found = cols if len(cols) > len(pairs) else pairs
+            if len(found) >= 3:
+                tabelas.append((tipo, {k: v for k, v in found.items() if v}))
+    tipos = {t for t, _ in tabelas if t}
+    if len(tipos) <= 1:
+        result: dict[int, str] = {}
+        for _tipo, found in tabelas:
+            result.update(found)
+        return result
+    por_tipo: dict[str, dict[int, str]] = {}
+    for tipo, found in tabelas:
+        if tipo:  # tabela sem tipo ao lado de tipos: ambiguo, fora
+            por_tipo.setdefault(tipo, {}).update(found)
+    comum = set.intersection(*(set(d) for d in por_tipo.values()))
+    return {n: next(iter(por_tipo.values()))[n] for n in comum
+            if len({d[n] for d in por_tipo.values()}) == 1}
 
 
 def _column_pairs(region: list[str]) -> dict[int, str]:
@@ -213,6 +247,11 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
     S-325: begin = inicio da ultima questao — linha de associacao de
     colunas no enunciado ("1-A 2-B 3-C 4-D") nao e tabela de gabarito.
     S-326: par anulado n-X conta na sequencia e sai do resto."""
+    # S-341: "TIPO 1 ... TIPO 2 ..." sem titulo: o primeiro tipo
+    # vencia em silencio (setdefault). Ambiguo = sem tabela solta.
+    if len({m.group(1) for l in lines[begin:]
+            if (m := TIPO_HEADING.match(l))}) > 1:
+        return {}
     result: dict[int, str] = {}
     numeros: set[int] = set()
     pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=]\s*\(?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)

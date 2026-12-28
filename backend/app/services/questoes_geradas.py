@@ -77,7 +77,10 @@ def _segmentize(items: list[str]) -> list[dict]:
             kind, id_, pai = "alinea", m.group(1), inc_atual or par_atual
         if kind:
             segs[-1]["end"] = i
-            segs.append({"kind": kind, "id": id_, "pai": pai, "start": i, "end": len(items)})
+            # S-345: "par" = paragrafo ancestral (inciso se repete
+            # entre paragrafos; pai sozinho nao distingue a alinea).
+            segs.append({"kind": kind, "id": id_, "pai": pai,
+                         "par": par_atual, "start": i, "end": len(items)})
     return segs
 
 
@@ -133,6 +136,17 @@ def _parse_selection(selection: str) -> list[dict]:
                      or (parte["kind"] == "inciso" and last_parte["kind"] == "paragrafo"))):
             parte["pai"] = last_parte["id"] if last_parte["kind"] == "inciso" else (
                 "único" if last_parte["id"] == "unico" else last_parte["id"])
+            # S-345: o paragrafo ancestral acompanha a cadeia
+            # (§ -> inciso -> alinea); sem ele a alinea casava a
+            # homonima do mesmo inciso em outro paragrafo.
+            if last_parte["kind"] == "paragrafo":
+                parte["par"] = parte["pai"]
+            elif last_parte.get("par"):
+                parte["par"] = last_parte["par"]
+            elif last_parte.get("pai") and (
+                    str(last_parte["pai"])[0].isdigit()
+                    or last_parte["pai"] in ("unico", "único")):
+                parte["par"] = last_parte["pai"]
             cur["partes"] = [p for p in cur["partes"] if p is not last_parte]
         if parte not in cur["partes"]:
             cur["partes"].append(parte)
@@ -304,6 +318,19 @@ def _label(k: dict) -> str:
         # selecao "5 § 2 alinea a" virava "art. 5, alinea a" e o
         # escopo perdia o paragrafo (citacao legitima completa
         # era rejeitada).
+        # S-345: paragrafo ancestral antes do inciso-pai, senao o
+        # rotulo/escopo perde o § da cadeia § -> inciso -> alinea.
+        par = str(p.get("par") or "")
+        if par and p["kind"] == "alinea" and str(p.get("pai") or "")[:1].isalpha() \
+                and par not in ("unico", "único"):
+            num, _, suf = par.partition("-")
+            nome_par = f"§ {num}º" + (f"-{suf.upper()}" if suf else "")
+            if nome_par not in nomes:
+                nomes.append(nome_par)
+        elif par in ("unico", "único") and p["kind"] == "alinea" \
+                and str(p.get("pai") or "")[:1].isalpha() \
+                and "parágrafo único" not in nomes:
+            nomes.append("parágrafo único")
         pai = str(p.get("pai") or "")
         if pai and p["kind"] in ("alinea", "inciso"):
             if pai in ("unico", "único"):
@@ -376,7 +403,7 @@ def extract_selected(text: str, selection: str) -> tuple[str, list[str], list[st
                         chosen.append(i)
                     elif p["kind"] in ("incisos", "paragrafos") and s["kind"] == p["kind"][:-1]:
                         _com_filhos(s["kind"])
-                    elif s["kind"] == p["kind"] and s["id"] == p["id"] and (not p.get("pai") or s["pai"] == p["pai"]):
+                    elif s["kind"] == p["kind"] and s["id"] == p["id"] and (not p.get("pai") or s["pai"] == p["pai"]) and (not p.get("par") or s.get("par") == p["par"]):
                         if p["kind"] in ("paragrafo", "inciso"):
                             _com_filhos(p["kind"])
                         else:

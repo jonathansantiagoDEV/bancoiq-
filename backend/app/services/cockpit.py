@@ -269,15 +269,23 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     custo), tentativas agregadas no SQL por questão e revisão só com
     as colunas usadas, sem objeto ORM completo. Sem tocar em dado."""
     preset = preset_efetivo(db, dono, preset)
-    prefixo = func.substr(
+    owners = _owners(db, dono)
+    # S-343: pessoal+base, a mesma questao conta uma vez (1a copia
+    # por id, igual sessao/facetas); enunciado inteiro so nesse caso,
+    # dono unico mantem o prefixo leve do S-012.
+    multi = len(owners) > 1
+    enunciado = Question.statement if multi else func.substr(
         func.ltrim(Question.statement, " \t\n\r"), 1, 142)
     questoes = (db.query(Question.id, Question.subject, Question.topic,
-                         prefixo)
-                .filter(Question.owner_id.in_(_owners(db, dono)),
+                         enunciado)
+                .filter(Question.owner_id.in_(owners),
                         Question.needs_review.isnot(True),
-                        Question.arquivada.isnot(True)).all())
+                        Question.arquivada.isnot(True))
+                .order_by(Question.id).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
+    canonico: dict[int, int] = {}
+    _vistos_dup: dict[str, int] = {}
     _chave_cache: dict[tuple[str, str], tuple[str, str] | None] = {}
     for qid, disciplina, topico, enunciado in questoes:
         # disciplina efetiva (prefixo explícito manda), igual à tela de
@@ -309,6 +317,15 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
             "revisao_ativas": 0, "revisao_vencidas": 0,
             "revisao_concluidas": 0, "proxima_revisao": None,
         })
+        if multi:
+            chave_dup = _banco.chave_enunciado(enunciado)
+            if chave_dup and chave_dup in _vistos_dup:
+                # copia duplicada: nao conta questao de novo, mas
+                # tentativa/revisao nela valem p/ a questao canonica
+                canonico[qid] = _vistos_dup[chave_dup]
+                continue
+            if chave_dup:
+                _vistos_dup[chave_dup] = qid
         t["questoes"] += 1
         t["question_ids"].append(qid)
     # Agregado por questão no SQL: tentativas/acertos/última prática
@@ -335,7 +352,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         t["tentativas"] += total
         t["acertos"] += acertos
         t["erros"] += total - acertos
-        t["respondidas"].add(qid)
+        t["respondidas"].add(canonico.get(qid, qid))
         quando = _sem_tz(quando)
         if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
             t["ultima_pratica"] = quando
@@ -346,10 +363,15 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     if alvo is not None:
         q_revisao = q_revisao.filter(
             RevisaoEspacada.question_id.in_(list(questao_topico)))
+    _revisao_contada: set[int] = set()
     for qid, vencimento, concluida in q_revisao.all():
         chave = questao_topico.get(qid)
         if not chave:
             continue
+        # S-343: card nas duas copias = uma revisao so
+        if canonico.get(qid, qid) in _revisao_contada:
+            continue
+        _revisao_contada.add(canonico.get(qid, qid))
         t = topicos[chave]
         vencimento = _sem_tz(vencimento)
         if concluida:
@@ -1069,24 +1091,33 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
              .filter(MapaMental.owner_id == dono).all()
              if not _fora_dpe(preset, m.disciplina)
              and alvo in _sem_acento(f"{m.titulo} {m.nome_original} {m.disciplina}")][:limite]
-    leis = []
+    leis, leis_vistas = [], set()
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
     for grupo in lei_seca.CATALOG:
         for entrada in grupo["topics"]:
             titulo = entrada["title"]
+            # S-348: a CF esta em 3 entradas do catalogo (cf88, cf88,
+            # cf88-b) e a LC 80 em 2 — mesmo texto nao repete resultado
+            # nem come o limite. So marca vista quando casa: titulo da
+            # entrada irma pode casar o que o da primeira nao casou.
+            canonica = "cf88" if entrada["key"] == "cf88-b" else entrada["key"]
+            if canonica in leis_vistas:
+                continue
             if alvo in _sem_acento(titulo):
+                leis_vistas.add(canonica)
                 leis.append({"key": entrada["key"], "titulo": titulo,
                              "trecho": "", "linha": None})
                 continue
             # cf88/cf88-b compartilham a mesma cópia guardada
-            row = textos.get("cf88" if entrada["key"] == "cf88-b" else entrada["key"])
+            row = textos.get(canonica)
             if row and row.content:
                 # linha = índice do parágrafo lógico (mesmo reflow da tela
                 # da lei), para a rolagem cair no trecho, não no topo
                 paragrafos = lei_seca.reflow_text(row.content).split("\n")
                 for idx, paragrafo in enumerate(paragrafos):
                     if alvo in _sem_acento(paragrafo):
+                        leis_vistas.add(canonica)
                         leis.append({"key": entrada["key"], "titulo": titulo,
                                      "linha": idx,
                                      "trecho": paragrafo[:260]})
@@ -1194,7 +1225,7 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
              for m in db.query(MapaMental)
              .filter(MapaMental.owner_id == dono).all()
              if not _fora_dpe(preset, m.disciplina)]
-    leis = []
+    leis, paragrafos_indexados = [], set()
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
     for grupo in lei_seca.CATALOG:
@@ -1202,7 +1233,15 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
             titulo = entrada["title"]
             leis.append({"key": entrada["key"], "titulo": titulo,
                          "trecho": "", "linha": None})
-            row = textos.get("cf88" if entrada["key"] == "cf88-b" else entrada["key"])
+            # S-348: paragrafos uma vez por chave canonica — a CF em 3
+            # entradas triplicava no indice, estourava o teto de 8.000
+            # e truncava as leis seguintes. Titulo de cada entrada
+            # continua (navegacao por materia).
+            canonica = "cf88" if entrada["key"] == "cf88-b" else entrada["key"]
+            if canonica in paragrafos_indexados:
+                continue
+            paragrafos_indexados.add(canonica)
+            row = textos.get(canonica)
             if row and row.content:
                 for idx, paragrafo in enumerate(
                         lei_seca.reflow_text(row.content).split("\n")):

@@ -3125,6 +3125,27 @@ def list_questions(request: Request, filtros: dict = Depends(filtros_prova), pre
 _CACHE_FACETAS: dict = {}
 
 
+def _digital_facetas(db: Session, donos: tuple) -> tuple:
+    # S-347 (padrao S-174): impressao digital barata do que as facetas
+    # contam. Importar/apagar/arquivar/revisao e edicao de metadado
+    # (comprimento) mudam a digital e o cache recalcula na hora, sem
+    # esperar os 60 s; sem escrita, e um agregado so, bem mais barato
+    # que as 9 contagens agrupadas.
+    def _soma(coluna):
+        return func.coalesce(func.sum(func.length(coluna)), 0)
+    return db.query(
+        func.count(Question.id), func.max(Question.id),
+        func.coalesce(func.sum(Question.id), 0),
+        func.coalesce(func.sum(func.coalesce(Question.year, 0)), 0),
+        func.coalesce(func.sum(cast(Question.arquivada, Integer)), 0),
+        func.coalesce(func.sum(cast(Question.needs_review, Integer)), 0),
+        _soma(Question.subject), _soma(Question.topic),
+        _soma(Question.exam_board), _soma(Question.orgao),
+        _soma(Question.cargo), _soma(Question.nivel),
+        _soma(Question.fonte), _soma(Question.statement),
+    ).filter(Question.owner_id.in_(donos)).one()
+
+
 @app.get("/questions/facetas")
 def questions_facetas(request: Request, filtros: dict = Depends(filtros_prova), preset: str = Query("", max_length=20),
                       aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
@@ -3133,15 +3154,18 @@ def questions_facetas(request: Request, filtros: dict = Depends(filtros_prova), 
     ids do filtro atual — para a tela mostrar a contagem antes de começar.
     A contagem de cada dimensão reflete os OUTROS filtros ativos."""
     # Cache curto em memória: são 9 contagens agrupadas por chamada e a
-    # tela pede a cada filtro; 60s segura a rajada sem esconder mudança
-    # por muito tempo (importação limpa o cache, ver importar_prova_catalogo).
+    # tela pede a cada filtro; 60s segura a rajada. S-347: nada limpava
+    # o cache (o comentario antigo prometia e nao fazia) e a contagem
+    # ficava velha apos importar/apagar — a digital confere a cada
+    # leitura e escrita recalcula na hora.
     import time as _time
     donos = tuple(sorted(_owners(db, aluno)))
     preset = cockpit_svc.preset_efetivo(db, aluno, preset)
     chave = (donos, preset, tuple(sorted((filtros or {}).items())))
     agora = _time.time()
+    digital = _digital_facetas(db, donos)
     guardado = _CACHE_FACETAS.get(chave)
-    if guardado and agora - guardado[0] < 60:
+    if guardado and agora - guardado[0] < 60 and guardado[2] == digital:
         return guardado[1]
     # S-046: sao 9 contagens agrupadas por contagem de verdade, sem
     # teto nenhum; visitante troca de id e forca cache miss a cada
@@ -3152,7 +3176,7 @@ def questions_facetas(request: Request, filtros: dict = Depends(filtros_prova), 
     resultado = metadados.facetas(db, list(donos), filtros, preset=preset)
     if len(_CACHE_FACETAS) > 64:
         _CACHE_FACETAS.clear()
-    _CACHE_FACETAS[chave] = (agora, resultado)
+    _CACHE_FACETAS[chave] = (agora, resultado, digital)
     return resultado
 
 
@@ -3489,6 +3513,11 @@ def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalTex
     target = url or (row.url if row and row.url else entry["url"])
     if not target:
         raise HTTPException(400, "Esta norma não tem endereço oficial cadastrado. Informe o link ou cole o texto.")
+    # S-346: LegalText.url e String(500); url oficial longa (schema
+    # aceita 2048) baixava e so quebrava no commit do Postgres (500).
+    # Truncar quebraria o endereco: recusa amigavel antes de baixar.
+    if len(target) > 500:
+        raise HTTPException(400, "Link longo demais para guardar (máximo de 500 caracteres). Use o endereço oficial direto da norma, sem parâmetros extras.")
     try:
         text = lei_seca.fetch_law_text(target, entry.get("marker", ""), entry["key"])
     except Exception as exc:
@@ -3674,9 +3703,19 @@ def _salvar_geradas_no_banco(db: Session, user_id: int, key: str,
             continue
         existentes.add(chave)
         artigo = _texto(q.get("artigo"))
+        # S-346: topic e String(160) e titulo+artigo da IA/Spider sem
+        # teto estourava a coluna no Postgres (500 ao salvar). Artigo
+        # que cabe fica inteiro (titulo encurta); artigo gigante corta
+        # so no rotulo — inteiro segue em legal_basis (Text).
+        if artigo and len(artigo) <= 157:
+            titulo_curto = (titulo or "")[:157 - len(artigo)].rstrip()
+            topico = f"{titulo_curto} — {artigo}" if titulo_curto else artigo
+        else:
+            topico = (f"{titulo} — {artigo}" if artigo
+                      else titulo or "")[:160].rstrip()
         db.add(Question(
             owner_id=dono, subject=_assunto_da_lei(key),
-            topic=f"{titulo} — {artigo}" if artigo else titulo,
+            topic=topico,
             exam_board="", fonte=fonte, statement=enunciado,
             option_a=_texto(opts["A"]), option_b=_texto(opts["B"]),
             option_c=_texto(opts["C"]), option_d=_texto(opts["D"]),
@@ -3982,6 +4021,10 @@ def legal_set_source(key: _ChavePath, data: LegalSource, aluno: str = Depends(al
     entry = lei_seca.find_entry(key)
     if not entry:
         raise HTTPException(404, "Norma não encontrada no catálogo.")
+    # S-346: url > 500 nao cabe em LegalText.url (String(500)) e o
+    # Postgres recusava com 500; truncar quebraria o endereco.
+    if data.url and len(data.url) > 500:
+        raise HTTPException(400, "Link longo demais para guardar (máximo de 500 caracteres). Use o endereço oficial direto da norma, sem parâmetros extras.")
     # SSRF: url gravada junto com texto colado também passa pela allowlist
     # (ela vira o alvo do próximo refresh).
     if data.url and not lei_seca.host_ok(data.url):

@@ -12,7 +12,7 @@ import unicodedata
 from pathlib import Path
 
 from .curadoria import eh_certo_errado
-from .parsing import ANS_TOKEN, GAB_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
+from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
 
 KEY_WORDS = r"(?:gabaritos?|respostas?)(?:_(?:oficial|definitivo|preliminar|final))?"
 
@@ -48,6 +48,14 @@ def extract_key(text: str) -> dict[int, str]:
     key: dict[int, str] = {}
     # 1) com título GABARITO (o parser já sabe ler)
     key.update(_gabarito_tables(lines, 0))
+    # S-341: Tipo 1 + Tipo 2 no mesmo arquivo — vale so a
+    # concordancia de _gabarito_tables; o preenchimento solto
+    # abaixo recolocaria o primeiro tipo em silencio.
+    tipos = {m.group(1) for l in lines
+             if (m := GAB_HEADING.match(l) or TIPO_HEADING.match(l))
+             and m.group(1)}
+    if len(tipos) > 1:
+        return {n: v for n, v in key.items() if v != "X"}
     # 2) o arquivo inteiro é o gabarito: não precisa de título
     # S-257: mesmo criterio denso do parser — frase com numero e
     # artigo/conjuncao nao inventa gabarito no arquivo separado.
