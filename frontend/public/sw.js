@@ -6,7 +6,7 @@
 // - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v86";
+const CACHE_APP = "bancoiq-app-v87";
 // Assets com hash sao imutaveis: cache SEPARADO que sobrevive a deploy.
 // Antes o activate apagava tudo a cada versao, inclusive o chunk lazy
 // do Three.js — offline depois de atualizar, o 3D nao carregava (S-359).

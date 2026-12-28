@@ -944,6 +944,17 @@ export default function Home() {
  },[authModal,contaSecao]);
  // trocou de conta (entrou/saiu): recarrega progresso da fonte certa
  useEffect(()=>{ if(authChecked){ loadStats(); loadHistory(); loadQuestions(); loadSources(); loadBanco(); } },[authToken,authChecked,loadStats,loadHistory,loadQuestions,loadSources,loadBanco]);
+ // S-360: abre ja com a copia guardada (offline nao espera a rede falhar)
+ useEffect(()=>{ if(!authChecked) return; let vivo=true;
+   (async()=>{ const [st,h,q,f]=await Promise.all([
+     lerCacheDados<any>(chaveDados("stats")), lerCacheDados<any>(chaveDados("historico")),
+     lerCacheDados<any[]>(chaveDados("questoes")), lerCacheDados<any[]>(chaveDados("fontes"))]);
+     if(!vivo) return;
+     if(st) setApiStats(prev=>prev??st);
+     if(h) setHistory(prev=>prev??h);
+     if(q?.length) setApiQuestions(prev=>prev.length?prev:q);
+     if(f?.length) setSources(prev=>prev.length?prev:f);
+   })(); return ()=>{ vivo=false; }; },[authChecked,donoOffline,presetAtual]); // eslint-disable-line
  const recarregarOffline = useCallback(async()=>{
    const [p,f] = await Promise.all([lerPacote(donoOffline), listarFila(donoOffline)]);
    setPacote(p); setFilaOffline(f);
@@ -2501,10 +2512,15 @@ export default function Home() {
     </button>
    </div>}
    <section id="conteudo-tela" tabIndex={-1} className="min-w-0 space-y-2.5 outline-none sm:space-y-3.5">
-   {Object.keys(errosRede).length>0 && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
-     <span className="min-w-0 flex-1 basis-64"><b>Falha de conexão.</b> {Object.values(errosRede)[0]}{Object.keys(errosRede).length>1?` (+${Object.keys(errosRede).length-1} outra${Object.keys(errosRede).length>2?"s":""} carga${Object.keys(errosRede).length>2?"s":""} com problema)`:""}</span>
-     <button onClick={tentarDeNovoRede} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"><RefreshCw size={15}/> Tentar de novo</button>
-   </div>}
+   {Object.keys(errosRede).length>0 && (!online
+     ? <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-5 text-slate-600">
+         <CloudOff size={15} className="shrink-0 text-slate-500"/>
+         <span className="min-w-0 flex-1">Você está sem internet — usando o que está guardado neste aparelho. Só gerar questões e atualizar lei do Planalto precisam de conexão.</span>
+       </div>
+     : <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+         <span className="min-w-0 flex-1 basis-64"><b>Falha de conexão.</b> {Object.values(errosRede)[0]}</span>
+         <button onClick={tentarDeNovoRede} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"><RefreshCw size={15}/> Tentar de novo</button>
+       </div>)}
 
    {view==="painel" && <>
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
@@ -2819,14 +2835,14 @@ export default function Home() {
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
      {([[apiStats?fmtNum(apiStats.attempts):null,"Respostas registradas"],[apiStats&&apiStats.attempts?`${pct(apiStats.correct,apiStats.attempts)}%`:apiStats?"—":null,"Taxa de acerto"],[apiStats&&apiStats.attempts?`${apiStats.avg_seconds}s`:apiStats?"—":null,"Tempo médio por questão"]] as const).map(([v,r])=>
       <div key={r} className="kpi-card min-w-0 rounded-2xl bg-white p-4 shadow-sm">
-       <div className="kpi-valor">{v??<span className="inline-block h-5 w-10 animate-pulse rounded bg-slate-200" role="status" aria-label="carregando"/>}</div>
+       <div className="kpi-valor">{v??(online?<span className="inline-block h-5 w-10 animate-pulse rounded bg-slate-200" role="status" aria-label="carregando"/>:"—")}</div>
        <div className="kpi-rotulo">{r}</div>
       </div>)}
     </div>
     <div className="grid items-start gap-4 lg:grid-cols-3">
-     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Sem respostas ainda. Responda em Questões e o gráfico nasce aqui.":"Carregando…"}/>
-     <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#8B5CF6"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":"Carregando…"}/>
-     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Nenhum erro registrado. Quando errar, a disciplina aparece aqui.":"Carregando…"}/>
+     <Pie title="Acertos e erros" data={apiStats?[{label:"Acertos",value:apiStats.correct,color:OK_COLOR},{label:"Erros",value:apiStats.wrong,color:ERR_COLOR}]:[]} empty={apiStats?"Sem respostas ainda. Responda em Questões e o gráfico nasce aqui.":online?"Carregando suas estatísticas…":"Sem cópia guardada ainda. Abra o site uma vez com internet para baixar suas estatísticas."}/>
+     <Pie title="Progresso no acervo" data={apiStats?(()=>{ const total=apiStats.total_questions||apiQuestions.length; const feitas=Math.min(total,historyEfetivo?.answered_ids.length??0); return [{label:"Questões já respondidas",value:feitas,color:"#8B5CF6"},{label:"Ainda não respondidas",value:Math.max(0,total-feitas),color:"#c4b5fd"}]; })():[]} empty={apiStats?"Sem questões no acervo ainda.":online?"Carregando…":"Sem cópia guardada ainda. Abra uma vez com internet para baixar."}/>
+     <Pie title="Erros por disciplina" data={apiStats?toSlices(apiStats.by_subject.map(b=>({label:b.subject,value:b.wrong}))):[]} empty={apiStats?"Nenhum erro registrado. Quando errar, a disciplina aparece aqui.":online?"Carregando…":"Sem cópia guardada ainda. Abra uma vez com internet para baixar."}/>
     </div>
     {apiStats?.attempts!==0 && <DashboardIa dono={donoOffline} irFlashcards={()=>{setView("flashcards"); rolarParaTopo({top:0});}}/>}
     {apiStats?.attempts!==0 && <EstatisticasAssuntos key={authToken||"visitante"} api={API} authToken={authToken} onAssunto={redoQuestions}/>}
