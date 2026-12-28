@@ -11,7 +11,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 P = "https://www.planalto.gov.br/ccivil_03"
 
@@ -500,18 +500,51 @@ def html_to_text(html: str) -> str:
                "pre", "section", "article", "main", "address",
                "figcaption", "summary"]
     blocks = soup.find_all(_blocos)
-    lines = []
-    for b in blocks:
-        # evita duplicar: só pega blocos que não contêm outros blocos
-        if b.find(_blocos + ["table"]):
-            continue
-        # cada bloco é UM parágrafo lógico: as quebras de linha do HTML
-        # fonte (fragmentos de ~70 caracteres) viram espaço, só o <br>
-        # separa. Era a fragmentação que deslocava inciso/parágrafo.
-        for part in b.get_text(" ").split("\x02"):
-            txt = re.sub(r"\s+", " ", part.replace("\xa0", " ")).strip()
+    # S-394: texto solto fora de bloco (direto no body/ul, caput de
+    # div com <li> dentro) sumia quando a pagina tinha blocos.
+    # Percorre a arvore na ordem: bloco-folha emite e pula a
+    # subarvore; texto fora de bloco-folha acumula como linha
+    # propria. Navegacao/rodape/formulario nao sao texto da lei.
+    _folhas = {id(b) for b in blocks
+               if not b.find(_blocos + ["table"])}
+    _fora = {"nav", "header", "footer", "aside", "form", "button",
+             "select", "textarea", "input", "label"}
+    lines, _solto = [], []
+
+    def _fecha_solto():
+        if _solto:
+            txt = re.sub(r"\s+", " ",
+                         " ".join(_solto).replace("\xa0", " ")).strip()
+            _solto.clear()
             if txt:
                 lines.append(txt)
+
+    def _anda(node):
+        if isinstance(node, NavigableString):
+            for k, part in enumerate(str(node).split("\x02")):
+                if k:
+                    _fecha_solto()
+                if part.strip():
+                    _solto.append(part)
+            return
+        if node.name in _fora:
+            _fecha_solto()
+            return
+        if id(node) in _folhas:
+            _fecha_solto()
+            # cada bloco é UM parágrafo lógico: as quebras de linha
+            # do HTML fonte viram espaço, só o <br> separa
+            for part in node.get_text(" ").split("\x02"):
+                txt = re.sub(r"\s+", " ",
+                             part.replace("\xa0", " ")).strip()
+                if txt:
+                    lines.append(txt)
+            return
+        for filho in node.children:
+            _anda(filho)
+
+    _anda(soup.body or soup)
+    _fecha_solto()
     if not lines:
         lines = [re.sub(r"\s+", " ", l).strip() for l in soup.get_text("\n").split("\n") if l.strip()]
     # remove linhas consecutivas repetidas e junta fragmentos restantes
@@ -523,7 +556,12 @@ def html_to_text(html: str) -> str:
             continue  # cabeçalho do corpus ENFAM, não é texto da lei
         if not out or out[-1] != l:
             out.append(l)
-    texto = limpar_historico_texto(reflow_text("\n".join(out)))
+    # S-395: entidade dupla tipografica (&amp;sect; na fonte) chega
+    # como &sect; apos o parser; literal &amp;/&lt; fica como esta
+    from .normalize import decodifica_entidade_tipografica
+    texto = decodifica_entidade_tipografica(
+        limpar_historico_texto(reflow_text("\n".join(out)))
+    ).replace("\xa0", " ")
     # corpus ENFAM: cabeçalho/rodapé de jurisprudência colados no texto
     texto = texto.replace("Estatuto da Criança e do Adolescente topo IR ", "")
     corte = texto.find("Controle de Constitucionalidade Súmula Vinculante")

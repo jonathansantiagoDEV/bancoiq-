@@ -385,12 +385,21 @@ def _contagens(db: Session, owners: list[str]) -> dict:
     logada x todas as contas, arquivadas dentro/fora) que gerou a
     divergência 110 a classificar na tela x 13 incertas no relatório."""
     todas = db.query(Question).filter(Question.owner_id.in_(owners)).all()
+    # S-402: disciplina EFETIVA (prefixo do enunciado), igual a
+    # classificar_questao (S-329) e as outras telas — pelo subject
+    # cru, Previdenciario pelo prefixo contava no total e virava
+    # incerta eterna (nunca classificada, nunca excluida).
+    efetiva = {q.id: C.corrigir_disciplina(q.subject, q.topic,
+                                            q.statement)
+               for q in todas}
     qs = [q for q in todas
           if not q.needs_review and not q.arquivada
-          and not C.fora_do_edital_dpe(q.subject)]
+          and not C.fora_do_edital_dpe(efetiva[q.id][0])]
     a_class = [q for q in qs
-               if C.topico_canonico(q.subject, q.topic) == C.A_CLASSIFICAR
-               or C.disciplina_canonica(q.subject) == C.A_CLASSIFICAR]
+               if C.topico_canonico(efetiva[q.id][0], efetiva[q.id][1])
+               == C.A_CLASSIFICAR
+               or C.disciplina_canonica(efetiva[q.id][0])
+               == C.A_CLASSIFICAR]
     return {
         "escopo": ("base compartilhada" if owners == ["local-dev"]
                    else f"{len(owners)} dono(s)"),
@@ -401,11 +410,12 @@ def _contagens(db: Session, owners: list[str]) -> dict:
                                       if q.needs_review and not q.arquivada),
         "excluidas_fora_do_edital": sum(
             1 for q in todas if not q.needs_review and not q.arquivada
-            and C.fora_do_edital_dpe(q.subject)),
+            and C.fora_do_edital_dpe(efetiva[q.id][0])),
         "a_classificar": len(a_class),
-        "por_disciplina": dict(Counter(C.disciplina_canonica(q.subject) for q in qs)),
-        "a_classificar_por_disciplina": dict(
-            Counter(C.disciplina_canonica(q.subject) for q in a_class)),
+        "por_disciplina": dict(Counter(
+            C.disciplina_canonica(efetiva[q.id][0]) for q in qs)),
+        "a_classificar_por_disciplina": dict(Counter(
+            C.disciplina_canonica(efetiva[q.id][0]) for q in a_class)),
         "_a_classificar_ids": [q.id for q in a_class],
     }
 

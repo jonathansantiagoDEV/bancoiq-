@@ -898,6 +898,12 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
     if not novo and not ja_tem:
         hit = _CACHE.get(chave)
         resultado = hit[1] if hit and time.time() - hit[0] < _CACHE_TTL else _cache_db_get(chave)
+        # S-403: cache fora do formato (lista/questions nao-lista,
+        # legado/corrompido) vale miss e gera de novo — antes o
+        # .get() numa lista derrubava a rota com AttributeError.
+        if not isinstance(resultado, dict) \
+                or not isinstance(resultado.get("questions"), list):
+            resultado = None
         if resultado and resultado.get("questions"):
             # cache antigo não escapa da validação atual: questão com
             # artigo fora do trecho ou explicação incoerente descarta o

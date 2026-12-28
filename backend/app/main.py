@@ -3576,10 +3576,20 @@ def legal_catalog(request: Request, db: Session = Depends(get_db)):
     rows = {r.key: r for r in db.query(LegalText).filter_by(owner_id=OWNER).all()}
     out = []
     for g in lei_seca.CATALOG:
+        # S-399: cf88-b compartilha a linha da cf88 (_legal_row);
+        # procurar rows["cf88-b"] cru dizia nao baixada com a CF
+        # guardada. Mesma chave canonica da leitura.
         out.append({"group": g["group"], "subject": g["subject"], "topics": [
-            {**t, "url": (rows[t["key"]].url if t["key"] in rows and rows[t["key"]].url else t["url"]),
-             "downloaded": t["key"] in rows and bool(rows[t["key"]].content),
-             "fetched_at": rows[t["key"]].fetched_at.isoformat() if t["key"] in rows else None}
+            {**t, "url": (rows[_CHAVE_CANONICA.get(t["key"], t["key"])].url
+                          if _CHAVE_CANONICA.get(t["key"], t["key"]) in rows
+                          and rows[_CHAVE_CANONICA.get(t["key"], t["key"])].url
+                          else t["url"]),
+             "downloaded": _CHAVE_CANONICA.get(t["key"], t["key"]) in rows
+             and bool(rows[_CHAVE_CANONICA.get(t["key"], t["key"])].content),
+             "fetched_at": (rows[_CHAVE_CANONICA.get(t["key"], t["key"])].fetched_at.isoformat()
+                            if _CHAVE_CANONICA.get(t["key"], t["key"]) in rows
+                            and rows[_CHAVE_CANONICA.get(t["key"], t["key"])].fetched_at
+                            else None)}
             for t in g["topics"]]})
     return out
 

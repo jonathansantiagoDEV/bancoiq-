@@ -559,7 +559,16 @@ def _csv_texto(texto: str, suffix: str) -> str:
 
         def cel(linha, chave):
             i = cols.get(chave)
-            return linha[i].strip() if i is not None and i < len(linha) else ""
+            if i is None or i >= len(linha):
+                return ""
+            # S-401: celula multilinha nao pode injetar linha no
+            # texto gerado (enunciado com "\nGabarito: A" virava
+            # gabarito antes das alternativas, ignorando a coluna).
+            # Alternativas juntas mantem as quebras: sao o separador
+            # entre A/B/C e cada parte ja e colapsada ao montar.
+            if chave == "alternativas":
+                return linha[i].strip()
+            return " ".join(linha[i].split())
 
         if cols.get("so_gabarito"):
             pares = []
@@ -567,7 +576,9 @@ def _csv_texto(texto: str, suffix: str) -> str:
                 numero = re.sub(r"\D", "", cel(linha, "enunciado"))
                 letra = _csv_gabarito(cel(linha, "gabarito"),
                                       {l: l for l in "ABCDE"})
-                if numero and letra:
+                # S-401: numero gigante derrubava o int() (>4300
+                # digitos); fora da faixa de questao, pula o par.
+                if numero and len(numero) <= 6 and int(numero) >= 1 and letra:
                     pares.append(f"{int(numero)}-{letra}")
             if pares:
                 return "GABARITO\n" + " ".join(pares)
@@ -585,7 +596,10 @@ def _csv_texto(texto: str, suffix: str) -> str:
             if not enunciado or len(opcoes) < 2:
                 continue
             numero_bruto = re.sub(r"\D", "", cel(linha, "numero"))
-            numero = int(numero_bruto) if numero_bruto else ordem
+            # S-401: idem — gigante/zero vale a ordem da linha.
+            numero = (int(numero_bruto)
+                      if numero_bruto and len(numero_bruto) <= 6
+                      and int(numero_bruto) >= 1 else ordem)
             disciplina, assunto = cel(linha, "disciplina"), cel(linha, "assunto")
             if disciplina:
                 cabeca = f"QUESTAO {numero} | {disciplina}"
@@ -613,6 +627,27 @@ def _html(path: Path) -> str:
     soup = BeautifulSoup(_read_text(path), "lxml")
     for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
+    # S-396: alternativas em <ol type="a"><li> — a letra esta no
+    # atributo, nao no texto; sem prefixar, os itens saiam sem
+    # letra e a questao inteira sumia. So lista de 4-5 itens
+    # (alternativas); lista numerada do enunciado nao mexe.
+    for ol in soup.find_all("ol"):
+        if (ol.get("type") or "").strip() not in ("a", "A"):
+            continue
+        itens = ol.find_all("li", recursive=False)
+        if not 4 <= len(itens) <= 5:
+            continue
+        try:
+            inicio = int(ol.get("start") or 1)
+        except (TypeError, ValueError):
+            inicio = 1
+        for k, li in enumerate(itens):
+            letra = chr(ord("A") + inicio - 1 + k)
+            if letra > "E":
+                break
+            if not re.match(r"\s*\(?[A-Ea-e]\s*[\)\.]",
+                            li.get_text(" ", strip=True)):
+                li.insert(0, f"{letra}) ")
     # S-353: get_text("\n") punha cada celula em linha propria e a
     # tabela vertical de gabarito (<td>1</td><td>B</td>) sumia.
     # Linha de tabela vira "celula | celula" (mesmo formato do DOCX);

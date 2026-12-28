@@ -727,16 +727,37 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
 def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
                 texto: str, agora=None, autorizar_nova=None) -> dict:
     agora = _agora(agora)
+    # S-400: gravar na mesma forma canonica que detalhe_topico busca;
+    # rotulo cru (apelido/caixa/espaco) criava nota orfa que nunca
+    # aparecia no detalhe, uma por grafia.
+    disciplina_c = curadoria.disciplina_canonica(disciplina)
+    topico_c = curadoria.topico_canonico(disciplina_c, topico)
     nota = (db.query(NotaTopico)
-            .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
+            .filter_by(owner_id=dono, disciplina=disciplina_c,
+                       topico=topico_c)
             .first())
+    if nota is None:
+        # Nota legada gravada no apelido e a mesma nota: reaproveita
+        # a linha (sem apagar nem duplicar) e ela passa a canonica.
+        for legada in (db.query(NotaTopico)
+                       .filter_by(owner_id=dono).all()):
+            if (curadoria.disciplina_canonica(legada.disciplina)
+                    == disciplina_c
+                    and curadoria.topico_canonico(
+                        disciplina_c, legada.topico) == topico_c):
+                nota = legada
+                break
     if nota is None:
         # S-028: cota so quando a linha vai nascer; atualizar nota
         # existente nao chama isto, nao queima cota.
         if autorizar_nova is not None:
             autorizar_nova()
-        nota = NotaTopico(owner_id=dono, disciplina=disciplina, topico=topico)
+        nota = NotaTopico(owner_id=dono, disciplina=disciplina_c,
+                          topico=topico_c)
         db.add(nota)
+    else:
+        nota.disciplina = disciplina_c
+        nota.topico = topico_c
     nota.texto = (texto or "")[:20000]
     nota.atualizado_em = agora
     db.commit()

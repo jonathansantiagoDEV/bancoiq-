@@ -6,8 +6,65 @@ antes de procurar questões. Não muda o conteúdo, só a forma:
   * alternativas na mesma linha ("a) x b) y c) z") -> uma por linha;
   * "Questão nº 5", "Q.5", "QUESTÃO-05" -> "QUESTÃO 5".
 """
+import html as _html
 import re
 import unicodedata
+
+# S-395: entidade HTML na importacao de texto (&sect;, &nbsp;,
+# &amp;) vazava crua e grudava palavras. Decodifica UMA camada
+# (so com ponto-e-virgula: "&" solto de "AT&T" nao e entidade);
+# a segunda camada so resolve tipografica inequivoca
+# (&amp;sect; -> §), nunca &amp;amp;->&amp; / &amp;lt;-><lt;
+# virando & / < — isso seria decodificar demais o texto literal.
+_ENTIDADE = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
+_TIPOGRAFICAS = {
+    "nbsp", "sect", "ordm", "ordf", "deg", "middot", "bull",
+    "ndash", "mdash", "hellip", "ldquo", "rdquo", "lsquo", "rsquo",
+    "laquo", "raquo", "copy", "reg", "trade", "dagger", "Dagger",
+    "permil", "prime", "Prime", "euro", "pound", "yen", "cent",
+    "curren", "brvbar", "uml", "acute", "cedil", "macr", "shy",
+    "sup1", "sup2", "sup3", "frac12", "frac14", "frac34", "iexcl",
+    "iquest", "szlig", "times", "divide", "plusmn", "micro",
+    "para", "not", "ne", "le", "ge", "infin", "minus", "rarr",
+    "larr", "harr", "check", "cross",
+}
+
+
+def decodifica_entidade_tipografica(text: str) -> str:
+    """Segunda camada: so entidade tipografica inequivoca.
+    Usada tambem no html_to_text, onde o parser ja decodificou a
+    primeira camada e &amp;sect; chega como &sect;."""
+    if "&" not in text:
+        return text
+
+    def _segunda(m):
+        corpo = m.group(0)[1:-1]
+        if corpo.startswith("#"):
+            try:
+                n = int(corpo[2:], 16) if corpo[1] in "xX" \
+                    else int(corpo[1:])
+            except ValueError:
+                return m.group(0)
+            # numerica dupla so na faixa tipografica/latina
+            return chr(n) if 160 <= n <= 255 or n in (
+                8211, 8212, 8216, 8217, 8220, 8221, 8230, 8364) \
+                else m.group(0)
+        if corpo in _TIPOGRAFICAS or (
+                len(corpo) > 3 and corpo[-3:] in (
+                    "uml", "acute", "grave", "circ", "tilde", "cedil",
+                    "ring", "elig", "slash")):
+            return _html.unescape(m.group(0))
+        return m.group(0)
+
+    return _ENTIDADE.sub(_segunda, text)
+
+
+def _decodifica_entidades(text: str) -> str:
+    if "&" not in text:
+        return text
+    text = _ENTIDADE.sub(lambda m: _html.unescape(m.group(0)), text)
+    return decodifica_entidade_tipografica(text)
+
 
 _CHAR_MAP = {
     "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2212": "-",
@@ -88,7 +145,7 @@ def _par_corroborado(par: list[str], anterior: str, proxima: str) -> bool:
 def normalize_text(text: str) -> str:
     if not text:
         return ""
-    text = unicodedata.normalize("NFKC", text)
+    text = _decodifica_entidades(unicodedata.normalize("NFKC", text))
     for k, v in _CHAR_MAP.items():
         text = text.replace(k, v)
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0c", "\n")

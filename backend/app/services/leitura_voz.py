@@ -87,6 +87,18 @@ def _hash(chave: str) -> str:
     ).hexdigest()
 
 
+# S-404: so media_type de audio conhecido e servido/gravado.
+# Prefixo "audio/" nao basta: linha legada com
+# "audio/mpeg\r\nX-Evil: 1" ia crua para o Content-Type.
+_MEDIA_AUDIO = {"audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav",
+                "audio/mp4", "audio/aac", "audio/webm"}
+
+
+def _media_audio(media) -> str:
+    m = media.strip().lower() if isinstance(media, str) else ""
+    return m if m in _MEDIA_AUDIO else "audio/mpeg"
+
+
 def _cache_buscar(chave: str) -> tuple[bytes, str] | None:
     from ..database import SessionLocal
     from ..models import LeituraAudioCache
@@ -96,11 +108,10 @@ def _cache_buscar(chave: str) -> tuple[bytes, str] | None:
         if linha is None or not linha.dados or len(linha.dados) < 1000:
             return None
         audio = bytes(linha.dados)
-        # S-392: media_type gravado nao e servido cru (linha com
-        # "text/html" servia os bytes como HTML); so audio/* vale.
-        media = (linha.media_type
-                 if (linha.media_type or "").startswith("audio/")
-                 else "audio/mpeg")
+        # S-392/S-404: media_type gravado nao e servido cru (linha
+        # com "text/html" servia os bytes como HTML e prefixo
+        # "audio/" com CRLF injetava cabecalho); so whitelist vale.
+        media = _media_audio(linha.media_type)
         linha.tamanho = len(audio)
         linha.ultimo_uso = datetime.utcnow()
         db.commit()
@@ -118,7 +129,8 @@ def _cache_guardar(chave: str, audio: bytes, media: str) -> None:
         if linha is None:
             linha = LeituraAudioCache(hash=h)
             db.add(linha)
-        linha.media_type, linha.tamanho, linha.dados = media, len(audio), audio
+        linha.media_type = _media_audio(media)  # S-404: grava saneado
+        linha.tamanho, linha.dados = len(audio), audio
         linha.ultimo_uso = datetime.utcnow()
         db.commit()
         # S-392: conta os bytes reais, nao a coluna tamanho (linha

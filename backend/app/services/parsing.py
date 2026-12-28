@@ -365,17 +365,27 @@ _PAIR_SINGLE = re.compile(
     + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?\s*$", re.IGNORECASE)
 
 
+_PROSA_GABARITO = re.compile(
+    r"^(?:confira|veja|segue|gabarito|respostas?|quadro|chave)\b"
+    r"|\bgabarito\b|\brespostas?\s+oficiais\b", re.IGNORECASE)
+
+
 def _trailing_loose_table(lines, begin, valid):
-    """(indice do corte, {numero: letra}) ou (None, {})."""
+    """(indice do corte, {numero: letra}) ou (None, {}).
+    S-393: prosa antes/depois/entre as linhas da tabela
+    ("Confira as respostas...", "Fonte: ...") nao derruba a
+    tabela nem vaza na E — mas com prosa em volta so vale tabela
+    forte (cobre >=70% das questoes): associacao curta com texto
+    explicativo nao vira gabarito inventado."""
     for i in range(begin, len(lines)):
-        if not lines[i] or lines[i] == PART:
+        if not lines[i] or lines[i] == PART or OPT_START.match(lines[i]):
             continue
         if len(_pares_gabarito_densos([lines[i]])) < 2 \
                 and not _PAIR_SINGLE.match(lines[i]) \
                 and not (i + 1 < len(lines)
                          and _column_pairs(lines[i:i + 2])):
             continue
-        table, numeros, vertical, j = {}, set(), 0, i
+        table, numeros, vertical, prosa, j = {}, set(), 0, 0, i
         while j < len(lines):
             linha = lines[j]
             if not linha or linha == PART:
@@ -404,14 +414,40 @@ def _trailing_loose_table(lines, begin, valid):
                     table.setdefault(int(m.group(1)), valor)
                 j += 1
                 continue
-            break
+            if OPT_START.match(linha) or Q_KW.match(linha) \
+                    or EXPL_START.match(linha):
+                break  # questao/alternativa depois: nao e o fim
+            prosa += 1  # S-393: nota/fonte/observacao em volta
+            j += 1
         if any(l and l != PART for l in lines[j:]):
-            continue  # prosa depois: nao e tabela no fim
+            continue
         if vertical and vertical == len(numeros) and vertical < 3:
             continue  # par vertical solto nao prova tabela
         inter = numeros & valid
-        if len(inter) >= 2 and len(inter) * 2 >= len(numeros):
-            return i, {n: v for n, v in table.items() if n in valid}
+        if len(inter) < 2 or len(inter) * 2 < len(numeros):
+            continue
+        forte = len(inter) >= 3 and len(inter) * 10 >= 7 * len(valid)
+        if prosa and not forte:
+            continue
+        corte = i
+        if forte:
+            # prosa introdutoria logo antes da tabela (separada da
+            # alternativa E por linha em branco, ou anunciando o
+            # gabarito) sai junto no corte, nao gruda na E
+            k = i - 1
+            while k >= begin and not lines[k]:
+                k -= 1
+            seg = []
+            while k >= begin and lines[k] and lines[k] != PART \
+                    and not OPT_START.match(lines[k]) \
+                    and not Q_KW.match(lines[k]) \
+                    and not ANSWER_INLINE.match(lines[k]):
+                seg.append(k)
+                k -= 1
+            if seg and (k < begin or not lines[k] or lines[k] == PART
+                        or _PROSA_GABARITO.search(lines[min(seg)])):
+                corte = min(seg)
+        return corte, {n: v for n, v in table.items() if n in valid}
     return None, {}
 
 

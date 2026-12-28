@@ -385,8 +385,13 @@ def _limite_int(valor, padrao: int, minimo: int, maximo: int,
         return padrao
     if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
         raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
-    if isinstance(valor, float) and not valor.is_integer():
-        raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
+    if isinstance(valor, float):
+        # S-397: float integral (10.0, comum em cliente JSON que nao
+        # distingue int/float) caia no int(str(valor)): "10.0"/"1e+30"
+        # nao convertem e a ferramenta recusava o limite valido.
+        if not valor.is_integer():
+            raise ValueError(f"O {nome} precisa ser um número inteiro entre {minimo} e {maximo}.")
+        return max(minimo, min(int(valor), maximo))
     try:
         numero = int(str(valor).strip())
     except (TypeError, ValueError):
