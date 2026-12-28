@@ -6,6 +6,7 @@ import {
   Plus, RotateCcw, Scale, Search, SearchX, Target, Trash2, X,
 } from "lucide-react";
 import { rolarParaTopo } from "../lib/rolagem";
+import { MATERIAS_DPE, disciplinaEditalDpe } from "../lib/concurso";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
 // Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
@@ -472,6 +473,16 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   disciplinaInicial?: { nome: string; nonce: number } | null;
 }) {
   const chamar = useApi(api, authToken);
+  // S-358 (pedido direto John): no preset DPE-PB, Disciplinas apresenta
+  // os 9 blocos do edital na ordem do edital (nome igual ao cronograma);
+  // subtemas vulneraveis agregam no bloco unico so na exibicao/filtro,
+  // sem apagar classificacao nem questoes. Outro concurso nao herda.
+  const ehDpe = preset === "dpe-pb";
+  const disciplinaBloco = (nome: string) => ehDpe ? disciplinaEditalDpe(nome) : nome;
+  const ordemBloco = (nome: string) => {
+    const i = ehDpe ? MATERIAS_DPE.indexOf(nome) : -1;
+    return i >= 0 ? i : MATERIAS_DPE.length + 1;
+  };
   const [lista, setLista] = useState<TopicoScore[]>([]);
   const [disciplinas, setDisciplinas] = useState<any[]>([]);
   const [filtroDisciplina, setFiltroDisciplina] = useState("todas");
@@ -547,7 +558,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   }, [chamar, custom, lista]);
 
   useEffect(() => {
-    if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaInicial.nome); }
+    if (disciplinaInicial) { setDetalhe(null); setFiltroDisciplina(disciplinaBloco(disciplinaInicial.nome)); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disciplinaInicial?.nonce]);
   useEffect(() => { // deep link direto para o cockpit de um topico
@@ -599,7 +610,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       status: "sem_dados", componentes: [], motivo: "" } as TopicoScore))],
     [lista, custom]);
   const visiveis = useMemo(() => listaEfetiva.filter((t) =>
-    (filtroDisciplina === "todas" || t.disciplina === filtroDisciplina || (blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && blocoEdital(t.disciplina) === "Grupos vulneráveis")) &&
+    (filtroDisciplina === "todas" || disciplinaBloco(t.disciplina) === filtroDisciplina || (!ehDpe && blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && blocoEdital(t.disciplina) === "Grupos vulneráveis")) &&
     (filtroStatus === "todos" || t.status === filtroStatus) &&
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
       .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);
@@ -615,7 +626,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   const personalizadosVisiveis = classificados.length - classificadosBackend.length;
   const questoesSemClasse = semClasse.reduce((n, t) => n + t.questoes, 0);
   const buscando = busca.trim().length > 0;
-  const cardTopico = (t: TopicoScore, tituloDisciplina = false) => {
+  const cardTopico = (t: TopicoScore, tituloDisciplina = false, subtema = "") => {
     const st = STATUS[t.status] || STATUS.sem_dados;
     const titulo = tituloDisciplina ? t.disciplina : t.topico;
     return (
@@ -630,6 +641,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
           </span>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-700">
             <span className={`rounded-full px-2 py-0.5 font-bold ${st.classe}`}>{st.rotulo}</span>
+            {subtema && <span className="rounded-full bg-violet-50 px-2 py-0.5 font-bold text-violet-800">{subtema}</span>}
             <span>{t.questoes} {plural(t.questoes,"questão","questões")}</span>{ehCustom(t) && <span className="rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-800">personalizado</span>}
             {t.tentativas > 0
               ? <span>{t.acertos}/{t.tentativas} {plural(t.tentativas,"acerto","acertos")}{t.taxa_acerto !== null ? ` · ${t.taxa_acerto}%` : ""}</span>
@@ -658,12 +670,21 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   // não repetido em caixa alta dentro de cada card.
   const gruposTopicos = (() => {
     const mapa = new Map<string, TopicoScore[]>();
-    classificados.slice(0, limite).forEach((t) => {
-      const arr = mapa.get(t.disciplina) || [];
-      arr.push(t); mapa.set(t.disciplina, arr);
+    // Ordem do edital tambem na carga: sem isso o corte de 60 topicos
+    // escondia blocos inteiros (CJI sumia da tela, queixa do John).
+    const ordenados = ehDpe
+      ? [...classificados].sort((a, b) =>
+          ordemBloco(disciplinaBloco(a.disciplina)) - ordemBloco(disciplinaBloco(b.disciplina)))
+      : classificados;
+    ordenados.slice(0, limite).forEach((t) => {
+      const bloco = disciplinaBloco(t.disciplina);
+      const arr = mapa.get(bloco) || [];
+      arr.push(t); mapa.set(bloco, arr);
     });
-    return [...mapa.entries()].map(([disciplina, topicos]) => {
-      const todos = classificadosBackend.filter((t) => t.disciplina === disciplina);
+    return [...mapa.entries()]
+      .sort(([a], [b]) => ordemBloco(a) - ordemBloco(b))
+      .map(([disciplina, topicos]) => {
+      const todos = classificadosBackend.filter((t) => disciplinaBloco(t.disciplina) === disciplina);
       return {
         disciplina, topicos,
         // "questoes" é só dos tópicos exibidos nesta carga; o total da
@@ -673,7 +694,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
         total: todos.length,
         totalQuestoes: todos.reduce((n, t) => n + t.questoes, 0),
         questoesSemAssunto: semClasse
-          .filter((t) => t.disciplina === disciplina)
+          .filter((t) => disciplinaBloco(t.disciplina) === disciplina)
           .reduce((n, t) => n + t.questoes, 0),
       };
     });
@@ -925,18 +946,32 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
     );
   }
 
-  const disciplinasEfetivas = [...disciplinas,
-    ...[...new Set(custom.map(c => c.disciplina))]
-      .filter(d => !disciplinas.some((x: any) => x.disciplina === d))
+  const disciplinasBase = ehDpe
+    ? [...MATERIAS_DPE.map((nome) => {
+        const partes = disciplinas.filter((x: any) => disciplinaBloco(x.disciplina) === nome);
+        const notas = partes.map((x: any) => x.score_medio)
+          .filter((v: any) => v !== null && v !== undefined);
+        return { disciplina: nome,
+          topicos: partes.reduce((n: number, x: any) => n + (x.topicos || 0), 0),
+          questoes: partes.reduce((n: number, x: any) => n + (x.questoes || 0), 0),
+          score_medio: notas.length
+            ? Math.round(notas.reduce((a: number, b: number) => a + b, 0) / notas.length) : null,
+          revisao_vencidas: partes.reduce((n: number, x: any) => n + (x.revisao_vencidas || 0), 0) };
+      }),
+      ...disciplinas.filter((x: any) => !MATERIAS_DPE.includes(disciplinaBloco(x.disciplina)))]
+    : disciplinas;
+  const disciplinasEfetivas = [...disciplinasBase,
+    ...[...new Set(custom.map(c => disciplinaBloco(c.disciplina)))]
+      .filter(d => !disciplinasBase.some((x: any) => x.disciplina === d))
       .map(d => ({ disciplina: d, topicos: 0, score_medio: null }))]
     .map((d: any) => {
       // Seletor conta só o backend (denominador do edital); tópico
       // personalizado local vai rotulado à parte, fora da contagem.
-      const daDisc = lista.filter(t => t.disciplina === d.disciplina);
+      const daDisc = lista.filter(t => disciplinaBloco(t.disciplina) === d.disciplina);
       const semAssunto = daDisc.filter(ehSemClasse);
       const totalQuestoes = daDisc.length ? daDisc.reduce((n, t) => n + t.questoes, 0) : (d.questoes ?? 0);
       const semAssuntoQ = semAssunto.reduce((n, t) => n + t.questoes, 0);
-      const personalizados = custom.filter(c => c.disciplina === d.disciplina
+      const personalizados = custom.filter(c => disciplinaBloco(c.disciplina) === d.disciplina
         && !lista.some(t => t.disciplina === c.disciplina && t.topico === c.topico)).length;
       return { ...d,
         topicos: d.topicos ?? daDisc.filter(t => !ehSemClasse(t)).length,
@@ -951,7 +986,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
     const n = salvarCustom([...custom, { disciplina: d, topico: t }]);
     setCustomMsg(n > custom.length ? `“${t}” entrou em ${d}.` : "Esse tópico já existe.");
     setNovaDisciplina(""); setNovoTopico(""); setFormAberto("");
-    setFiltroDisciplina(d);
+    setFiltroDisciplina(disciplinaBloco(d));
   };
   const criarLote = () => {
     const itens = loteTexto.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
@@ -973,7 +1008,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               <Layers size={18} strokeWidth={1.75} className="text-violet-600" />
               <h2 className="titulo-conteudo text-[24px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[28px]">Disciplinas</h2>
             </div>
-            <p className="mt-1 text-sm text-slate-600">Matérias do seu edital. Fracos primeiro.</p>
+            <p className="mt-1 text-sm text-slate-600">{ehDpe ? "Os 9 blocos do edital DPE-PB, na ordem do edital." : "Matérias do seu edital. Fracos primeiro."}</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button onClick={() => setFormAberto(formAberto === "lote" ? "" : "lote")}
@@ -1035,8 +1070,6 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
               onChange={(e) => setFiltroDisciplina(e.target.value)}
               className="filtro-disciplina mt-1 block min-h-[44px] w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-base sm:text-sm">
               <option value="todas">Todas as disciplinas</option>
-              {filtroDisciplina !== "todas" && blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && (
-                <option value={filtroDisciplina}>Grupos vulneráveis (bloco do edital)</option>)}
               {disciplinasEfetivas.map((d: any) => (
                 <option key={d.disciplina} value={d.disciplina}>
                   {rotuloDisciplina(d.disciplina)} ({d.topicos > 0
@@ -1116,7 +1149,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                         <span className="hidden h-px min-w-8 flex-1 bg-slate-200 sm:block" aria-hidden="true" />
                       </div>
                       <div className="grade-topicos grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                        {g.topicos.map((t) => cardTopico(t))}
+                        {g.topicos.map((t) => cardTopico(t, false, ehDpe && t.disciplina !== g.disciplina ? t.disciplina : ""))}
                       </div>
                     </section>))}
                 </div>
