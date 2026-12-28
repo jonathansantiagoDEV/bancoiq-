@@ -24,7 +24,7 @@ import Landing from "./components/Landing";
 import { ImportarEdital, TelaEditalVerticalizado } from "./components/EditalVerticalizado";
 import PainelLgpd, { LinksLegais } from "./components/Lgpd";
 import TourGuiado from "./components/TourGuiado";
-import { CRONOGRAMA, diaVigente, pendenciaCronograma, concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, voltaAposNaoEstudou, marcarDiaCronograma, diasAnterioresPendentes, salvarConcluidosCronograma, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
+import { CRONOGRAMA, diaVigente, pendenciaCronograma, concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, voltaAposNaoEstudou, marcarDiaCronograma, diasAnterioresPendentes, salvarConcluidosCronograma, temCronogramaProprio, sessaoDeDiaEncerrado, isoLocal, dataCompleta, numeroDiaCronograma } from "./lib/cronograma";
 import { rolarParaTopo } from "./lib/rolagem";
 import { sincronizarEstadoConta, lerPrefDono, gravarPrefDono } from "./lib/estadoConta";
 import { CONCURSO_DPE, concursoValido, materiasEditalDpe, materiasDoConcurso, gradeSemanaConta, diasAteProva, rotuloConcurso, materiaDoDiaGenerica, type Concurso } from "./lib/concurso";
@@ -222,10 +222,13 @@ type ProximoBloco = { disciplina:string; dia:string; indice:number; cronograma?:
 function lerProximoBloco(dono:string, concurso?:Concurso|null):ProximoBloco{
   const hoje = isoLocal();
   const indice = (new Date().getDay()+6)%7;
-  // Cronograma dia a dia de 76 dias é SÓ da conta que já tinha o
-  // preset DPE-PB salvo (principal do John). Conta nova/outro
-  // concurso usa a grade das matérias que ela mesma cadastrou.
-  if(concurso?.preset==="dpe-pb"){
+  // Cronograma dia a dia de 76 dias é pessoal (Jon 28/12: conta
+  // criada 19/12, estatísticas zeradas, via pendência de 14/12 de
+  // outra conta). Preset dpe-pb sozinho NÃO libera: só dono com
+  // registro próprio (feitos/parciais dele; a principal recupera
+  // pelo sync do servidor). Sem registro: grade das matérias do
+  // edital, sem pendência nem blocos pessoais emprestados.
+  if(concurso?.preset==="dpe-pb" && temCronogramaProprio(dono)){
     const concluidos = concluidosCronograma(dono);
     const naoEstudou = naoEstudouCronograma(dono);
     const registros = registrosNaoEstudouCronograma(dono);

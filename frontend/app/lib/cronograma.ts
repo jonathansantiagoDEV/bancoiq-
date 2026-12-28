@@ -996,8 +996,6 @@ export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
     registradoEm:typeof x.registradoEm==="number"?x.registradoEm:0,
     voltaApos:typeof x.voltaApos==="string"?x.voltaApos:null}); });}catch{}};
  ler(`bancoiq_cronograma_parciais_${dono}`);
- if(dono.startsWith("user:")&&_alunoAtual())
-  ler(`bancoiq_cronograma_parciais_aluno:${_alunoAtual()}`);
  return [...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
 }
 /** Dias respondidos "Não estudei": avançam o bloco sem contar como
@@ -1007,13 +1005,22 @@ export function naoEstudouCronograma(dono:string):string[]{
 }
 const _lerChave=(k:string):string[]=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v.filter((x:any)=>typeof x==="string"):[];}catch{return[];}};
 export function concluidosCronograma(dono:string):string[]{
- const datas=new Set(_lerChave(`bancoiq_cronograma_feitos_${dono}`));
- // Migração visitante -> conta: ao logar, o dono muda de aluno:<id> para
- // user:<id> e o progresso ficava na chave antiga (voltava ao dia 14).
- // Logado, une o que foi concluído como visitante neste aparelho.
- if(dono.startsWith("user:")&&_alunoAtual())
-  _lerChave(`bancoiq_cronograma_feitos_aluno:${_alunoAtual()}`).forEach(d=>datas.add(d));
- return [...datas].sort();
+ // SO a chave do proprio dono (ciclo 36, Jon 28/12): unir o visitante
+ // aluno:<id> deste aparelho a qualquer user:<id> que logasse fazia o
+ // cronograma de uma conta aparecer/subir na outra no mesmo aparelho.
+ // Visitante le a propria chave; conta recupera o dela pelo servidor.
+ return _lerChave(`bancoiq_cronograma_feitos_${dono}`).sort();
+}
+/** Este dono tem cronograma pessoal de verdade? (registro proprio:
+    feitos ou parciais/nao-estudou na chave dele). Sem registro, o
+    cronograma de 76 dias e de outra conta: nao exibir pendencia nem
+    blocos pessoais so porque o preset e dpe-pb. */
+export function temCronogramaProprio(dono:string):boolean{
+ try{
+  if(_lerChave(`bancoiq_cronograma_feitos_${dono}`).length) return true;
+  const p=JSON.parse(localStorage.getItem(`bancoiq_cronograma_parciais_${dono}`)||"[]");
+  return Array.isArray(p)&&p.length>0;
+ }catch{ return false; }
 }
 export function salvarConcluidosCronograma(dono:string,datas:string[]):string[]{
  const todas=[...new Set([...concluidosCronograma(dono),...datas])].sort();

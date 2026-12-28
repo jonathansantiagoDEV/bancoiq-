@@ -122,9 +122,11 @@ const fmtData = (iso: string | null) => {
 const isoHoje = () => { const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const idContaLocal = () => { try {
+  // Dono exato (ciclo 36): logado e user:<id>; sem id nao cai no
+  // aluno/e-mail, que misturava cache/bloco de outra conta.
   const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
-  return String(u?.id || u?.email || alunoLocal() || "visitante");
-} catch { return alunoLocal() || "visitante"; } };
+  return localStorage.getItem("bancoiq_token") && u?.id ? String(u.id) : "";
+} catch { return ""; } };
 const COR_ROTULO: Record<string,string> = { yellow:"amarelo", amarelo:"amarelo",
   purple:"roxo", violet:"roxo", roxo:"roxo", red:"vermelho", vermelho:"vermelho",
   green:"verde", verde:"verde", blue:"azul", azul:"azul", pink:"rosa", rosa:"rosa",
@@ -216,15 +218,16 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   const carregar = useCallback(() => {
     // conteúdo progressivo: mostra a última fila guardada na hora e
     // atualiza em segundo plano (1ª abertura não fica no esqueleto)
-    const chaveCache = `bancoiq_hoje_cache_${authToken ? "conta" : "visitante"}_${(()=>{ try{ const u=JSON.parse(localStorage.getItem("bancoiq_usuario")||"null"); return u?.id || localStorage.getItem("bancoiq_aluno") || ""; }catch{ return ""; } })()}`;
+    const chaveCache = `bancoiq_hoje_cache_${authToken ? "conta" : "visitante"}_${authToken ? idContaLocal() : alunoLocal()}`;
     try {
-      const cache = JSON.parse(localStorage.getItem(chaveCache) || "null");
+      const cache = chaveCache.endsWith("_") ? null
+        : JSON.parse(localStorage.getItem(chaveCache) || "null");
       if (cache && cache.dados) { setDados(cache.dados); setDisciplinas(cache.dados.disciplinas || []); }
     } catch {}
     // P1.7: "hoje" no fuso do aparelho (Fortaleza), não no UTC do servidor
     chamar(`/hoje?tz_offset_minutos=${-new Date().getTimezoneOffset()}${presetDpe ? "&preset=dpe-pb" : disciplinaGenerica ? `&disciplina=${encodeURIComponent(disciplinaGenerica)}` : ""}`).then((j) => {
       setDados(j); setDisciplinas(j.disciplinas || []); setErro("");
-      try { localStorage.setItem(chaveCache,
+      try { if(!chaveCache.endsWith("_")) localStorage.setItem(chaveCache,
         JSON.stringify({ dados: j, em: Date.now() })); } catch {}
     }).catch((e) => setErro(
       e instanceof TypeError ? "Servidor acordando… mostrando a última fila guardada."
@@ -235,7 +238,8 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   useEffect(() => {
     const ler = () => {
       try {
-        for (const dono of [`user:${idContaLocal()}`, `aluno:${alunoLocal()}`]) {
+        const dono = idContaLocal() ? `user:${idContaLocal()}` : `aluno:${alunoLocal()}`;
+        {
           const v = JSON.parse(localStorage.getItem(`bancoiq_proximo_bloco_${dono}`) || "null");
           // Fonte única é o cronograma (page.tsx): aceita o bloco vigente
           // dele; bloco de dia já passado sem cronograma não manda.
@@ -506,7 +510,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
   const [novoTopico, setNovoTopico] = useState("");
   const [loteTexto, setLoteTexto] = useState("");
   const [customMsg, setCustomMsg] = useState("");
-  const chaveCustom = `bancoiq_topicos_custom_${idContaLocal()}`;
+  const chaveCustom = `bancoiq_topicos_custom_${idContaLocal() || alunoLocal()}`;
   useEffect(() => {
     try { const v = localStorage.getItem(chaveCustom); if (v) setCustom(JSON.parse(v)); } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
