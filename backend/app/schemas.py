@@ -85,6 +85,18 @@ class QuestionOut(BaseModel):
     nivel: str = ""  # medio | superior | ""
     fonte: str = ""  # oficial_fcc | inedita | material_john | ""
 
+    # S-498: linha legada com NULL em campo texto derrubava a
+    # listagem inteira (default so vale campo ausente, nao None
+    # explicito). NULL degrada p/ vazio na leitura, sem esconder
+    # a questao nem apagar dado.
+    @field_validator("subject", "topic", "statement", "option_a",
+                     "option_b", "option_c", "option_d", "option_e",
+                     "explanation", "legal_basis", "exam_board",
+                     "orgao", "cargo", "nivel", "fonte", mode="before")
+    @classmethod
+    def _null_legado_vira_vazio(cls, valor):
+        return "" if valor is None else valor
+
 class AttemptIn(BaseModel):
     # S-134: faixa do id (positivo, dentro do bigint do Postgres);
     # sem ela inteiro gigante ia direto a query e estourava a

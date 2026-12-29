@@ -59,14 +59,18 @@ ANSWER_INLINE = re.compile(
     # "O gabarito e...") e a mesma cabeca; sem ele vazava na E.
     # S-481: abreviatura da cabeca ("Gab.: C", "Resp.: D") idem;
     # vazava grudada na alternativa E e a letra era perdida.
-    r"(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
+    # S-494: linha inteira entre parenteses/colchetes
+    # ("(Gabarito: C)") idem; o fechamento ja era consumido.
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
     r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa)"
     r"|gab\.?|resp\.?)"
     # S-458: "|" tambem e separador da cabeca ("Gabarito | B"),
     # como ja valia na tabela "1 | B"; vazava grudado na E.
     # S-470: "/" idem ("Gabarito / B", como a tabela "1/B" do
     # S-381); duplo "Gabarito / B/C" segue sem gabarito (S-417).
-    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
+    # S-495: aspas antes da letra apos a palavra ("alternativa
+    # \"C\"", "letra 'c'") idem; so o "(" era aceito ali.
+    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)[\"'\(\[]?"
     + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
@@ -76,6 +80,11 @@ ANSWER_INLINE = re.compile(
     r"|\s+(?:[ée]\s+)?(?:a\s+)?\(?((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|VERDADEIRO|FALSO|[A-E]))\)?"
     r"|\s+(?:[ée]\s+(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO)"
     r"|(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|VERDADEIRO|FALSO))(?=\s*(?:[.:)]|$)))"
+    # S-492: cabeca curta "Letra: C"/"Alternativa: C" e "Letra C"
+    # sozinha (material comentado) idem; sem separador, letra
+    # seguida de prosa ("Letra C do artigo...") nao e gabarito.
+    r"|(?:letra|alternativa)\s*[:\-–—]\s*[\"'\(\[]?" + ANS_ESTRITO
+    + r"[\"'\)\]]?|letra\s+((?-i:[A-E]))(?=\s*(?:[.):\-–—]|$)))"
     r"(?![A-Za-zÀ-ú])",
     re.IGNORECASE,
 )

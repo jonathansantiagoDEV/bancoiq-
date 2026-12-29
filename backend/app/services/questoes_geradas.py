@@ -536,7 +536,9 @@ def _citacoes(texto: str) -> list[dict]:
             "caput": "caput" in janela,
         })
         # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"
-        if norm[m.start():m.start() + 4] == "arts":
+        # S-501: por extenso ("artigos 37 e 38", "artigos 5 a 7")
+        # tambem expande; singular "art. 5 e 6 meses" nao.
+        if re.match(r"(?:arts(?=[\s.])|artigos\b)", norm[m.start():]):
             resto = texto[m.end():m.end() + 30]
             # S-488: intervalo "arts. 5 a 7" so conferia o 5 — o
             # 6 e o 7, fora do trecho, passavam. Expande a faixa

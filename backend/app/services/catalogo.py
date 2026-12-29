@@ -89,11 +89,21 @@ def carregar_catalogo() -> list[dict]:
     # Defesa em profundidade: item malformado ou com URL fora da
     # allowlist nem aparece (S-171 L13: item nao-dict quebrava a rota).
     saida = []
+    ids_vistos: set = set()
     for p in provas:
         if not (isinstance(p, dict)
                 and url_permitida(p.get("url_prova", ""))
                 and url_permitida(p.get("url_gabarito", ""))):
             continue
+        # S-502: id repetido (edicao manual do JSON) duplicava o
+        # item na lista e a 2a copia era inalcancavel (buscar_prova
+        # devolve a 1a): importar pelo duplicado trazia outra
+        # prova. Fica a primeira valida, padrao S-478.
+        pid = p.get("id")
+        if isinstance(pid, str) and pid:
+            if pid in ids_vistos:
+                continue
+            ids_vistos.add(pid)
         # S-423: ano em texto ("2024", edicao manual do JSON) ou
         # ausente/quebrado derrubava a lista (sorted int+str /
         # KeyError). Normaliza na carga: digitos viram int, o

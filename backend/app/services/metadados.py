@@ -279,10 +279,14 @@ def normalizar_filtros(brutos: dict) -> dict:
         elif nome == "fonte":
             filtros[nome] = normalizar_fonte(str(valor))
         elif nome == "ano":
-            try:
-                filtros[nome] = int(str(valor).strip())
-            except ValueError:
+            # S-503: mesmo ano da importacao (S-286): 4 digitos
+            # ASCII em 1900-2100. int() cru aceitava "2_023",
+            # "+2023", "23", "-5" e gigante fora do bigint.
+            texto_ano = str(valor).strip()
+            if not re.fullmatch(r"[0-9]{4}", texto_ano) \
+                    or not 1900 <= int(texto_ano) <= 2100:
                 raise ValueError("Ano inválido: informe um ano com 4 dígitos, ex.: 2023.")
+            filtros[nome] = int(texto_ano)
         elif nome in DIMENSOES:
             filtros[nome] = limpar_texto(str(valor), 200)
         # nomes desconhecidos são ignorados (compatibilidade)

@@ -94,10 +94,13 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(
                 r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href)\b",
                 baixo_todo)
-            or _re.search(r"url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.\-]*:|//)",
+            # S-500: "\\" tambem e separador de URL no navegador:
+            # href="\\host", "\/host" e "/\host" sao protocol-
+            # relative igual a "//host".
+            or _re.search(r"url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.\-]*:|[/\\]{2})",
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
-                          r"(?:[a-z][a-z0-9+.\-]*:|//)",
+                          r"(?:[a-z][a-z0-9+.\-]*:|[/\\]{2})",
                           baixo_todo)):
         return None
     inicio = texto[:8192].lstrip("\ufeff \t\r\n")

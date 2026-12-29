@@ -1131,19 +1131,28 @@ def _quando_sync(valor) -> int:
     except (TypeError, ValueError, OverflowError):
         return 0
 
+def _json_legado(bruto):
+    """S-496/S-499: JSON gravado antes do S-153 pode trazer NaN/
+    Infinity crus; o loads padrao aceita e a resposta saia com as
+    constantes — JSON invalido que o navegador recusa inteiro.
+    Constante suja vira null na leitura, sem apagar a linha."""
+    import json as _json
+    try:
+        return _json.loads(bruto or "null", parse_constant=lambda _c: None)
+    except Exception:
+        return None
+
 @app.get("/cronometro")
 def cronometro_ler(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
     _limitar_uso(user, "cronometro_leitura")  # S-049
-    import json as _json
     _garantir_schema_uma_vez()
     row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
     if not row:
         return {"estado": None, "atualizadoEm": 0}
-    try:
-        estado = _json.loads(row.estado_json or "null")
-    except Exception:
-        estado = None
-    return {"estado": estado, "atualizadoEm": int(row.atualizado_em_ms or 0)}
+    # S-497: atualizado_em_ms texto/legado derrubava no int() cru;
+    # _quando_sync degrada o carimbo sujo p/ 0 (igual ao /estado).
+    return {"estado": _json_legado(row.estado_json),
+            "atualizadoEm": _quando_sync(row.atualizado_em_ms)}
 
 @app.put("/cronometro")
 def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
@@ -1163,10 +1172,7 @@ def cronometro_salvar(data: CronometroIn, user: User = Depends(usuario_atual), d
         bruto = "null"
     row = db.query(CronometroEstado).filter_by(owner_id=f"user:{user.id}").first()
     if row and quando < _quando_sync(row.atualizado_em_ms):
-        try:
-            vencedor = _json.loads(row.estado_json or "null")
-        except Exception:
-            vencedor = None
+        vencedor = _json_legado(row.estado_json)
         return {"estado": vencedor, "atualizadoEm": _quando_sync(row.atualizado_em_ms), "aceito": False}
     if row:
         row.estado_json = bruto; row.atualizado_em_ms = quando
@@ -1194,12 +1200,10 @@ def _estado_chave_ok(chave: str) -> bool:
     return bool(_re.fullmatch(r"bancoiq_[a-z0-9_]{1,80}", chave or ""))
 
 def _estado_itens(user: User, db: Session) -> dict:
-    import json as _json
     _garantir_schema_uma_vez()
     itens = {}
     for row in db.query(EstadoConta).filter_by(owner_id=f"user:{user.id}").all():
-        try: valor = _json.loads(row.valor_json or "null")
-        except Exception: valor = None
+        valor = _json_legado(row.valor_json)
         itens[row.chave] = {"valor": valor, "atualizadoEm": _quando_sync(row.atualizado_em_ms)}
     return {"itens": itens}
 

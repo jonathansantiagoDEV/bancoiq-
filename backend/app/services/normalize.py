@@ -88,8 +88,11 @@ _INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*[\)\]\}.:]\s+(?=\S)|\s+([B-E
 # sao so formatacao da mesma cabeca.
 # S-480: "Questao 1/60" (numero/total) idem: o "/total" e a
 # posicao na prova e sujava o enunciado com "/60" na frente.
+# S-493: "Questao 1 de 60" idem, mas so com separador/fim apos
+# o total -- "Questao 1 de 2024, assinale..." e referencia no
+# enunciado, nao posicao na prova.
 _Q_FORMS = re.compile(
-    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q[\.\s]?)(\d{1,4})\b(?:\s*/\s*\d{1,4})?(?:\s*\])?"
+    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q[\.\s]?)(\d{1,4})\b(?:\s*/\s*\d{1,4}|\s+de\s+\d{1,4}(?=\s*(?:[\.\-–—:\)\]]|$)))?(?:\s*\])?"
 )
 _MATRIX_LINE = re.compile(r"^\s*Q[\.\s]?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447
 
