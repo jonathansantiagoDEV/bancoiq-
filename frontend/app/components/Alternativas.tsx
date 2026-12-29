@@ -123,9 +123,14 @@ export function BotaoConfirmar({ marcada, onConfirmar, rotulo }: {
   onConfirmar: () => void;
   rotulo?: string;
 }) {
+  // S-540 (print John 29/12 14:29): botao NUNCA flex-1 aqui. A regra
+  // global :where(.flex)>*{min-width:0} + basis 0 ao lado da dica longa
+  // espremia o botao p/ ~44px, texto quebrava letra a letra e a barra
+  // sticky gigante cobria as alternativas. Botao largura toda no
+  // mobile (dica em linha propria), auto no desktop.
   return <div className="confirmar-ref mt-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2">
     <button type="button" disabled={!marcada} onClick={onConfirmar}
-      className="min-h-[48px] flex-1 rounded-xl bg-violet-600 px-5 text-[15px] font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:min-w-[240px]">
+      className="min-h-[48px] w-full shrink-0 rounded-xl bg-violet-600 px-5 text-[15px] font-bold text-white shadow-sm transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:w-auto sm:min-w-[240px]">
       {rotulo || (marcada ? `Confirmar resposta ${marcada}` : "Confirmar resposta")}
     </button>
     <span className="text-xs text-slate-500">
