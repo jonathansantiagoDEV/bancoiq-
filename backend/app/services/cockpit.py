@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
                       MapaMental, NotaTopico, Question, RevisaoEspacada, User)
 from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
@@ -65,11 +66,49 @@ def _horas_dia_bruto(concurso: dict) -> float | None:
     return None
 
 
+def conta_principal(db, dono) -> bool:
+    """S-415: conta principal (dono do acervo/cronograma pessoal),
+    identificada no servidor, sem depender de registro local.
+
+    Mesma regra do admin: com ADMIN_EMAILS configurado, principal e
+    quem tem conta com e-mail na lista; sem a variavel, a primeira
+    conta (menor User.id), que e a do John, para a troca de
+    configuracao nunca tranca-lo fora. Visitante/id invalido nunca.
+    Aceita User, "user:<id>" ou id inteiro."""
+    uid = email = None
+    if isinstance(dono, User):
+        uid, email = dono.id, dono.email
+    elif isinstance(dono, int) and not isinstance(dono, bool):
+        uid = dono
+    elif isinstance(dono, str) and dono.startswith("user:"):
+        try:
+            uid = int(dono.split(":", 1)[1])
+        except ValueError:
+            return False
+    else:
+        return False
+    if uid is None:
+        return False
+    bruto = getattr(settings, "admin_emails", "") or ""
+    emails = {e.strip().lower()
+              for e in bruto.replace(";", ",").replace(" ", ",").split(",")
+              if e.strip()}
+    if emails:
+        if email is None:
+            user = db.get(User, uid)
+            email = user.email if user else None
+        return bool(email and email.strip().lower() in emails)
+    primeiro = db.query(func.min(User.id)).scalar()
+    return primeiro is not None and uid == primeiro
+
+
 def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
     """Preset da exibição: explícito do cliente ou salvo na conta.
     Qualquer concurso é o padrão: conta nova sem concurso é genérica.
-    Só contas criadas antes de 21/12/2026, que nasceram no preset
-    DPE-PB, preservam esse preset até salvarem outro concurso."""
+    S-415: o auto-preset legado (conta pre-21/12 sem concurso salvo)
+    vale so para a conta principal; outra conta antiga nao nasce
+    com o cronograma pessoal do John. Preset ja salvo na conta
+    continua preservado para qualquer dono."""
     # Preset pedido pelo cliente só vale para conta antiga que já o
     # tinha: conta nova não ganha matéria padrão nem por parâmetro.
     pedido = str(preset or "").strip().lower()
@@ -94,8 +133,9 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
         if isinstance(c, dict) and c.get("nome"):
             return ""  # concurso próprio sem preset: genérico
         criado = _sem_tz(getattr(u, "created_at", None))
-        if criado is not None and criado < datetime(2026, 12, 21, 3, 0):
-            return "dpe-pb"  # legado: nasceu no preset, preserva
+        if (criado is not None and criado < datetime(2026, 12, 21, 3, 0)
+                and conta_principal(db, u)):
+            return "dpe-pb"  # legado da principal: preserva
         return ""
     # Visitante (sem conta): preset só quando ele mesmo pede
     # explicitamente na tela; sem pedido, genérico — nada nasce

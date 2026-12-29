@@ -473,39 +473,11 @@ OWNER = "local-dev"  # acervo base compartilhado (catálogo opcional)
 def _owners(db: Session, dono: str) -> list[str]:
     return banco_svc.owners_visiveis(db, dono)
 
-def _admin_emails() -> set[str]:
-    """E-mails admin configurados em ADMIN_EMAILS (ambiente do servidor,
-    separados por vírgula/espaço). Lido a cada chamada de settings para
-    a configuração valer sem código novo; nenhum e-mail fica gravado no
-    repositório e nenhuma credencial nova é criada."""
-    bruto = getattr(settings, "admin_emails", "") or ""
-    return {e.strip().lower() for e in bruto.replace(";", ",").replace(" ", ",").split(",")
-            if e.strip()}
-
-
 def _eh_admin(db: Session, dono: str) -> bool:
-    """Dono do acervo base: só ele gerencia (exclui/reprocessa) arquivos
-    da base e textos compartilhados; os demais só os próprios.
-
-    Com ADMIN_EMAILS configurado, admin é quem tem conta com e-mail na
-    lista (comparação sem caixa; e-mail da conta já é normalizado no
-    cadastro, mas não confiamos só nisso). Sem a variável, vale a regra
-    antiga — a primeira conta (menor User.id), que é a do John — para a
-    troca de configuração nunca trancá-lo fora do próprio acervo. Ao
-    configurar ADMIN_EMAILS no servidor, o e-mail dele precisa estar na
-    lista, senão o fallback deixa de valer."""
-    if not dono.startswith("user:"):
-        return False
-    try:
-        uid = int(dono.split(":", 1)[1])
-    except ValueError:
-        return False
-    emails = _admin_emails()
-    if emails:
-        user = db.get(User, uid)
-        return bool(user and (user.email or "").strip().lower() in emails)
-    primeiro = db.query(func.min(User.id)).scalar()
-    return primeiro is not None and uid == primeiro
+    """Dono do acervo base/conta principal (S-415): regra unica em
+    cockpit.conta_principal (ADMIN_EMAILS, senao menor User.id).
+    So ele gerencia a base compartilhada e tem cronograma pessoal."""
+    return cockpit_svc.conta_principal(db, dono)
 
 def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header("", max_length=512),
              db: Session = Depends(get_db)) -> str:
@@ -581,8 +553,9 @@ def _concurso_da_conta(u) -> dict | None:
     except Exception:
         return None
 
-def _usuario_out(u: User) -> UsuarioOut:
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u))
+def _usuario_out(u: User, db: Session | None = None) -> UsuarioOut:
+    # S-415: flag do servidor, front libera cronograma pessoal so nela
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -622,7 +595,7 @@ def registrar(data: RegistrarIn, request: Request, db: Session = Depends(get_db)
         db.rollback()
         raise HTTPException(409, "Este e-mail já tem conta. Toque em Entrar e use sua senha.")
     token, expira = auth_svc.criar_sessao(db, user)
-    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+    return AuthOut(token=token, usuario=_usuario_out(user, db), expira_em=expira.isoformat())
 
 def _ip_real(request: Request) -> str:
     # Atrás do proxy do Render, o IP real é o ÚLTIMO do X-Forwarded-For
@@ -653,7 +626,7 @@ def entrar(data: EntrarIn, request: Request, db: Session = Depends(get_db)):
     # cobrado so no sucesso, falha segue no freio proprio.
     _limitar_uso_dono(f"ip:{ip}", "entrar")
     token, expira = auth_svc.criar_sessao(db, user)
-    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+    return AuthOut(token=token, usuario=_usuario_out(user, db), expira_em=expira.isoformat())
 
 def _supabase_base_e_chave():
     """S-162: SUPABASE_URL/ANON_KEY do painel vem como humano cola:
@@ -819,7 +792,7 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
     elif nome and not (user.name or "").strip():
         user.name = nome; db.commit()
     token, expira = auth_svc.criar_sessao(db, user)
-    return AuthOut(token=token, usuario=_usuario_out(user), expira_em=expira.isoformat())
+    return AuthOut(token=token, usuario=_usuario_out(user, db), expira_em=expira.isoformat())
 
 @app.post("/auth/sair")
 def sair(request: Request, authorization: str = Header("", max_length=512), db: Session = Depends(get_db)):
@@ -897,12 +870,12 @@ def aceitar_termos(data: AceitarTermosIn, user: User = Depends(usuario_atual),
     user.termos_versao = auth_svc.TERMOS_VERSAO
     user.termos_aceitos_em = datetime.utcnow()
     db.commit()
-    return _usuario_out(user)  # S-155 (L15): concurso na resposta
+    return _usuario_out(user, db)  # S-155 (L15): concurso na resposta
 
 @app.get("/auth/eu", response_model=UsuarioOut)
-def eu(user: User = Depends(usuario_atual)):
+def eu(user: User = Depends(usuario_atual), db: Session = Depends(get_db)):
     _limitar_uso(user, "auth_eu")  # S-051: 1x por carga da pagina
-    return _usuario_out(user)
+    return _usuario_out(user, db)
 
 def _data_prova_valida(valor) -> str:
     # S-155 (L7): data preenchida precisa ser data real AAAA-MM-DD;
@@ -976,8 +949,11 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             # Preset/matéria padrão não entra em conta nova: só continua
             # em conta antiga que já o tinha salvo (principal do John).
             atual = _concurso_da_conta(user) or {}
+            # S-415: auto-preset legado so grava na conta principal;
+            # outra conta antiga nao recebe cronograma pessoal.
             legado = (getattr(user, "created_at", None) is not None
-                      and user.created_at < datetime(2026, 12, 21, 3, 0))
+                      and user.created_at < datetime(2026, 12, 21, 3, 0)
+                      and cockpit_svc.conta_principal(db, user))
             if not (atual.get("preset") == preset or legado):
                 raise HTTPException(400, "Cadastre as matérias do seu edital: conta nova não usa preset.")
         # Edital verticalizado da própria conta: blocos > matérias >
@@ -1020,7 +996,7 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             raise HTTPException(400, "Cadastre pelo menos uma matéria do seu edital.")
         user.concurso_json = _json.dumps(limpo, ensure_ascii=False)
     db.commit()
-    return _usuario_out(user)
+    return _usuario_out(user, db)
 
 @app.post("/edital/mapear")
 async def edital_mapear(texto: str = Form("", max_length=1_000_000), file: UploadFile | None = File(None),  # S-140
@@ -1066,7 +1042,8 @@ def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(ge
         datas = _json.loads(row.datas) if row else []
     except Exception:
         datas = []
-    return {"datas": sorted(datas)}
+    return {"datas": sorted(datas),
+            "cronograma_pessoal": cockpit_svc.conta_principal(db, user)}
 
 # S-029: teto TOTAL de datas do cronograma por conta. A uniao nunca
 # apaga e a lista de entrada e ilimitada (a regex aceitava ate data
@@ -1107,7 +1084,8 @@ def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), d
     else:
         db.add(CronogramaProgresso(owner_id=f"user:{user.id}", datas=_json.dumps(todas)))
     db.commit()
-    return {"datas": todas}
+    return {"datas": todas,
+            "cronograma_pessoal": cockpit_svc.conta_principal(db, user)}
 
 def _quando_sync(valor) -> int:
     """atualizadoEm do aparelho com teto agora+5min: relógio adiantado ou

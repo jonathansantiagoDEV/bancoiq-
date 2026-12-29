@@ -246,6 +246,8 @@ class UsuarioOut(BaseModel):
     termos_versao: str = ""
     termos_aceitos: bool = False
     concurso: Optional[dict] = None
+    # S-415: flag do servidor; cronograma pessoal so na principal
+    cronograma_pessoal: bool = False
 
 class AuthOut(BaseModel):
     token: str
