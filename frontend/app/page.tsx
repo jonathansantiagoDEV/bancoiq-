@@ -2061,8 +2061,8 @@ export default function Home() {
         <label role="button" tabIndex={enviandoFoto?-1:0} aria-disabled={enviandoFoto||undefined}
          aria-label={usuario.foto?"Trocar foto de perfil":"Adicionar foto de perfil"} title={usuario.foto?"Trocar foto":"Adicionar foto"}
          onKeyDown={e=>{ if(!enviandoFoto&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); e.currentTarget.click(); } }}
-         className={`absolute -bottom-2 -right-2 grid h-11 w-11 cursor-pointer place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
-         <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200"><Camera size={12}/></span>
+         className={`absolute -bottom-3 -right-3 grid h-11 w-11 cursor-pointer place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${enviandoFoto?"pointer-events-none opacity-50":""}`}>
+         <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-white text-violet-700 shadow ring-1 ring-slate-200"><Camera size={11}/></span>
          <input type="file" accept="image/*" className="hidden" disabled={enviandoFoto} onChange={e=>{escolherFoto(e.target.files?.[0]); e.target.value="";}}/>
         </label>
        </div>
