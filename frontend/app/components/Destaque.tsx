@@ -308,8 +308,41 @@ export type Ferramenta = "selecionar" | "mao" | TipoAnotacao | "marcador" | "apa
 let ferramenta: Ferramenta = "selecionar";
 let corAtiva = "amarelo";
 let espessura = 3;
+let modoEscrita: "desenho" | "sublinhar" = "desenho";
 let superficieAtiva = "";
 function definirFerramenta(f: Ferramenta) { ferramenta = f; if (f !== "selecionar") barra = null; avisar(); }
+
+/* Cursor da ferramenta na ponta do mouse (Jon 2026-12-29 09:42:
+   padrao de editor — caneta selecionada vira caneta no cursor,
+   borracha vira borracha). SVG gerado na cor/espessura ativas,
+   hotspot EXATO na ponta que escreve/apaga; trocar cor ou
+   espessura troca o cursor na hora (avisar re-renderiza). */
+function cursorFerramenta(): string {
+  const cor = infoCor(corAtiva).solido;
+  const raio = Math.max(1, espessura / 2);
+  let svg = "", hx = 4, hy = 28;
+  if (ferramenta === "apagador") {
+    hx = 16; hy = 16;
+    svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`
+      + `<circle cx='16' cy='16' r='12' fill='rgba(236,72,153,.14)' stroke='#db2777' stroke-width='1.4' stroke-dasharray='3 3'/>`
+      + `<g transform='rotate(-30 16 16)'><rect x='7' y='11' width='18' height='10' rx='2' fill='#f9a8d4' stroke='#9d174d' stroke-width='1.4'/>`
+      + `<rect x='7' y='11' width='7' height='10' fill='#ffffff' stroke='#9d174d' stroke-width='1.4'/></g></svg>`;
+  } else if (ferramenta === "marcador") {
+    hx = 5; hy = 27;
+    svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`
+      + `<polygon points='5,27 10,16 22,4 28,10 16,22 11,27' fill='${cor}' fill-opacity='.55' stroke='#261847' stroke-width='1.4' stroke-linejoin='round'/>`
+      + `<polygon points='5,27 11,27 16,22 10,16' fill='${cor}' stroke='#261847' stroke-width='1.2' stroke-linejoin='round'/>`
+      + `<rect x='3' y='28.6' width='14' height='2.6' rx='1.3' fill='${cor}' fill-opacity='.45'/></svg>`;
+  } else {
+    svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`
+      + `<polygon points='4,28 7,18 20,5 27,12 14,25' fill='#261847' stroke='#ffffff' stroke-width='1.4' stroke-linejoin='round'/>`
+      + `<polygon points='4,28 7,18 14,25' fill='${cor}' stroke='#ffffff' stroke-width='1' stroke-linejoin='round'/>`
+      + (modoEscrita === "sublinhar"
+        ? `<line x1='2' y1='30.6' x2='17' y2='30.6' stroke='${cor}' stroke-width='2.2' stroke-linecap='round'/>` : "")
+      + `<circle cx='4' cy='28' r='${raio}' fill='${cor}' stroke='#ffffff' stroke-width='.8'/></svg>`;
+  }
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hx} ${hy}, crosshair`;
+}
 /* Marca amarela livre da Lei expandida (Jon 21:11): ativa o destaque
    amarelo nesta superficie; tocar de novo volta ao selecionar. */
 export function alternarMarcaAmarela(superficie: string): boolean {
@@ -962,6 +995,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     setInstrumento(inst);
     if (inst === "sublinhar") espessura = 2.5;
     definirFerramenta(inst === "marcador" ? "marcador" : "desenho");
+    modoEscrita = inst === "sublinhar" ? "sublinhar" : "desenho";
     setMarcando({ cor, instrumento: inst });
     setAberto(false); setCorAberta(false);
   };
@@ -1433,6 +1467,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
     "caixa", "balao", "desenho", "marcador", "area", "pesquisar"].includes(ferramenta);
   const escolher = (id: Ferramenta) => {
     superficieAtiva = superficie; setMsg(""); definirFerramenta(id);
+    if (id === "desenho") modoEscrita = "desenho";
     if (id !== "pesquisar") setAberto(false); // recolhe: questao livre p/ usar
   };
   const cores = mostraCores && <div className="flex items-center gap-1" role="group" aria-label="Cor da ferramenta">
@@ -1531,6 +1566,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const [altura, setAltura] = useState(0);
   const [topos, setTopos] = useState<Record<string, number>>({});
   const [rascunho, setRascunho] = useState<Geo | null>(null);
+  const [indicador, setIndicador] = useState<{ x: number; y: number } | null>(null);
   const [editor, setEditor] = useState<{ id: string | null; tipo: TipoAnotacao;
     geo: Geo; texto: string } | null>(null);
   const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
@@ -1649,6 +1685,10 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   };
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
+    if (e.pointerType !== "mouse"
+        && ["desenho", "marcador", "apagador"].includes(ferramenta)) {
+      const q = ponto(e); setIndicador({ x: q.x, y: q.y });
+    }
     e.preventDefault(); e.stopPropagation();
     try { window.getSelection()?.removeAllRanges(); } catch {}
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -1678,6 +1718,12 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       : { x: p.x, y: p.y, w: 0, h: 0 });
   };
   const aoMover = (e: React.PointerEvent) => {
+    /* toque/caneta digital: sem cursor, o indicador da ferramenta
+       acompanha o dedo (mouse usa o cursor customizado) */
+    if (captura && e.pointerType !== "mouse"
+        && ["desenho", "marcador", "apagador"].includes(ferramenta)) {
+      const q = ponto(e); setIndicador({ x: q.x, y: q.y });
+    }
     const a = arrasto.current; if (!a) return;
     e.preventDefault();
     if (ferramenta === "mao") {
@@ -1713,6 +1759,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     }
   };
   const aoSoltar = (e: React.PointerEvent) => {
+    setIndicador(null);
     const a = arrasto.current; arrasto.current = null;
     if (!a || ferramenta === "mao" || ferramenta === "apagador") { setRascunho(null); return; }
     const p = ponto(e);
@@ -1764,9 +1811,11 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       userSelect: captura ? "none" : undefined,
       WebkitUserSelect: captura ? "none" : undefined,
       WebkitTouchCallout: captura ? "none" : undefined,
-      cursor: !captura ? undefined : ferramenta === "mao" ? "grab" : "crosshair" }}
+      cursor: !captura ? undefined : ferramenta === "mao" ? "grab"
+      : ["desenho", "marcador", "apagador"].includes(ferramenta) ? cursorFerramenta() : "crosshair" }}
     onPointerDown={aoDescer} onPointerMove={aoMover} onPointerUp={aoSoltar}
-    onPointerCancel={() => { arrasto.current = null; setRascunho(null); }}
+    onPointerCancel={() => { arrasto.current = null; setRascunho(null); setIndicador(null); }}
+    onPointerLeave={() => setIndicador(null)}
     onClick={e => { if (captura) { e.stopPropagation(); e.preventDefault(); } }}>
     {/* desenhos à mão livre */}
     <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 100 ${Math.max(altura, 1)}`}
@@ -1778,7 +1827,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
           strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" opacity={g.marcador ? 0.45 : 0.9}
           style={{ pointerEvents: clicavel ? "stroke" : "none",
-            cursor: ferramenta === "apagador" ? "pointer" : undefined }}
+            cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
           onClick={clicarEspacial(h)} />; })}
       {rascunho?.pontos && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
         stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 3}
@@ -1790,7 +1839,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       const c = infoCor(h.cor);
       const comum = { "data-anotacao-id": h.id, onClick: clicarEspacial(h),
         style: { left: `${g.x}%`, top: topo, pointerEvents: clicavel ? "auto" as const : "none" as const,
-          cursor: ferramenta === "apagador" ? "pointer" : "pointer" } };
+          cursor: ferramenta === "apagador" ? cursorFerramenta() : "pointer" } };
       if (h.tipo === "area") return <div key={h.id} {...comum} title="Área destacada"
         className="absolute rounded-md"
         style={{ ...comum.style, width: `${g.w || 10}%`, height: g.h || 24,
@@ -1817,6 +1866,25 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       style={{ left: `${rascunho.x}%`, top: rascunho.y, width: `${rascunho.w || 0}%`,
         height: rascunho.h || 0, background: infoCor(corAtiva).fundo,
         border: `2px solid ${infoCor(corAtiva).borda}` }} />}
+
+    {/* indicador da ferramenta no toque: anel no ponto exato
+        (raio real da borracha/marca) + icone acima do dedo */}
+    {indicador && captura && ["desenho", "marcador", "apagador"].includes(ferramenta) && (() => {
+      const d = ferramenta === "apagador" ? 24 : ferramenta === "marcador" ? 18 : Math.max(6, espessura * 2);
+      const IconeInd = ferramenta === "apagador" ? Eraser
+        : ferramenta === "marcador" ? Highlighter
+        : modoEscrita === "sublinhar" ? Underline : Pencil;
+      return <div data-indicador-ferramenta aria-hidden className="pointer-events-none absolute z-30"
+        style={{ left: `${indicador.x}%`, top: indicador.y }}>
+        <span className="absolute rounded-full border-2 border-dashed"
+          style={{ width: d, height: d, left: -d / 2, top: -d / 2,
+            borderColor: ferramenta === "apagador" ? "#db2777" : infoCor(corAtiva).solido,
+            background: ferramenta === "apagador" ? "rgba(236,72,153,.14)" : "transparent" }} />
+        <span className="absolute grid h-8 w-8 place-items-center rounded-full text-white shadow-lg ring-1 ring-white/70"
+          style={{ left: 6, top: -38,
+            background: ferramenta === "apagador" ? "#db2777" : infoCor(corAtiva).solido }}>
+          <IconeInd size={16} strokeWidth={2} /></span>
+      </div>; })()}
     {/* editor de nota/caixa/balão */}
     {editor && (() => { const topo = topoDe(editor.geo) ?? editor.geo.y; return <div
       ref={el => { el?.scrollIntoView({ block: "center", behavior: "smooth" }); }}
