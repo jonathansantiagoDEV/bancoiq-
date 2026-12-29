@@ -106,7 +106,7 @@ function alunoId(){
 const comAluno = (url:string) => `${url}${url.includes("?")?"&":"?"}aluno=${alunoId()}`;
 // Conta: com login, o progresso é da conta (qualquer dispositivo); sem login,
 // continua o id local deste aparelho. O token fica guardado no aparelho.
-type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string; concurso?:Concurso|null };
+type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string; concurso?:Concurso|null; cronograma_pessoal?:boolean };
 type Tema = "claro"|"escuro"|"automatico";
 const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
 function aplicarTema(pref:Tema){
@@ -1080,15 +1080,22 @@ export default function Home() {
    localStorage.setItem(chaveUltimaTela(donoOffline),view);
    localStorage.setItem(chaveAcervoAba(donoOffline),acervoTab);
  }catch{} } },[view,acervoTab,mostrarLanding,donoOffline]);
- // Concurso da conta: o salvo no servidor manda. Conta nova escolhe
- // o próprio concurso (DPE-PB é só preset). Contas criadas antes de
- // 21/12/2026 nasceram no preset DPE-PB: preserva esse estado e salva,
- // para a conta principal do John não perder edital/cronograma.
+ // Concurso da conta: o salvo no servidor manda. Conta nova nasce
+ // ZERADA (Jon 28/12): nenhuma matéria, nenhum preset automático —
+ // matérias só vêm do edital que a pessoa escolher/importar. O
+ // preset DPE-PB legado (auto pré-21/12 ou salvo sem escolha) só
+ // vale na conta principal (flag cronograma_pessoal do servidor,
+ // S-415) ou em dono com registro próprio; nas outras é tratado
+ // como sem edital (nada apagado no servidor: escolher/importar
+ // salva por cima).
  useEffect(()=>{
+   if(usuario && concursoValido(usuario.concurso) && usuario.concurso!.preset==="dpe-pb"
+     && usuario.cronograma_pessoal===false && !temCronogramaProprio(`user:${usuario.id}`)){
+     setConcurso(null); setConcursoResolvidoPara(usuario.id); return; }
    if(concursoValido(usuario?.concurso)){ setConcurso(usuario!.concurso!); setConcursoResolvidoPara(usuario!.id); return; }
    if(usuario){
      const criado = usuario.criado_em ? new Date(usuario.criado_em).getTime() : NaN;
-     if(Number.isFinite(criado) && criado < new Date("2026-12-21T00:00:00-03:00").getTime()){
+     if(usuario.cronograma_pessoal===true && Number.isFinite(criado) && criado < new Date("2026-12-21T00:00:00-03:00").getTime()){
        setConcurso(CONCURSO_DPE); setConcursoResolvidoPara(usuario.id);
        try{ localStorage.setItem(`bancoiq_concurso_user:${usuario.id}`, JSON.stringify(CONCURSO_DPE));
          localStorage.setItem("bancoiq_usuario", JSON.stringify({...usuario,concurso:CONCURSO_DPE})); }catch{}
@@ -1103,7 +1110,7 @@ export default function Home() {
      if(concursoValido(salvo)){ setConcurso(salvo); return; }
    }catch{}
    setConcurso(null);
- },[usuario?.id, usuario?.concurso, usuario?.criado_em, authToken]); // eslint-disable-line
+ },[usuario?.id, usuario?.concurso, usuario?.criado_em, usuario?.cronograma_pessoal, authToken]); // eslint-disable-line
  const salvarConcurso = async (c:Concurso, irParaEdital=false) => {
    // Sem matérias não salva: cronograma só nasce do edital da pessoa.
    const limpo:Concurso = {...c, materias:materiasDoConcurso(c)};
@@ -1785,7 +1792,8 @@ export default function Home() {
    img.onerror = () => { URL.revokeObjectURL(url); setContaMsg("Não foi possível ler esta imagem. Tente outra foto."); };
    img.src = url;
  };
- const disciplinaDoDia = (concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || "";
+ const contaSemEdital = !!usuario && concursoResolvidoPara===usuario.id && !concursoValido(concurso);
+ const disciplinaDoDia = contaSemEdital ? "" : ((concurso?.preset==="dpe-pb" ? proximoBloco?.disciplina : "") || materiaDoDiaGenerica(concurso) || "");
  const temaLabel = tema==="claro" ? "Claro" : tema==="escuro" ? "Escuro" : "Automático";
  const temaIcon = tema==="claro" ? <Sun size={18}/> : tema==="escuro" ? <Moon size={18}/> : <Monitor size={18}/>;
  const proximoTema:Tema = tema==="claro" ? "escuro" : tema==="escuro" ? "automatico" : "claro";
@@ -2533,12 +2541,12 @@ export default function Home() {
        <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
        <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão)</> : ""}</span>
       </div>; })()}
-    {!concurso && bancoZerado
+    {contaSemEdital || (!concurso && bancoZerado)
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
-          <div className="text-lg font-extrabold text-slate-900">Comece por aqui</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">1. Cadastre seu concurso e as matérias do edital. 2. Adicione as questões{bancoStatus?` — acervo base grátis com ${plural(bancoStatus.questoes_base,"questão","questões")}`:""} ou importe seu material. Aí o Hoje monta sua fila do dia.</p>
+          <div className="text-lg font-extrabold text-slate-900">{contaSemEdital ? "Sua conta está zerada" : "Comece por aqui"}</div>
+          <p className="mt-1 text-sm leading-6 text-slate-600">{contaSemEdital ? "Nenhuma matéria vem pronta: as matérias só aparecem do edital que você escolher ou importar. Sem edital escolhido, não há bloco, matéria do dia nem fila." : <>1. Cadastre seu concurso e as matérias do edital. 2. Adicione as questões{bancoStatus?` — acervo base grátis com ${plural(bancoStatus.questoes_base,"questão","questões")}`:""} ou importe seu material. Aí o Hoje monta sua fila do dia.</>}</p>
           <div className="mt-3 grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
-            <button onClick={abrirConcurso} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">Cadastrar meu concurso</button>
+            <button onClick={abrirConcurso} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{contaSemEdital ? "Escolher meu edital" : "Cadastrar meu concurso"}</button>
             <button onClick={ativarBase} disabled={ativandoBase} className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
           </div>
           <button onClick={()=>setView("importar")} className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-violet-700 underline-offset-4 hover:underline">ou importar meu material</button>
@@ -2551,7 +2559,7 @@ export default function Home() {
           </div>}
           {demoBanner}
         </>}
-    {proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
+    {!contaSemEdital && proximoBloco && (disciplinaDoDia || proximoBloco.disciplina) && (()=>{ const hojeMin = logSessoes[diaISO()]||0;
       const semanaMin = Object.entries(logSessoes).filter(([d,v])=>{ const t=new Date(d+"T12:00:00").getTime();
         // Ultimos 7 dias corridos ate hoje: dia futuro e valor invalido
         // nao entram (antes amanha somava e um NaN zerava a leitura).
@@ -2624,8 +2632,8 @@ export default function Home() {
        </div></>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}
       </div>; })()}
-    <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")} metaLocalMin={concurso?.horasDia && concurso.horasDia > 0 ? concurso.horasDia * 60 : 0}/>
-    {!bancoZerado && <div>
+    {!contaSemEdital && <TelaHoje key={authToken||"visitante"} api={API} authToken={authToken} acoes={acoesCockpit} presetDpe={concurso?.preset==="dpe-pb"} disciplinaGenerica={disciplinaDoDia} materiasEdital={EDITAL.filter(d=>d!=="A classificar")} metaLocalMin={concurso?.horasDia && concurso.horasDia > 0 ? concurso.horasDia * 60 : 0}/>}
+    {!contaSemEdital && !bancoZerado && <div>
      <div className={card}><h2 className="font-bold">Distribuição do acervo por disciplina</h2>
       <p className="mt-0.5 text-xs text-slate-500">Barra proporcional à disciplina com mais questões; toque para resolver.</p>
       {!loaded?<div className="mt-4 space-y-3" role="status" aria-label="Carregando distribuição do acervo">{[0,1,2,3].map(i=><div key={i} className="h-4 animate-pulse rounded bg-slate-200"/>)}</div>
