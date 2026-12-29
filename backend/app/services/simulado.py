@@ -106,8 +106,13 @@ def duracao_efetiva(simulado: Simulado) -> int:
     com 3h (criar limita), antigo em andamento mantém os 3h30 dele, e
     duração absurda (bug das 6h) é aparada em 3h30 — nunca abaixo do
     que a prova em curso prometeu."""
-    return min(simulado.duracao_segundos or DURACAO_PADRAO,
-               DURACAO_LEGADO_MAX)
+    # S-477: negativa legada passava (o ``or`` so cobre 0/NULL):
+    # duracao negativa, prazo antes da largada e tempo usado
+    # negativo na entrega. Nao-positiva vale o padrao, como 0.
+    gravada = simulado.duracao_segundos
+    if not gravada or gravada < 0:
+        gravada = DURACAO_PADRAO
+    return min(gravada, DURACAO_LEGADO_MAX)
 
 
 def prazo_efetivo(simulado: Simulado) -> datetime | None:

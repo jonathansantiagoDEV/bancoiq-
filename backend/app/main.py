@@ -35,6 +35,13 @@ def _sem_tz(valor):
     if valor is not None and valor.tzinfo:
         return valor.astimezone(timezone.utc).replace(tzinfo=None)
     return valor
+
+def _data_ou_minima(valor):
+    # S-472: comparar aware x naive (ou NULL x datetime) estoura
+    # com TypeError; normaliza p/ UTC ingenuo e NULL vale a data
+    # mais antiga possivel (sem vencimento = vence ja; sem data
+    # de nota = a mais velha), nunca 500 na comparacao.
+    return _sem_tz(valor) or datetime.min
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -1300,8 +1307,11 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
             fila_conta[linha.question_id] = linha
             revisoes_movidas += 1
         else:
-            if not linha.concluida and (existente.concluida or linha.vencimento < existente.vencimento):
-                existente.etapa, existente.vencimento = linha.etapa, linha.vencimento
+            if not linha.concluida and (existente.concluida or _data_ou_minima(linha.vencimento) < _data_ou_minima(existente.vencimento)):
+                # S-472: copia normalizada; NULL nao grava na coluna
+                # NOT NULL, vale vencer agora (sem data = vence ja)
+                existente.etapa = linha.etapa
+                existente.vencimento = _sem_tz(linha.vencimento) or datetime.utcnow()
                 existente.acertos_seguidos = linha.acertos_seguidos
                 existente.concluida = False
             db.delete(linha)
@@ -1330,9 +1340,11 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
             nota.owner_id = f"user:{user.id}"
             notas_conta[(nota.disciplina, nota.topico)] = nota
         else:
-            if (nota.atualizado_em or nota.criado_em) > (existente.atualizado_em or existente.criado_em):
+            if _data_ou_minima(nota.atualizado_em or nota.criado_em) > _data_ou_minima(existente.atualizado_em or existente.criado_em):
                 existente.texto = nota.texto
-                existente.atualizado_em = nota.atualizado_em
+                # S-472: grava a data que venceu, normalizada (a
+                # nota vencedora pode so ter criado_em aware)
+                existente.atualizado_em = _sem_tz(nota.atualizado_em or nota.criado_em)
             db.delete(nota)
     itens_conta = {(i.tipo, i.ref): i for i in db.query(ItemRevisao)
                    .filter(ItemRevisao.owner_id == f"user:{user.id}").all()}
@@ -1342,8 +1354,9 @@ def reivindicar(data: ReivindicarIn, user: User = Depends(usuario_atual), db: Se
             item.owner_id = f"user:{user.id}"
             itens_conta[(item.tipo, item.ref)] = item
         else:
-            if not item.concluido and (existente.concluido or item.vencimento < existente.vencimento):
-                existente.etapa, existente.vencimento = item.etapa, item.vencimento
+            if not item.concluido and (existente.concluido or _data_ou_minima(item.vencimento) < _data_ou_minima(existente.vencimento)):
+                existente.etapa = item.etapa
+                existente.vencimento = _sem_tz(item.vencimento) or datetime.utcnow()  # S-472
                 existente.concluido = False
             db.delete(item)
     # Banco pessoal do aparelho (arquivos/questões importados como
@@ -2591,7 +2604,10 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
                 from datetime import timezone as _tz
                 bruto = bruto.astimezone(_tz.utc).replace(tzinfo=None)
             atualizado = min(bruto, datetime.utcnow() + timedelta(minutes=5))
-        except ValueError:
+        except (ValueError, OverflowError):
+            # S-473: data extrema com fuso (0001...+14:00 /
+            # 9999...-14:00) estoura a conversao p/ UTC com
+            # OverflowError; vale data quebrada, igual ao S-333.
             # S-333: data quebrada virava agora e sobrescrevia a
             # versao mais nova do servidor; existente fica, novo entra.
             if existente:

@@ -102,7 +102,12 @@ def carregar_catalogo() -> list[dict]:
         if isinstance(ano, bool) or not isinstance(ano, (int, str)):
             ano = None
         elif isinstance(ano, str):
-            ano = int(ano.strip()) if ano.strip().isdigit() else None
+            # S-476: "²".isdigit() e True mas int("²") levanta (e
+            # texto gigante estoura o limite de digitos do int):
+            # so digito ASCII curto vira ano, resto vale None.
+            texto_ano = ano.strip()
+            ano = int(texto_ano) if texto_ano.isascii() \
+                and texto_ano.isdigit() and len(texto_ano) <= 10 else None
         saida.append({**p, "ano": ano})
     return saida
 

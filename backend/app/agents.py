@@ -150,8 +150,13 @@ def _garantir(db: Session):
         # ambiente e respeitada (nao ressuscita).
         atual = None
         if valor:
+            # S-475: linha legada com key_hash/salt NULL estourava
+            # o compare_digest (TypeError) e derrubava toda rota
+            # /agents; sem hash/salt texto nao e a chave do ambiente.
             atual = next((k for k in existentes
-                          if hmac.compare_digest(k.key_hash, _hash(k.salt, valor))),
+                          if isinstance(k.key_hash, str)
+                          and isinstance(k.salt, str)
+                          and hmac.compare_digest(k.key_hash, _hash(k.salt, valor))),
                          None)
             if atual is None:
                 salt = secrets.token_hex(16)
@@ -241,7 +246,9 @@ def _auth(request: Request, db: Session, x_agent_key: str | None) -> AgentKey:
     if not x_agent_key:
         raise HTTPException(401, "unauthorized")
     for k in db.query(AgentKey).filter(AgentKey.revoked_at.is_(None)).all():
-        if hmac.compare_digest(k.key_hash, _hash(k.salt, x_agent_key)):
+        # S-475: idem _garantir — NULL legado pula, nao derruba.
+        if (isinstance(k.key_hash, str) and isinstance(k.salt, str)
+                and hmac.compare_digest(k.key_hash, _hash(k.salt, x_agent_key))):
             agora = time.time()
             fila = _hits[k.id]
             while fila and fila[0] < agora - 60:

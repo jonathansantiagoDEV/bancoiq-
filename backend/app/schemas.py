@@ -288,7 +288,9 @@ def _cortar_atualizado_em(valor):
             return 0
         if math.isinf(valor):
             return _MS_MAX if valor > 0 else -_MS_MAX
-        return max(-_MS_MAX, min(valor, _MS_MAX))
+        # S-474: fracionario (123.9) devolvido cru recusava o lote
+        # inteiro com 422 no campo int; trunca p/ o ms inteiro.
+        return int(max(-_MS_MAX, min(valor, _MS_MAX)))
     if isinstance(valor, str):
         texto = valor.strip()
         sinal = -1 if texto.startswith("-") else 1

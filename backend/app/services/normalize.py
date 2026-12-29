@@ -77,13 +77,17 @@ _CHAR_MAP = {
 # alternativa no início da linha: "A)", "(A)", "a)", "A.", "A -", "A –", "[A]", "A:"
 # S-456: "A] texto" (fecha-colchete) idem -- sem ele a prova
 # inteira voltava found=0, embora "[A]"/"(A]" ja valessem.
-_OPT_FORMS = re.compile(r"^\s*(?:[\(\[]\s*([A-Ea-e])\s*[\)\]]\s*|([A-Ea-e])\s*[\)\]]\s*|([A-Ea-e])\s*[\.\-–—:]\s+)(?=\S)")
+# S-468: "A} texto" (fecha-chave) idem, inclusive "{A}".
+_OPT_FORMS = re.compile(r"^\s*(?:[\(\[\{]\s*([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*[\.\-–—:]\s+)(?=\S)")
 # várias alternativas na mesma linha: "... b) texto c) texto"
-_INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\].:]\s+(?=\S)|\s+([B-Eb-e])\s*[-–—]\s+(?=\S)")
+_INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*[\)\]\}.:]\s+(?=\S)|\s+([B-Eb-e])\s*[-–—]\s+(?=\S)")  # S-468: fecha-chave inline
 # S-457: "Questao n. 1"/"num. 1"/"numero 1" tambem sao cabeca
 # (so "n.o" valia e as questoes fundiam numa so).
+# S-469: "[Questao 1]" e "Questao #1" tambem sao cabeca (sem
+# isso a prova voltava found=0); o "]" de fechamento e o "#"
+# sao so formatacao da mesma cabeca.
 _Q_FORMS = re.compile(
-    r"^\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—]?\s*|Q[\.\s]?)(\d{1,4})\b"
+    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q[\.\s]?)(\d{1,4})\b(?:\s*\])?"
 )
 _MATRIX_LINE = re.compile(r"^\s*Q[\.\s]?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447
 

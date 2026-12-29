@@ -59,7 +59,9 @@ ANSWER_INLINE = re.compile(
     r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa))"
     # S-458: "|" tambem e separador da cabeca ("Gabarito | B"),
     # como ja valia na tabela "1 | B"; vazava grudado na E.
-    r"(?:\s*[:\-–—=→|]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
+    # S-470: "/" idem ("Gabarito / B", como a tabela "1/B" do
+    # S-381); duplo "Gabarito / B/C" segue sem gabarito (S-417).
+    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
     + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
@@ -78,7 +80,7 @@ ANSWER_INLINE = re.compile(
 # S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
 # (traco = anulada na tabela) tambem sao anulada; vazavam na E.
 ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
@@ -267,7 +269,7 @@ _PAIR_DENSE = re.compile(
     # S-381: "1/B" e "1_b" tambem sao par numero-letra
     # S-440: matriz "Q1: B" idem (o \b apos o Q nunca casava e o
     # arquivo separado devolvia {} p/ esse formato legitimo)
-    r"(?:(?:quest[aã]o|(?<![A-Za-zÀ-ú])q)\s*|\b)(\d{1,4})\s*([\-–—\.\)\:=|/_→]*)\s*"  # S-447: seta
+    r"(?:(?:quest[aã]o|(?<![A-Za-zÀ-ú])q)\s*|\b)(\d{1,4})\s*([\-–—\.\)\:=|/_→,]*)\s*"  # S-447: seta; S-471: virgula ("1,B;2,C")
     r"(letra\s*|alternativa\s*)?[\(\[]?" + ANS_TOKEN + r"[\)\]]?(?![A-Za-zÀ-ú])",  # S-419
     re.IGNORECASE)
 
@@ -315,7 +317,7 @@ def _pares_densos_detalhe(linhas):
         # resultado; sem remove-lo do resto, tabela com muitas
         # anulacoes estourava o teto e TODOS os gabaritos sumiam.
         anulados = [m for m in re.finditer(
-            r"\b\d{1,4}\s*[\-–—\.\)\:=|/_→]\s*[Xx\*](?![A-Za-zÀ-ú])",
+            r"\b\d{1,4}\s*[\-–—\.\)\:=|/_→,]\s*[Xx\*](?![A-Za-zÀ-ú])",  # S-471
             linha)]
         if not pares and not anulados and not duplos:
             continue
@@ -432,7 +434,7 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
     result: dict[int, str] = {}
     conflitos: set[int] = set()
     numeros: set[int] = set()
-    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_→]\s*[\(\[]?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381; S-419; S-447
+    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_→,]\s*[\(\[]?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381; S-419; S-447; S-471: virgula
     for line in lines[begin:]:
         matches = list(pair_re.finditer(line))
         if len(matches) < 2:
@@ -474,7 +476,7 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
 # numeros casando com questoes reais — associacao de colunas no
 # enunciado (S-325, antes das alternativas) fica fora.
 _PAIR_SINGLE = re.compile(
-    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→]\s*[\(\[]?("
+    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,]\s*[\(\[]?("  # S-471: virgula
     + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?"
     # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
     r"(?:\s*(?:ou|e|/)\s*[\(\[]?([A-E])[\)\]]?)?\s*$",

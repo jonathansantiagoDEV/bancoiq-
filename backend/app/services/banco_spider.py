@@ -107,7 +107,15 @@ def _carregar() -> list[dict]:
             if isinstance(dados, list) else []
     if not isinstance(_BANCO, list):
         return []
-    return [q for q in _BANCO if _questao_valida(q)]
+    # S-478: id repetido no JSON entregava a mesma questao duas
+    # vezes na mesma leva e inflava disponiveis; fica a primeira.
+    vistos: set = set()
+    saida = []
+    for q in _BANCO:
+        if _questao_valida(q) and q["id"] not in vistos:
+            vistos.add(q["id"])
+            saida.append(q)
+    return saida
 
 
 def _id_parte_canonico(kind, pid):

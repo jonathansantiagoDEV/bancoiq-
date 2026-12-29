@@ -47,8 +47,14 @@ def _completar_com_leitor(ai: dict, heur: dict) -> tuple[dict, int]:
     para a Curadoria), para a importacao nao perder o arquivo."""
     lidas = [_norm_stmt(q) for q in ai["questions"]]
     extras = []
+    extras_vistos: set = set()
     for q in heur["questions"]:
         n = _norm_stmt(q)
+        # S-479: extra repetido do proprio leitor entrava duas
+        # vezes (a guarda abaixo so comparava com as da IA).
+        # Enunciado vazio nao deduplica, padrao banco (S-289).
+        if n and n in extras_vistos:
+            continue
         # S-269: contencao so e a mesma questao se o lado menor for
         # quase o enunciado inteiro (>=40 e >=80% do maior). Tronco
         # comum contido em questoes distintas apagava as distintas.
@@ -57,6 +63,8 @@ def _completar_com_leitor(ai: dict, heur: dict) -> tuple[dict, int]:
                                 and (n in m or m in n))
                      for m in lidas if m):
             continue
+        if n:
+            extras_vistos.add(n)
         extras.append(q)
     questoes = list(ai["questions"]) + extras
     return {"questions": questoes, "found": len(questoes),
