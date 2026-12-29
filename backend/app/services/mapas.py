@@ -72,6 +72,11 @@ def detectar_tipo(dados: bytes) -> str | None:
     # esses caracteres (mais estrito, nunca mais frouxo).
     import html as _html
     baixo_todo = _html.unescape(texto).lower()
+    # S-464: versao p/ atributo on*: tab/CR/LF viram espaco (sao
+    # separador de atributo no parser), nao somem — removendo, o
+    # \s antes do on* sumia junto e <svg\tonload= passava.
+    baixo_atributos = (baixo_todo.replace("\t", " ")
+                       .replace("\r", " ").replace("\n", " "))
     baixo_todo = baixo_todo.replace("\t", "").replace("\r", "").replace("\n", "")
     import re as _re
     # S-313: @import e url( com esquema ou // carregam CSS/recurso
@@ -81,7 +86,9 @@ def detectar_tipo(dados: bytes) -> str | None:
     if ("<script" in baixo_todo or "<foreignobject" in baixo_todo
             or "<!entity" in baixo_todo or "javascript:" in baixo_todo
             or _re.search(r"@import\b", baixo_todo)
-            or _re.search(r"\son[a-z]+\s*=", baixo_todo)
+            # S-464: "/" antes de atributo tambem e ignorado pelo
+            # parser (<svg/onload= executa); separador e espaco ou /
+            or _re.search(r"[\s/]on[a-z]+\s*=", baixo_atributos)
             # S-410: <set>/<animate attributeName="on.../href">
             # instala handler/link sem atributo on*/href literal
             or _re.search(

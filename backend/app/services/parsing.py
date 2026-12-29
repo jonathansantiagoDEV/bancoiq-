@@ -53,9 +53,13 @@ ANSWER_INLINE = re.compile(
     # "resposta/alternativa certa" sao cabeca, nao valor: sem isso a
     # linha vazava na ultima alternativa e "Resposta certa: B"
     # casava CERTA como gabarito CERTO inventado.
-    r"(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
+    # S-459: artigo na frente ("A resposta correta e a letra B",
+    # "O gabarito e...") e a mesma cabeca; sem ele vazava na E.
+    r"(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
     r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa))"
-    r"(?:\s*[:\-–—=→]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
+    # S-458: "|" tambem e separador da cabeca ("Gabarito | B"),
+    # como ja valia na tabela "1 | B"; vazava grudado na E.
+    r"(?:\s*[:\-–—=→|]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
     + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
@@ -74,7 +78,7 @@ ANSWER_INLINE = re.compile(
 # S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
 # (traco = anulada na tabela) tambem sao anulada; vazavam na E.
 ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele

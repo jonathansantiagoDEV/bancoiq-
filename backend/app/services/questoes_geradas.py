@@ -545,6 +545,69 @@ def _citacoes(texto: str) -> list[dict]:
                               "inciso": None, "alinea": None, "caput": False})
                 if resto[extra.end():extra.end() + 2].strip() not in (",", "e"):
                     break
+        # S-465: parte citada em plural/lista ("incisos I e II",
+        # "alineas a e b", "I e II", "§ 1 e § 2") so conferia a
+        # primeira — ou nenhuma, no plural com palavra. Cada parte
+        # alem da principal vira citacao propria do mesmo artigo,
+        # para o escopo conferir todas.
+        def _extra(**parte):
+            citas.append({"num": num, "suffix": suffix, "adct": adct,
+                          "paragrafo": None, "inciso": None,
+                          "alinea": None, "caput": False, **parte})
+        if paragrafo and paragrafo != "todos":
+            _vistos = {paragrafo}
+            for mp2 in re.finditer(
+                    r"§\s*(\d+)(?:-([a-z]))?|paragrafo\s+(\d+)(?:-([a-z]))?",
+                    janela):
+                _suf = mp2.group(2) or mp2.group(4)
+                _pid = str(int(mp2.group(1) or mp2.group(3))) \
+                    + (f"-{_suf.upper()}" if _suf else "")
+                if _pid not in _vistos:
+                    _vistos.add(_pid)
+                    _extra(paragrafo=_pid)
+        _incisos: list[str] = []
+        _mi_plural = re.search(
+            r"incisos?\s+([ivxlc]{1,7}(?:-[a-z])?"
+            r"(?:\s*(?:,|e)\s*[ivxlc]{1,7}(?:-[a-z])?)+)", janela)
+        if _mi_plural:
+            _incisos = [t.upper() for t in re.findall(
+                r"[ivxlc]{1,7}(?:-[a-z])?", _mi_plural.group(1))]
+        elif inciso:
+            _seg = texto[m.end():m.end() + 60].split(".")[0].split(";")[0]
+            _mi_lista = re.search(
+                r",\s*([IVXLC]{1,7}(?:-[A-Z])?"
+                r"(?:\s*(?:,|e)\s*[IVXLC]{1,7}(?:-[A-Z])?)+)\b", _seg)
+            if _mi_lista:
+                _incisos = re.findall(r"[IVXLC]{1,7}(?:-[A-Z])?",
+                                      _mi_lista.group(1))
+        for _iid in _incisos:
+            if _iid != inciso and ROMAN.match(_iid.split("-")[0]):
+                _extra(inciso=_iid)
+        _ma_plural = re.search(
+            r"alineas?\s+([a-z])((?:\s*(?:,|e)\s*[a-z](?![a-z]))+)",
+            janela)
+        if _ma_plural:
+            _letras = [_ma_plural.group(1)]
+            for _mc in re.finditer(r"(?:,|e)\s*([a-z])(?![a-z])",
+                                   _ma_plural.group(2)):
+                _letra = _mc.group(1)
+                _depois_letra = janela[_ma_plural.start(2) + _mc.end():]
+                # "alineas a e o paragrafo": a/e/o de prosa nao e
+                # alinea (mesma guarda do S-351)
+                if _letra in "aeo" and _depois_letra[:1].isspace() \
+                        and _depois_letra.strip():
+                    continue
+                _letras.append(_letra)
+            for _letra in _letras:
+                if _letra != alinea:
+                    _extra(alinea=_letra)
+        elif alinea:
+            # alinea pelada em lista ("art. 5, II, a e b"): a
+            # segunda escapava; a/e/o como segunda e prosa, fora.
+            _mb_lista = re.search(
+                rf",\s*{alinea}\s+e\s+([b-df-np-z])(?![a-z])", depois)
+            if _mb_lista:
+                _extra(alinea=_mb_lista.group(1))
     return citas
 
 

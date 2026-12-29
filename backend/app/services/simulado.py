@@ -118,7 +118,13 @@ def prazo_efetivo(simulado: Simulado) -> datetime | None:
         return None
     iniciado = _sem_tz(simulado.iniciado_em)
     if iniciado and simulado.duracao_segundos:
-        teto = iniciado + timedelta(seconds=duracao_efetiva(simulado))
+        try:
+            teto = iniciado + timedelta(seconds=duracao_efetiva(simulado))
+        except OverflowError:
+            # S-463: iniciado extremo (9999-12-31 legado) + duracao
+            # passa do calendario; teto que nao cabe vale o prazo
+            # gravado, nunca 500 no detalhe/historico.
+            return prazo
         return min(prazo, teto)
     return prazo
 

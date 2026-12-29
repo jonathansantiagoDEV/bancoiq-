@@ -302,15 +302,19 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
     # 200%/negativo; acertos clampados em [0, respostas] abaixo.
     _acerto = func.coalesce(
         func.sum(func.cast(Attempt.is_correct, Integer)), 0)
+    # S-466: tentativa sem gabarito (is_correct=None) nao e resposta
+    # no denominador, igual ao site (cockpit/revisao isnot(None)).
     total, certas = db.query(func.count(Attempt.id), _acerto) \
         .join(Question, Question.id == Attempt.question_id) \
-        .filter(Attempt.owner_id.in_(donos)).one()
+        .filter(Attempt.owner_id.in_(donos),
+                Attempt.is_correct.isnot(None)).one()
     certas = max(0, min(total or 0, int(certas or 0)))
     por_disciplina = []
     linhas = (db.query(Question.subject, func.count(Attempt.id),
                        _acerto)
               .join(Question, Question.id == Attempt.question_id)
-              .filter(Attempt.owner_id.in_(donos))
+              .filter(Attempt.owner_id.in_(donos),
+                      Attempt.is_correct.isnot(None))  # S-466
               .group_by(Question.subject).all())
     for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
         ok = max(0, min(n or 0, int(ok or 0)))  # S-385: clamp

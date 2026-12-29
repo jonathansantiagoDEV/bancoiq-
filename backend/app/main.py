@@ -562,7 +562,7 @@ def _concurso_da_conta(u) -> dict | None:
 
 def _usuario_out(u: User, db: Session | None = None) -> UsuarioOut:
     # S-415: flag do servidor, front libera cronograma pessoal so nela
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=u.created_at.isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=_sem_tz(u.created_at).isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -1050,7 +1050,12 @@ def cronograma_ler(user: User = Depends(usuario_atual), db: Session = Depends(ge
         datas = _json.loads(row.datas) if row else []
     except Exception:
         datas = []
-    return {"datas": sorted(datas),
+    # S-461: JSON de tipo errado (lista mista/texto/objeto legado)
+    # estourava o sorted() ou saia fatiado; so data real sobrevive,
+    # mesma regra da escrita, sem apagar as datas boas.
+    if not isinstance(datas, list):
+        datas = []
+    return {"datas": sorted({d for d in datas if _data_real(d)}),
             "cronograma_pessoal": cockpit_svc.conta_principal(db, user)}
 
 # S-029: teto TOTAL de datas do cronograma por conta. A uniao nunca
@@ -1062,7 +1067,8 @@ _CRONOGRAMA_MAX_DATAS = 3660
 
 def _data_real(valor) -> bool:
     import re as _re
-    if not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor or ""):
+    if not isinstance(valor, str) \
+            or not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor):
         return False
     try:
         datetime.strptime(valor, "%Y-%m-%d")
@@ -1082,7 +1088,12 @@ def cronograma_salvar(data: CronogramaIn, user: User = Depends(usuario_atual), d
     row = db.query(CronogramaProgresso).filter_by(owner_id=f"user:{user.id}").first()
     atuais = set()
     if row:
-        try: atuais = set(_json.loads(row.datas) or [])
+        try:
+            _gravadas = _json.loads(row.datas)
+            # S-461: so data real entra na uniao (lista mista legada
+            # estourava o sorted final com TypeError)
+            atuais = {d for d in _gravadas if _data_real(d)} \
+                if isinstance(_gravadas, list) else set()
         except Exception: atuais = set()
     novas = sorted({d for d in (data.datas or []) if _data_real(d)} - atuais)
     vagas = max(0, _CRONOGRAMA_MAX_DATAS - len(atuais))
@@ -2505,7 +2516,9 @@ def _destaque_out(d: DestaqueTexto) -> dict:
             "contexto_depois": d.contexto_depois or "", "nota": d.nota or "",
             "tipo": getattr(d, "tipo", None) or "destaque",
             "dados": getattr(d, "dados", None) or "",
-            "atualizado_em": (d.atualizado_em or d.criado_em).isoformat() + "Z"}
+            # S-460: aware nao sai "+00:00Z" (ISO invalido p/ o front)
+            "atualizado_em": (_sem_tz(d.atualizado_em or d.criado_em).isoformat() + "Z"
+                              if (d.atualizado_em or d.criado_em) else "")}
 
 # S-023: teto total por dono alinhado ao GET (alem dele o destaque nem
 # volta para a tela) + teto de novos por hora em _LIMITES_USO. Sem os
@@ -3905,19 +3918,40 @@ def legal_generate_questions_stream(key: _ChavePath, data: GerarQuestoesIn,
 _SPIDER_GERADOR_SENDER = "site-spider-gerador"
 
 
-def _spider_pedido_out(db: Session, tarefa) -> dict:
+def _spider_pedido(tarefa) -> dict:
+    """Pedido gravado no body da tarefa; JSON que nao e objeto
+    (lista/texto/numero legado) vale pedido vazio, nunca 500."""
     import json as _json
     try:
         pedido = _json.loads(tarefa.body or "{}")
     except Exception:
         pedido = {}
+    return pedido if isinstance(pedido, dict) else {}
+
+
+def _spider_quantidade(pedido: dict) -> int:
+    # S-462: quantidade texto ("5") estourava as comparacoes do
+    # _validar/aviso; normaliza p/ inteiro no teto da criacao (20).
+    bruto = pedido.get("quantidade", 0)
+    if isinstance(bruto, bool):
+        return 0
+    try:
+        return max(0, min(int(str(bruto).strip()), 20))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _spider_pedido_out(db: Session, tarefa) -> dict:
+    import json as _json
+    pedido = _spider_pedido(tarefa)
+    quantidade = _spider_quantidade(pedido)
     estado = {"pending": "enviado", "claimed": "gerando",
               "done": "pronto", "blocked": "erro",
               "failed": "erro"}.get(tarefa.status, tarefa.status)
     out = {"task_id": tarefa.id, "estado": estado,
            "lei": pedido.get("lei", ""), "titulo": pedido.get("titulo", ""),
            "articles": pedido.get("articles", ""),
-           "quantidade": pedido.get("quantidade", 0),
+           "quantidade": quantidade,
            "labels": pedido.get("labels", []),
            "missing": pedido.get("missing", []),
            "questions": [], "aviso": "", "erro": ""}
@@ -3942,9 +3976,12 @@ def _spider_pedido_out(db: Session, tarefa) -> dict:
             dados = {}
         brutas = dados.get("questions") if isinstance(dados, dict) else []
         validas: list[dict] = []
+        _trecho = pedido.get("trecho", "")
+        _labels = pedido.get("labels", [])
         questoes_geradas._validar(
-            brutas or [], validas, set(), pedido.get("quantidade", 0) or 20,
-            trecho=pedido.get("trecho", ""), labels=pedido.get("labels", []))
+            brutas or [], validas, set(), quantidade or 20,
+            trecho=_trecho if isinstance(_trecho, str) else "",
+            labels=_labels if isinstance(_labels, list) else [])
         import random as _random
         rng = _random.Random(tarefa.id)
         out["questions"] = [questoes_geradas._balancear(q, i, rng)
@@ -3954,9 +3991,9 @@ def _spider_pedido_out(db: Session, tarefa) -> dict:
             out["salvas_no_banco"] = _salvar_geradas_no_banco(
                 db, pedido["user_id"], pedido.get("lei", ""),
                 pedido.get("titulo", ""), validas, "gerada_spider")
-        if len(validas) < (pedido.get("quantidade", 0) or 0):
+        if len(validas) < quantidade:
             out["aviso"] = (f"O Spider entregou {len(validas)} de "
-                            f"{pedido.get('quantidade', 0)} questões válidas "
+                            f"{quantidade} questões válidas "
                             "do trecho (as demais foram descartadas na "
                             "validação). Peça de novo para completar.")
         if not validas:
@@ -4038,10 +4075,7 @@ def legal_spider_status(task_id: _IdPath,
     tarefa = db.get(AgentTask, task_id)
     if not tarefa or tarefa.sender != _SPIDER_GERADOR_SENDER:
         raise HTTPException(404, "Pedido não encontrado.")
-    try:
-        pedido = _json.loads(tarefa.body or "{}")
-    except Exception:
-        pedido = {}
+    pedido = _spider_pedido(tarefa)  # S-462: nao-objeto = vazio
     if pedido.get("user_id") != user.id:
         raise HTTPException(404, "Pedido não encontrado.")
     return _spider_pedido_out(db, tarefa)

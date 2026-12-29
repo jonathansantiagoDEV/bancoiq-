@@ -109,6 +109,7 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
     fonte = _norm(texto)
     avisos: list[str] = []
     blocos_out: list[dict] = []
+    bloco_por_nome: dict[str, dict] = {}  # S-467: bloco repetido funde
     # S-344: materia repetida nao some — a mesma materia em outro
     # bloco (Gerais x Especificos) e outra entrada, e repetida no
     # mesmo bloco funde os topicos novos na primeira. Antes o
@@ -161,7 +162,17 @@ def validar_mapa(bruto: dict, texto: str) -> tuple[dict, list[str]]:
                 materias_out.append(entrada)
                 total_materias += 1
         if materias_out:
-            blocos_out.append({"nome": nome_bloco, "materias": materias_out})
+            # S-467: mesmo bloco de novo no chunk (nome igual a
+            # menos de caixa/acento) funde na primeira ocorrencia,
+            # igual ao _mesclar entre chunks — sem bloco homonimo
+            # duplicado na revisao. Materias ja fundidas por
+            # por_bloco_materia nao repetem aqui.
+            destino = bloco_por_nome.get(_norm(nome_bloco))
+            if destino is None:
+                destino = {"nome": nome_bloco, "materias": []}
+                bloco_por_nome[_norm(nome_bloco)] = destino
+                blocos_out.append(destino)
+            destino["materias"].extend(materias_out)
     conc = bruto.get("concurso") if isinstance(bruto.get("concurso"), dict) else {}
     # Nome/cargo/banca também só valem se estiverem escritos no edital.
     def _campo(v, limite):
