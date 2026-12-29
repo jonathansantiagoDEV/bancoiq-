@@ -42,8 +42,8 @@ function linhas(rotulo: string): string[] {
 export function Colunas3D({ dados, rotuloAria }: { dados: Coluna3D[]; rotuloAria: string }) {
   const n = dados.length;
   const passo = 96, larguraColuna = 48, dx = 24, dy = 17;
-  const margemEsq = 36, margemDir = 20, topo = 38, alturaGrafico = 168, base = topo + alturaGrafico;
-  const alturaRotulo = 44;
+  const margemEsq = 36, margemDir = 20, topo = 30, alturaGrafico = 128, base = topo + alturaGrafico;
+  const alturaRotulo = 38;
   const largura = margemEsq + Math.max(1, n) * passo + margemDir;
   const altura = base + alturaRotulo;
   const y = (v: number) => base - (clamp(v) / 100) * alturaGrafico;
@@ -52,7 +52,7 @@ export function Colunas3D({ dados, rotuloAria }: { dados: Coluna3D[]; rotuloAria
     <div className="overflow-x-auto pb-1" role="img" aria-label={rotuloAria}>
       <svg
         viewBox={`0 0 ${largura} ${altura}`}
-        style={{ width: "100%", minWidth: Math.min(largura, Math.max(300, n * 76)), height: "auto", display: "block" }}
+        style={{ width: "100%", minWidth: Math.min(largura, Math.max(280, n * 64)), height: "auto", display: "block" }}
         aria-hidden
       >
         <defs>
@@ -121,7 +121,7 @@ export function Colunas3D({ dados, rotuloAria }: { dados: Coluna3D[]; rotuloAria
                 fontSize="13" fontWeight="800" fill="currentColor">{Math.round(v)}%</text>
               {ls.map((linha, j) => (
                 <text key={j} x={x + larguraColuna / 2 + dx / 2} y={base + 18 + j * 14} textAnchor="middle"
-                  fontSize={linha.length > 14 ? 9.5 : linha.length > 11 ? 10.5 : 11.5} fontWeight="600" fill="currentColor" fillOpacity="0.75">{linha}</text>
+                  fontSize={linha.length > 14 ? 10.5 : 11.5} fontWeight="700" fill="currentColor" fillOpacity="0.9">{linha}</text>
               ))}
             </g>
           );

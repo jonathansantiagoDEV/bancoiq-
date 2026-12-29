@@ -331,7 +331,7 @@ export default function Rosca3D({ data, total, hover, setHover, fixada, setFixad
 
   const fatiaDica = dica ? data[dica.i] : null;
   return (
-    <div className="relative w-full" style={{ height: 236, maxWidth: 330, margin: "0 auto" }}>
+    <div className="relative w-full" style={{ height: 168, maxWidth: 240, margin: "0 auto" }}>
       <div ref={caixaRef} className="absolute inset-0" role="img"
         aria-label="Gráfico de rosca 3D interativo. Arraste para girar; toque numa fatia para ver o detalhe." />
       {fatiaDica && dica && (

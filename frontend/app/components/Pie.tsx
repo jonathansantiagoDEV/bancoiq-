@@ -58,7 +58,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
   // rosca inclinada em perspectiva (elipse), extrusão profunda com
   // parede lateral alta sombreada, parede interna visível pelo furo,
   // face de corte entre fatias e brilho no topo.
-  const W = 184, H = 164, CX = W / 2, CY = 64, RX = 84, RY = 54, RI = 47, PROF = 36;
+  const W = 148, H = 132, CX = W / 2, CY = 52, RX = 68, RY = 44, RI = 38, PROF = 28;
   const pt = (a: number, r: number, dy = 0): [number, number] =>
     [CX + r * Math.sin(a), CY - RY * (r / RX) * Math.cos(a) + dy];
   const amostra = (a0: number, a1: number, r: number, dy = 0): [number, number][] => {
@@ -120,17 +120,17 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                 fixada={fixada} setFixada={setFixada}
                 fmt={fmt} fmtPct={fmtPct} onFalha={() => setWebglFalhou(true)}
                 onPronto={() => setPronto3d(true)} />
-              <div className="pointer-events-none absolute inset-x-0 top-0 grid place-items-center text-center" style={{ height: 218 }}>
+              <div className="pointer-events-none absolute inset-x-0 top-0 grid place-items-center text-center" style={{ height: 156 }}>
                 <div>
-                  <div className="text-[24px] font-extrabold leading-none tabular-nums text-slate-900">
+                  <div className="text-[20px] font-extrabold leading-none tabular-nums text-slate-900">
                     {shown ? fmtPct(shown.value) : fmt(total)}</div>
                   <div title={shown ? shown.label : unidadeReal}
-                    className="mx-auto mt-1 line-clamp-2 max-w-[92px] break-words text-[11px] font-semibold leading-tight text-slate-600">
+                    className="mx-auto mt-1 line-clamp-2 max-w-[84px] break-words text-[12px] font-bold leading-tight text-slate-700">
                     {shown ? shown.label : unidadeReal}</div>
                 </div>
               </div>
-              <p className="mt-0.5 text-center text-[11px] font-medium text-slate-500">
-                Arraste para girar e inspecionar em 3D</p>
+              <p className="mt-0.5 text-center text-[12px] font-semibold text-slate-600">
+                Arraste para girar</p>
             </div>
           )}
           {(webglFalhou || !pronto3d) && (
@@ -197,7 +197,7 @@ export default function Pie({ title, data, empty = "Sem dados ainda.", unidade }
                 <div className="text-[19px] font-extrabold leading-none tabular-nums text-slate-900">
                   {shown ? fmtPct(shown.value) : fmt(total)}</div>
                 <div title={shown ? shown.label : unidadeReal}
-                  className="mx-auto mt-1 line-clamp-2 max-w-[72px] break-words text-[11px] font-semibold leading-tight text-slate-600">
+                  className="mx-auto mt-1 line-clamp-2 max-w-[64px] break-words text-[12px] font-bold leading-tight text-slate-700">
                   {shown ? shown.label : unidadeReal}</div>
               </div>
             </div>
