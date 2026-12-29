@@ -1734,11 +1734,34 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       return;
     }
     const p = ponto(e);
-    if (ferramenta === "apagador") { apagarNoPonto(p); return; }
+    if (ferramenta === "apagador") {
+      /* Ciclo 42 precisao: borracha apaga ao longo de TODO o
+         caminho entre um evento e outro (coalescidos + interpolacao
+         em passos de ~4px), nao so no ponto final — arrasto rapido
+         nao deixa buraco nem corte torto, e o raio de 12px e o
+         mesmo do circulo do cursor. */
+      const eventos = (e.nativeEvent as PointerEvent).getCoalescedEvents?.()
+        || [e.nativeEvent as PointerEvent];
+      const largura = camadaRef.current?.parentElement?.getBoundingClientRect().width || 360;
+      for (const ev of eventos) {
+        const q = ponto({ clientX: ev.clientX, clientY: ev.clientY } as React.PointerEvent);
+        const distPx = Math.hypot(((q.x - a.x) / 100) * largura, q.y - a.y);
+        const passos = Math.max(1, Math.ceil(distPx / 4));
+        for (let k = 1; k <= passos; k++)
+          apagarNoPonto({ x: a.x + ((q.x - a.x) * k) / passos,
+            y: a.y + ((q.y - a.y) * k) / passos,
+            clientX: a.ultimoX + ((ev.clientX - a.ultimoX) * k) / passos,
+            clientY: a.ultimoY + ((ev.clientY - a.ultimoY) * k) / passos });
+        a.x = q.x; a.y = q.y; a.ultimoX = ev.clientX; a.ultimoY = ev.clientY;
+      }
+      return;
+    }
     if (ferramenta === "desenho" || ferramenta === "marcador") {
       /* como no caderno: todos os pontos que o dedo passou entre um
          quadro e outro (coalescidos), amostragem fina em px, sem
-         arredondar o y — a curva suavizada faz o resto */
+         arredondar o y — a curva suavizada faz o resto. Ciclo 42:
+         trecho longo entre eventos e interpolado em passos de
+         ~4px, p/ a curva seguir a mao sem cortar a esquina. */
       const eventos = (e.nativeEvent as PointerEvent).getCoalescedEvents?.()
         || [e.nativeEvent as PointerEvent];
       const largura = a.largura || 360;
@@ -1747,8 +1770,12 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
         const y = ferramenta === "marcador" ? snapLinha(q.y, linhasRef.current) : q.y;
         const ult = a.pontos[a.pontos.length - 1];
         const distPx = Math.hypot(((q.x - ult[0]) / 100) * largura, y - ult[1]);
-        if (distPx > 1.5 && a.pontos.length < 1200)
-          a.pontos.push([Math.round(q.x * 100) / 100, Math.round(y * 10) / 10]);
+        if (distPx > 1.5 && a.pontos.length < 1200) {
+          const passos = Math.max(1, Math.ceil(distPx / 4));
+          for (let k = 1; k <= passos && a.pontos.length < 1200; k++)
+            a.pontos.push([Math.round((ult[0] + ((q.x - ult[0]) * k) / passos) * 100) / 100,
+              Math.round((ult[1] + ((y - ult[1]) * k) / passos) * 10) / 10]);
+        }
       }
       setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos],
         espessura: ferramenta === "marcador" ? 18 : espessura,
@@ -1817,21 +1844,44 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     onPointerCancel={() => { arrasto.current = null; setRascunho(null); setIndicador(null); }}
     onPointerLeave={() => setIndicador(null)}
     onClick={e => { if (captura) { e.stopPropagation(); e.preventDefault(); } }}>
-    {/* desenhos à mão livre */}
+    {/* desenhos à mão livre. Ciclo 42 (Jon 09:52): marca-texto
+        num grupo SVG unico com a opacidade aplicada UMA vez no
+        grupo e tracos opacos dentro — passar de novo por cima
+        NAO acumula (antes cada passada era opacity .45 empilhada:
+        .45 -> .70 -> .83 ate cobrir a letra). Idem caneta. Ponta
+        do marcador quadrada (butt, como a ponta real): o corte da
+        borracha fica exato, sem a ponta redonda vazar 9px alem do
+        corte e sobrepor/escurecer o trecho vizinho. */}
     <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 100 ${Math.max(altura, 1)}`}
       preserveAspectRatio="none" style={{ pointerEvents: "none" }} aria-hidden>
-      {desenhos.map(h => { const g = lerGeo(h); const topo = topoDe(g);
-        if (topo === null) return null;
-        return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
-          fill="none" stroke={infoCor(h.cor).solido}
-          strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" opacity={g.marcador ? 0.45 : 0.9}
-          style={{ pointerEvents: clicavel ? "stroke" : "none",
-            cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
-          onClick={clicarEspacial(h)} />; })}
-      {rascunho?.pontos && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
-        stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 3}
-        strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={rascunho.marcador ? 0.45 : 0.9} />}
+      <g data-grupo-marcador opacity={0.38}>
+        {desenhos.filter(h => lerGeo(h).marcador).map(h => { const g = lerGeo(h); const topo = topoDe(g);
+          if (topo === null) return null;
+          return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
+            fill="none" stroke={infoCor(h.cor).solido}
+            strokeWidth={g.espessura || 18} strokeLinecap="butt" strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            style={{ pointerEvents: clicavel ? "stroke" : "none",
+              cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
+            onClick={clicarEspacial(h)} />; })}
+        {rascunho?.pontos && rascunho.marcador && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
+          stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 18}
+          strokeLinecap="butt" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      </g>
+      <g data-grupo-caneta opacity={0.92}>
+        {desenhos.filter(h => !lerGeo(h).marcador).map(h => { const g = lerGeo(h); const topo = topoDe(g);
+          if (topo === null) return null;
+          return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
+            fill="none" stroke={infoCor(h.cor).solido}
+            strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            style={{ pointerEvents: clicavel ? "stroke" : "none",
+              cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
+            onClick={clicarEspacial(h)} />; })}
+        {rascunho?.pontos && !rascunho.marcador && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
+          stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 3}
+          strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      </g>
     </svg>
     {/* áreas, notas, caixas e balões */}
     {espaciais.filter(h => h.tipo !== "desenho").map(h => {

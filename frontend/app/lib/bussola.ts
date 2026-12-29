@@ -152,7 +152,14 @@ export function apagarDoTraco(
     const out: [number, number][] = [t[0]];
     for (let i = 1; i < t.length - 1; i++) {
       const ult = out[out.length - 1];
-      if (Math.hypot(((t[i][0] - ult[0]) / 100) * larguraPx,
+      /* ciclo 42: perto das pontas do corte (primeiros/ultimos
+         ~14px) mantem a densidade fina — simplificar ali deslocava
+         a borda do corte e a borracha parecia imprecisa */
+      const distPonta = Math.min(
+        Math.hypot(((t[i][0] - t[0][0]) / 100) * larguraPx, t[i][1] - t[0][1]),
+        Math.hypot(((t[i][0] - t[t.length - 1][0]) / 100) * larguraPx,
+          t[i][1] - t[t.length - 1][1]));
+      if (distPonta <= 14 || Math.hypot(((t[i][0] - ult[0]) / 100) * larguraPx,
           t[i][1] - ult[1]) >= 9) out.push(t[i]);
     }
     out.push(t[t.length - 1]);
@@ -211,11 +218,16 @@ export function montarCapturaSvg(dados: {
   const textos = linhasTexto.map((l, i) =>
     `<text x="24" y="${36 + i * 22}" font-family="sans-serif" font-size="15" ${l.negrito ? 'font-weight="bold"' : ""} fill="#1e1b2e">${escapar(l.texto)}</text>`,
   ).join("");
-  const tracos = dados.tracos.map((t) => {
+  /* ciclo 42: mesma regra da tela — marcador num grupo unico com
+     opacidade uma vez (passadas nao acumulam nem na captura),
+     ponta quadrada; caneta em grupo proprio. */
+  const pathTraco = (t: TracoCaptura) => {
     const d = caminhoSuave(t.pontos.map(([x, y]) =>
       [(x / 100) * W, y] as [number, number]));
-    return `<path d="${d}" fill="none" stroke="${escapar(t.cor)}" stroke-width="${t.espessura}" stroke-linecap="round" stroke-linejoin="round" opacity="${t.marcador ? 0.45 : 0.9}"/>`;
-  }).join("");
+    return `<path d="${d}" fill="none" stroke="${escapar(t.cor)}" stroke-width="${t.espessura}" stroke-linecap="${t.marcador ? "butt" : "round"}" stroke-linejoin="round"/>`;
+  };
+  const tracos = `<g opacity="0.38">${dados.tracos.filter((t) => t.marcador).map(pathTraco).join("")}</g>`
+    + `<g opacity="0.92">${dados.tracos.filter((t) => !t.marcador).map(pathTraco).join("")}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#ffffff"/>${textos}${tracos}</svg>`;
 }
 
