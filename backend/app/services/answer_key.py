@@ -30,7 +30,10 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-518: "chave_de_respostas" idem (o titulo "chave de respostas"
 # ja era cabeca no texto); sem isso pareava com base errada
 # ("prova_chave_de") ou nao pareava. "chave" sozinha nao pareia.
-KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?)\d*"
+# S-530: abreviatura "gab" idem ("prova_gab", "gab_prova", pelado
+# "gab"), como "Gab.: C" no texto (S-481) e a coluna "gab" do
+# CSV; sem ela o gabarito era lido como questoes e nunca aplicado.
+KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
              r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+)\d*)*")

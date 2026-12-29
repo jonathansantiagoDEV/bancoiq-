@@ -457,10 +457,16 @@ def _csv_colunas(cabecalhos: list[str]) -> dict | None:
     cols: dict = {"opcoes": {}}
     for i, bruto in enumerate(cabecalhos):
         h = _csv_norm(bruto)
+        # S-531: alternativa numerada ("alternativa_1".."5",
+        # "opcao1".."5") e a mesma sequencia A..E; sem ela a
+        # planilha inteira importava zero questoes.
         m = re.fullmatch(
-            r"(?:alternativa|opcao|alt|option)_?([a-e])", h)
+            r"(?:alternativa|opcao|alt|option)_?([a-e]|[1-5])", h)
         if m:
-            cols["opcoes"][m.group(1).upper()] = i
+            bruto = m.group(1)
+            letra = "ABCDE"[int(bruto) - 1] if bruto.isdigit() \
+                else bruto.upper()
+            cols["opcoes"][letra] = i
         elif h in "abcde" and len(h) == 1:
             cols["opcoes"][h.upper()] = i
         elif h in _CSV_ENUNCIADO:

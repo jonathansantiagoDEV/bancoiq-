@@ -123,6 +123,27 @@ def _iso_z(dt: datetime | None) -> str | None:
     return dt.isoformat() + "Z" if dt else None
 
 
+def _duracao_legado(valor) -> int | None:
+    """S-533: duracao_segundos fora de tipo (texto "abc"/"10800",
+    NaN float, fracionaria) derrubava resumo/reparo na comparacao
+    crua com 0 e no timedelta. Texto numerico vale como numero
+    (padrao S-509/S-521); lixo/NaN/bool vale None (sem duracao
+    provavel), nunca numero inventado."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, float):
+        return int(valor) if valor == valor \
+            and abs(valor) != float("inf") else None
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def duracao_efetiva(simulado: Simulado) -> int:
     """Duração gravada da prova, com teto legado: simulado novo nasce
     com 3h (criar limita), antigo em andamento mantém os 3h30 dele, e
@@ -131,7 +152,8 @@ def duracao_efetiva(simulado: Simulado) -> int:
     # S-477: negativa legada passava (o ``or`` so cobre 0/NULL):
     # duracao negativa, prazo antes da largada e tempo usado
     # negativo na entrega. Nao-positiva vale o padrao, como 0.
-    gravada = simulado.duracao_segundos
+    # S-533: idem fora de tipo, via _duracao_legado.
+    gravada = _duracao_legado(simulado.duracao_segundos)
     if not gravada or gravada < 0:
         gravada = DURACAO_PADRAO
     return min(gravada, DURACAO_LEGADO_MAX)
@@ -164,7 +186,9 @@ def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
     if efetivo and simulado.prazo_em \
             and efetivo < _sem_tz(simulado.prazo_em):
         simulado.prazo_em = efetivo
-        if (simulado.duracao_segundos or 0) > DURACAO_LEGADO_MAX:
+        # S-533: comparacao crua com texto legado derrubava o reparo
+        if (_duracao_legado(simulado.duracao_segundos) or 0) \
+                > DURACAO_LEGADO_MAX:
             simulado.duracao_segundos = DURACAO_LEGADO_MAX
         db.commit()
         db.refresh(simulado)

@@ -26,7 +26,9 @@ Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Z
 # idem; sem ele as questoes fundiam numa so.
 # S-516: fecha-colchete solto ("1] ...") idem, como a alternativa
 # "A]" (S-456); sem ele as questoes fundiam numa so.
-Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})(?:[º°]|(?-i:o))?\s*([\.\)\]\-–—:\|])\s*(.*)$")
+# S-528: fecha-chave solto ("1} ...") idem, como a alternativa
+# "A}" (S-468); sem ele as questoes fundiam numa so.
+Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})(?:[º°]|(?-i:o))?\s*([\.\)\]\}\-–—:\|])\s*(.*)$")
 Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$")
 # S-380: fallback "[1]" / numeral romano ("I.", "II)") — so entra
 # quando o leitor normal nao acha questao nenhuma (parse_questions),
@@ -69,7 +71,9 @@ ANSWER_INLINE = re.compile(
     r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
-    r"|resposta(?:\s+(?:correta|certa|final))?|alternativa\s+(?:correta|certa)"
+    # S-529: "Resposta oficial/definitiva/preliminar: B" idem
+    # (mesmos qualificadores do gabarito, no feminino).
+    r"|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -103,7 +107,7 @@ ANSWER_INLINE = re.compile(
 # a linha vazava grudada na ultima alternativa.
 # S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
 # (traco = anulada na tabela) tambem sao anulada; vazavam na E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta(?:\s+final)?|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta(?:\s+(?:final|oficial|definitiva|preliminar|comentada))*|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",

@@ -61,6 +61,29 @@ def _etapa(valor) -> int:
     return max(0, min(numero, len(INTERVALOS) - 1))
 
 
+def _contador_legado(valor) -> int:
+    """S-534: erros/acertos_seguidos legados fora de tipo (texto
+    "abc", NaN float) derrubavam registrar_resultado na soma crua
+    ((erros or 0) + 1) e saiam crus na fila. Texto numerico vale
+    como numero (padrao S-509/S-520); lixo/bool vale 0, contador
+    nunca negativo."""
+    if isinstance(valor, bool) or valor is None:
+        numero = 0
+    elif isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, float):
+        numero = int(valor) if valor == valor \
+            and abs(valor) != float("inf") else 0
+    elif isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        numero = int(texto) if digitos.isascii() and digitos.isdigit() \
+            and len(digitos) <= 18 else 0
+    else:
+        numero = 0
+    return max(0, numero)
+
+
 def _respondivel(q: Question) -> bool:
     """S-186: so entra na fila exibida questao que da para responder
     e acertar: enunciado com texto, gabarito em A-E (minuscula
@@ -94,7 +117,7 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
         linha.etapa = 0
         linha.vencimento = agora + timedelta(days=INTERVALOS[0])
         linha.acertos_seguidos = 0
-        linha.erros = (linha.erros or 0) + 1
+        linha.erros = _contador_legado(linha.erros) + 1  # S-534
         linha.concluida = False
         linha.atualizado_em = agora
         return {"na_fila": True, "etapa": 0, "intervalo_dias": INTERVALOS[0],
@@ -109,7 +132,7 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
                 "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
                 "vencimento": linha.vencimento.isoformat(), "concluida": False,
                 "mensagem": "Acertou, mas a revisão programada continua valendo."}
-    linha.acertos_seguidos = (linha.acertos_seguidos or 0) + 1
+    linha.acertos_seguidos = _contador_legado(linha.acertos_seguidos) + 1  # S-534
     linha.atualizado_em = agora
     # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
     # S-520: idem NULL/texto legado, via _etapa
@@ -217,8 +240,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "etapa": _etapa(linha.etapa),
             "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
             "vencimento": _sem_tz(linha.vencimento).isoformat() if linha.vencimento else "",
-            "erros": linha.erros or 0,
-            "acertos_seguidos": linha.acertos_seguidos or 0,
+            "erros": _contador_legado(linha.erros),  # S-534
+            "acertos_seguidos": _contador_legado(linha.acertos_seguidos),
             # selo oficial continua visível na revisão
             "fonte": q.fonte or "", "nivel": q.nivel or "",
             "exam_board": q.exam_board or "", "year": q.year,

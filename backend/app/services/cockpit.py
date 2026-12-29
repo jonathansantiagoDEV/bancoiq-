@@ -307,6 +307,15 @@ def _segundos_legado(valor) -> int:
     return 0
 
 
+def _etapa_card(valor) -> int:
+    """S-532: etapa do card (ItemRevisao) fora de tipo (texto
+    "abc", fracionaria, NaN) derrubava _item_out/avanco com
+    min/max crus — S-320 cobriu negativa, S-520 a fila. Mesma
+    regra da fila (revisao._etapa): texto numerico vale como
+    numero, lixo vale 0, clampada em 0..3."""
+    return revisao_svc._etapa(valor)
+
+
 def _recencia(dias: float | None) -> int:
     if dias is None:
         return 0
@@ -828,9 +837,11 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
 # ------------------------------------------------ ciclo erro/grifo -> revisão
 def _item_out(i: ItemRevisao) -> dict:
     return {"id": i.id, "tipo": i.tipo, "ref": i.ref, "titulo": i.titulo,
-            "disciplina": i.disciplina, "topico": i.topico, "etapa": i.etapa,
-            # S-320: etapa legada negativa nao indexa do fim (15 dias)
-            "intervalo_dias": INTERVALOS[max(0, min(i.etapa or 0, len(INTERVALOS) - 1))],
+            "disciplina": i.disciplina, "topico": i.topico,
+            # S-320/S-532: etapa legada negativa/fora de tipo nao
+            # indexa do fim nem derruba a leitura do card
+            "etapa": _etapa_card(i.etapa),
+            "intervalo_dias": INTERVALOS[_etapa_card(i.etapa)],
             "vencimento": _sem_tz(i.vencimento).isoformat() + "Z"
                           if i.vencimento else None,
             "concluido": bool(i.concluido)}
@@ -874,8 +885,9 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
                                           and vencimento > agora):
         return
     item.atualizado_em = agora
-    # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
-    item.etapa = max(0, item.etapa or 0)
+    # S-320/S-532: base clampada — etapa negativa/fora de tipo
+    # avancava p/ INTERVALOS[-1] ou derrubava o avanco
+    item.etapa = _etapa_card(item.etapa)
     if item.etapa >= len(INTERVALOS) - 1:
         item.concluido = True
     else:
@@ -922,8 +934,9 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
     if item.concluido or (vencimento and vencimento > agora):
         return _item_out(item)
     item.atualizado_em = agora
-    # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
-    item.etapa = max(0, item.etapa or 0)
+    # S-320/S-532: base clampada — etapa negativa/fora de tipo
+    # avancava p/ INTERVALOS[-1] ou derrubava o avanco
+    item.etapa = _etapa_card(item.etapa)
     if item.etapa >= len(INTERVALOS) - 1:
         item.concluido = True
     else:

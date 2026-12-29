@@ -489,8 +489,11 @@ def _citacoes(texto: str) -> list[dict]:
         mp = re.search(r"§§?\s*(\d+)(?:-([a-z]))?|paragrafos?\s+(\d+)(?:-([a-z]))?", janela)
         # S-512: "§§ 1 e 2"/"paragrafos 1 e 2" e lista especifica,
         # nao "todos": so o plural sem numero vale todos.
+        # S-536: singular com numero pelado ("§ 1 e 2",
+        # "paragrafo 1 e 2") tambem e lista; so o primeiro era
+        # conferido e o segundo escapava do escopo.
         _lista_par = re.search(
-            r"(?:§§|paragrafos)\s+(\d+[º°o]?(?:-[a-z])?"
+            r"(?:§§?|paragrafos?)\s+(\d+[º°o]?(?:-[a-z])?"
             r"(?:\s*(?:,|e)\s*\d+[º°o]?(?:-[a-z])?)+)", janela)
         if ("§§" in janela or "paragrafos" in janela) \
                 and not _lista_par and not mp:
@@ -648,9 +651,18 @@ def _citacoes(texto: str) -> list[dict]:
                     _extra(paragrafo=_pid)
             # S-512: numeros pelados da lista plural ("§§ 1 e 2",
             # "paragrafos 1 e 2") nao tem §/palavra propria.
+            # S-536: idem na lista singular; numero final seguido
+            # de unidade ("§ 1 e 2 meses") e prosa, nao paragrafo.
             if _lista_par:
-                for mp3 in re.finditer(
-                        r"(\d+)[º°o]?(?:-([a-z]))?", _lista_par.group(1)):
+                _nums_lista = list(re.finditer(
+                    r"(\d+)[º°o]?(?:-([a-z]))?", _lista_par.group(1)))
+                if len(_nums_lista) > 1 and re.match(
+                        r"\s*(?:meses|mes|anos|ano|dias|dia|horas|hora|"
+                        r"minutos|segundos|reais|salarios|vezes|incisos|"
+                        r"alineas|artigos)\b",
+                        janela[_lista_par.end():]):
+                    _nums_lista = _nums_lista[:-1]
+                for mp3 in _nums_lista:
                     _pid = str(int(mp3.group(1))) \
                         + (f"-{mp3.group(2).upper()}" if mp3.group(2) else "")
                     if _pid not in _vistos:

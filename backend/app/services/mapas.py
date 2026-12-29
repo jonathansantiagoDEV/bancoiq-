@@ -115,10 +115,14 @@ def detectar_tipo(dados: bytes) -> str | None:
             # S-500: "\\" tambem e separador de URL no navegador:
             # href="\\host", "\/host" e "/\host" sao protocol-
             # relative igual a "//host".
-            or _re.search(r"url\(\s*[\"']?\s*(?:[a-z][a-z0-9+.\-]*:|[/\\]{2})",
+            # S-538: href/url relativo ("externo.png",
+            # "outro.svg#x", "/api/...") tambem busca recurso
+            # fora do arquivo; so fragmento interno ("#id")
+            # vale, o resto (esquema, //, relativo) e recusado.
+            or _re.search(r"url\(\s*[\"']?\s*(?![#\"')\s])",
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
-                          r"(?:[a-z][a-z0-9+.\-]*:|[/\\]{2})",
+                          r"(?![#\"'>\s])",
                           baixo_todo)):
         return None
     inicio = texto[:8192].lstrip("\ufeff \t\r\n")

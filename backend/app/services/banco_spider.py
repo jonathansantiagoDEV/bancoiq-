@@ -127,6 +127,42 @@ def _questao_valida(q) -> bool:
             m = re.fullmatch(r"(\d+)(?:-[A-Za-z])?", texto_pid)
             if sem_acento != "unico" and (not m or int(m.group(1)) < 1):
                 return False
+        # S-537: formato do pai, nao so do id: pai em lista/dict/
+        # bool, "ABC"/"IIII"/"§ 1"/0 e caput/paragrafo com pai
+        # passavam. Pai de alinea e inciso ou paragrafo; pai de
+        # inciso e paragrafo (formatos que a selecao produz).
+        pai = parte.get("pai")
+        if pai is not None:
+            def _pai_paragrafo(v) -> bool:
+                if isinstance(v, bool):
+                    return False
+                if isinstance(v, int):
+                    return v >= 1
+                if not isinstance(v, str):
+                    return False
+                v = v.strip()
+                sem_acento = "".join(
+                    c for c in unicodedata.normalize("NFKD", v)
+                    if not unicodedata.combining(c)).lower()
+                m = re.fullmatch(r"(\d+)(?:-[A-Za-z])?", v)
+                return sem_acento == "unico" or (
+                    bool(m) and int(m.group(1)) >= 1)
+
+            def _pai_inciso(v) -> bool:
+                if not isinstance(v, str):
+                    return False
+                m = re.fullmatch(r"([IVXLC]+)(?:-[A-Za-z])?",
+                                 v.strip().upper())
+                return bool(m) and bool(ROMAN.match(m.group(1)))
+
+            if parte["kind"] == "alinea":
+                if not (_pai_inciso(pai) or _pai_paragrafo(pai)):
+                    return False
+            elif parte["kind"] == "inciso":
+                if not _pai_paragrafo(pai):
+                    return False
+            else:  # caput/paragrafo nao tem pai
+                return False
     return True
 
 

@@ -126,7 +126,20 @@ def marker_present(marker: str, texto: str) -> bool:
     if alvo[-1:].isdigit():
         fronteira = (r"(?![0-9a-zà-ÿ]"
                      r"|[º°]?\s*-[a-z]{1,2}(?![0-9a-zà-ÿ]))")
-    return re.search(r"(?<![0-9a-zà-ÿ])" + re.escape(alvo) + fronteira,
+    # S-539: marcador de artigo e cabecalho do artigo final, nao
+    # mencao: copia cortada que so cita "conforme o Art. 119
+    # desta Lei" no meio de outro artigo passava como completa.
+    # So vale no inicio de linha (texto processado tem um
+    # paragrafo logico por linha; marcador partido entre linhas
+    # segue casando, espaco do alvo vira \s+). Marcador que nao
+    # e artigo segue como trecho em qualquer posicao.
+    corpo = re.sub(r"[ \t]+([.,;:])", r"\1",
+                   re.sub(r"[ \t]+", " ", texto or "")).lower()
+    padrao = re.escape(alvo).replace(r"\ ", r"\s+") + fronteira
+    if alvo.startswith(("art.", "art ", "artigo ")):
+        return re.search(r"(?:^|\n)[^\S\n]*" + padrao,
+                         corpo, re.M) is not None
+    return re.search(r"(?<![0-9a-zà-ÿ])" + padrao,
                      _normalizar_marcador(texto)) is not None
 
 def host_ok(url: str) -> bool:

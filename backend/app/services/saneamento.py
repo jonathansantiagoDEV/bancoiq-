@@ -13,15 +13,44 @@ from . import curadoria as C
 MOTIVO_CONFLITO = "gabarito conflitante"  # P1.5: cópias com gabaritos diferentes
 
 
+def _inteiro_legado(valor) -> int:
+    """S-535: etapa/erros legados fora de tipo (texto "abc", NaN
+    float) derrubavam transferir_historico na comparacao/soma
+    crua ao fundir duplicata. Texto numerico vale como numero
+    (padrao S-509/S-520); lixo/bool vale 0, nunca negativo."""
+    if isinstance(valor, bool) or valor is None:
+        numero = 0
+    elif isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, float):
+        numero = int(valor) if valor == valor \
+            and abs(valor) != float("inf") else 0
+    elif isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        numero = int(texto) if digitos.isascii() and digitos.isdigit() \
+            and len(digitos) <= 18 else 0
+    else:
+        numero = 0
+    return max(0, numero)
+
+
+def _etapa_legado(valor) -> int:
+    # S-535: mesma faixa da fila/card (0..3, S-520/S-532)
+    return min(_inteiro_legado(valor), 3)
+
+
 def _gabarito_valido(q: Question) -> str:
     """S-192: gabarito legado invalido ("F"/" "/alternativa do gabarito
     vazia) nao e gabarito: vale como ausente, senao duplicada com
-    gabarito valido vira "conflito" e nada mescla. Minuscula normaliza."""
-    gab = (q.correct_option or "").strip().upper()
+    gabarito valido vira "conflito" e nada mescla. Minuscula normaliza.
+    S-535: nao-texto (int/BLOB) idem vale ausente, sem .strip() cru."""
+    bruto = q.correct_option
+    gab = bruto.strip().upper() if isinstance(bruto, str) else ""
     if gab not in tuple("ABCDE"):
         return ""
-    opts = C.opcoes_de(q)
-    return gab if (opts.get(gab) or "").strip() else ""
+    opcao = C.opcoes_de(q).get(gab)
+    return gab if isinstance(opcao, str) and opcao.strip() else ""
 
 COLUNAS_NOVAS = {
     "needs_review": "BOOLEAN DEFAULT FALSE",
@@ -103,10 +132,12 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
         if outra is None:
             rev.question_id = fica
         else:
-            if (rev.etapa or 0) > (outra.etapa or 0):
-                outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
-                outra.acertos_seguidos = rev.acertos_seguidos
-            outra.erros = (outra.erros or 0) + (rev.erros or 0)
+            # S-535: etapa/erros fora de tipo nao derrubam a fusao
+            if _etapa_legado(rev.etapa) > _etapa_legado(outra.etapa):
+                outra.etapa = _etapa_legado(rev.etapa)
+                outra.vencimento = rev.vencimento
+                outra.acertos_seguidos = _inteiro_legado(rev.acertos_seguidos)
+            outra.erros = _inteiro_legado(outra.erros) + _inteiro_legado(rev.erros)
             outra.concluida = bool(outra.concluida and rev.concluida)
             db.delete(rev)
         db.flush()
@@ -129,8 +160,9 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
         if outro is None:
             item.ref = str(fica)
         else:
-            if (item.etapa or 0) > (outro.etapa or 0):
-                outro.etapa, outro.vencimento = item.etapa, item.vencimento
+            if _etapa_legado(item.etapa) > _etapa_legado(outro.etapa):
+                outro.etapa = _etapa_legado(item.etapa)
+                outro.vencimento = item.vencimento
             outro.concluido = bool(outro.concluido and item.concluido)
             db.delete(item)
         db.flush()
@@ -151,7 +183,9 @@ def revalidar(qs: list[Question]) -> None:
         p, a = C.problemas(d), C.avisos(d)
         # P1.5: marcar gabarito numa cópia não a libera sozinha enquanto o
         # conflito com a duplicata não for resolvido e o saneamento rodar.
-        if MOTIVO_CONFLITO in (q.review_reasons or ""):
+        # S-535: review_reasons BLOB/int nao derruba a revalidacao
+        if MOTIVO_CONFLITO in (q.review_reasons
+                                if isinstance(q.review_reasons, str) else ""):
             p = p + [MOTIVO_CONFLITO + ": cópias com gabaritos diferentes — decidir na Curadoria e rodar o saneamento de novo"]
         q.needs_review = bool(p)
         q.review_reasons = "; ".join(p + a)
@@ -159,7 +193,9 @@ def revalidar(qs: list[Question]) -> None:
 
 def _melhor(qs: list[Question]) -> Question:
     """Fica a cópia sem problema, sem aviso, com comentário mais completo, com gabarito, mais antiga."""
-    return sorted(qs, key=lambda q: (bool(q.needs_review), bool(q.review_reasons), -len(q.explanation or ""),
+    # S-535: explanation nao-texto vale vazia no desempate
+    return sorted(qs, key=lambda q: (bool(q.needs_review), bool(q.review_reasons),
+                                     -len(q.explanation if isinstance(q.explanation, str) else ""),
                                      not _gabarito_valido(q), q.id))[0]
 
 
