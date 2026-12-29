@@ -22,7 +22,9 @@ LETTERS = "ABCDE"
 Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Za-zÀ-ú]))?\s*([\.\)\-–—:\|]?)\s*(.*)$", re.IGNORECASE)
 # S-370: 1000+ tambem sem a palavra QUESTAO ("1000.", "1.000."):
 # com teto de 3 digitos a questao sumia/vazava na anterior.
-Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})\s*([\.\)\-–—:\|])\s*(.*)$")
+# S-483: ordinal solto ("1o)", "2o." -- o NFKC vira "º" em "o")
+# idem; sem ele as questoes fundiam numa so.
+Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})(?:[º°]|(?-i:o))?\s*([\.\)\-–—:\|])\s*(.*)$")
 Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$")
 # S-380: fallback "[1]" / numeral romano ("I.", "II)") — so entra
 # quando o leitor normal nao acha questao nenhuma (parse_questions),
@@ -55,8 +57,11 @@ ANSWER_INLINE = re.compile(
     # casava CERTA como gabarito CERTO inventado.
     # S-459: artigo na frente ("A resposta correta e a letra B",
     # "O gabarito e...") e a mesma cabeca; sem ele vazava na E.
+    # S-481: abreviatura da cabeca ("Gab.: C", "Resp.: D") idem;
+    # vazava grudada na alternativa E e a letra era perdida.
     r"(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
-    r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa))"
+    r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa)"
+    r"|gab\.?|resp\.?)"
     # S-458: "|" tambem e separador da cabeca ("Gabarito | B"),
     # como ja valia na tabela "1 | B"; vazava grudado na E.
     # S-470: "/" idem ("Gabarito / B", como a tabela "1/B" do
@@ -79,7 +84,7 @@ ANSWER_INLINE = re.compile(
 # a linha vazava grudada na ultima alternativa.
 # S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
 # (traco = anulada na tabela) tambem sao anulada; vazavam na E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
@@ -269,7 +274,7 @@ _PAIR_DENSE = re.compile(
     # S-381: "1/B" e "1_b" tambem sao par numero-letra
     # S-440: matriz "Q1: B" idem (o \b apos o Q nunca casava e o
     # arquivo separado devolvia {} p/ esse formato legitimo)
-    r"(?:(?:quest[aã]o|(?<![A-Za-zÀ-ú])q)\s*|\b)(\d{1,4})\s*([\-–—\.\)\:=|/_→,]*)\s*"  # S-447: seta; S-471: virgula ("1,B;2,C")
+    r"(?:(?:quest[aã]o|(?<![A-Za-zÀ-ú])q)\s*|\b)(\d{1,4})\s*([\-–—\.\)\:=|/_→,;]*)\s*"  # S-447: seta; S-471: virgula; S-482: ponto-e-virgula ("1;C 2;D")
     r"(letra\s*|alternativa\s*)?[\(\[]?" + ANS_TOKEN + r"[\)\]]?(?![A-Za-zÀ-ú])",  # S-419
     re.IGNORECASE)
 
@@ -317,7 +322,7 @@ def _pares_densos_detalhe(linhas):
         # resultado; sem remove-lo do resto, tabela com muitas
         # anulacoes estourava o teto e TODOS os gabaritos sumiam.
         anulados = [m for m in re.finditer(
-            r"\b\d{1,4}\s*[\-–—\.\)\:=|/_→,]\s*[Xx\*](?![A-Za-zÀ-ú])",  # S-471
+            r"\b\d{1,4}\s*[\-–—\.\)\:=|/_→,;]\s*[Xx\*](?![A-Za-zÀ-ú])",  # S-471; S-482
             linha)]
         if not pares and not anulados and not duplos:
             continue
@@ -434,7 +439,7 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
     result: dict[int, str] = {}
     conflitos: set[int] = set()
     numeros: set[int] = set()
-    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_→,]\s*[\(\[]?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381; S-419; S-447; S-471: virgula
+    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_→,;]\s*[\(\[]?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381; S-419; S-447; S-471: virgula; S-482: ponto-e-virgula
     for line in lines[begin:]:
         matches = list(pair_re.finditer(line))
         if len(matches) < 2:
@@ -476,7 +481,7 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
 # numeros casando com questoes reais — associacao de colunas no
 # enunciado (S-325, antes das alternativas) fica fora.
 _PAIR_SINGLE = re.compile(
-    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,]\s*[\(\[]?("  # S-471: virgula
+    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,;]\s*[\(\[]?("  # S-471: virgula; S-482: ponto-e-virgula
     + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?"
     # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
     r"(?:\s*(?:ou|e|/)\s*[\(\[]?([A-E])[\)\]]?)?\s*$",

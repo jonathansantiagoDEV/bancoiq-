@@ -11,7 +11,7 @@ from fastapi import Path as _FPath  # Path ja e o do pathlib
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, cast, Integer, or_, and_
+from sqlalchemy import func, cast, Integer, String, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .config import settings
@@ -315,7 +315,14 @@ async def limite_corpo(request, call_next):
     teto = teto_upload if teto_upload is not None else _teto_corpo(
         request.url.path, request.method)
     declarado = request.headers.get("content-length") or ""
-    if declarado.isdigit() and int(declarado) > teto:
+    # S-484: int() de milhares de digitos estoura o limite de
+    # conversao (ValueError -> 500) e digito unicode ('²'.isdigit()
+    # e True) idem. So ASCII conta, sem converter gigante: mais de
+    # 18 digitos significativos ja passa de qualquer teto; o resto
+    # cai na contagem do fluxo abaixo.
+    digitos = (declarado.lstrip("0")
+               if declarado.isascii() and declarado.isdigit() else "")
+    if digitos and (len(digitos) > 18 or int(digitos) > teto):
         return _resposta_413()
     if teto_upload is not None:
         # Upload legitimo: conta em fluxo sem guardar o corpo na RAM
@@ -1974,13 +1981,19 @@ def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session =
     no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _sem_gabarito_valido(), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
-    files = (db.query(SourceFile.id, SourceFile.original_name, SourceFile.status,
+    # S-487: status como texto cru (cast) — linha legada com NULL
+    # ou valor fora do enum derrubava a lista inteira com
+    # AttributeError/LookupError; degrada so o campo sujo p/ vazio,
+    # idem original_name/created_at NULL.
+    files = (db.query(SourceFile.id, SourceFile.original_name,
+                      cast(SourceFile.status, String).label("status"),
                       func.coalesce(func.length(SourceFile.extracted_text), 0).label("chars"),
                       SourceFile.created_at, SourceFile.banca, SourceFile.ano,
                       SourceFile.orgao, SourceFile.cargo, SourceFile.nivel,
                       SourceFile.fonte, SourceFile.prova_oficial)
              .filter(SourceFile.owner_id.in_(owners)).order_by(SourceFile.id.desc()).all())
-    return [SourceOut(id=f.id, original_name=f.original_name, status=f.status.value, extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat(),
+    _status_ok = {s.value for s in ImportStatus}
+    return [SourceOut(id=f.id, original_name=f.original_name or "", status=f.status if f.status in _status_ok else "", extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat() if f.created_at else "",
                       banca=f.banca or "", ano=f.ano, orgao=f.orgao or "", cargo=f.cargo or "",
                       nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=bool(f.prova_oficial)) for f in files]
 

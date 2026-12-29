@@ -3,6 +3,15 @@ import math
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Annotated, Optional
 
+def _recusar_surrogate(texto: str, mensagem: str):
+    # S-485: surrogate solto (JSON "\\ud800") nao e UTF-8 valido;
+    # gravado no estado/cronometro/concurso derrubava o commit e a
+    # serializacao da resposta com 500 (classe S-153). Recusa aqui.
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(mensagem)
+
 def _recusar_se_absurdo(valor, teto: int, mensagem: str):
     # Estimativa iterativa com saida cedo, sem montar a string
     # serializada: cada no custa base + texto das strings/chaves.
@@ -18,10 +27,12 @@ def _recusar_se_absurdo(valor, teto: int, mensagem: str):
             raise ValueError(mensagem)
         if isinstance(no, str):
             total += len(no)
+            _recusar_surrogate(no, mensagem)
         elif isinstance(no, dict):
             for chave, item in no.items():
                 if isinstance(chave, str):
                     total += len(chave)
+                    _recusar_surrogate(chave, mensagem)
                 pilha.append(item)
         elif isinstance(no, (list, tuple)):
             pilha.extend(no)

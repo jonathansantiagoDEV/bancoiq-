@@ -201,6 +201,11 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
 
     por_chave: dict[str, int] = {}
     for q in qs:
+        # S-491: enunciado sem texto nao deduplica — chave vazia
+        # igual agrupava questoes com problema distintas e o
+        # saneamento apagava todas menos uma.
+        if not C.norm(q.statement):
+            continue
         k = C.chave(q.statement, C.opcoes_de(q))
         if k in por_chave:
             unir(por_chave[k], q.id)
@@ -211,6 +216,8 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
     info = {q.id: (C.chave(q.statement, {}).split("||")[0], " ".join(C.norm(x) for x in C.opcoes_de(q).values())) for q in qs}
     por_gab: dict[str, list[Question]] = defaultdict(list)
     for q in qs:
+        if not C.norm(q.statement):
+            continue  # S-491: sem enunciado, nem quase-igual agrupa
         gab = _gabarito_valido(q)
         if gab:
             por_gab[gab].append(q)

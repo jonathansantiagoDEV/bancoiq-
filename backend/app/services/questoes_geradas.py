@@ -538,6 +538,24 @@ def _citacoes(texto: str) -> list[dict]:
         # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"
         if norm[m.start():m.start() + 4] == "arts":
             resto = texto[m.end():m.end() + 30]
+            # S-488: intervalo "arts. 5 a 7" so conferia o 5 — o
+            # 6 e o 7, fora do trecho, passavam. Expande a faixa
+            # inteira (teto de 1000 artigos por citacao).
+            _intervalo = re.match(
+                r"\s*(?:a|ao|[-–—])\s*(\d{1,4})\s*[º°o]?"
+                r"(?:-([A-Za-z]{1,2})\b)?", resto)
+            if _intervalo and int(_intervalo.group(1)) != num:
+                _fim = int(_intervalo.group(1))
+                _passo = 1 if _fim > num else -1
+                _nums = list(range(num + _passo, _fim, _passo))[:999]
+                for _n in _nums + [_fim]:
+                    citas.append({
+                        "num": _n,
+                        "suffix": ((_intervalo.group(2) or "").upper()
+                                   if _n == _fim else ""),
+                        "adct": adct, "paragrafo": None,
+                        "inciso": None, "alinea": None,
+                        "caput": False})
             for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1)),
                               "suffix": (extra.group(2) or "").upper(),

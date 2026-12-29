@@ -206,7 +206,11 @@ def _rotulo_questao(q: dict) -> str:
 
 def buscar(law_key: str, selection: str, quantidade: int,
            excluir: list[str] | None = None) -> dict:
-    if not (1 <= quantidade <= 20):
+    # S-490: quantidade nao-inteira (5.5/True/texto) passava na
+    # faixa ou derrubava com TypeError; 5.5 entregava 6 questoes.
+    if isinstance(quantidade, bool) \
+            or not isinstance(quantidade, int) \
+            or not (1 <= quantidade <= 20):
         raise ValueError("Quantidade inválida: escolha 5, 10 ou 20.")
     lei = _CANONICA.get(law_key, law_key)
     chaves = _parse_selection(selection)

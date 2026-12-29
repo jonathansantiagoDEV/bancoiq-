@@ -306,6 +306,21 @@ async def _payload(request: Request) -> dict:
     # responder concluida a tarefa done com corpo vazio.
     if not isinstance(dados, dict):
         raise HTTPException(422, "payload must be a JSON object")
+    # S-486: surrogate solto ("\\ud800") nao e UTF-8 valido; gravado
+    # no titulo/corpo derrubava o commit com 500. Recusa na leitura.
+    pilha = [dados]
+    while pilha:
+        no = pilha.pop()
+        if isinstance(no, str):
+            try:
+                no.encode("utf-8")
+            except UnicodeEncodeError:
+                raise HTTPException(422, "invalid text encoding")
+        elif isinstance(no, dict):
+            pilha.extend(no.keys())
+            pilha.extend(no.values())
+        elif isinstance(no, list):
+            pilha.extend(no)
     return dados
 
 

@@ -45,12 +45,18 @@ def _bool_explicito(valor) -> bool:
 def _question_id(valor) -> int | None:
     """S-214: so int nao-bool (ou texto de digitos); True nao
     casa a questao 1, 1.0/lista/dict nao casam nada."""
+    # S-489: id fora da faixa do bigint nao casa nada — texto com
+    # milhares de digitos estourava o int() e derrubava o lote, e
+    # inteiro gigante passava para a query (500 no Postgres).
     if isinstance(valor, bool):
         return None
     if isinstance(valor, int):
-        return valor
-    if isinstance(valor, str) and valor.strip().isdigit():
-        return int(valor.strip())
+        return valor if 1 <= valor <= 9223372036854775807 else None
+    if isinstance(valor, str):
+        texto = valor.strip()
+        if texto.isascii() and texto.isdigit() and len(texto) <= 19:
+            numero = int(texto)
+            return numero if 1 <= numero <= 9223372036854775807 else None
     return None
 
 
