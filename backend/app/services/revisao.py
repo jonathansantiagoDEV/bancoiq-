@@ -14,7 +14,7 @@ Questões erradas antes desta versão entram na fila pela última tentativa:
 se a última resposta foi erro e ainda não há linha na fila, ela é criada
 vencendo 1 dia depois daquele erro (ou hoje, se já passou).
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -25,8 +25,17 @@ INTERVALOS = [1, 3, 7, 15]  # dias, por etapa (S-302: indice sempre clampado 0..
 MIN_TENTATIVAS_ASSUNTO = 5  # abaixo disso o assunto é "poucos dados"
 
 
+def _sem_tz(valor: datetime | None) -> datetime | None:
+    # S-428: Postgres timestamptz volta aware; o relogio interno e
+    # naive UTC (classe S-387). Normaliza p/ naive UTC antes de
+    # comparar, senao TypeError derruba fila/registro/backfill.
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
+
+
 def _agora(agora: datetime | None) -> datetime:
-    return agora or datetime.utcnow()
+    return _sem_tz(agora) or datetime.utcnow()
 
 
 def _respondivel(q: Question) -> bool:
@@ -71,7 +80,8 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
     # acertou
     if linha is None or linha.concluida:
         return None
-    if linha.vencimento > agora:
+    venc = _sem_tz(linha.vencimento)
+    if venc is not None and venc > agora:
         return {"na_fila": True, "etapa": linha.etapa,
                 "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
                 "vencimento": linha.vencimento.isoformat(), "concluida": False,
@@ -83,7 +93,7 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
     if linha.etapa >= len(INTERVALOS) - 1:
         linha.concluida = True
         return {"na_fila": False, "etapa": linha.etapa, "intervalo_dias": INTERVALOS[-1],
-                "vencimento": linha.vencimento.isoformat(), "concluida": True,
+                "vencimento": venc.isoformat() if venc else "", "concluida": True,
                 "mensagem": "Revisão concluída: essa questão saiu da fila. 🎉"}
     linha.etapa += 1
     linha.vencimento = agora + timedelta(days=INTERVALOS[linha.etapa])
@@ -113,6 +123,7 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     for qid, ok, quando, attempt_id in rows:
         if not ok:
             erros_por_questao[qid] = erros_por_questao.get(qid, 0) + 1
+        quando = _sem_tz(quando)
         chave = (quando or datetime.min, attempt_id or 0)
         if qid not in chave_ultima or chave > chave_ultima[qid]:
             chave_ultima[qid] = chave
@@ -150,6 +161,13 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
               .all())
     vencidas, proximas = [], []
     excluidas_invalidas = 0
+    # S-424: copia pessoal + copia da base (mesmo enunciado) sao
+    # uma revisao so, igual ao cockpit (S-343/S-378): ativa vence
+    # concluida (a lista de ativas vem primeiro, vencimento mais
+    # antigo primeiro) e concluida nao dobra. So marca vista quem
+    # entrou: gemea valida de copia invalida/fora do edital entra.
+    _vistas: set = set()
+    _vistas_invalidas: set = set()
     for linha, q in linhas:
         # S-009: disciplina efetiva (prefixo explicito manda), igual as
         # outras telas — subject gravado contaminado nao decide a fila.
@@ -157,16 +175,24 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             q.subject, q.topic, q.statement)
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subj_ef):
             continue  # fora do edital DPE-PB: fora da fila exibida, dado intacto
+        _chave = curadoria.norm(q.statement)
+        if _chave and _chave in _vistas:
+            continue  # S-424: gemea ja contada
         if not _respondivel(q):
-            excluidas_invalidas += 1  # S-186: impossivel de acertar
+            if not (_chave and _chave in _vistas_invalidas):
+                excluidas_invalidas += 1  # S-186: impossivel de acertar
+                if _chave:
+                    _vistas_invalidas.add(_chave)
             continue
+        if _chave:
+            _vistas.add(_chave)
         item = {
             "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
             "statement": q.statement,
             "etapa": linha.etapa,
             "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
-            "vencimento": linha.vencimento.isoformat() if linha.vencimento else "",
+            "vencimento": _sem_tz(linha.vencimento).isoformat() if linha.vencimento else "",
             "erros": linha.erros or 0,
             "acertos_seguidos": linha.acertos_seguidos or 0,
             # selo oficial continua visível na revisão
@@ -174,7 +200,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "exam_board": q.exam_board or "", "year": q.year,
             "orgao": q.orgao or "", "cargo": q.cargo or "",
         }
-        (vencidas if linha.vencimento <= agora else proximas).append(item)
+        _venc = _sem_tz(linha.vencimento)
+        (vencidas if _venc is None or _venc <= agora else proximas).append(item)
     # S-177 (L20): concluidas com os MESMOS filtros da fila exibida
     # (arquivada/curadoria/fora-do-edital no preset nao contam) —
     # antes contava toda linha concluida e divergia de total_fila.
@@ -189,9 +216,17 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
                 curadoria.corrigir_disciplina(q.subject, q.topic,
                                               q.statement)[0]):
             continue
+        _chave = curadoria.norm(q.statement)
+        if _chave and _chave in _vistas:
+            continue  # S-424: ativa/gemea ja contada vence a concluida
         if not _respondivel(q):
-            excluidas_invalidas += 1  # S-186: mesmo filtro da fila
+            if not (_chave and _chave in _vistas_invalidas):
+                excluidas_invalidas += 1  # S-186: mesmo filtro da fila
+                if _chave:
+                    _vistas_invalidas.add(_chave)
             continue
+        if _chave:
+            _vistas.add(_chave)
         concluidas += 1
     return {
         "vencidas": len(vencidas),
@@ -240,7 +275,7 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
             alvo["attempts"] += 1
             alvo["correct"] += 1 if tentativa.is_correct else 0
             alvo["wrong"] += 0 if tentativa.is_correct else 1
-            quando = tentativa.created_at
+            quando = _sem_tz(tentativa.created_at)
             if quando and (alvo["last_at"] is None or quando > alvo["last_at"]):
                 alvo["last_at"] = quando
         a["question_ids"].add(questao.id)

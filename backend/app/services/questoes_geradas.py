@@ -723,9 +723,13 @@ def _validar(raw, questions, seen, limite, trecho: str = "",
             citas_explicacao = _citacoes(explanation)
             if not citas_artigo or not citas_explicacao:
                 continue
+            # S-425: alternativa tambem cita — distrator citando
+            # artigo fora do trecho escapava da validacao de escopo.
             if not all(_citacao_no_trecho(c, sel)
                        for c in citas_artigo + citas_explicacao
-                       + _citacoes(statement)):
+                       + _citacoes(statement)
+                       + [c for v in opts.values()
+                          for c in _citacoes(v)]):
                 continue
             # explicação ancorada no mesmo artigo do campo 'artigo'
             if not ({(c["num"], c["suffix"]) for c in citas_artigo}

@@ -922,13 +922,13 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </>}
         {arts.trim() && <button type="button" onClick={() => setArts("")}
           className="flex min-h-8 min-w-0 items-center justify-center rounded-lg px-1.5 text-[11px] sm:text-xs font-semibold text-violet-900 ring-1 ring-violet-200 transition hover:bg-violet-50">desmarcar</button>}
-        {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-50 ring-1 ring-violet-200"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600"], ["spider","Gerar Spider","Spider gera dos artigos selecionados: clique e escolha a quantidade (5, 10 ou 20). Entra em fila e ele acorda de 5 em 5 minutos.","bg-violet-800 ring-1 ring-violet-300/40"]] as const).map(([tipo,rotulo,titulo,cor]) => (
+        {([["banco","Inéditas","Questões do banco de inéditas: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-50 ring-1 ring-violet-200 text-violet-900"], ["ia","Gerar IA","Gerar por IA: clique e escolha a quantidade (5, 10 ou 20)","bg-violet-600 text-white"], ["spider","Gerar Spider","Spider gera dos artigos selecionados: clique e escolha a quantidade (5, 10 ou 20). Entra em fila e ele acorda de 5 em 5 minutos.","bg-violet-800 ring-1 ring-violet-300/40 text-white"]] as const).map(([tipo,rotulo,titulo,cor]) => (
           <span key={tipo} className={"relative min-w-0"} onBlur={e => { if (menuQtd === tipo && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenuQtd(""); }}>
             <button type="button" ref={el => { menuQtdBtnRefs.current[tipo] = el; }} aria-haspopup="menu" aria-expanded={menuQtd === tipo}
               onClick={() => { if (gerando) { setDicaLei("Já estou criando as questões… aguarde terminar."); return; } setMenuLei(false); setMenuQtd(menuQtd === tipo ? "" : tipo); }}
               title={selecaoGeracao ? titulo : `${rotulo}: clique, escolha a quantidade e depois o artigo/trecho`}
               aria-label={titulo}
-              className={`relative flex h-8 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg ${cor} px-1.5 text-[11px] sm:text-xs font-bold text-white shadow-sm transition hover:brightness-125 sm:px-3`}>{!selecaoGeracao && <span aria-hidden title="Selecione um artigo" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />}
+              className={`relative flex h-8 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg ${cor} px-1.5 text-[11px] sm:text-xs font-bold shadow-sm transition hover:brightness-125 sm:px-3`}>{!selecaoGeracao && <span aria-hidden title="Selecione um artigo" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />}
               {tipo === "banco" ? <Library size={14} strokeWidth={1.75} /> : <Sparkles size={14} strokeWidth={1.75} />} {tipo === "ia" && gerando ? `Gerando… ${geradasChegaram}/${qtdGeradas} · ${gerandoSeg}s` : rotulo} <ChevronDown size={14} strokeWidth={1.75} /></button>
             {menuQtd === tipo && <><div aria-hidden onClick={() => setMenuQtd("")} className="fixed inset-0 z-30 cursor-default" /><span role="menu" aria-label="Quantidade de questões" className="absolute right-0 top-full z-40 mt-2 flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-violet-200 sm:left-0 sm:right-auto">
               {[5, 10, 20].map(n => <button key={n} type="button" role="menuitemradio" aria-checked={qtdGeradas === n} aria-label={`${n} questões`} title={`${n} questões`}
@@ -945,7 +945,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     </div>}
     </div>
     {dicaLei && <p role="status" className="mt-3 flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 py-2 pl-4 pr-2 text-[15px] font-semibold leading-[1.65] text-violet-900"><span className="min-w-0 flex-1 text-justify">{dicaLei}</span><button type="button" aria-label="Fechar dica" onClick={() => setDicaLei("")} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition hover:bg-violet-100"><X size={16} strokeWidth={1.75} /></button></p>}
-    <div className="mt-4 flex min-w-0 items-center gap-2 text-[17px] font-bold leading-tight tracking-tight text-slate-900 sm:text-[19px]"><Scale size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> <span className="min-w-0 flex-1 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
+    <div className="mt-2 flex min-w-0 items-center gap-2 text-[15px] font-bold leading-snug tracking-tight text-slate-900 sm:mt-4 sm:text-[19px]"><Scale size={16} strokeWidth={1.75} className="shrink-0 text-violet-600" /> <span className="min-w-0 flex-1 break-words">{nomeExibicao(law?.title || current?.title || "")}</span></div>
     {loading && <div role="status" className="mt-4 rounded-2xl border border-violet-100 bg-violet-50 p-4 text-[15px] leading-[1.65] text-violet-900">
       <p className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-violet-600"/>
       {law ? "Atualizando o texto na fonte oficial…" : "Abrindo a lei…"} {carregandoSeg}s</p>
@@ -956,15 +956,15 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     {law?.warning && <div role="status" className="mt-4 break-words rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[13px] leading-5 text-amber-900">{limpaCopy(law.warning)}</div>}
     {law?.key === "eca" && !/Art\. 267\s*\.\s*Revogam-se/.test(law.text) && <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-justify text-[15px] font-semibold leading-[1.65] text-red-900">Esta cópia do ECA está incompleta: não chegou ao art. 267. Feche e abra de novo para conferir na fonte oficial; não estude por esta cópia cortada.</div>}
     {law && <>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs leading-5 text-slate-500">
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] leading-4 text-slate-500 sm:mt-2 sm:gap-x-3 sm:text-xs sm:leading-5">
         <span>{fmt(law.fetched_at) ? `Baixado em ${fmt(law.fetched_at)}` : "Cópia guardada neste aparelho"}</span>
-        {law.url && <a href={law.url} target="_blank" rel="noreferrer" aria-label="Abrir o texto no site oficial" className="flex min-h-[44px] items-center gap-1 font-semibold text-violet-700 hover:underline"><ExternalLink size={16} strokeWidth={1.75} /> Site oficial</a>}
-        <button type="button" onClick={atualizarLeiOficial} disabled={atualizandoLei} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 font-bold text-violet-700 transition hover:bg-violet-50 disabled:cursor-wait disabled:opacity-60" title="Baixar de novo o texto completo do site oficial, sem apagar grifos" aria-label="Atualizar lei da fonte oficial"><RefreshCw size={16} strokeWidth={1.75} className={atualizandoLei ? "animate-spin" : ""} /> {atualizandoLei ? "Atualizando…" : "Atualizar lei"}</button><span className="flex min-h-[44px] items-center text-slate-500">Conferência automática a cada 7 dias</span>
+        {law.url && <a href={law.url} target="_blank" rel="noreferrer" aria-label="Abrir o texto no site oficial" className="flex min-h-7 items-center gap-1 font-semibold text-violet-700 hover:underline sm:min-h-[44px]"><ExternalLink size={13} strokeWidth={1.75} /> Site oficial</a>}
+        <button type="button" onClick={atualizarLeiOficial} disabled={atualizandoLei} className="flex min-h-7 items-center gap-1 rounded-lg px-1.5 font-bold text-violet-700 transition hover:bg-violet-50 disabled:cursor-wait disabled:opacity-60 sm:min-h-[44px] sm:gap-1.5 sm:rounded-xl sm:px-2" title="Baixar de novo o texto completo do site oficial, sem apagar grifos. Conferência automática a cada 7 dias." aria-label="Atualizar lei da fonte oficial"><RefreshCw size={13} strokeWidth={1.75} className={atualizandoLei ? "animate-spin" : ""} /> {atualizandoLei ? "Atualizando…" : "Atualizar lei"}</button><span className="hidden min-h-[44px] items-center text-slate-500 sm:flex">Conferência automática a cada 7 dias</span>
       </div>
       {atualizacaoLeiMsg && <p role="status" className="mt-1 break-words text-[13px] font-semibold leading-5 text-emerald-700">{atualizacaoLeiMsg}</p>}
       <form onSubmit={e => { e.preventDefault(); cancelouRetomadaRef.current = true; if (buscaArtigos) setFiltroAtivo(busca.trim()); else irOcorrencia(1); }}
-        className="mt-2 flex flex-nowrap items-center gap-2">
-        <label className="acervo-controle flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40">
+        className="mt-1.5 flex flex-nowrap items-center gap-2 sm:mt-2">
+        <label className="acervo-controle flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/40 sm:h-11">
           <Search size={18} strokeWidth={1.75} className="shrink-0 text-slate-400" />
           <input ref={buscaLeiRef} type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => { cancelouRetomadaRef.current = true; setBusca(e.target.value); if (e.target.value.trim()) setDicaLei(""); else setFiltroAtivo(""); textRef.current?.scrollTo({ top: 0 }); }}
             placeholder="Buscar artigo ou trecho…"
@@ -976,7 +976,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         <div className="relative shrink-0" onBlur={e => { if (menuLei && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenuLei(false); }}>
           <button type="button" ref={menuLeiBtnRef} aria-haspopup="menu" aria-expanded={menuLei} aria-label="Opções da lei: fonte e PDF"
             title="Opções: tamanho da fonte e PDF" onClick={() => { setMenuQtd(""); setMenuLei(v => !v); }}
-            className="acervo-controle grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100">
+            className="acervo-controle grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 sm:h-11 sm:w-11">
             <Menu size={18} strokeWidth={1.75} />
           </button>
           {menuLei && <>
@@ -1128,7 +1128,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           </div>}
         </div>;
       })() : <>
-      <div ref={leituraRef} className={`lei-leitura relative z-0 mt-3 overflow-hidden rounded-2xl border border-slate-200 text-slate-800 ${telaInteira && typeof document !== "undefined" && !document.fullscreenElement ? "lei-leitura-tela-inteira" : ""}`}>
+      <div ref={leituraRef} className={`lei-leitura relative z-0 mt-2 sm:mt-3 overflow-hidden rounded-2xl border border-slate-200 text-slate-800 ${telaInteira && typeof document !== "undefined" && !document.fullscreenElement ? "lei-leitura-tela-inteira" : ""}`}>
 <button type="button" onClick={alternarTelaInteira}
           title={telaInteira ? "Sair da tela inteira (Esc)" : "Ver a lei em tela inteira"}
           aria-label={telaInteira ? "Sair da tela inteira" : "Ver a lei em tela inteira"}
@@ -1156,8 +1156,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         style={marcaPos ? { left: marcaPos.x, top: marcaPos.y } : { left: 16, bottom: 128 }}>
         <Highlighter size={22} strokeWidth={2} />
       </button>}
-      <div ref={textRef} style={{ fontSize: `${(14 * zoom) / 100}px`, lineHeight: 1.65 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
-        <div className="relative min-h-full w-full px-4 py-4 sm:px-6">
+      <div ref={textRef} style={{ fontSize: `${(15.5 * zoom) / 100}px`, lineHeight: 1.7 }} className={`relative ${telaInteira ? "h-[100dvh]" : "max-h-[max(480px,calc(100dvh-215px))] sm:max-h-[max(460px,calc(100dvh-275px))]"} overflow-y-auto overflow-x-hidden break-words [scrollbar-gutter:stable]`}>
+        <div className="relative min-h-full w-full px-3.5 py-3 sm:px-6 sm:py-4">
         {shown.length === 0 && <div role="status" className="py-8 text-center">
           <p className="text-[15px] font-semibold text-slate-700">Nenhum trecho encontrado{term ? <> para “{term}”</> : ""} nesta lei.</p>
           <p className="mt-1 text-[15px] leading-[1.65] text-slate-500">Confira a grafia ou limpe a busca para ver o texto todo.</p>

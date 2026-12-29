@@ -185,7 +185,11 @@ def _quando(valor: str | None, agora: datetime) -> datetime:
             dt = dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta())
     except (ValueError, TypeError):
         return agora
-    if dt > agora + timedelta(days=1) or dt < agora - timedelta(days=365):
+    # S-426: futuro (relogio do aparelho adiantado) corta em agora,
+    # padrao S-287/S-385 — aceito ate +1 dia, a tentativa futura
+    # virava "posterior" e a resposta real seguinte caia em
+    # fora_de_ordem sem mexer em fila/card.
+    if dt > agora or dt < agora - timedelta(days=365):
         return agora
     return dt
 

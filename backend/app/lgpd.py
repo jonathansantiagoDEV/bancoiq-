@@ -449,14 +449,19 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
                 .filter(ItemRevisao.tipo == "erro",
                         ItemRevisao.ref.in_(refs)).distinct().all()
                 if ref.isdigit()}
-            for ini in range(0, len(ids_q), 500):
-                referenciadas |= {
-                    int(scope.split(":")[1])
-                    for (scope,) in db.query(DestaqueTexto.scope)
-                    .filter(or_(*[DestaqueTexto.scope.like(f"q:{i}:%")
-                                  for i in ids_q[ini:ini + 500]]))
-                    .distinct().all()
-                    if scope.split(":")[1].isdigit()}
+            # S-422: scope q:001:enunciado (zero a esquerda, aceito
+            # no sync) e q:1 (sem sufixo) referenciam a questao;
+            # o LIKE q:<id>:% cru nao reconhecia e a questao era
+            # apagada deixando o destaque alheio orfao.
+            ids_set = set(ids_q)
+            for (scope,) in (db.query(DestaqueTexto.scope)
+                             .filter(DestaqueTexto.scope.like("q:%"))
+                             .distinct().all()):
+                partes = (scope or "").split(":")
+                if len(partes) >= 2 and partes[1].isascii() \
+                        and partes[1].isdigit() \
+                        and int(partes[1]) in ids_set:
+                    referenciadas.add(int(partes[1]))
             # As referências da própria conta já foram apagadas no
             # passo 1; o que restou é de outra pessoa.
         desvinculadas = 0

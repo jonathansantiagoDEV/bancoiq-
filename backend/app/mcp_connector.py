@@ -525,6 +525,12 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
                          "Abra a lei no site uma vez e tente de novo.")
     texto = row.content
     _art = args.get("artigo")
+    # S-421: artigo bool (subclasse de int, classe S-215) caia no
+    # texto vazio e devolvia a lei inteira em silencio, em vez de
+    # erro como o float quebrado do S-414. Lista/dict seguem o
+    # contrato do S-213 (nao-texto vale vazio).
+    if isinstance(_art, bool):
+        raise ValueError("Artigo invalido: informe o numero do artigo (ex.: 53).")
     # S-414: artigo=5.0 (float inteiro de cliente JSON) era
     # ignorado e devolvia a lei inteira; float quebrado e erro.
     if isinstance(_art, float) and not isinstance(_art, bool):

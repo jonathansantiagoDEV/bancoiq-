@@ -38,11 +38,21 @@ DURACAO_MAX_SEGUNDOS = 12 * 60 * 60
 TIPOS = ("cronometro", "bloco", "livre")
 
 
+def _sem_tz(valor: datetime | None) -> datetime | None:
+    # S-432: Postgres timestamptz volta aware; o relogio interno e
+    # naive UTC (classe S-387/S-428). Normaliza p/ naive UTC antes
+    # de comparar/subtrair, senao TypeError derruba o cronometro.
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
+
+
 def _agora(agora: datetime | None) -> datetime:
-    return agora or datetime.utcnow()
+    return _sem_tz(agora) or datetime.utcnow()
 
 
 def _iso(dt: datetime | None) -> str | None:
+    dt = _sem_tz(dt)  # S-432: aware nao sai "+00:00Z"
     return dt.isoformat() + "Z" if dt else None
 
 
@@ -52,11 +62,15 @@ def _parse_cliente(valor: str | None, agora: datetime) -> datetime | None:
         return None
     try:
         dt = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
-    except ValueError:
+        if dt.tzinfo is None:
+            return None  # sem fuso não dá para saber o instante real
+        # S-432: extremo do calendario ("9999-12-31T23:59:59-03:00")
+        # passa no fromisoformat e estoura OverflowError aqui; fora
+        # da janela sa vale o servidor, como ISO invalido.
+        utc = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError):
         return None
-    if dt.tzinfo is None:
-        return None  # sem fuso não dá para saber o instante real
-    utc = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    agora = _sem_tz(agora)
     if utc > agora + timedelta(minutes=5) or utc < agora - timedelta(hours=12):
         return None
     return utc
@@ -65,9 +79,10 @@ def _parse_cliente(valor: str | None, agora: datetime) -> datetime | None:
 def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
     agora = _agora(agora)
     decorrido = None
-    if s.status == "em_andamento" and s.iniciado_em:
+    iniciado = _sem_tz(s.iniciado_em)  # S-432
+    if s.status == "em_andamento" and iniciado:
         decorrido = max(0, min(DURACAO_MAX_SEGUNDOS,
-                               int((agora - s.iniciado_em).total_seconds())
+                               int((agora - iniciado).total_seconds())
                                - (s.pausas_segundos or 0)))
     return {
         "id": s.id, "client_id": s.client_id, "tipo": s.tipo,
@@ -128,8 +143,9 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
                          SessaoEstudo.status == "em_andamento").all()):
         orfa.status = "abandonada"
         orfa.encerrado_em = agora
-        if orfa.iniciado_em:
-            bruto = int((agora - orfa.iniciado_em).total_seconds())
+        iniciado_orfa = _sem_tz(orfa.iniciado_em)  # S-432
+        if iniciado_orfa:
+            bruto = int((agora - iniciado_orfa).total_seconds())
             orfa.duracao_segundos = max(
                 0, min(DURACAO_MAX_SEGUNDOS,
                        bruto - (orfa.pausas_segundos or 0)))
@@ -165,9 +181,15 @@ def encerrar(db: Session, dono: str, sessao_id: int,
     if sessao.status != "em_andamento":
         return sessao
     fim = _parse_cliente(encerrado_em, agora) or agora
-    if fim < sessao.iniciado_em:
-        fim = agora
-    bruto = int((fim - sessao.iniciado_em).total_seconds())
+    # S-432: iniciado aware normaliza; NULL legado = sem largada
+    # conhecida, duracao 0 (nao derruba o encerramento)
+    iniciado = _sem_tz(sessao.iniciado_em)
+    if iniciado is None:
+        bruto = 0
+    else:
+        if fim < iniciado:
+            fim = agora
+        bruto = max(0, int((fim - iniciado).total_seconds()))
     pausas = max(0, min(int(pausas_segundos or 0), bruto))
     sessao.pausas_segundos = pausas
     sessao.encerrado_em = fim
@@ -203,14 +225,15 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
     # S-167 (L18): sessao com iniciado_em no futuro (relogio/dado
     # legado) nao soma em hoje/semana/total nem na contagem.
     encerradas = [s for s in encerradas
-                  if not s.iniciado_em
-                  or s.iniciado_em <= agora + timedelta(minutes=5)]
+                  if not _sem_tz(s.iniciado_em)  # S-432: aware/NULL
+                  or _sem_tz(s.iniciado_em) <= agora + timedelta(minutes=5)]
     for s in encerradas:
         # S-287: legado sem clamp (negativo/>12h) inflava o resumo
         dur = max(0, min(DURACAO_MAX_SEGUNDOS, s.duracao_segundos or 0))
         total_seg += dur
-        if s.iniciado_em:
-            dia_local = (s.iniciado_em + offset).date()
+        iniciado = _sem_tz(s.iniciado_em)
+        if iniciado:
+            dia_local = (iniciado + offset).date()
             if dia_local == hoje_local:
                 hoje_seg += dur
             if dia_local >= inicio_semana_local:

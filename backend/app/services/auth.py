@@ -14,7 +14,7 @@ import re
 import secrets
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import or_
 
@@ -89,13 +89,25 @@ def criar_sessao(db, user: User) -> tuple[str, datetime]:
     return token, expira
 
 
+def _sem_tz(valor: datetime | None) -> datetime | None:
+    # S-431: Postgres timestamptz volta aware; o relogio interno e
+    # naive UTC (classe S-387/S-428).
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
+
+
 def usuario_do_token(db, token: str) -> User | None:
     if not token:
         return None
     sessao = db.query(AuthSession).filter_by(token_hash=_hash_token(token)).first()
     if not sessao:
         return None
-    if sessao.expires_at < datetime.utcnow():
+    # S-431: expires_at NULL legado = sem validade provavel, trata
+    # como vencida (nunca sessao eterna, nunca TypeError em toda
+    # rota autenticada da conta)
+    expira = _sem_tz(sessao.expires_at)
+    if expira is None or expira < datetime.utcnow():
         db.delete(sessao)
         db.commit()
         return None

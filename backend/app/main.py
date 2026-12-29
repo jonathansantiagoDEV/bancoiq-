@@ -1445,6 +1445,20 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     return 0
 
 
+def _questao_do_scope(scope) -> int | None:
+    """Id da questao num scope de destaque, ou None.
+
+    S-422: o sync aceita scope livre; q:001:enunciado (zero a
+    esquerda) e q:1 (sem sufixo) referenciam a mesma questao que
+    q:1:enunciado. Comparar o texto cru nao reconhecia a
+    referencia e apagar import/LGPD deixava o destaque orfao."""
+    partes = (scope or "").split(":")
+    if len(partes) >= 2 and partes[0] == "q" \
+            and partes[1].isascii() and partes[1].isdigit():
+        return int(partes[1])
+    return None
+
+
 def _ids_com_historico(db: Session, ids: list[int]) -> set[int]:
     """Quais questões têm histórico do aluno (tentativa, revisão
     espaçada, simulado, item de revisão de erro ou destaque na questão).
@@ -1461,9 +1475,9 @@ def _ids_com_historico(db: Session, ids: list[int]) -> set[int]:
                .distinct().all() if ref.isdigit())
     for (scope,) in (db.query(DestaqueTexto.scope)
                      .filter(DestaqueTexto.scope.like("q:%")).distinct().all()):
-        partes = (scope or "").split(":")
-        if len(partes) >= 2 and partes[1].isdigit() and partes[1] in refs:
-            com.add(int(partes[1]))
+        qid = _questao_do_scope(scope)  # S-422: zero a esquerda conta
+        if qid is not None and qid in set(ids):
+            com.add(qid)
     return com
 
 
@@ -1517,10 +1531,15 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
                 outro.etapa, outro.vencimento = item.etapa, item.vencimento
             outro.concluido = bool(outro.concluido and item.concluido)
             db.delete(item)
-    prefixo = f"q:{origem_id}:"
+    # S-422: scope com zero a esquerda/sem sufixo migra junto,
+    # preservando o sufixo (enunciado/alt:<letra>) como estava.
     for destaque in db.query(DestaqueTexto).filter(
-            DestaqueTexto.scope.like(prefixo + "%")).all():
-        destaque.scope = f"q:{destino_id}:" + destaque.scope[len(prefixo):]
+            DestaqueTexto.scope.like("q:%")).all():
+        if _questao_do_scope(destaque.scope) == origem_id:
+            sufixo = destaque.scope.split(":", 2)[2] \
+                if destaque.scope.count(":") >= 2 else ""
+            destaque.scope = f"q:{destino_id}" + (
+                f":{sufixo}" if sufixo else "")
     db.flush()
 
 
@@ -2012,7 +2031,10 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
     todas = catalogo.carregar_catalogo()
     return {
         "total": len(itens),
-        "anos": sorted({p["ano"] for p in todas}, reverse=True),
+        # S-423: ano normalizado na carga (int ou None); sem ano
+        # nao entra na lista de anos nem quebra a ordenacao.
+        "anos": sorted({p["ano"] for p in todas
+                        if isinstance(p.get("ano"), int)}, reverse=True),
         "niveis": {
             "medio": sum(1 for p in todas if p.get("nivel") == "medio"),
             "superior": sum(1 for p in todas if p.get("nivel") == "superior"),
@@ -2128,10 +2150,9 @@ def _apagar_questoes_arquivo(db: Session, ids: list[int],
                      .filter(DestaqueTexto.scope.like("q:%"),
                              DestaqueTexto.owner_id != dono_arquivo)
                      .distinct().all()):
-        partes = (scope or "").split(":")
-        if len(partes) >= 2 and partes[1].isdigit() \
-                and partes[1] in refs:
-            com_ref_alheia.add(int(partes[1]))
+        qid = _questao_do_scope(scope)  # S-422: zero a esquerda conta
+        if qid is not None and qid in set(ids):
+            com_ref_alheia.add(qid)
     # questão de outro dono pendurada neste arquivo também não apaga
     com_ref_alheia.update(
         qid for (qid,) in db.query(Question.id)
@@ -2150,11 +2171,13 @@ def _apagar_questoes_arquivo(db: Session, ids: list[int],
             ItemRevisao.tipo == "erro",
             ItemRevisao.ref.in_({str(i) for i in apagar}),
         ).delete(synchronize_session=False)
-        for i in apagar:
-            db.query(DestaqueTexto).filter(
+        # S-422: destaque do dono com zero a esquerda/sem sufixo
+        # tambem sai junto (nao fica orfao da questao apagada).
+        for destaque in db.query(DestaqueTexto).filter(
                 DestaqueTexto.owner_id == dono_arquivo,
-                DestaqueTexto.scope.like(f"q:{i}:%"),
-            ).delete(synchronize_session=False)
+                DestaqueTexto.scope.like("q:%")).all():
+            if _questao_do_scope(destaque.scope) in set(apagar):
+                db.delete(destaque)
     return len(apagar), len(arquivar)
 
 
@@ -2504,16 +2527,26 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
     # remover nao queima. Recusado volta no retorno, sem 429: o front
     # reagenda o sync em 700 ms e 429 viraria martelada.
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
+    def _destaque_client_id(valor) -> str:
+        # S-420: truncar em 80 fazia ids longos distintos com o
+        # mesmo prefixo colidirem na mesma linha (classe
+        # S-266/S-303/S-413) e removidos apagava a linha do
+        # prefixo. Hash mantem a coluna de 80 e a idempotencia
+        # do reenvio/remocao pelo id original.
+        import hashlib as _hashlib
+        cid = str(valor or "").strip()
+        return (_hashlib.sha256(cid.encode()).hexdigest()
+                if len(cid) > 80 else cid)
     for client_id in data.removidos:
         removidos += (db.query(DestaqueTexto)
                       .filter(DestaqueTexto.owner_id == aluno,
-                              DestaqueTexto.client_id == str(client_id)[:80])
+                              DestaqueTexto.client_id == _destaque_client_id(client_id))
                       .delete(synchronize_session=False))
     total_dono = (db.query(func.count(DestaqueTexto.id))
                   .filter(DestaqueTexto.owner_id == aluno).scalar() or 0)
     vistos: set[str] = set()
     for item in data.itens:
-        client_id = (item.client_id or "").strip()[:80]
+        client_id = _destaque_client_id(item.client_id)
         scope = (item.scope or "").strip()[:160]
         texto = (item.texto or "")[:4000]
         dados = item.dados or ""

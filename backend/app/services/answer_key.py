@@ -12,7 +12,7 @@ import unicodedata
 from pathlib import Path
 
 from .curadoria import eh_certo_errado
-from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _pares_gabarito_densos
+from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean, _column_pairs, _gabarito_tables, _grava_sem_conflito, _pares_gabarito_densos
 
 # S-354: "_comentado" tambem e qualificador do gabarito
 # ("simulado_gabarito_comentado" pareia com "simulado"), inclusive
@@ -75,10 +75,13 @@ def extract_key(text: str) -> dict[int, str]:
     # tabela em colunas sem título ("Questão 1 2 3" / "Gabarito A C E"): tira o rótulo das linhas
     bare = [re.sub(r"^(?:quest\w*|n[º°o]\.?|q|gabarito|gab\.?|resposta\w*|resp\.?)\s*[:|]?\s*", "", l, flags=re.IGNORECASE) for l in lines]  # S-372
     cols = _column_pairs(bare)
+    conflitos: set[int] = set()  # S-440
     for cand in (cols, loose):
         if len(cand) > len(key) * 0.5:
             for n, v in cand.items():
-                key.setdefault(n, v)
+                # representacao que discorda da tabela titulada
+                # nao vence em silencio: numero sai (Curadoria)
+                _grava_sem_conflito(key, conflitos, n, v)
     for n in [n for n, v in key.items() if v == "X"]:
         key.pop(n)  # anulada
     return key

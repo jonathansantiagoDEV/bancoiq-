@@ -15,7 +15,7 @@ import ast
 from pathlib import Path
 from typing import Annotated, Optional
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 MAIN = Path(__file__).resolve().parents[1] / "app" / "main.py"
 NOMES = {"_DestaqueIn", "_DestaquesSyncIn", "_NotaTopicoIn", "_ItemGrifoIn"}
@@ -27,7 +27,10 @@ def _modelos():
            if isinstance(no, ast.ClassDef) and no.name in NOMES]
     assert {no.name for no in nos} == NOMES
     modulo = ast.Module(body=nos, type_ignores=[])
+    # S-429: _DestaqueIn ganhou @_field_validator (S-420) e a
+    # fixture nao injetava o nome: os 2 testes quebravam no exec.
     espaco = {"_BaseModel": BaseModel, "_Field": Field,
+              "_field_validator": field_validator,
               "Annotated": Annotated, "Optional": Optional}
     exec(compile(modulo, str(MAIN), "exec"), espaco)
     return espaco

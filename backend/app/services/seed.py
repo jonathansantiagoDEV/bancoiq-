@@ -209,16 +209,33 @@ def ensure_seed(db: Session, owner: str) -> dict:
                      if q.source_question_number}
         by_key = {curadoria.chave(q.statement, curadoria.opcoes_de(q)): q
                   for q in seed_questions}
+        # S-427: questao identica que o dono ja tinha antes da
+        # primeira aplicacao nao foi inserida nem vinculada ao
+        # marcador; sem olhar o acervo inteiro do dono, a versao
+        # nova inseria a copia. Casa por enunciado+alternativas
+        # (nunca so pelo numero, que pode ser de outra importacao)
+        # e sem trocar o source_file_id dela.
+        by_key_geral: dict = {}
+        for q_geral in (db.query(Question)
+                        .filter(Question.owner_id == owner)
+                        .order_by(Question.id).all()):
+            by_key_geral.setdefault(
+                curadoria.chave(q_geral.statement,
+                                curadoria.opcoes_de(q_geral)), q_geral)
 
         updated = inserted = 0
         for item in items:
             number = str(item.get("id") or item.get("num") or "")[:40]
             q = by_number.get(number)
+            do_geral = False
             if q is None:
                 alts = item.get("alts") if isinstance(item.get("alts"), dict) else {}
                 key = curadoria.chave(_texto(item.get("enunciado")),
                                       {k: _texto(v) for k, v in alts.items()})
                 q = by_key.get(key)
+                if q is None:
+                    q = by_key_geral.get(key)
+                    do_geral = q is not None
             if q is None:
                 q = _new_question(owner, marker.id, item)
                 db.add(q)
@@ -232,7 +249,8 @@ def ensure_seed(db: Session, owner: str) -> dict:
             else:
                 if _preencher_vazios(q, item):
                     updated += 1
-                q.source_file_id = marker.id
+                if not do_geral:  # S-427: pre-existente nao muda de dono de arquivo
+                    q.source_file_id = marker.id
 
         # Consolida marcadores antigos no principal com o SHA novo.
         for extra in markers:

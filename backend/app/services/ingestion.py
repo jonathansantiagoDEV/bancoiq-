@@ -519,15 +519,19 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
 def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
     g = (bruto or "").strip()
     # S-373: letra entre aspas na celula ("'b'") tambem e gabarito
+    # S-442: colchete ("[B]", "letra [b]") e "opção b" idem, como
+    # no texto (S-419/ANSWER_INLINE); Verdadeiro/Falso (S-371)
+    # mapeiam p/ CERTO/ERRADO como certo/errado ja faziam.
     m = re.fullmatch(
-        r"(?:letra\s*|alternativa\s*|opcao\s*)?[\"'\(]?([A-Ea-e])[\"'\)]?[\.:]?",
+        r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?"
+        r"[\"'\(\[]?([A-Ea-e])[\"'\)\]]?[\.:]?",
         g)
     if m:
         letra = m.group(1).upper()
         return letra if opcoes.get(letra) else None
-    if re.fullmatch(r"(?i)certo|certa|correto", g):
+    if re.fullmatch(r"(?i)certo|certa|correto|verdadeiro", g):
         return "CERTO"
-    if re.fullmatch(r"(?i)errado|errada|incorreto", g):
+    if re.fullmatch(r"(?i)errado|errada|incorreto|falso", g):
         return "ERRADO"
     # gabarito como texto exato da alternativa certa; S-363: texto
     # presente em duas alternativas e ambiguo — sem gabarito
@@ -632,7 +636,8 @@ def _html(path: Path) -> str:
     # letra e a questao inteira sumia. So lista de 4-5 itens
     # (alternativas); lista numerada do enunciado nao mexe.
     for ol in soup.find_all("ol"):
-        if (ol.get("type") or "").strip() not in ("a", "A"):
+        tipo = (ol.get("type") or "").strip()
+        if tipo not in ("a", "A", "", "1"):
             continue
         itens = ol.find_all("li", recursive=False)
         if not 4 <= len(itens) <= 5:
@@ -641,13 +646,32 @@ def _html(path: Path) -> str:
             inicio = int(ol.get("start") or 1)
         except (TypeError, ValueError):
             inicio = 1
+        if tipo not in ("a", "A") and inicio != 1:
+            continue
         for k, li in enumerate(itens):
-            letra = chr(ord("A") + inicio - 1 + k)
-            if letra > "E":
-                break
-            if not re.match(r"\s*\(?[A-Ea-e]\s*[\)\.]",
+            if tipo in ("a", "A"):
+                letra = chr(ord("A") + inicio - 1 + k)
+                if letra > "E":
+                    break
+                marca = f"{letra}) "
+            else:
+                # S-418: <ol> numerico (padrao) tambem e alternativa
+                # (S-382 em texto); o numero e do HTML, nao do texto.
+                # Com A-E depois, os itens numerados ficam no
+                # enunciado, como no original.
+                marca = f"{k + 1}) "
+            if not re.match(r"\s*(?:\(?[A-Ea-e]\s*[\)\.]|\d+\s*[\)\.])",
                             li.get_text(" ", strip=True)):
-                li.insert(0, f"{letra}) ")
+                # S-418: marca grudada no 1o texto do item; no
+                # separado virava linha propria ("1)" sozinha) e
+                # o fallback numerico nao reconhecia a sequencia
+                primeiro = next(
+                    (s for s in li.find_all(string=True)
+                     if s.strip()), None)
+                if primeiro is not None:
+                    primeiro.replace_with(marca + str(primeiro).lstrip())
+                else:
+                    li.insert(0, marca)
     # S-353: get_text("\n") punha cada celula em linha propria e a
     # tabela vertical de gabarito (<td>1</td><td>B</td>) sumia.
     # Linha de tabela vira "celula | celula" (mesmo formato do DOCX);

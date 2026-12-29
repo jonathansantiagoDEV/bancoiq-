@@ -47,7 +47,7 @@ ANS_TOKEN = r"(CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO|[A-E
 # maiuscula); sem isso a linha vazava na ultima alternativa.
 ANS_ESTRITO = (r"((?-i:CERTO|ERRADO|CORRETO|INCORRETO|ERRADA|CERTA|VERDADEIRO|FALSO|[A-E])"
                r"|(?i:certo|errado|correto|incorreto|errada|certa|verdadeiro|falso)"
-               r"|(?-i:[a-e])(?=\s*(?:[.):\-–—\"']|$)))")
+               r"|(?-i:[a-e])(?=\s*(?:[.):\-–—\"'\]]|$)))")
 ANSWER_INLINE = re.compile(
     # S-361: qualificador do gabarito ("definitivo", "comentado"...) e
     # "resposta/alternativa certa" sao cabeca, nao valor: sem isso a
@@ -56,7 +56,7 @@ ANSWER_INLINE = re.compile(
     r"(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
     r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa))"
     r"(?:\s*[:\-–—]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)\(?"
-    + ANS_TOKEN + r"[\"'\)]?|[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?)"
+    + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
     # S-361: CERTA solta apos a cabeca e qualificador, nao valor
@@ -71,9 +71,11 @@ ANSWER_INLINE = re.compile(
 # S-374: "questão anulada" / "sem resposta" tambem sao anulada, e
 # "*" sozinho nunca casava (o \b final nao casa apos asterisco) —
 # a linha vazava grudada na ultima alternativa.
-ANSWER_NULL = re.compile(r"^\s*(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*)", re.IGNORECASE)
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—]\s*[\"'\(]?" + ANS_ESTRITO + r"[\"'\)]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador
-MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*([A-E])\b")
+# S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
+# (traco = anulada na tabela) tambem sao anulada; vazavam na E.
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete
+MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419
 EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
 # de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
@@ -118,6 +120,26 @@ def _inline_value(m) -> str | None:
     if not m:
         return None
     return _answer_value(next((g for g in m.groups() if g), None))
+
+
+# S-417: gabarito duplo ("B ou C", "B/C", "B e C" — duas respostas
+# aceitas) nao e gabarito simples: pegar so a primeira letra
+# inventa resposta. Ambiguo fica sem gabarito (Curadoria), como
+# ja faz o CSV (S-363). "ou seja"/"e a justificativa" nao casam:
+# exige segunda letra A-E isolada e diferente da primeira.
+_DUAL_APOS = re.compile(
+    r"\s*(?:ou|e|/|,)\s*(?:letra\s*|alternativa\s*)?[\(\[]?"
+    r"([A-E])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)
+
+
+def _dual_apos(texto: str, fim: int, valor: str | None) -> int | None:
+    """Fim do sufixo duplo logo apos o gabarito, ou None."""
+    if not valor or len(valor) != 1:
+        return None
+    m = _DUAL_APOS.match(texto or "", fim)
+    if m and m.group(1).upper() != valor:
+        return m.end()
+    return None
 
 
 # ---------------------------------------------------------------- limpeza
@@ -236,21 +258,51 @@ def _is_heading(line: str) -> bool:
 # artigo, "2 e" e conjuncao; "1 B" e gabarito).
 _PAIR_DENSE = re.compile(
     # S-381: "1/B" e "1_b" tambem sao par numero-letra
-    r"(?:quest[aã]o\s*)?\b(\d{1,4})\s*([\-–—\.\)\:=|/_]*)\s*"
-    r"(letra\s*|alternativa\s*)?\(?" + ANS_TOKEN + r"\)?(?![A-Za-zÀ-ú])",
+    # S-440: matriz "Q1: B" idem (o \b apos o Q nunca casava e o
+    # arquivo separado devolvia {} p/ esse formato legitimo)
+    r"(?:(?:quest[aã]o|(?<![A-Za-zÀ-ú])q)\s*|\b)(\d{1,4})\s*([\-–—\.\)\:=|/_]*)\s*"
+    r"(letra\s*|alternativa\s*)?[\(\[]?" + ANS_TOKEN + r"[\)\]]?(?![A-Za-zÀ-ú])",  # S-419
     re.IGNORECASE)
 
 
+def _grava_sem_conflito(out: dict, conflitos: set, numero, valor):
+    """S-440: duplicata conflitante na mesma tabela/matriz
+    ("1-B 1-C") nao escolhe uma letra em silencio: o numero sai
+    do gabarito (Curadoria), como o duplo do S-417. Duplicata
+    que concorda vale. Tabela titulada posterior (preliminar ->
+    definitivo) segue atualizando via _gabarito_tables."""
+    if numero in conflitos:
+        return
+    if numero in out and out[numero] != valor:
+        del out[numero]
+        conflitos.add(numero)
+    else:
+        out[numero] = valor
+
+
 def _pares_gabarito_densos(linhas) -> dict[int, str]:
+    return _pares_densos_detalhe(linhas)[0]
+
+
+def _pares_densos_detalhe(linhas):
+    # (pares, numeros em conflito S-440) — conflito conta como
+    # evidencia de tabela no limiar do _gabarito_tables (S-341:
+    # sem isso a tabela do Tipo 1 sumia e o Tipo 2 vencia)
     out: dict[int, str] = {}
+    conflitos: set[int] = set()
     for linha in linhas:
-        pares = []
+        pares, duplos = [], []
         for m in _PAIR_DENSE.finditer(linha):
             numero, sep, palavra, ans = m.groups()
             if not sep and not palavra and len(ans) == 1 and ans.islower():
                 continue
             valor = _answer_value(ans)
-            if valor:
+            if valor and _dual_apos(linha, m.end(), valor):
+                # S-417: par duplo sai do resultado (e do resto,
+                # senao derruba a linha inteira)
+                duplos.append((m.start(),
+                               _dual_apos(linha, m.end(), valor)))
+            elif valor:
                 pares.append((m, int(numero), valor))
         # S-326: par anulado (n-X / n-*) e par valido descartado do
         # resultado; sem remove-lo do resto, tabela com muitas
@@ -258,20 +310,21 @@ def _pares_gabarito_densos(linhas) -> dict[int, str]:
         anulados = [m for m in re.finditer(
             r"\b\d{1,4}\s*[\-–—\.\)\:=|/_]\s*[Xx\*](?![A-Za-zÀ-ú])",
             linha)]
-        if not pares and not anulados:
+        if not pares and not anulados and not duplos:
             continue
         resto = linha
         # remocao unica do fim para o inicio: offsets originais
-        for m in sorted(anulados + [m for m, _n, _v in pares],
-                        key=lambda m: m.start(), reverse=True):
-            resto = resto[:m.start()] + " " + resto[m.end():]
+        spans = [(m.start(), m.end()) for m in anulados] \
+            + [(m.start(), m.end()) for m, _n, _v in pares] + duplos
+        for ini, fim in sorted(spans, reverse=True):
+            resto = resto[:ini] + " " + resto[fim:]
         resto = re.sub(r"quest[aã]o|alternativa|letra|gabarito|resposta",
                        " ", resto, flags=re.IGNORECASE)
         if len(re.sub(r"[^0-9A-Za-zÀ-ú]", "", resto)) > 12:
             continue
         for _m, numero, valor in pares:
-            out.setdefault(numero, valor)
-    return out
+            _grava_sem_conflito(out, conflitos, numero, valor)
+    return out, conflitos
 
 def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
     """Tabelas de gabarito depois de um título 'GABARITO' (formato 1-B 2-C… ou em colunas).
@@ -296,7 +349,8 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
                     and not _pares_gabarito_densos([l])
                     and not re.fullmatch(
                         r"(?:quest\w*|gabarito|gab\.?|respostas?|q)?"
-                        r"[\s:|.\dA-EXa-ex*]+", l, re.IGNORECASE)):
+                        r"(?:[\s:|.\dA-EXa-ex*]|\bANULADA\b|\bNULA\b)+",
+                        l, re.IGNORECASE)):
                 break
             region.append(l)
         # subtitulo "TIPO n" dentro da regiao abre outra tabela
@@ -308,10 +362,13 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
             else:
                 segmentos[-1][1].append(l)
         for tipo, seg in segmentos:
-            pairs = _pares_gabarito_densos(seg)
-            cols = _column_pairs(seg)
-            found = cols if len(cols) > len(pairs) else pairs
-            if len(found) >= 3:
+            pairs, conf_p = _pares_densos_detalhe(seg)
+            cols, conf_c = _column_pairs_detalhe(seg)
+            if len(cols) + len(conf_c) > len(pairs) + len(conf_p):
+                found, n_conf = cols, len(conf_c)
+            else:
+                found, n_conf = pairs, len(conf_p)
+            if len(found) + n_conf >= 3:
                 tabelas.append((tipo, {k: v for k, v in found.items() if v}))
     tipos = {t for t, _ in tabelas if t}
     if len(tipos) <= 1:
@@ -329,21 +386,29 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
 
 
 def _column_pairs(region: list[str]) -> dict[int, str]:
+    return _column_pairs_detalhe(region)[0]
+
+
+def _column_pairs_detalhe(region: list[str]):
     """Gabarito em colunas: uma linha só de números e, logo abaixo, uma linha só de letras."""
     out: dict[int, str] = {}
+    conflitos: set[int] = set()
     for a, b in zip(region, region[1:]):
         # S-372: rotulo singular/abreviado ("Questao 1 2 3",
         # "Q | 1 | 2", "Gab | B | C") tambem e linha de colunas
         a2 = re.sub(r"^(?:quest\w*|n[ºo°]\.?|q)\s*[:|]?\s*", "", a, flags=re.IGNORECASE).strip(" |")
         b2 = re.sub(r"^(?:gabarito|gab\.?|respostas?|resp\.?)\s*[:|]?\s*", "", b, flags=re.IGNORECASE).strip(" |")
+        # S-441: ANULADA/NULA por extenso na coluna vale X (conta
+        # na sequencia, sem gabarito); antes derrubava a tabela.
+        b2 = re.sub(r"\b(?:ANULADA|NULA)\b", "X", b2, flags=re.IGNORECASE)
         nums = re.findall(r"\d{1,4}", a2)
         lets = re.findall(r"(?<![A-Za-z])(CERTO|ERRADO|VERDADEIRO|FALSO|[A-EX\*])(?![A-Za-z])", b2, re.IGNORECASE)
         if len(nums) >= 3 and len(nums) == len(lets) and re.fullmatch(r"[\d\s|]+", a2) and re.fullmatch(r"[\sA-EXa-ex\*|CERTODIFALSUVcertodifalsuv]+", b2):
             for n, l in zip(nums, lets):
                 v = _answer_value(l)
                 if v:
-                    out[int(n)] = v
-    return out
+                    _grava_sem_conflito(out, conflitos, int(n), v)
+    return out, conflitos
 
 
 def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
@@ -358,25 +423,37 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
             if (m := TIPO_HEADING.match(l))}) > 1:
         return {}
     result: dict[int, str] = {}
+    conflitos: set[int] = set()
     numeros: set[int] = set()
-    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_]\s*\(?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381
+    pair_re = re.compile(r"\b(\d{1,4})\s*[\-–—\.\)\:=/_]\s*[\(\[]?(" + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-381; S-419
     for line in lines[begin:]:
-        pairs = pair_re.findall(line)
-        if len(pairs) < 2:
+        matches = list(pair_re.finditer(line))
+        if len(matches) < 2:
             continue
-        resto = pair_re.sub(" ", line)
+        resto = line
+        # S-417: par duplo conta na sequencia, sem valor, e sai
+        # do resto com o sufixo ("1-B ou C 2-A ...")
+        spans, pairs = [], []
+        for m in matches:
+            n, a = m.groups()
+            v = _answer_value(a)
+            fim_duplo = _dual_apos(line, m.end(), v)
+            spans.append((m.start(), fim_duplo or m.end()))
+            pairs.append((n, None if fim_duplo else v))
+        for ini, fim in sorted(spans, reverse=True):
+            resto = resto[:ini] + " " + resto[fim:]
         resto = re.sub(r"[\s\|,;·/\\\-–—]+", "", resto)
         # linha tem muito texto além dos pares: não é tabela (2 pares só com título "Gabarito:")
         if len(resto) > 12 or (len(pairs) == 2 and not re.search(r"gabarito|respostas?", resto, re.IGNORECASE)):
             continue
-        for n, a in pairs:
+        for n, v in pairs:
             numeros.add(int(n))
-            v = _answer_value(a)
             if v:
-                result.setdefault(int(n), v)
+                _grava_sem_conflito(result, conflitos, int(n), v)
     # exige sequência razoável (começa perto do 1 e cobre a maioria
     # dos números, anulados incluidos na conta)
-    if len(result) >= 2 and numeros and min(numeros) <= 2 \
+    if len(result) + len(conflitos) >= 2 and numeros \
+            and min(numeros) <= 2 \
             and len(numeros) >= 0.7 * max(numeros):
         return result
     return {}
@@ -390,8 +467,11 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
 # numeros casando com questoes reais — associacao de colunas no
 # enunciado (S-325, antes das alternativas) fica fora.
 _PAIR_SINGLE = re.compile(
-    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_]\s*\(?("
-    + ANS_TOKEN[1:-1] + r"|[Xx\*])\)?\s*$", re.IGNORECASE)
+    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_]\s*[\(\[]?("
+    + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?"
+    # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
+    r"(?:\s*(?:ou|e|/)\s*[\(\[]?([A-E])[\)\]]?)?\s*$",
+    re.IGNORECASE)  # S-419
 
 
 _PROSA_GABARITO = re.compile(
@@ -415,6 +495,7 @@ def _trailing_loose_table(lines, begin, valid):
                          and _column_pairs(lines[i:i + 2])):
             continue
         table, numeros, vertical, prosa, j = {}, set(), 0, 0, i
+        conflitos = set()  # S-440
         while j < len(lines):
             linha = lines[j]
             if not linha or linha == PART:
@@ -424,14 +505,14 @@ def _trailing_loose_table(lines, begin, valid):
             if len(cols) >= 3:
                 numeros.update(cols)
                 for n, v in cols.items():
-                    table.setdefault(n, v)
+                    _grava_sem_conflito(table, conflitos, n, v)
                 j += 2
                 continue
             dense = _pares_gabarito_densos([linha])
             if len(dense) >= 2:
                 numeros.update(dense)
                 for n, v in dense.items():
-                    table.setdefault(n, v)
+                    _grava_sem_conflito(table, conflitos, n, v)
                 j += 1
                 continue
             m = _PAIR_SINGLE.match(linha)
@@ -439,8 +520,12 @@ def _trailing_loose_table(lines, begin, valid):
                 vertical += 1
                 numeros.add(int(m.group(1)))
                 valor = _answer_value(m.group(2))
+                if valor and m.group(3) \
+                        and m.group(3).upper() != valor:
+                    valor = None  # S-417: duplo, sem valor
                 if valor:
-                    table.setdefault(int(m.group(1)), valor)
+                    _grava_sem_conflito(table, conflitos,
+                                        int(m.group(1)), valor)
                 j += 1
                 continue
             if OPT_START.match(linha) or Q_KW.match(linha) \
@@ -1056,20 +1141,41 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 end = next((b for b in all_starts if b > idx), len(lines))
                 blk = [l for l in lines[idx + 1:end] if l and l != PART]
                 joined = " ".join(blk)
-                hm = HEADER_ANSWER.search(rest) or ANSWER_INLINE.search(joined[:80])
+                hm = HEADER_ANSWER.search(rest)
+                fonte_hm = rest
+                if not hm:
+                    hm = ANSWER_INLINE.search(joined[:80])
+                    fonte_hm = joined[:80]
+                # S-417: duplo na secao de comentarios tambem nao
+                # grava a primeira letra
+                valor_hm = _inline_value(hm)
+                if hm and _dual_apos(fonte_hm, hm.end(), valor_hm):
+                    valor_hm = None
                 expl = joined
                 am = ANSWER_INLINE.match(expl)
                 if am:
-                    expl = expl[am.end():]
+                    expl = expl[_dual_apos(expl, am.end(),
+                                           _inline_value(am))
+                                or am.end():]
                 comments.setdefault((chain_no, number),
-                                    {"correct": _inline_value(hm),
+                                    {"correct": valor_hm,
                                      "explanation": expl.lstrip(" .:-–—").strip()})
                 comment_starts.append(idx)
     boundaries = sorted({s[0] for s in starts} | set(comment_starts) | ({gab_idx} if gab_idx < len(lines) else set()))
 
     numbers = [s[1] for s in starts]
     unique_numbers = len(numbers) == len(set(numbers))
-    matrix = {int(n): l.upper() for n, l in MATRIX.findall("\n".join(lines))} if unique_numbers else {}
+    _texto_matriz = "\n".join(lines)
+    matrix: dict[int, str] = {}
+    if unique_numbers:
+        _conflitos_matriz: set[int] = set()
+        for m in MATRIX.finditer(_texto_matriz):
+            # S-417: "Q1: B ou C" nao grava so o B; S-440:
+            # "Q1: B Q1: C" idem (conflito fora, nao a ultima)
+            if not _dual_apos(_texto_matriz, m.end(),
+                              m.group(2).upper()):
+                _grava_sem_conflito(matrix, _conflitos_matriz,
+                                    int(m.group(1)), m.group(2).upper())
     table = _gabarito_tables(lines, starts[0][0]) if unique_numbers and not matrix else {}
     if unique_numbers and not matrix and not table:
         table = _gabarito_table_loose(lines, starts[-1][0])  # tabela no fim sem o título "Gabarito"
@@ -1203,8 +1309,12 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 continue  # questão anulada / sem gabarito
             am = ANSWER_INLINE.match(line)
             if am and len(line) < 80 and cur != "expl" and (opts or len(" ".join(stmt)) > 30):
-                inline = inline or _inline_value(am)
-                rest_line = line[am.end():].lstrip(" .:-–—)").strip()
+                # S-417: duplo nao grava a primeira letra nem vaza
+                # o "ou C" para o comentario
+                fim_duplo = _dual_apos(line, am.end(), _inline_value(am))
+                if not fim_duplo:
+                    inline = inline or _inline_value(am)
+                rest_line = line[fim_duplo or am.end():].lstrip(" .:-–—)").strip()
                 if rest_line:
                     cur = "expl"
                     expl.append(rest_line)
@@ -1259,8 +1369,11 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         if explanation:
             am = ANSWER_INLINE.match(explanation)
             if am:
-                inline = inline or _inline_value(am)
-                explanation = explanation[am.end():].lstrip(" .:-–—").strip()
+                fim_duplo = _dual_apos(explanation, am.end(),
+                                       _inline_value(am))
+                if not fim_duplo:
+                    inline = inline or _inline_value(am)
+                explanation = explanation[fim_duplo or am.end():].lstrip(" .:-–—").strip()
         # S-355: destaque unico vira gabarito so sem gabarito explicito
         if not inline and len(set(destaques)) == 1:
             inline = destaques[0]

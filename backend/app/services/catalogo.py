@@ -88,9 +88,23 @@ def carregar_catalogo() -> list[dict]:
         return []
     # Defesa em profundidade: item malformado ou com URL fora da
     # allowlist nem aparece (S-171 L13: item nao-dict quebrava a rota).
-    return [p for p in provas if isinstance(p, dict)
-            and url_permitida(p.get("url_prova", ""))
-            and url_permitida(p.get("url_gabarito", ""))]
+    saida = []
+    for p in provas:
+        if not (isinstance(p, dict)
+                and url_permitida(p.get("url_prova", ""))
+                and url_permitida(p.get("url_gabarito", ""))):
+            continue
+        # S-423: ano em texto ("2024", edicao manual do JSON) ou
+        # ausente/quebrado derrubava a lista (sorted int+str /
+        # KeyError). Normaliza na carga: digitos viram int, o
+        # resto vira None (sem ano), item continua aparecendo.
+        ano = p.get("ano")
+        if isinstance(ano, bool) or not isinstance(ano, (int, str)):
+            ano = None
+        elif isinstance(ano, str):
+            ano = int(ano.strip()) if ano.strip().isdigit() else None
+        saida.append({**p, "ano": ano})
+    return saida
 
 
 def buscar_prova(prova_id: str) -> dict | None:

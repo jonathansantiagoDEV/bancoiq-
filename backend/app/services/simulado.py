@@ -38,7 +38,7 @@ import hashlib
 import json
 import random
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -80,14 +80,24 @@ ROTULOS = {"gerais": "Conhecimentos Gerais", "especificos": "Conhecimentos Espec
 _FONTE_PRIORIDADE = {"oficial_fcc": 0, "inedita": 1, "material_john": 2, "": 3}
 
 
+def _sem_tz(valor: datetime | None) -> datetime | None:
+    # S-430: Postgres timestamptz volta aware; o relogio interno e
+    # naive UTC (classe S-387/S-428). Normaliza p/ naive UTC antes
+    # de comparar/subtrair, senao TypeError derruba a prova.
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
+
+
 def _agora(agora: datetime | None) -> datetime:
-    return agora or datetime.utcnow()
+    return _sem_tz(agora) or datetime.utcnow()
 
 
 def _iso_z(dt: datetime | None) -> str | None:
     """ISO com sufixo Z: o banco guarda UTC ingênuo e, sem o Z, o
     navegador lia o prazo como hora local (UTC-3) e o cronômetro de 3h
     abria com 6h. Este era o bug das '6 horas'."""
+    dt = _sem_tz(dt)  # S-430: aware nao sai "+00:00Z"
     return dt.isoformat() + "Z" if dt else None
 
 
@@ -103,20 +113,23 @@ def duracao_efetiva(simulado: Simulado) -> int:
 def prazo_efetivo(simulado: Simulado) -> datetime | None:
     """Prazo real da prova: nunca além de iniciado + duração gravada
     (3h no formato atual; 3h30 no legado em andamento)."""
-    if not simulado.prazo_em:
+    prazo = _sem_tz(simulado.prazo_em)  # S-430
+    if not prazo:
         return None
-    if simulado.iniciado_em and simulado.duracao_segundos:
-        teto = simulado.iniciado_em + timedelta(
-            seconds=duracao_efetiva(simulado))
-        return min(simulado.prazo_em, teto)
-    return simulado.prazo_em
+    iniciado = _sem_tz(simulado.iniciado_em)
+    if iniciado and simulado.duracao_segundos:
+        teto = iniciado + timedelta(seconds=duracao_efetiva(simulado))
+        return min(prazo, teto)
+    return prazo
 
 
 def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
     """Persiste o prazo corrigido só se o gravado passar do teto legado
     (3h30 da largada). Prova antiga de 3h30 em andamento fica intacta."""
     efetivo = prazo_efetivo(simulado)
-    if efetivo and simulado.prazo_em and efetivo < simulado.prazo_em:
+    # S-430: comparar na mesma base (aware gravado x efetivo naive)
+    if efetivo and simulado.prazo_em \
+            and efetivo < _sem_tz(simulado.prazo_em):
         simulado.prazo_em = efetivo
         if (simulado.duracao_segundos or 0) > DURACAO_LEGADO_MAX:
             simulado.duracao_segundos = DURACAO_LEGADO_MAX
@@ -498,8 +511,12 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     agora = _agora(agora)
     itens = _itens(db, simulado)
     total = len(itens) or 1
+    # S-430: iniciado aware normaliza; NULL legado = sem largada
+    # conhecida, tempo usado 0 (nao derruba a entrega)
+    iniciado = _sem_tz(simulado.iniciado_em)
     tempo_usado = min(duracao_efetiva(simulado),
-                      max(0, int((agora - simulado.iniciado_em).total_seconds())))
+                      max(0, int((agora - iniciado).total_seconds()))
+                      ) if iniciado else 0
     if tempo_esgotado:
         tempo_usado = duracao_efetiva(simulado)
     por_questao = tempo_usado // total  # tempo médio, p/ estatística não zerar

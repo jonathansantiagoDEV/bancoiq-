@@ -80,8 +80,13 @@ def _data_evidenciada(data: str, fonte_norm: str) -> bool:
         date(ano, mes, dia)
     except ValueError:
         return False
-    formas = (f"{ano} {mes:02d} {dia:02d}", f"{dia:02d} {mes:02d} {ano}",
-              f"{dia} {mes} {ano}", f"{dia} de {_MESES[mes - 1]} de {ano}")
+    # S-416: zero so de um lado ("5/03/2027", "05 de marco") e a
+    # mesma data escrita; todas as combinacoes de padding valem,
+    # a ordem dos tokens continua exigindo a data exata.
+    dias, meses = (dia, f"{dia:02d}"), (mes, f"{mes:02d}")
+    formas = tuple(f"{ano} {m} {d}" for m in meses for d in dias) \
+        + tuple(f"{d} {m} {ano}" for d in dias for m in meses) \
+        + tuple(f"{d} de {_MESES[mes - 1]} de {ano}" for d in dias)
     return any(_contem_palavra(fonte_norm, f) for f in formas)
 
 

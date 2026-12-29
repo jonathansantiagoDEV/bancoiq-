@@ -293,6 +293,10 @@ def _merge(parts: list[dict]) -> dict:
                 # S-106: C/E com A/B ja Certo/Errado — gabarito CERTO/
                 # ERRADO nao e letra A-E e se perdia p/ a Curadoria.
                 correct = "A" if ans.startswith("CERT") else "B"
+            elif re.search(r"\b[A-E]\s*(?:OU|E|/)\s*[A-E]\b", ans):
+                # S-417: gabarito duplo da IA ("B ou C") nao vira
+                # so a primeira letra; ambiguo vai p/ a Curadoria
+                correct = None
             else:
                 m = re.search(r"\b([A-E])\b", ans)
                 correct = m.group(1) if m and opts.get(m.group(1)) else None
@@ -351,6 +355,8 @@ def extract_answer_key(text: str) -> dict[int, str]:
             digits = re.sub(r"\D", "", str(n))
             # S-205: gabarito nao-texto nao vira letra pelo repr.
             a = a.strip().upper() if isinstance(a, str) else ""
-            if digits and a:
+            # S-417: duplo nao entra na chave (nem como texto cru)
+            if digits and a and not re.search(
+                    r"\b[A-E]\s*(?:OU|E|/)\s*[A-E]\b", a):
                 key[int(digits)] = {"C": "CERTO", "E": "ERRADO"}.get(a, a) if a in ("CERTO", "ERRADO") else a
     return key
