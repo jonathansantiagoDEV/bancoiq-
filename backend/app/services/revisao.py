@@ -30,7 +30,13 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
     # naive UTC (classe S-387). Normaliza p/ naive UTC antes de
     # comparar, senao TypeError derruba fila/registro/backfill.
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-568: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite (max/min), nunca 500.
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 

@@ -278,7 +278,13 @@ def _sem_tz(valor):
         return None
     try:
         if valor.tzinfo:
-            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+            try:
+                return valor.astimezone(timezone.utc).replace(tzinfo=None)
+            except OverflowError:
+                # S-568: aware no extremo do calendario estoura a
+                # conversao p/ UTC; vale o limite (max/min).
+                return (datetime.max if valor.utcoffset() < timedelta(0)
+                        else datetime.min)
         return valor
     except AttributeError:
         return None
@@ -737,10 +743,11 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
                                          Attempt.id.desc()).limit(10).all()):
         erros_recentes.append({
             "question_id": alias.get(questao.id, questao.id),
-            "statement": questao.statement[:280],
+            # S-570: apoio nao-texto vale vazio, sem derrubar detalhe
+            "statement": _texto_legado(questao.statement)[:280],
             "quando": _sem_tz(tentativa.created_at).isoformat() + "Z"
                       if tentativa.created_at else None,
-            "legal_basis": questao.legal_basis or "",
+            "legal_basis": _texto_legado(questao.legal_basis),
         })
     # anotações: destaques da disciplina ou das questões do tópico
     anotacoes, grupos_vistos = [], set()
@@ -749,24 +756,20 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(2000).all())
     ids_set = set(todos_ids)
     for d in linhas:
-        m = re.match(r"^q:(\d+):", d.scope or "")
-        do_topico = (d.rotulo == disciplina) or (m and int(m.group(1)) in ids_set)
+        # S-570: scope/rotulo nao-texto nao derruba nem casa
+        m = re.match(r"^q:(\d+):", _texto_legado(d.scope))
+        do_topico = (_texto_legado(d.rotulo) == disciplina) \
+            or (m and int(m.group(1)) in ids_set)
         if not do_topico:
             continue
-        grupo = d.grupo or d.client_id
+        grupo = _texto_legado(d.grupo) or _texto_legado(d.client_id)
         if grupo in grupos_vistos:
             continue
         grupos_vistos.add(grupo)
-        anotacoes.append({
-            "client_id": d.client_id, "grupo": grupo, "scope": d.scope,
-            "cor": d.cor, "tipo": getattr(d, "tipo", None) or "destaque",
-            "texto": (d.texto or "")[:400], "nota": d.nota or "",
-            "rotulo": d.rotulo or "",
-        })
+        anotacoes.append(_anotacao_out(d, 400))
         if len(anotacoes) >= 50:
             break
-    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
-              "disciplina": m.disciplina}
+    mapas = [_mapa_out(m)  # S-570
              for m in db.query(MapaMental)
              .filter(MapaMental.owner_id == dono,
                      MapaMental.disciplina == disciplina)
@@ -790,7 +793,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         "anotacoes": anotacoes,
         "mapas": mapas,
         "erros_recentes": erros_recentes,
-        "nota": nota.texto if nota else "",
+        "nota": _texto_legado(nota.texto) if nota else "",  # S-570
         "nota_atualizada_em": _sem_tz(nota.atualizado_em).isoformat() + "Z"
                               if nota and nota.atualizado_em else None,
         "itens_revisao": itens,
@@ -814,10 +817,12 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
         # a linha (sem apagar nem duplicar) e ela passa a canonica.
         for legada in (db.query(NotaTopico)
                        .filter_by(owner_id=dono).all()):
-            if (curadoria.disciplina_canonica(legada.disciplina)
-                    == disciplina_c
+            # S-570: nota legada nao-texto nao derruba salvar outra
+            if (curadoria.disciplina_canonica(
+                    _texto_legado(legada.disciplina)) == disciplina_c
                     and curadoria.topico_canonico(
-                        disciplina_c, legada.topico) == topico_c):
+                        disciplina_c,
+                        _texto_legado(legada.topico)) == topico_c):
                 nota = legada
                 break
     if nota is None:
@@ -842,6 +847,30 @@ def _texto_legado(valor) -> str:
     """S-547: texto gravado como esta; nao-texto (BLOB/int) vale
     vazio, nunca derruba Hoje/detalhe no JSON (classe S-510)."""
     return valor if isinstance(valor, str) else ""
+
+
+def _anotacao_out(d, limite_texto: int, limite_nota: int | None = None) -> dict:
+    """S-570: anotacao legada fora de tipo degrada so o campo;
+    grupo cai para o client_id legivel, como antes."""
+    nota = _texto_legado(d.nota)
+    return {
+        "client_id": _texto_legado(d.client_id),
+        "grupo": _texto_legado(d.grupo) or _texto_legado(d.client_id),
+        "scope": _texto_legado(d.scope), "cor": _texto_legado(d.cor),
+        "tipo": _texto_legado(getattr(d, "tipo", None)) or "destaque",
+        "texto": _texto_legado(d.texto)[:limite_texto],
+        "nota": nota[:limite_nota] if limite_nota else nota,
+        "rotulo": _texto_legado(d.rotulo),
+    }
+
+
+def _mapa_out(m) -> dict:
+    """S-570: mapa legado fora de tipo degrada so o campo; titulo
+    ilegivel cai para o nome original legivel, como antes."""
+    return {"id": m.id,
+            "titulo": _texto_legado(m.titulo)
+            or _texto_legado(m.nome_original),
+            "disciplina": _texto_legado(m.disciplina)}
 
 
 def _item_out(i: ItemRevisao) -> dict:
@@ -1024,12 +1053,14 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                             ItemRevisao.concluido.isnot(True),
                             ItemRevisao.vencimento <= agora)
                     .order_by(ItemRevisao.vencimento.asc()).all())
-                    if not _fora_dpe(preset, g.disciplina)]
+                    if not _fora_dpe(preset, _texto_legado(g.disciplina))]
     grifos = grifos_todos[:10]
     if grifos:
         itens.append({
             "tipo": "grifos", "titulo": "Revisar grifos marcados",
-            "disciplina": grifos[0].disciplina, "topico": grifos[0].topico,
+            # S-570: rotulo nao-texto vale vazio, sem derrubar o Hoje
+            "disciplina": _texto_legado(grifos[0].disciplina),
+            "topico": _texto_legado(grifos[0].topico),
             "motivo": f"{len(grifos)} grifos que você mandou para revisão.",
             "minutos": min(20, max(5, len(grifos) * 2)),
             "acao": {"tipo": "itens", "itens": [_item_out(g) for g in grifos]},
@@ -1223,12 +1254,15 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
         # S-009 — subject gravado contaminado nao filtra, nao casa e
         # nao rotula a busca (previdenciario pelo prefixo vazava como
         # Constitucional no preset; a inversa sumia).
+        # S-570: campo nao-texto vale vazio antes de corrigir/casar
         subj_ef, top_ef = curadoria.corrigir_disciplina(
-            q.subject, q.topic, q.statement)
+            _texto_legado(q.subject), _texto_legado(q.topic),
+            _texto_legado(q.statement))
         if _fora_dpe(preset, subj_ef):
             continue
-        if alvo in _sem_acento(f"{subj_ef} {top_ef} {q.statement}"):
-            _chave = _banco.chave_enunciado(q.statement)
+        if alvo in _sem_acento(
+                f"{subj_ef} {top_ef} {_texto_legado(q.statement)}"):
+            _chave = _banco.chave_enunciado(_texto_legado(q.statement))
             if _chave and _chave in _enunciados_vistos:
                 continue
             _enunciados_vistos.add(_chave)
@@ -1236,34 +1270,34 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
             _topico = "" if (top_ef or "").strip().lower() == (subj_ef or "").strip().lower() else top_ef
             questoes.append({"id": q.id, "disciplina": subj_ef,
                              "topico": _topico,
-                             "trecho": (q.statement or "")[:220]})
+                             "trecho": _texto_legado(q.statement)[:220]})
             if len(questoes) >= limite:
                 break
     anotacoes, grupos = [], set()
     for d in (db.query(DestaqueTexto)
               .filter(DestaqueTexto.owner_id == dono)
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(3000).all()):
-        grupo = d.grupo or d.client_id
+        # S-570: apoio nao-texto vale vazio no casamento e na saida
+        grupo = _texto_legado(d.grupo) or _texto_legado(d.client_id)
         if grupo in grupos:
             continue
-        if _fora_dpe(preset, d.rotulo):
+        if _fora_dpe(preset, _texto_legado(d.rotulo)):
             continue
-        if alvo in _sem_acento(f"{d.texto} {d.nota} {d.rotulo}"):
+        if alvo in _sem_acento(f"{_texto_legado(d.texto)} "
+                               f"{_texto_legado(d.nota)} "
+                               f"{_texto_legado(d.rotulo)}"):
             grupos.add(grupo)
-            anotacoes.append({"client_id": d.client_id, "grupo": grupo,
-                              "scope": d.scope, "cor": d.cor,
-                              "tipo": getattr(d, "tipo", None) or "destaque",
-                              "texto": (d.texto or "")[:220],
-                              "nota": (d.nota or "")[:160],
-                              "rotulo": d.rotulo or ""})
+            anotacoes.append(_anotacao_out(d, 220, 160))
             if len(anotacoes) >= limite:
                 break
-    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
-              "disciplina": m.disciplina}
+    mapas = [_mapa_out(m)  # S-570
              for m in db.query(MapaMental)
              .filter(MapaMental.owner_id == dono).all()
-             if not _fora_dpe(preset, m.disciplina)
-             and alvo in _sem_acento(f"{m.titulo} {m.nome_original} {m.disciplina}")][:limite]
+             if not _fora_dpe(preset, _texto_legado(m.disciplina))
+             and alvo in _sem_acento(
+                 f"{_texto_legado(m.titulo)} "
+                 f"{_texto_legado(m.nome_original)} "
+                 f"{_texto_legado(m.disciplina)}")][:limite]
     leis, leis_vistas = [], set()
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
@@ -1284,10 +1318,11 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
                 continue
             # cf88/cf88-b compartilham a mesma cópia guardada
             row = textos.get(canonica)
-            if row and row.content:
+            if row and _texto_legado(row.content):  # S-570
                 # linha = índice do parágrafo lógico (mesmo reflow da tela
                 # da lei), para a rolagem cair no trecho, não no topo
-                paragrafos = lei_seca.reflow_text(row.content).split("\n")
+                paragrafos = lei_seca.reflow_text(
+                    _texto_legado(row.content)).split("\n")
                 for idx, paragrafo in enumerate(paragrafos):
                     if alvo in _sem_acento(paragrafo):
                         leis_vistas.add(canonica)
@@ -1367,37 +1402,36 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
               .order_by(Question.id.asc()).all()):
         # S-309: disciplina efetiva (prefixo explicito manda), padrao
         # S-009 — igual a busca: subject cru nao filtra nem rotula.
+        # S-570: campo nao-texto vale vazio antes de corrigir/casar
         subj_ef, top_ef = curadoria.corrigir_disciplina(
-            q.subject, q.topic, q.statement)
+            _texto_legado(q.subject), _texto_legado(q.topic),
+            _texto_legado(q.statement))
         if _fora_dpe(preset, subj_ef):
             continue
-        chave = _banco.chave_enunciado(q.statement)
+        chave = _banco.chave_enunciado(_texto_legado(q.statement))
         if chave and chave in vistos:
             continue
         vistos.add(chave)
         topico = "" if (top_ef or "").strip().lower() == (subj_ef or "").strip().lower() else top_ef
         questoes.append({"id": q.id, "disciplina": subj_ef,
-                         "topico": topico, "trecho": (q.statement or "")[:220]})
+                         "topico": topico,
+                         "trecho": _texto_legado(q.statement)[:220]})
     anotacoes, grupos = [], set()
     for d in (db.query(DestaqueTexto)
               .filter(DestaqueTexto.owner_id == dono)
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(1000).all()):
-        if _fora_dpe(preset, d.rotulo):
+        # S-570: apoio nao-texto vale vazio no casamento e na saida
+        if _fora_dpe(preset, _texto_legado(d.rotulo)):
             continue
-        grupo = d.grupo or d.client_id
+        grupo = _texto_legado(d.grupo) or _texto_legado(d.client_id)
         if grupo in grupos:
             continue
         grupos.add(grupo)
-        anotacoes.append({"client_id": d.client_id, "grupo": grupo,
-                          "scope": d.scope, "cor": d.cor,
-                          "tipo": getattr(d, "tipo", None) or "destaque",
-                          "texto": (d.texto or "")[:220],
-                          "nota": (d.nota or "")[:160], "rotulo": d.rotulo or ""})
-    mapas = [{"id": m.id, "titulo": m.titulo or m.nome_original,
-              "disciplina": m.disciplina}
+        anotacoes.append(_anotacao_out(d, 220, 160))
+    mapas = [_mapa_out(m)  # S-570
              for m in db.query(MapaMental)
              .filter(MapaMental.owner_id == dono).all()
-             if not _fora_dpe(preset, m.disciplina)]
+             if not _fora_dpe(preset, _texto_legado(m.disciplina))]
     leis, paragrafos_indexados = [], set()
     textos = {row.key: row for row in db.query(LegalText)
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
@@ -1417,9 +1451,10 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
                 continue
             paragrafos_indexados.add(canonica)
             row = textos.get(canonica)
-            if row and row.content:
+            if row and _texto_legado(row.content):  # S-570
                 for idx, paragrafo in enumerate(
-                        lei_seca.reflow_text(row.content).split("\n")):
+                        lei_seca.reflow_text(
+                            _texto_legado(row.content)).split("\n")):
                     # S-455: cortar no meio da lei — conferir o teto
                     # so depois dela deixava lei grande entrar inteira.
                     if len(leis) >= 8000:

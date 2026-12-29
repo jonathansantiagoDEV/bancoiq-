@@ -574,6 +574,18 @@ def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
                  if _csv_norm(texto) == alvo]
         if len(casam) == 1:
             return casam[0]
+    # S-567: letra + texto da alternativa ("B) dois", "B - dois",
+    # "(B) dois") idem, como a letra sozinha e o texto sozinho ja
+    # valiam. So quando o texto confere exatamente com a
+    # alternativa da letra: texto de outra alternativa e conflito
+    # e texto qualquer nao prova a letra — sem gabarito.
+    m = re.fullmatch(
+        r"\(?([A-Ea-e])\)\s*(.+)|([A-Ea-e])\s*[-–—:.]\s*(.+)", g)
+    if m:
+        letra = (m.group(1) or m.group(3)).upper()
+        texto = m.group(2) or m.group(4)
+        if opcoes.get(letra) and _csv_norm(texto) == _csv_norm(opcoes[letra]):
+            return letra
     return None
 
 

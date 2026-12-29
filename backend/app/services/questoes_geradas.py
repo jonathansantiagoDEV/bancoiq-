@@ -483,11 +483,13 @@ def _citacoes(texto: str) -> list[dict]:
         # invertida inteira escapava do escopo.
         # S-560: intervalo com hifen colado ("incisos I-III do
         # art. 5", "§§ 1-3 do...") tambem e parte da citacao.
+        # S-572: intervalo com "ate" ("incisos I ate III do
+        # art. 5") idem; separador ate/a/ao em toda a funcao.
         antes_parte = antes if re.search(
-            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|alineas?\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
+            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
+            r"|alineas?\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
@@ -569,7 +571,7 @@ def _citacoes(texto: str) -> list[dict]:
             # 6 e o 7, fora do trecho, passavam. Expande a faixa
             # inteira (teto de 1000 artigos por citacao).
             _intervalo = re.match(
-                r"\s*(?:a|ao|[-–—])\s*(\d{1,4})\s*[º°o]?"
+                r"\s*(?:(?i:até|ate)|a|ao|[-–—])\s*(\d{1,4})\s*[º°o]?"
                 r"(?:-([A-Za-z]{1,2})\b)?", resto)
             if _intervalo and int(_intervalo.group(1)) != num:
                 _fim = int(_intervalo.group(1))
@@ -608,7 +610,7 @@ def _citacoes(texto: str) -> list[dict]:
         # pontuacao de prosa e sufixo (I-A, § 1-A) nao e faixa.
         _m_par_int = re.search(
             r"(?:§§?|paragrafos?)\s*(\d+)[º°o]?"
-            r"(?:\s+(?:a|ao)\s+§?\s*|[-–—]§?)(\d+)",
+            r"(?:\s+(?:ate|a|ao)\s+§?\s*|[-–—]§?)(\d+)",
             janela)
         if _m_par_int:
             _a, _b = int(_m_par_int.group(1)), int(_m_par_int.group(2))
@@ -618,7 +620,7 @@ def _citacoes(texto: str) -> list[dict]:
                     _extra(paragrafo=str(_n))
         _m_inc_int = re.search(
             r"(?:incisos?\s+|,\s*)([ivxlc]+)"
-            r"(?:\s+(?:a|ao)\s+|[-–—])([ivxlc]+)\b",
+            r"(?:\s+(?:ate|a|ao)\s+|[-–—])([ivxlc]+)\b",
             janela)
         if _m_inc_int and ROMAN.match(_m_inc_int.group(1).upper()) \
                 and ROMAN.match(_m_inc_int.group(2).upper()):
@@ -641,7 +643,7 @@ def _citacoes(texto: str) -> list[dict]:
                 if _r != inciso:
                     _extra(inciso=_r)
         _m_al_int = re.search(
-            r"alineas?\s+([a-z])(?:\s+(?:a|ao)\s+|[-–—])([a-z])(?![a-z])",
+            r"alineas?\s+([a-z])(?:\s+(?:ate|a|ao)\s+|[-–—])([a-z])(?![a-z])",
             janela)
         if _m_al_int:
             _a, _b = ord(_m_al_int.group(1)), ord(_m_al_int.group(2))

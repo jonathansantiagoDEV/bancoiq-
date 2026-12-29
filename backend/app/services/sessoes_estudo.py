@@ -29,6 +29,7 @@ frente); fora disso vale o relógio do servidor. Duração máxima aceita:
 """
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..models import SessaoEstudo
@@ -43,7 +44,13 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
     # naive UTC (classe S-387/S-428). Normaliza p/ naive UTC antes
     # de comparar/subtrair, senao TypeError derruba o cronometro.
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-568: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite (max/min), nunca 500.
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 
@@ -79,6 +86,20 @@ def _texto_legado(valor) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _status_legado(valor) -> str:
+    """S-571: status gravado com caixa/espaco (" Em_Andamento ")
+    normaliza, igual ao bloco do simulado (S-545); nao-texto vale
+    vazio. Sem isto a aberta sumia do atual/resumo e o encerrar
+    nao fechava."""
+    return valor.strip().lower() if isinstance(valor, str) else ""
+
+
+def _status_e(status: str):
+    """Filtro SQL do status normalizado (caixa/espaco das pontas),
+    para a busca achar a linha legada sem varrer o dono inteiro."""
+    return func.lower(func.trim(SessaoEstudo.status)) == status
+
+
 def _iso(dt: datetime | None) -> str | None:
     dt = _sem_tz(dt)  # S-432: aware nao sai "+00:00Z"
     return dt.isoformat() + "Z" if dt else None
@@ -109,7 +130,7 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
     decorrido = None
     iniciado = _sem_tz(s.iniciado_em)  # S-432
     pausas = _segundos_legado(s.pausas_segundos) or 0  # S-521
-    if s.status == "em_andamento" and iniciado:
+    if _status_legado(s.status) == "em_andamento" and iniciado:  # S-571
         decorrido = max(0, min(DURACAO_MAX_SEGUNDOS,
                                int((agora - iniciado).total_seconds())
                                - pausas))
@@ -123,7 +144,7 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
         "tipo": _texto_legado(s.tipo) or "cronometro",
         "disciplina": _texto_legado(s.disciplina),
         "topico": _texto_legado(s.topico),
-        "status": _texto_legado(s.status),
+        "status": _status_legado(s.status),  # S-571
         "iniciado_em": _iso(s.iniciado_em),
         "encerrado_em": _iso(s.encerrado_em),
         "pausas_segundos": max(0, min(DURACAO_MAX_SEGUNDOS, pausas)),
@@ -139,7 +160,7 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
 def atual(db: Session, dono: str) -> SessaoEstudo | None:
     return (db.query(SessaoEstudo)
             .filter(SessaoEstudo.owner_id == dono,
-                    SessaoEstudo.status == "em_andamento")
+                    _status_e("em_andamento"))  # S-571
             .order_by(SessaoEstudo.id.desc()).first())
 
 
@@ -176,7 +197,7 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
     # abandonada (nao soma no resumo) e a nova e a unica aberta.
     for orfa in (db.query(SessaoEstudo)
                  .filter(SessaoEstudo.owner_id == dono,
-                         SessaoEstudo.status == "em_andamento").all()):
+                         _status_e("em_andamento")).all()):  # S-571
         orfa.status = "abandonada"
         orfa.encerrado_em = agora
         iniciado_orfa = _sem_tz(orfa.iniciado_em)  # S-432
@@ -215,7 +236,7 @@ def encerrar(db: Session, dono: str, sessao_id: int,
               .filter_by(id=sessao_id, owner_id=dono).first())
     if sessao is None:
         return None
-    if sessao.status != "em_andamento":
+    if _status_legado(sessao.status) != "em_andamento":  # S-571
         return sessao
     fim = _parse_cliente(encerrado_em, agora) or agora
     # S-432: iniciado aware normaliza; NULL legado = sem largada
@@ -257,7 +278,7 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
     inicio_semana_local = hoje_local - timedelta(days=hoje_local.weekday())
     encerradas = (db.query(SessaoEstudo)
                   .filter(SessaoEstudo.owner_id == dono,
-                          SessaoEstudo.status == "encerrada").all())
+                          _status_e("encerrada")).all())  # S-571
     hoje_seg = semana_seg = total_seg = 0
     # S-167 (L18): sessao com iniciado_em no futuro (relogio/dado
     # legado) nao soma em hoje/semana/total nem na contagem.

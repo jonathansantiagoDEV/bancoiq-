@@ -107,11 +107,17 @@ def extract_key(text: str) -> dict[int, str]:
         # pelo nome, a ordem e a numeracao 1..n e X (anulada)
         # ocupa a posicao. So o arquivo inteiro (fora o titulo)
         # feito de maiusculas A-E/X: prosa nao inventa gabarito.
+        # S-566: ANULADA/NULA por extenso na sequencia idem ao X
+        # (como ja valia na tabela em colunas, S-441); sem ela o
+        # arquivo inteiro devolvia {}.
         corpo = [l for l in lines if l and not GAB_HEADING.match(l)]
         tokens = [t for t in re.split(r"[\s,;|/]+", " ".join(corpo)) if t]
         if len(tokens) >= 3 and all(
-                re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?", t) for t in tokens):
+                re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?|ANULADA|NULA", t)
+                for t in tokens):
             for i, t in enumerate(tokens, start=1):
+                if t in ("ANULADA", "NULA"):
+                    continue
                 letra = re.search(r"[A-EX]", t).group(0)
                 if letra != "X":
                     key[i] = letra

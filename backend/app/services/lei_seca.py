@@ -137,8 +137,22 @@ def marker_present(marker: str, texto: str) -> bool:
                    re.sub(r"[ \t]+", " ", texto or "")).lower()
     padrao = re.escape(alvo).replace(r"\ ", r"\s+") + fronteira
     if alvo.startswith(("art.", "art ", "artigo ")):
-        return re.search(r"(?:^|\n)[^\S\n]*" + padrao,
-                         corpo, re.M) is not None
+        # S-574: linha de sumario ("Art. 119 .......... 45") e
+        # cabecalho pelado no fim da copia cortada tambem comecam
+        # a linha, mas nao sao o corpo do artigo final: o
+        # marcador so vale com texto do artigo depois dele (na
+        # mesma linha ou na seguinte, como na DUDH).
+        for m in re.finditer(r"(?:^|\n)[^\S\n]*" + padrao,
+                             corpo, re.M):
+            fim_linha = corpo.find("\n", m.end())
+            resto_linha = corpo[m.end():fim_linha if fim_linha >= 0
+                                else len(corpo)]
+            if re.fullmatch(r"\s*(?:\.\s*){2,}\d*\s*|\s*…\s*\d*\s*",
+                            resto_linha):
+                continue  # entrada de sumario, nao o artigo
+            if re.search(r"[a-zà-ÿ]{2,}", corpo[m.end():]):
+                return True
+        return False
     return re.search(r"(?<![0-9a-zà-ÿ])" + padrao,
                      _normalizar_marcador(texto)) is not None
 

@@ -85,7 +85,13 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
     # naive UTC (classe S-387/S-428). Normaliza p/ naive UTC antes
     # de comparar/subtrair, senao TypeError derruba a prova.
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-568: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite (max/min), nunca 500.
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 
@@ -170,6 +176,37 @@ def _bloco_legado(valor) -> str | None:
     a tentativa registra igual e so nao soma em bloco nenhum."""
     bloco = valor.strip().lower() if isinstance(valor, str) else ""
     return bloco if bloco in PESOS else None
+
+
+def _resposta_legado(valor) -> str | None:
+    """S-569: resposta gravada vale a letra A-E normalizada ou
+    None (branco/sem resposta legivel), igual a entrega (S-545);
+    BLOB/lixo cru derrubava o detalhe no JSON."""
+    letra = _texto(valor).strip().upper()
+    return letra if letra in tuple("ABCDE") else None
+
+
+def _marcada_legado(valor) -> bool:
+    """S-569: marcada_revisar legada em texto ("false" de coluna
+    antiga) contava como marcada pelo bool() cru; so afirmativo
+    explicito marca, lixo vale False."""
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, (int, float)):
+        return valor == 1
+    return isinstance(valor, str) and valor.strip().lower() in (
+        "true", "1", "sim")
+
+
+def _peso_legado(item: SimuladoQuestao) -> int | None:
+    """S-569: peso fora de tipo/nao-positivo vale o peso do bloco
+    (mesma regra da entrega, S-545); bloco desconhecido vale None,
+    sem inventar peso."""
+    numero = _duracao_legado(item.peso)
+    if numero and numero > 0:
+        return numero
+    bloco = _bloco_legado(item.bloco)
+    return PESOS[bloco] if bloco is not None else None
 
 
 def duracao_efetiva(simulado: Simulado) -> int:
@@ -480,7 +517,9 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
                  f"{contexto}" + (f"\n\n{enunciado}" if enunciado else "")
                  ) if contexto else _texto(q.statement)  # S-522
     out = {
-        "ordem": item.ordem, "id": q.id, "bloco": item.bloco, "peso": item.peso,
+        # S-569: item legado fora de tipo degrada so ele na leitura
+        "ordem": _contagem_legado(item.ordem), "id": q.id,
+        "bloco": _bloco_legado(item.bloco) or "", "peso": _peso_legado(item),
         "subject": _disciplina_efetiva(q),
         "topic": curadoria.topico_canonico(_texto(q.subject), _texto(q.topic)),
         "statement": statement, "contexto": contexto,
@@ -488,7 +527,8 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
         "option_a": _texto(q.option_a), "option_b": _texto(q.option_b),
         "option_c": _texto(q.option_c), "option_d": _texto(q.option_d),
         "option_e": _texto(q.option_e),
-        "resposta": item.resposta, "marcada_revisar": bool(item.marcada_revisar),
+        "resposta": _resposta_legado(item.resposta),
+        "marcada_revisar": _marcada_legado(item.marcada_revisar),
         "exam_board": _texto(q.exam_board), "year": _ano_legado(q.year),
         "orgao": _texto(q.orgao), "cargo": _texto(q.cargo),
         "nivel": _texto(q.nivel), "fonte": _texto(q.fonte),
@@ -516,9 +556,11 @@ def _composicao(simulado: Simulado) -> dict:
 def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> dict:
     agora = _agora(agora)
     itens = _itens(db, simulado)
-    respondidas = sum(1 for item, _ in itens if item.resposta)
+    # S-569: contagem pela resposta/marcada normalizadas
+    respondidas = sum(1 for item, _ in itens
+                      if _resposta_legado(item.resposta))
     return {
-        "id": simulado.id, "status": simulado.status,
+        "id": simulado.id, "status": _texto(simulado.status),
         "iniciado_em": _iso_z(simulado.iniciado_em),
         "prazo_em": _iso_z(prazo_efetivo(simulado)),
         "entregue_em": _iso_z(simulado.entregue_em),
@@ -536,7 +578,8 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "total": len(itens), "respondidas": respondidas,
         "em_branco": len(itens) - respondidas,
-        "marcadas_revisar": sum(1 for item, _ in itens if item.marcada_revisar),
+        "marcadas_revisar": sum(1 for item, _ in itens
+                                if _marcada_legado(item.marcada_revisar)),
         "total_gerais": _contagem_legado(simulado.total_gerais),
         "total_especificos": _contagem_legado(simulado.total_especificos),
         "nota": _contagem_legado(simulado.nota),
@@ -571,7 +614,8 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         disciplina = _disciplina_efetiva(q)
         topico = curadoria.topico_canonico(_texto(q.subject), _texto(q.topic))
         for alvo in (por_disciplina.setdefault(
-                disciplina, {"subject": disciplina, "total": 0, "correct": 0, "bloco": item.bloco}),
+                disciplina, {"subject": disciplina, "total": 0, "correct": 0,
+                             "bloco": _bloco_legado(item.bloco) or ""}),  # S-569
                      por_assunto.setdefault(
                 (disciplina, topico),
                 {"subject": disciplina, "topic": topico,
@@ -596,7 +640,8 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         "acertos_especificos": _contagem_legado(simulado.acertos_especificos),
         "total_especificos": _contagem_legado(simulado.total_especificos),
         "em_branco": sum(1 for item, _ in itens
-                         if not item.resposta and item.acertou is not None),
+                         if not _resposta_legado(item.resposta)  # S-569
+                         and item.acertou is not None),
         "tempo_usado_segundos": _tempo_usado_legado(simulado),
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "por_disciplina": fechar(list(por_disciplina.values())),

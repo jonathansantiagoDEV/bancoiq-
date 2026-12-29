@@ -70,12 +70,15 @@ ANSWER_INLINE = re.compile(
     # vazava grudada na alternativa E e a letra era perdida.
     # S-494: linha inteira entre parenteses/colchetes
     # ("(Gabarito: C)") idem; o fechamento ja era consumido.
-    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
+    # S-565: "Gabarito/Resposta da questao/da prova/das questoes: B"
+    # idem (qualificador ja valia no titulo de tabela e no nome do
+    # arquivo); vazava grudado na E e a letra era perdida.
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
     # S-529: "Resposta oficial/definitiva/preliminar: B" idem
     # (mesmos qualificadores do gabarito, no feminino).
-    r"|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada))*|alternativa\s+(?:correta|certa)"
+    r"|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -112,7 +115,7 @@ ANSWER_INLINE = re.compile(
 # S-540: "Resposta correta/certa: anulada" e "Alternativa
 # correta: anulada" idem (a mesma cabeca com letra ja valia,
 # S-361/S-506); vazavam grudadas na alternativa E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es))*|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
@@ -170,8 +173,12 @@ def _inline_value(m) -> str | None:
 # inventa resposta. Ambiguo fica sem gabarito (Curadoria), como
 # ja faz o CSV (S-363). "ou seja"/"e a justificativa" nao casam:
 # exige segunda letra A-E isolada e diferente da primeira.
+# S-564: "B e/ou C", "B, ou C", "B ou opcao C" e "B ou a letra C"
+# sao o mesmo duplo; sem reconhecer, gravava B (ou C, na ultima)
+# em silencio.
 _DUAL_APOS = re.compile(
-    r"\s*(?:ou|e|/|,)\s*(?:letra\s*|alternativa\s*)?[\(\[]?"
+    r"\s*(?:,\s*(?:e\s*/\s*ou|ou|e)?|e\s*/\s*ou|ou|e|/|,)\s*"
+    r"(?:(?:a|o)\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?"
     r"([A-E])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)
 
 
@@ -524,7 +531,10 @@ _PAIR_SINGLE = re.compile(
     r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,;]\s*[\(\[]?("  # S-471: virgula; S-482: ponto-e-virgula
     + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?"
     # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
-    r"(?:\s*(?:ou|e|/)\s*[\(\[]?([A-E])[\)\]]?)?\s*$",
+    # S-564: "1 - B e/ou C" idem; sem ele a tabela vertical inteira
+    # vazava na alternativa E e nenhum gabarito era aplicado
+    r"(?:\s*(?:e\s*/\s*ou|ou|e|/)\s*(?:(?:a|o)\s+)?"
+    r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?([A-E])[\)\]]?)?\s*$",
     re.IGNORECASE)  # S-419
 
 

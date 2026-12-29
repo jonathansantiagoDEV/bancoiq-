@@ -90,7 +90,11 @@ def detectar_tipo(dados: bytes) -> str | None:
     # externo; href com qualquer esquema ("https:evil" sem //,
     # data:, file:...) tambem — a trava do S-288 so pegava
     # "(https?:)?//". href interno (#id) e url(#id) seguem aceitos.
-    if ("<script" in baixo_todo or "<foreignobject" in baixo_todo
+    # S-573: prefixo de namespace nao muda o elemento em XML:
+    # <x:script xmlns:x=".../svg"> executa igual, e o mesmo
+    # vale p/ os elementos HTML ativos do S-526 abaixo.
+    if (_re.search(r"<(?:[a-z_][\w.-]*:)?(?:script|foreignobject)"
+                   r"(?=[\s/>])", baixo_atributos)
             or "<!entity" in baixo_todo or "javascript:" in baixo_todo
             # S-562: identificador externo do DOCTYPE (SYSTEM/
             # PUBLIC) busca DTD em outro documento, igual ao
@@ -113,9 +117,10 @@ def detectar_tipo(dados: bytes) -> str | None:
             # casam: exige separador depois do nome. Sobre
             # baixo_atributos, onde tab vira espaco separador.
             or _re.search(
-                r"<(?:meta|embed|img|form|input|button|base|link|"
-                r"iframe|object|audio|video|source|track|frame|"
-                r"frameset|applet|select|textarea)(?=[\s/>])",
+                r"<(?:[a-z_][\w.-]*:)?(?:meta|embed|img|form|input|"
+                r"button|base|link|iframe|object|audio|video|source|"
+                r"track|frame|frameset|applet|select|textarea)"
+                r"(?=[\s/>])",
                 baixo_atributos)
             # S-500: "\\" tambem e separador de URL no navegador:
             # href="\\host", "\/host" e "/\host" sao protocol-

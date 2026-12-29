@@ -26,6 +26,23 @@ _CANONICA = {"cf88-b": "cf88"}
 
 _KINDS_PARTE = ("caput", "inciso", "paragrafo", "alinea")
 
+# S-575: comentario que cita a letra da alternativa ("Correta a
+# D:", "a alternativa B erra", "C apaga a excecao") so continua
+# certo com as alternativas na ordem original: o _balancear
+# embaralha as letras e o comentario passaria a apontar para
+# outra. Deteccao conservadora -- falso positivo so mantem a
+# ordem autoral daquela questao, sem perder item do banco.
+_CITA_LETRA_RE = re.compile(
+    r"\bcorreta\s+(?:é\s+)?(?:a\s+)?[A-E]\b"
+    r"|\b(?:alternativa|letra|op[cç][aã]o|item)\s+[A-E]\b"
+    r"|\bgabarito\s*[:=]?\s*(?:é\s+)?"
+    r"(?:a\s+|letra\s+|alternativa\s+)?[A-E]\b"
+    r"|\bresposta\s+(?:correta\s+)?(?:é\s+)?(?:a\s+)?[A-E]\b"
+    r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
+    r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
+    r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b",
+    re.I)
+
 
 def _questao_valida(q) -> bool:
     """S-172 (L17): item malformado do banco-spider.json e ignorado, nao
@@ -327,11 +344,14 @@ def buscar(law_key: str, selection: str, quantidade: int,
                 escolhidas.append(fila.pop(0))
     questions = []
     for i, q in enumerate(escolhidas):
-        questions.append(_balancear({
+        questao = {
             "id": q["id"], "statement": q["enunciado"], "options": dict(q["alts"]),
             "answer": q["gab"], "explanation": q["comentario"],
             "artigo": _rotulo_questao(q), "topico": q.get("topico", ""),
-        }, i, rng))
+        }
+        # S-575: comentario citando letra sai na ordem original
+        questions.append(questao if _CITA_LETRA_RE.search(q["comentario"])
+                         else _balancear(questao, i, rng))
     labels = [_label(k) for k in chaves]
     faltam = quantidade - len(questions)
     if not questions:
