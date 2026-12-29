@@ -144,6 +144,15 @@ def _duracao_legado(valor) -> int | None:
     return None
 
 
+def _bloco_legado(valor) -> str | None:
+    """S-545: bloco gravado com caixa/espaco (" Gerais ") derrubava
+    a entrega com KeyError em acertos[bloco]. Normaliza caixa/
+    espaco; desconhecido/nao-texto vale None (sem inventar bloco),
+    a tentativa registra igual e so nao soma em bloco nenhum."""
+    bloco = valor.strip().lower() if isinstance(valor, str) else ""
+    return bloco if bloco in PESOS else None
+
+
 def duracao_efetiva(simulado: Simulado) -> int:
     """Duração gravada da prova, com teto legado: simulado novo nasce
     com 3h (criar limita), antigo em andamento mantém os 3h30 dele, e
@@ -596,25 +605,32 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     peso_invalidas = 0
     for item, q in itens:
         gab = _gabarito_respondivel(q)
+        bloco = _bloco_legado(item.bloco)  # S-545
+        # S-545: resposta vale a letra A-E normalizada ou branco;
+        # " a " gravava selected_option fora da letra na tentativa.
+        letra = _texto(item.resposta).strip().upper()
+        letra = letra if letra in tuple("ABCDE") else None
         # S-187: invalida nao acerta nem erra (None, como S-183);
         # branco em questao valida continua erro.
-        acertou = None if gab is None else (
-            isinstance(item.resposta, str)  # S-522: resposta legada nao-texto = branco
-            and item.resposta.strip().upper() == gab)
+        acertou = None if gab is None else letra == gab
         item.acertou = acertou
         if acertou:
-            acertos[item.bloco] += 1
+            if bloco is not None:
+                acertos[bloco] += 1
         elif acertou is None:
             # S-263: peso/total da invalida saem da nota maxima e do
             # total do bloco (desconto abaixo, so nesta entrega —
             # ja entregue retorna no topo e nao e reescrito).
-            if item.bloco in invalidas:
-                invalidas[item.bloco] += 1
-            peso_invalidas += item.peso or PESOS.get(item.bloco, 0)
+            if bloco is not None:
+                invalidas[bloco] += 1
+            # S-545: peso em texto lixo vale o peso do bloco
+            peso = _duracao_legado(item.peso)
+            peso_invalidas += peso if peso and peso > 0 \
+                else PESOS.get(bloco, 0)
         tentativa = Attempt(owner_id=simulado.owner_id, question_id=q.id,
-                            selected_option=item.resposta, is_correct=acertou,
+                            selected_option=letra, is_correct=acertou,
                             elapsed_seconds=por_questao,
-                            timed_out=bool(tempo_esgotado and not item.resposta))
+                            timed_out=bool(tempo_esgotado and not letra))
         db.add(tentativa)
         db.flush()
         item.attempt_id = tentativa.id
@@ -622,12 +638,16 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     simulado.acertos_gerais = acertos["gerais"]
     simulado.acertos_especificos = acertos["especificos"]
     if peso_invalidas:
+        # S-545: total/nota_maxima em texto lixo valem 0 no desconto
         simulado.total_gerais = max(
-            0, (simulado.total_gerais or 0) - invalidas["gerais"])
+            0, (_duracao_legado(simulado.total_gerais) or 0)
+            - invalidas["gerais"])
         simulado.total_especificos = max(
-            0, (simulado.total_especificos or 0) - invalidas["especificos"])
+            0, (_duracao_legado(simulado.total_especificos) or 0)
+            - invalidas["especificos"])
         simulado.nota_maxima = max(
-            0, (simulado.nota_maxima or 0) - peso_invalidas)
+            0, (_duracao_legado(simulado.nota_maxima) or 0)
+            - peso_invalidas)
     simulado.nota = (acertos["gerais"] * PESOS["gerais"]
                      + acertos["especificos"] * PESOS["especificos"])
     simulado.status = "entregue"

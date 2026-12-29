@@ -119,6 +119,10 @@ def detectar_tipo(dados: bytes) -> str | None:
             # "outro.svg#x", "/api/...") tambem busca recurso
             # fora do arquivo; so fragmento interno ("#id")
             # vale, o resto (esquema, //, relativo) e recusado.
+            # S-550: xml:base troca a base de resolucao e o
+            # fragmento interno ("#id") passa a apontar para
+            # outro documento, igual ao <base> do S-526.
+            or _re.search(r"[\s/]xml:base\s*=", baixo_atributos)
             or _re.search(r"url\(\s*[\"']?\s*(?![#\"')\s])",
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"

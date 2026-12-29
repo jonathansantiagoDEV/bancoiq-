@@ -84,18 +84,40 @@ def _contador_legado(valor) -> int:
     return max(0, numero)
 
 
+def _texto(valor) -> str:
+    """S-544: campo nao-texto legado (BLOB/int) vale vazio, nunca
+    derruba a fila com TypeError/AttributeError (classe S-510)."""
+    return valor if isinstance(valor, str) else ""
+
+
+def _ano_legado(valor) -> int | None:
+    """S-544: year em texto numerico vale como numero; lixo vira
+    None (sem inventar ano), como no pacote offline (S-510)."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def _respondivel(q: Question) -> bool:
     """S-186: so entra na fila exibida questao que da para responder
     e acertar: enunciado com texto, gabarito em A-E (minuscula
     normaliza, como S-183/S-185) e alternativa do gabarito com
     texto. Legada fora disso ficava vencida para sempre, porque
-    responder vira is_correct=None e a fila nunca avanca."""
-    if not (q.statement or "").strip():
+    responder vira is_correct=None e a fila nunca avanca.
+    S-544: idem nao-texto (BLOB/int), sem .strip() cru."""
+    if not _texto(q.statement).strip():
         return False
-    gab = (q.correct_option or "").strip().upper()
+    gab = _texto(q.correct_option).strip().upper()
     if gab not in tuple("ABCDE"):
         return False
-    return bool((getattr(q, f"option_{gab.lower()}", "") or "").strip())
+    return bool(_texto(getattr(q, f"option_{gab.lower()}", "")).strip())
 
 
 def registrar_resultado(db: Session, dono: str, question_id: int,
@@ -218,11 +240,12 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     for linha, q in linhas:
         # S-009: disciplina efetiva (prefixo explicito manda), igual as
         # outras telas — subject gravado contaminado nao decide a fila.
+        # S-544: nao-texto vale vazio antes de canonizar/normalizar
         subj_ef, top_ef = curadoria.corrigir_disciplina(
-            q.subject, q.topic, q.statement)
+            _texto(q.subject), _texto(q.topic), _texto(q.statement))
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(subj_ef):
             continue  # fora do edital DPE-PB: fora da fila exibida, dado intacto
-        _chave = curadoria.norm(q.statement)
+        _chave = curadoria.norm(_texto(q.statement))
         if _chave and _chave in _vistas:
             continue  # S-424: gemea ja contada
         if not _respondivel(q):
@@ -236,16 +259,17 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
         item = {
             "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
-            "statement": q.statement,
+            "statement": _texto(q.statement),  # S-544
             "etapa": _etapa(linha.etapa),
             "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
             "vencimento": _sem_tz(linha.vencimento).isoformat() if linha.vencimento else "",
             "erros": _contador_legado(linha.erros),  # S-534
             "acertos_seguidos": _contador_legado(linha.acertos_seguidos),
             # selo oficial continua visível na revisão
-            "fonte": q.fonte or "", "nivel": q.nivel or "",
-            "exam_board": q.exam_board or "", "year": q.year,
-            "orgao": q.orgao or "", "cargo": q.cargo or "",
+            "fonte": _texto(q.fonte), "nivel": _texto(q.nivel),
+            "exam_board": _texto(q.exam_board),
+            "year": _ano_legado(q.year),  # S-544
+            "orgao": _texto(q.orgao), "cargo": _texto(q.cargo),
         }
         _venc = _sem_tz(linha.vencimento)
         (vencidas if _venc is None or _venc <= agora else proximas).append(item)
@@ -260,10 +284,11 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
                               Question.needs_review.isnot(True),
                               Question.arquivada.isnot(True)).all()):
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
-                curadoria.corrigir_disciplina(q.subject, q.topic,
-                                              q.statement)[0]):
+                curadoria.corrigir_disciplina(_texto(q.subject),
+                                              _texto(q.topic),
+                                              _texto(q.statement))[0]):
             continue
-        _chave = curadoria.norm(q.statement)
+        _chave = curadoria.norm(_texto(q.statement))  # S-544
         if _chave and _chave in _vistas:
             continue  # S-424: ativa/gemea ja contada vence a concluida
         if not _respondivel(q):
@@ -310,7 +335,8 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
         # S-009: agrupar pela disciplina efetiva (prefixo explicito),
         # senao questao contaminada conta na materia errada.
         subj_ef, top_ef = curadoria.corrigir_disciplina(
-            questao.subject, questao.topic, questao.statement)
+            _texto(questao.subject), _texto(questao.topic),
+            _texto(questao.statement))  # S-544
         chave = (curadoria.disciplina_canonica(subj_ef),
                  curadoria.topico_canonico(subj_ef, top_ef))
         a = assuntos.setdefault(chave, {"subject": chave[0], "topic": chave[1],

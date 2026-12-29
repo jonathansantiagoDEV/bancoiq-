@@ -511,8 +511,12 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
     # "A) x | B) y", "A) x; B) y" (S-363) ou "A) x B) y": corta nos
     # marcadores em ordem; ";" dentro do texto da alternativa
     # (sem marcador depois) nao corta
+    # S-542: marcador "A - x"/"A: x"/"A] x"/"A} x" idem, como ja
+    # valia no texto corrido; sem ele o marcador grudava no texto
+    # da alternativa e o gabarito por texto exato nao casava.
     marcadores = list(re.finditer(
-        r"(?:^|[|\n;])\s*\(?([A-Ea-e])\s*[\)\.]\s*", texto))
+        r"(?:^|[|\n;])\s*[\(\[\{]?([A-Ea-e])\s*[\)\]\}\.\-–—:]\s*",
+        texto))
     letras = [m.group(1).upper() for m in marcadores]
     if len(marcadores) >= 2 and letras == list("ABCDE"[:len(letras)]):
         partes = []
@@ -524,7 +528,8 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
     # fora de ordem, ";" pode ser da prosa e nao separa
     padrao = r"[|\n]" if marcadores else r"[|\n;]"
     partes = [p.strip() for p in re.split(padrao, texto) if p.strip()]
-    return [re.sub(r"^\(?[A-Ea-e]\s*[\)\.]\s*", "", p) for p in partes]
+    return [re.sub(r"^[\(\[\{]?[A-Ea-e]\s*[\)\]\}\.\-–—:]\s*", "", p)
+            for p in partes]
 
 
 def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:

@@ -238,10 +238,21 @@ def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
             # do paragrafo 1; fail-closed, faltam avisa.
             if p.get("pai"):
                 def _norm_pai(v):
+                    # S-549: mesma forma canonica do id (S-236):
+                    # pai "01"/"1-a"/"i-a" (aceitos na validacao
+                    # S-537) nunca casava com a selecao
+                    # "1"/"1-A"/"I-A".
                     v = str(v or "").strip()
-                    if v.lower() in ("unico", "único"):
+                    sem_acento = "".join(
+                        c for c in unicodedata.normalize("NFKD", v)
+                        if not unicodedata.combining(c))
+                    if sem_acento.lower() == "unico":
                         return "unico"
-                    return v.upper() if v.isalpha() else v
+                    m = re.fullmatch(r"(\d+)(?:-([A-Za-z]))?", v)
+                    if m:
+                        return str(int(m.group(1))) + (
+                            f"-{m.group(2).upper()}" if m.group(2) else "")
+                    return v.upper()
                 if _norm_pai(parte_q.get("pai")) != _norm_pai(p["pai"]):
                     continue
             return True

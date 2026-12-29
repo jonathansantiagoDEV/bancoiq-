@@ -478,11 +478,14 @@ def _citacoes(texto: str) -> list[dict]:
         # S-524: intervalo antes do artigo ("incisos I a III do
         # art. 5") tambem e parte da citacao; separador a/ao igual
         # ao da lista, com a ancora "do" no fim segurando a prosa.
+        # S-548: virgula antes do "do" ("§ 2, inciso III, do
+        # art. 5") e pontuacao da mesma citacao; sem ela a parte
+        # invertida inteira escapava do escopo.
         antes_parte = antes if re.search(
             r"(§§?\s*\d+[º°o]?(?:-[a-z])?(?:\s*(?:,|e|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z])?)(?:\s*(?:,|e|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|caput|incisos?\s+[ivxlc]+(?:-[a-z])?(?:\s*(?:,|e|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|alineas?\s+[a-z](?:\s*(?:,|e|a|ao)\s*[a-z])?)\s+do\s*$",
+            r"|alineas?\s+[a-z](?:\s*(?:,|e|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None

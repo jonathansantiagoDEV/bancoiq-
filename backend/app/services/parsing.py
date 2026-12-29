@@ -107,13 +107,17 @@ ANSWER_INLINE = re.compile(
 # a linha vazava grudada na ultima alternativa.
 # S-441: "Questao anulada." sozinha na linha e "Gabarito: —"
 # (traco = anulada na tabela) tambem sao anulada; vazavam na E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta(?:\s+(?:final|oficial|definitiva|preliminar|comentada))*|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"
+# S-540: "Resposta correta/certa: anulada" e "Alternativa
+# correta: anulada" idem (a mesma cabeca com letra ja valia,
+# S-361/S-506); vazavam grudadas na alternativa E.
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*|resposta(?:\s+(?:correta|certa|final|oficial|definitiva|preliminar|comentada))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
 # a linha vazava grudada na alternativa E.
-EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa])?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+# S-543: "Comentario/Justificativa/Explicacao da resposta:" idem.
+EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa])?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
 # de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
 # vazava na ultima alternativa e o fallback solto aplicava o

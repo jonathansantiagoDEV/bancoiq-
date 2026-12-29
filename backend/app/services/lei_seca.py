@@ -11,7 +11,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup, Comment, NavigableString
 
 P = "https://www.planalto.gov.br/ccivil_03"
 
@@ -497,6 +497,12 @@ def html_to_text(html: str) -> str:
     """Converte a página do Planalto em texto corrido, só com a redação
     vigente de cada trecho (históricas tachadas fora)."""
     soup = BeautifulSoup(html, "lxml")
+    # S-551: comentario HTML e NavigableString e o solto (fora
+    # de bloco) entrava como linha da lei; nota interna da
+    # pagina nao e texto vigente.
+    for comentario in soup.find_all(
+            string=lambda t: isinstance(t, Comment)):
+        comentario.extract()
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
     # display/visibility/hidden tambem nao e texto vigente.

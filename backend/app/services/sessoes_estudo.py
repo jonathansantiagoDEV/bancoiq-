@@ -73,6 +73,12 @@ def _segundos_legado(valor) -> int | None:
     return None
 
 
+def _texto_legado(valor) -> str:
+    """S-546: texto gravado como esta; nao-texto (BLOB/int) vale
+    vazio, nunca derruba atual/historico no JSON (classe S-510)."""
+    return valor if isinstance(valor, str) else ""
+
+
 def _iso(dt: datetime | None) -> str | None:
     dt = _sem_tz(dt)  # S-432: aware nao sai "+00:00Z"
     return dt.isoformat() + "Z" if dt else None
@@ -110,9 +116,14 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
     duracao = _segundos_legado(s.duracao_segundos)  # S-521
     meta = _segundos_legado(s.meta_segundos)  # S-521
     return {
-        "id": s.id, "client_id": s.client_id, "tipo": s.tipo,
-        "disciplina": s.disciplina or "", "topico": s.topico or "",
-        "status": s.status,
+        # S-546: apoio nao-texto degrada so ele (vazio/None/padrao)
+        "id": s.id,
+        "client_id": s.client_id if isinstance(s.client_id, str)
+        else None,
+        "tipo": _texto_legado(s.tipo) or "cronometro",
+        "disciplina": _texto_legado(s.disciplina),
+        "topico": _texto_legado(s.topico),
+        "status": _texto_legado(s.status),
         "iniciado_em": _iso(s.iniciado_em),
         "encerrado_em": _iso(s.encerrado_em),
         "pausas_segundos": max(0, min(DURACAO_MAX_SEGUNDOS, pausas)),

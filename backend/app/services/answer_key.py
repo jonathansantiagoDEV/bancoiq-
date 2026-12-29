@@ -33,10 +33,15 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-530: abreviatura "gab" idem ("prova_gab", "gab_prova", pelado
 # "gab"), como "Gab.: C" no texto (S-481) e a coluna "gab" do
 # CSV; sem ela o gabarito era lido como questoes e nunca aplicado.
+# S-541: qualificador "da_prova"/"das_questoes" idem
+# ("prova_gabarito_da_prova", pelado "gabarito_da_prova"), como o
+# titulo "GABARITO DA PROVA" no texto; sem gabarito/respostas
+# ("prova_da_prova") continua nao pareando.
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
              r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
-             r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+)\d*)*")
+             r"comentados?|comentadas?|da_prova|das_questoes|"
+             r"tipo_?\d+|v\d+|\d+)\d*)*")
 
 
 def _norm(name: str) -> str:

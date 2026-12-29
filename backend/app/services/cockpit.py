@@ -835,9 +835,18 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
 
 
 # ------------------------------------------------ ciclo erro/grifo -> revisão
+def _texto_legado(valor) -> str:
+    """S-547: texto gravado como esta; nao-texto (BLOB/int) vale
+    vazio, nunca derruba Hoje/detalhe no JSON (classe S-510)."""
+    return valor if isinstance(valor, str) else ""
+
+
 def _item_out(i: ItemRevisao) -> dict:
-    return {"id": i.id, "tipo": i.tipo, "ref": i.ref, "titulo": i.titulo,
-            "disciplina": i.disciplina, "topico": i.topico,
+    return {"id": i.id, "tipo": _texto_legado(i.tipo),
+            "ref": _texto_legado(i.ref),
+            "titulo": _texto_legado(i.titulo),
+            "disciplina": _texto_legado(i.disciplina),
+            "topico": _texto_legado(i.topico),
             # S-320/S-532: etapa legada negativa/fora de tipo nao
             # indexa do fim nem derruba a leitura do card
             "etapa": _etapa_card(i.etapa),
@@ -857,11 +866,13 @@ def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> Non
         item = ItemRevisao(owner_id=dono, tipo="erro", ref=ref,
                            criado_em=agora)
         db.add(item)
-    item.titulo = (questao.statement or "")[:400]
+    # S-547: questao nao-texto vale vazia, sem derrubar o registro
+    item.titulo = _texto_legado(questao.statement)[:400]
     # S-319: disciplina efetiva do prefixo explicito (classe S-309);
     # pelo subject cru, Previdenciario virava card de Constitucional.
     _disc, _top = curadoria.corrigir_disciplina(
-        questao.subject, questao.topic, questao.statement)
+        _texto_legado(questao.subject), _texto_legado(questao.topic),
+        _texto_legado(questao.statement))
     _disc = _disc if isinstance(_disc, str) else ""
     _top = _top if isinstance(_top, str) else ""
     item.disciplina = curadoria.disciplina_canonica(_disc)
