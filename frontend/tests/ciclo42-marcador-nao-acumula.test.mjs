@@ -24,7 +24,7 @@ assert.match(b, /stroke-linecap="\$\{t\.marcador \? "butt" : "round"\}"/);
 assert.doesNotMatch(b, /opacity="\$\{t\.marcador \? 0\.45/);
 // corte preciso nas pontas
 assert.match(b, /distPonta <= 14/);
-assert.match(sw, /bancoiq-app-v95/);
+assert.match(sw, /bancoiq-app-v96/);
 
 // prova numerica de composicao: grupo = opacidade unica, N passadas
 // dao o mesmo alfa efetivo de 1 passada; modelo antigo acumulava.

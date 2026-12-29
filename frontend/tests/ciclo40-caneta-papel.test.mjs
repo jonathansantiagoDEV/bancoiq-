@@ -25,5 +25,5 @@ assert.match(d, /onPointerDown=\{aoDescer\} onPointerMove=\{aoMover\} onPointerU
 // persiste por lei/conta: scope da superficie + loja por identidade
 assert.match(d, /adicionarEspacial\(superficie, rotulo, "desenho", corAtiva/);
 assert.match(d, /identidadeAtual/); assert.match(d, /conferirIdentidade\(\)/);
-assert.match(sw, /bancoiq-app-v95/);
+assert.match(sw, /bancoiq-app-v96/);
 console.log("ciclo40 caneta papel ok");
