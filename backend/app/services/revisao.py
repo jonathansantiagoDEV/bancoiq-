@@ -38,6 +38,29 @@ def _agora(agora: datetime | None) -> datetime:
     return _sem_tz(agora) or datetime.utcnow()
 
 
+def _etapa(valor) -> int:
+    """S-520: etapa legada NULL/texto/NaN (coluna antiga sem NOT
+    NULL/tipo forte) derrubava fila/registro no clamp cru
+    max(0, min(etapa, 3)) — S-302/S-320 cobriram negativa/gigante,
+    nao NULL. Texto numerico vale como numero (padrao S-509);
+    lixo vale 0 (primeiro intervalo), clampada em 0..3."""
+    if isinstance(valor, bool):
+        numero = 0
+    elif isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, float):
+        numero = int(valor) if valor == valor \
+            and abs(valor) != float("inf") else 0
+    elif isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        numero = int(texto) if digitos.isascii() and digitos.isdigit() \
+            and len(digitos) <= 18 else 0
+    else:
+        numero = 0
+    return max(0, min(numero, len(INTERVALOS) - 1))
+
+
 def _respondivel(q: Question) -> bool:
     """S-186: so entra na fila exibida questao que da para responder
     e acertar: enunciado com texto, gabarito em A-E (minuscula
@@ -82,14 +105,15 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
         return None
     venc = _sem_tz(linha.vencimento)
     if venc is not None and venc > agora:
-        return {"na_fila": True, "etapa": linha.etapa,
-                "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
+        return {"na_fila": True, "etapa": _etapa(linha.etapa),
+                "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
                 "vencimento": linha.vencimento.isoformat(), "concluida": False,
                 "mensagem": "Acertou, mas a revisão programada continua valendo."}
     linha.acertos_seguidos = (linha.acertos_seguidos or 0) + 1
     linha.atualizado_em = agora
     # S-320: base clampada — etapa negativa avancava p/ INTERVALOS[-1]
-    linha.etapa = max(0, linha.etapa or 0)
+    # S-520: idem NULL/texto legado, via _etapa
+    linha.etapa = _etapa(linha.etapa)
     if linha.etapa >= len(INTERVALOS) - 1:
         linha.concluida = True
         return {"na_fila": False, "etapa": linha.etapa, "intervalo_dias": INTERVALOS[-1],
@@ -190,8 +214,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
             "statement": q.statement,
-            "etapa": linha.etapa,
-            "intervalo_dias": INTERVALOS[max(0, min(linha.etapa, len(INTERVALOS) - 1))],
+            "etapa": _etapa(linha.etapa),
+            "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
             "vencimento": _sem_tz(linha.vencimento).isoformat() if linha.vencimento else "",
             "erros": linha.erros or 0,
             "acertos_seguidos": linha.acertos_seguidos or 0,

@@ -65,6 +65,15 @@ def _gabarito_valido(q: Question, gab) -> str | None:
     return letra
 
 
+def _problemas_estruturais(q: Question) -> list[str]:
+    """S-527: defeito estrutural (alternativa duplicada/faltando,
+    enunciado curto/vazado) segundo a Curadoria, sem o "sem
+    gabarito" -- esse ja tem motivo proprio no seed."""
+    return [p for p in curadoria.problemas({
+        "statement": q.statement, "options": curadoria.opcoes_de(q),
+        "correct": q.correct_option}) if p != "sem gabarito válido"]
+
+
 def _texto(valor) -> str:
     # S-281: campo nao-texto do seed (lista/dict) vale vazio; antes
     # lista[:120] gravava lista na coluna e enunciado em lista
@@ -93,8 +102,12 @@ def _apply_item(q: Question, item: dict) -> None:
     # Gabarito inválido/ausente no seed: questão entra sem gabarito e
     # vai para a Curadoria, nunca conferida impossível de acertar.
     q.correct_option = _gabarito_valido(q, item.get("gab"))
-    q.answer_verified = q.correct_option is not None
-    q.needs_review = q.correct_option is None
+    # S-527: gabarito presente nao verifica questao com problema
+    # estrutural; ela entra para revisao com o motivo, nao como
+    # conferida impossivel de acertar.
+    problemas = _problemas_estruturais(q)
+    q.answer_verified = q.correct_option is not None and not problemas
+    q.needs_review = q.correct_option is None or bool(problemas)
     # Fase 1: o acervo auditado é o material do John, nível médio.
     if not (getattr(q, "nivel", "") or ""):
         q.nivel = "medio"
@@ -103,6 +116,7 @@ def _apply_item(q: Question, item: dict) -> None:
     motivos = []
     if q.correct_option is None:
         motivos.append("gabarito ausente ou inválido no seed")
+    motivos.extend(problemas)
     if item.get("comentario_truncado"):
         motivos.append("comentário a revisar")
     q.review_reasons = "; ".join(motivos)
@@ -157,8 +171,11 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
         gab_seed = _gabarito_valido(q, item.get("gab"))
         if gab_seed is not None:
             q.correct_option = gab_seed
-            q.answer_verified = True
             mudou = True
+            # S-527: com problema estrutural o gabarito preenchido
+            # nao verifica nem tira da revisao; o motivo entra.
+            problemas = _problemas_estruturais(q)
+            q.answer_verified = not problemas
             # S-281: gabarito preenchido resolve o motivo que mandou
             # para a Curadoria; needs_review ficava ligado para
             # sempre mesmo com gabarito conferido. So sai esse
@@ -166,9 +183,11 @@ def _preencher_vazios(q: Question, item: dict) -> bool:
             motivos = [m.strip() for m in (q.review_reasons or "").split(";")
                        if m.strip()
                        and m.strip() != "gabarito ausente ou inválido no seed"]
+            for problema in problemas:
+                if problema not in motivos:
+                    motivos.append(problema)
             q.review_reasons = "; ".join(motivos)
-            if not motivos:
-                q.needs_review = False
+            q.needs_review = bool(motivos)
     return mudou
 
 

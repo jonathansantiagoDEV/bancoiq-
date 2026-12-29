@@ -433,8 +433,13 @@ def _rtf(path: Path) -> str:
 _CSV_ENUNCIADO = {"enunciado", "pergunta", "questao", "statement",
                   "question", "stem", "texto_da_questao"}
 _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
+# S-519: coluna qualificada ("gabarito_oficial",
+# "alternativa_correta", "letra_correta") idem; sem ela a
+# questao importava sem o gabarito que estava na planilha.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
-                 "correct", "correct_answer", "answer", "gab"}
+                 "correct", "correct_answer", "answer", "gab",
+                 "gabarito_oficial", "gabarito_definitivo",
+                 "alternativa_correta", "letra_correta"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}
 _CSV_DISCIPLINA = {"disciplina", "materia", "subject"}

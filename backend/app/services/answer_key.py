@@ -27,7 +27,10 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # "respostas_definitivas") e digito grudado nele
 # ("gabarito_definitivo2", "gabarito_oficial2") idem; sem
 # gabarito/respostas ("prova_oficial") continua nao pareando.
-KEY_WORDS = (r"(?:gabaritos?|respostas?)\d*"
+# S-518: "chave_de_respostas" idem (o titulo "chave de respostas"
+# ja era cabeca no texto); sem isso pareava com base errada
+# ("prova_chave_de") ou nao pareava. "chave" sozinha nao pareia.
+KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?)\d*"
              r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+)\d*)*")

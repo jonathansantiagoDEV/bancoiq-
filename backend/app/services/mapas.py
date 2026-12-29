@@ -101,6 +101,17 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(
                 r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href)\b",
                 baixo_todo)
+            # S-526: elemento HTML ativo dentro do <svg> nao e SVG:
+            # <meta refresh> redireciona, <embed>/<img> carregam
+            # recurso externo, <form>/<base>/<iframe> executam/
+            # navegam. <metadata>/<image> (SVG de verdade) nao
+            # casam: exige separador depois do nome. Sobre
+            # baixo_atributos, onde tab vira espaco separador.
+            or _re.search(
+                r"<(?:meta|embed|img|form|input|button|base|link|"
+                r"iframe|object|audio|video|source|track|frame|"
+                r"frameset|applet|select|textarea)(?=[\s/>])",
+                baixo_atributos)
             # S-500: "\\" tambem e separador de URL no navegador:
             # href="\\host", "\/host" e "/\host" sao protocol-
             # relative igual a "//host".

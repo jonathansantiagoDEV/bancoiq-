@@ -286,6 +286,27 @@ def _sem_acento(texto: str) -> str:
                    if not unicodedata.combining(c)).lower()
 
 
+def _segundos_legado(valor) -> int:
+    """S-523: elapsed_seconds legado fora de tipo (texto "NaN"/
+    "abc", NaN/Infinity float) derrubava o Hoje na soma de minutos
+    da semana (TypeError com texto, round(NaN) com float). Texto
+    numerico vale como numero (padrao S-509/S-510); lixo vale 0,
+    sem apagar a tentativa."""
+    if isinstance(valor, bool):
+        return 0
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, float):
+        return int(valor) if valor == valor \
+            and abs(valor) != float("inf") else 0
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return 0
+
+
 def _recencia(dias: float | None) -> int:
     if dias is None:
         return 0
@@ -1094,7 +1115,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
                           Attempt.is_correct.isnot(None),
                           Question.needs_review.isnot(True),
                           Question.arquivada.isnot(True)).all())
-    segundos_semana = sum(min(max(t[0] or 0, 0), 600) for t in tentativas
+    segundos_semana = sum(min(max(_segundos_legado(t[0]), 0), 600)
+                          for t in tentativas  # S-523
                           if t[2] and _sem_tz(t[2]) >= semana)  # S-387
     # Sessões do cronômetro gravadas no servidor: quando existem, são a
     # fonte dos minutos (o tempo por tentativa é só estimativa). Usa o

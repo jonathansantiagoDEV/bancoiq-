@@ -475,11 +475,14 @@ def _citacoes(texto: str) -> list[dict]:
         # "alineas a e b do...") tambem e parte desta citacao; so
         # o singular casava e o plural escapava do escopo (S-465
         # so expandia o plural depois do artigo).
+        # S-524: intervalo antes do artigo ("incisos I a III do
+        # art. 5") tambem e parte da citacao; separador a/ao igual
+        # ao da lista, com a ancora "do" no fim segurando a prosa.
         antes_parte = antes if re.search(
-            r"(§§?\s*\d+[º°o]?(?:-[a-z])?(?:\s*(?:,|e)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z])?)(?:\s*(?:,|e)\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z])?(?:\s*(?:,|e)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|alineas?\s+[a-z](?:\s*(?:,|e)\s*[a-z])?)\s+do\s*$",
+            r"(§§?\s*\d+[º°o]?(?:-[a-z])?(?:\s*(?:,|e|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z])?)(?:\s*(?:,|e|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z])?(?:\s*(?:,|e|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
+            r"|alineas?\s+[a-z](?:\s*(?:,|e|a|ao)\s*[a-z])?)\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
@@ -588,6 +591,50 @@ def _citacoes(texto: str) -> list[dict]:
             citas.append({"num": num, "suffix": suffix, "adct": adct,
                           "paragrafo": None, "inciso": None,
                           "alinea": None, "caput": False, **parte})
+        # S-524: intervalo de partes ("incisos I a III", "§§ 1 a 3",
+        # "alineas a a c") cita todos os trechos da faixa, nao so
+        # as pontas -- cada um vira citacao propria p/ o escopo
+        # conferir, igual a lista do S-465. Invertido idem.
+        _m_par_int = re.search(
+            r"(?:§§?|paragrafos?)\s*(\d+)[º°o]?\s+(?:a|ao)\s+§?\s*(\d+)",
+            janela)
+        if _m_par_int:
+            _a, _b = int(_m_par_int.group(1)), int(_m_par_int.group(2))
+            _passo = 1 if _b >= _a else -1
+            for _n in list(range(_a, _b + _passo, _passo))[:100]:
+                if str(_n) != paragrafo:
+                    _extra(paragrafo=str(_n))
+        _m_inc_int = re.search(
+            r"(?:incisos?\s+|,\s*)([ivxlc]+)\s+(?:a|ao)\s+([ivxlc]+)\b",
+            janela)
+        if _m_inc_int and ROMAN.match(_m_inc_int.group(1).upper()) \
+                and ROMAN.match(_m_inc_int.group(2).upper()):
+            _v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+            def _ri(s):
+                n = 0
+                for i, c in enumerate(s):
+                    n += -_v[c] if i + 1 < len(s) and _v[s[i + 1]] > _v[c] else _v[c]
+                return n
+            _a, _b = _ri(_m_inc_int.group(1).upper()), _ri(_m_inc_int.group(2).upper())
+            _passo = 1 if _b >= _a else -1
+            _tab = [(100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+                    (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+            for _n in list(range(_a, _b + _passo, _passo))[:80]:
+                _r, _x = "", _n
+                for _val, _s in _tab:
+                    while _x >= _val:
+                        _r += _s
+                        _x -= _val
+                if _r != inciso:
+                    _extra(inciso=_r)
+        _m_al_int = re.search(
+            r"alineas?\s+([a-z])\s+(?:a|ao)\s+([a-z])(?![a-z])", janela)
+        if _m_al_int:
+            _a, _b = ord(_m_al_int.group(1)), ord(_m_al_int.group(2))
+            _passo = 1 if _b >= _a else -1
+            for _n in range(_a, _b + _passo, _passo):
+                if chr(_n) != alinea:
+                    _extra(alinea=chr(_n))
         if paragrafo and paragrafo != "todos":
             _vistos = {paragrafo}
             for mp2 in re.finditer(

@@ -51,6 +51,28 @@ def _agora(agora: datetime | None) -> datetime:
     return _sem_tz(agora) or datetime.utcnow()
 
 
+def _segundos_legado(valor) -> int | None:
+    """S-521: segundos legados fora de tipo (texto "NaN"/"abc",
+    NaN/Infinity float de coluna antiga sem tipo forte) derrubavam
+    sessao_out/resumo com TypeError ou viravam o teto de 12h pelo
+    min/max cru (NaN) e meta Infinity saia no JSON. Texto numerico
+    vale como numero (padrao S-509/S-510); lixo vale None (sem
+    duracao provavel), nunca numero inventado."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, float):
+        return int(valor) if valor == valor \
+            and abs(valor) != float("inf") else None
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def _iso(dt: datetime | None) -> str | None:
     dt = _sem_tz(dt)  # S-432: aware nao sai "+00:00Z"
     return dt.isoformat() + "Z" if dt else None
@@ -80,23 +102,26 @@ def sessao_out(s: SessaoEstudo, agora: datetime | None = None) -> dict:
     agora = _agora(agora)
     decorrido = None
     iniciado = _sem_tz(s.iniciado_em)  # S-432
+    pausas = _segundos_legado(s.pausas_segundos) or 0  # S-521
     if s.status == "em_andamento" and iniciado:
         decorrido = max(0, min(DURACAO_MAX_SEGUNDOS,
                                int((agora - iniciado).total_seconds())
-                               - (s.pausas_segundos or 0)))
+                               - pausas))
+    duracao = _segundos_legado(s.duracao_segundos)  # S-521
+    meta = _segundos_legado(s.meta_segundos)  # S-521
     return {
         "id": s.id, "client_id": s.client_id, "tipo": s.tipo,
         "disciplina": s.disciplina or "", "topico": s.topico or "",
         "status": s.status,
         "iniciado_em": _iso(s.iniciado_em),
         "encerrado_em": _iso(s.encerrado_em),
-        "pausas_segundos": s.pausas_segundos or 0,
+        "pausas_segundos": max(0, min(DURACAO_MAX_SEGUNDOS, pausas)),
         # S-287: duracao legada fora de 0..12h nao vaza p/ a tela
-        "duracao_segundos": (max(0, min(DURACAO_MAX_SEGUNDOS,
-                                         s.duracao_segundos))
-                             if s.duracao_segundos is not None else None),
+        "duracao_segundos": (max(0, min(DURACAO_MAX_SEGUNDOS, duracao))
+                             if duracao is not None else None),
         "decorrido_segundos": decorrido,
-        "meta_segundos": s.meta_segundos,
+        "meta_segundos": (max(0, min(DURACAO_MAX_SEGUNDOS, meta))
+                          if meta is not None else None),
     }
 
 
@@ -148,7 +173,8 @@ def iniciar(db: Session, dono: str, client_id: str = "", tipo: str = "",
             bruto = int((agora - iniciado_orfa).total_seconds())
             orfa.duracao_segundos = max(
                 0, min(DURACAO_MAX_SEGUNDOS,
-                       bruto - (orfa.pausas_segundos or 0)))
+                       bruto - (_segundos_legado(orfa.pausas_segundos)
+                                or 0)))  # S-521
         orfa.atualizado_em = agora
     sessao = SessaoEstudo(
         owner_id=dono, client_id=client_id or None,
@@ -229,7 +255,9 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
                   or _sem_tz(s.iniciado_em) <= agora + timedelta(minutes=5)]
     for s in encerradas:
         # S-287: legado sem clamp (negativo/>12h) inflava o resumo
-        dur = max(0, min(DURACAO_MAX_SEGUNDOS, s.duracao_segundos or 0))
+        # S-521: idem fora de tipo (texto/NaN vale 0 na soma)
+        dur = max(0, min(DURACAO_MAX_SEGUNDOS,
+                         _segundos_legado(s.duracao_segundos) or 0))
         total_seg += dur
         iniciado = _sem_tz(s.iniciado_em)
         if iniciado:

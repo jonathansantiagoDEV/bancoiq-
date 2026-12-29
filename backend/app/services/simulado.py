@@ -93,6 +93,28 @@ def _agora(agora: datetime | None) -> datetime:
     return _sem_tz(agora) or datetime.utcnow()
 
 
+def _texto(valor) -> str:
+    """S-522: campo nao-texto legado (BLOB/int) vale vazio, nunca
+    derruba montar/detalhe/entrega com TypeError/AttributeError
+    (mesma classe do S-510 no pacote offline)."""
+    return valor if isinstance(valor, str) else ""
+
+
+def _ano_legado(valor) -> int | None:
+    """S-522: year gravado como texto/lixo legado vira None na
+    leitura (sem inventar ano), como no pacote offline (S-510)."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def _iso_z(dt: datetime | None) -> str | None:
     """ISO com sufixo Z: o banco guarda UTC ingênuo e, sem o Z, o
     navegador lia o prazo como hora local (UTC-3) e o cronômetro de 3h
@@ -174,7 +196,7 @@ _REF_FAIXA = re.compile(
 def separar_contexto(statement: str) -> tuple[str, str, bool]:
     """(contexto, enunciado, orfao). Sem instrução de texto-base,
     contexto vazio e enunciado = statement original."""
-    texto = (statement or "").strip()
+    texto = _texto(statement).strip()  # S-522
     m = _INSTRUCAO_CONTEXTO.match(texto)
     if not m:
         return "", texto, False
@@ -227,7 +249,8 @@ def _disciplina_efetiva(q: Question) -> str | None:
     """S-116 (M12): disciplina que manda e a efetiva (prefixo do
     enunciado via corrigir_disciplina), igual as outras telas."""
     return curadoria.disciplina_canonica(
-        curadoria.corrigir_disciplina(q.subject, q.topic, q.statement)[0])
+        curadoria.corrigir_disciplina(
+            _texto(q.subject), _texto(q.topic), _texto(q.statement))[0])
 
 
 def _questao_respondivel(q: Question) -> bool:
@@ -236,12 +259,12 @@ def _questao_respondivel(q: Question) -> bool:
     gravada e maiuscula; "a"/"F"/" " nunca iguala) e a
     alternativa do gabarito com texto. Legada/importada fora
     disso era erro garantido na prova."""
-    if not (q.statement or "").strip():
+    if not _texto(q.statement).strip():  # S-522
         return False
-    gab = q.correct_option or ""
+    gab = _texto(q.correct_option)
     if gab not in ("A", "B", "C", "D", "E"):
         return False
-    return bool((getattr(q, f"option_{gab.lower()}", "") or "").strip())
+    return bool(_texto(getattr(q, f"option_{gab.lower()}", "")).strip())
 
 
 def _gabarito_respondivel(q: Question) -> str | None:
@@ -251,12 +274,12 @@ def _gabarito_respondivel(q: Question) -> str | None:
     mas simulado legado/gabarito editado depois chegava na
     entrega: "a" nunca igualava "A" e invalida virava erro
     garantido na estatistica/revisao (classe do S-183)."""
-    if not (q.statement or "").strip():
+    if not _texto(q.statement).strip():  # S-522
         return None
-    gab = (q.correct_option or "").strip().upper()
+    gab = _texto(q.correct_option).strip().upper()
     if gab not in tuple("ABCDE"):
         return None
-    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+    if not _texto(getattr(q, f"option_{gab.lower()}", "")).strip():
         return None
     return gab
 
@@ -269,7 +292,7 @@ def _ordenar_pool(questoes: list[Question], respondidas: set[int],
     rng.shuffle(embaralhadas)
     return sorted(embaralhadas,
                   key=lambda q: (1 if q.id in respondidas else 0,
-                                 _FONTE_PRIORIDADE.get(q.fonte or "", 3)))
+                                 _FONTE_PRIORIDADE.get(_texto(q.fonte), 3)))
 
 
 def montar(db: Session, dono: str, owner_acervo: str,
@@ -310,7 +333,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
     enunciados_vistos: set[str] = set()
     duplicadas_removidas = 0
     for q in sorted(pool_filtrado,
-                    key=lambda x: (_FONTE_PRIORIDADE.get(x.fonte or "", 3),
+                    key=lambda x: (_FONTE_PRIORIDADE.get(_texto(x.fonte), 3),
                                    x.id)):
         chave = curadoria.norm(q.statement)
         if chave and chave in enunciados_vistos:
@@ -371,7 +394,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
                 detalhe[canonica]["montadas"] += 1
         for q in selecionadas_bloco:
             escolhidas.append((q, bloco))
-            fonte = q.fonte or "sem_etiqueta"
+            fonte = _texto(q.fonte) or "sem_etiqueta"  # S-522
             composicao["fontes"][fonte] = composicao["fontes"].get(fonte, 0) + 1
             if q.id not in respondidas:
                 composicao["nao_respondidas"] += 1
@@ -403,25 +426,27 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
     # a tela mostrar o texto-base agrupado, uma vez, acima do comando.
     statement = (f"Considere o texto abaixo para responder a esta questão.\n\n"
                  f"{contexto}" + (f"\n\n{enunciado}" if enunciado else "")
-                 ) if contexto else q.statement
+                 ) if contexto else _texto(q.statement)  # S-522
     out = {
         "ordem": item.ordem, "id": q.id, "bloco": item.bloco, "peso": item.peso,
         "subject": _disciplina_efetiva(q),
-        "topic": curadoria.topico_canonico(q.subject, q.topic),
+        "topic": curadoria.topico_canonico(_texto(q.subject), _texto(q.topic)),
         "statement": statement, "contexto": contexto,
-        "enunciado": enunciado or ("" if contexto else q.statement),
-        "option_a": q.option_a, "option_b": q.option_b, "option_c": q.option_c,
-        "option_d": q.option_d, "option_e": q.option_e,
+        "enunciado": enunciado or ("" if contexto else _texto(q.statement)),
+        "option_a": _texto(q.option_a), "option_b": _texto(q.option_b),
+        "option_c": _texto(q.option_c), "option_d": _texto(q.option_d),
+        "option_e": _texto(q.option_e),
         "resposta": item.resposta, "marcada_revisar": bool(item.marcada_revisar),
-        "exam_board": q.exam_board or "", "year": q.year, "orgao": q.orgao or "",
-        "cargo": q.cargo or "", "nivel": q.nivel or "", "fonte": q.fonte or "",
+        "exam_board": _texto(q.exam_board), "year": _ano_legado(q.year),
+        "orgao": _texto(q.orgao), "cargo": _texto(q.cargo),
+        "nivel": _texto(q.nivel), "fonte": _texto(q.fonte),
     }
     if revelar:
-        out.update({"correct_option": _gabarito_respondivel(q) or q.correct_option,
+        out.update({"correct_option": _gabarito_respondivel(q) or _texto(q.correct_option) or None,
                     # S-263: invalida e None (nem acerto nem erro);
                     # bool(None) a mostrava como erro na tela.
                     "acertou": item.acertou,
-                    "explanation": q.explanation or "", "legal_basis": q.legal_basis or ""})
+                    "explanation": _texto(q.explanation), "legal_basis": _texto(q.legal_basis)})
     return out
 
 
@@ -489,7 +514,7 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         if item.acertou is None:
             continue
         disciplina = _disciplina_efetiva(q)
-        topico = curadoria.topico_canonico(q.subject, q.topic)
+        topico = curadoria.topico_canonico(_texto(q.subject), _texto(q.topic))
         for alvo in (por_disciplina.setdefault(
                 disciplina, {"subject": disciplina, "total": 0, "correct": 0, "bloco": item.bloco}),
                      por_assunto.setdefault(
@@ -550,7 +575,7 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
         # S-187: invalida nao acerta nem erra (None, como S-183);
         # branco em questao valida continua erro.
         acertou = None if gab is None else (
-            bool(item.resposta)
+            isinstance(item.resposta, str)  # S-522: resposta legada nao-texto = branco
             and item.resposta.strip().upper() == gab)
         item.acertou = acertou
         if acertou:

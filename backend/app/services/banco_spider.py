@@ -15,7 +15,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .questoes_geradas import _parse_selection, _label, _balancear, _norm
+from .questoes_geradas import ROMAN, _parse_selection, _label, _balancear, _norm
 
 _DATA = Path(__file__).resolve().parent.parent / "data" / "banco-spider.json"
 _BANCO: list[dict] | None = None
@@ -99,6 +99,34 @@ def _questao_valida(q) -> bool:
                 (isinstance(pid, str) and not pid.strip())
                 or (isinstance(pid, int) and pid < 1)):
             return False
+        # S-525: formato do id por kind, nao so tipo/presenca:
+        # inciso "ABC"/5/IIII, alinea "12", paragrafo "abc"/"0-A"
+        # e caput com id estranho saiam rotulados como trecho que
+        # nao existe. Formatos reais do banco seguem: caput sem
+        # id ou "caput", paragrafo int/"unico" (com acento)/"1-A",
+        # inciso romano com sufixo, alinea de uma letra.
+        texto_pid = pid.strip() if isinstance(pid, str) else pid
+        if parte["kind"] == "caput":
+            if texto_pid is not None and texto_pid != "caput":
+                return False
+        elif parte["kind"] == "inciso":
+            m = re.fullmatch(r"([IVXLC]+)(?:-[A-Za-z])?",
+                             texto_pid.upper()) \
+                if isinstance(texto_pid, str) else None
+            if not m or not ROMAN.match(m.group(1)):
+                return False
+        elif parte["kind"] == "alinea":
+            if not isinstance(texto_pid, str) \
+                    or not re.fullmatch(r"[A-Za-z]", texto_pid):
+                return False
+        elif parte["kind"] == "paragrafo" \
+                and isinstance(texto_pid, str):
+            sem_acento = "".join(
+                c for c in unicodedata.normalize("NFKD", texto_pid)
+                if not unicodedata.combining(c)).lower()
+            m = re.fullmatch(r"(\d+)(?:-[A-Za-z])?", texto_pid)
+            if sem_acento != "unico" and (not m or int(m.group(1)) < 1):
+                return False
     return True
 
 
