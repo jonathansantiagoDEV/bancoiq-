@@ -428,7 +428,53 @@ def _pdf_to_text(raw: bytes) -> str:
             break
     return limpar_historico_texto(reflow_text("\n".join(linhas[inicio:])))
 
-def _remover_revogados(soup) -> None:
+def _classes_css_ocultas_tachadas(soup):
+    """S-563: classes que a folha <style> da pagina oculta ou
+    tacha. So seletor simples de classe (.oculto, span.revogado)
+    em regra de topo: regra dentro de @media nao apaga texto da
+    tela e classe sem regra na pagina nao esconde nada."""
+    sem_display, invisiveis, tachadas = set(), set(), set()
+    for tag in soup.find_all("style"):
+        if any(p.name in ("template", "svg", "noscript", "iframe")
+               for p in tag.parents):
+            continue
+        css = re.sub(r"/\*.*?\*/", "", tag.get_text(), flags=re.S)
+        i = 0
+        while i < len(css):
+            abre = css.find("{", i)
+            if abre < 0:
+                break
+            seletores = css[i:abre].rsplit(";", 1)[-1].strip()
+            profundidade, j = 0, abre
+            while j < len(css):
+                if css[j] == "{":
+                    profundidade += 1
+                elif css[j] == "}":
+                    profundidade -= 1
+                    if profundidade == 0:
+                        break
+                j += 1
+            corpo = css[abre + 1:j]
+            i = j + 1
+            if not seletores or seletores.startswith("@") \
+                    or "{" in corpo:
+                continue
+            declaracoes = re.sub(r"\s+", "", corpo.lower())
+            for seletor in seletores.split(","):
+                m = re.fullmatch(r"(?:[a-zA-Z][\w-]*)?\.([A-Za-z_][\w-]*)",
+                                 seletor.strip())
+                if not m:
+                    continue
+                if "display:none" in declaracoes:
+                    sem_display.add(m.group(1))
+                if "visibility:hidden" in declaracoes:
+                    invisiveis.add(m.group(1))
+                if "line-through" in declaracoes:
+                    tachadas.add(m.group(1))
+    return sem_display, invisiveis, tachadas
+
+
+def _remover_revogados(soup, classes_tachadas=frozenset()) -> None:
     """Remove redações históricas/revogadas do texto compilado do Planalto.
 
     O Planalto mantém TODAS as redações anteriores no HTML: as revogadas
@@ -443,7 +489,12 @@ def _remover_revogados(soup) -> None:
         if tag.attrs is None or tag.parent is None:
             continue  # já removido junto com um ancestral tachado
         estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
-        if "line-through" in estilo:
+        # S-563: tachado por classe da folha <style> tambem e
+        # redacao revogada; inline sem tachado reexibe e vence.
+        tachado_classe = bool(
+            set(tag.get("class") or []) & classes_tachadas) \
+            and "text-decoration:none" not in estilo
+        if "line-through" in estilo or tachado_classe:
             tag.decompose()
 
 
@@ -503,6 +554,10 @@ def html_to_text(html: str) -> str:
     for comentario in soup.find_all(
             string=lambda t: isinstance(t, Comment)):
         comentario.extract()
+    # S-563: ler as classes ocultas/tachadas da folha <style>
+    # antes de descarta-la; so o inline era aplicado.
+    classes_sem_display, classes_invisiveis, classes_tachadas = \
+        _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
     # display/visibility/hidden tambem nao e texto vigente.
@@ -513,10 +568,18 @@ def html_to_text(html: str) -> str:
         if tag.attrs is None or tag.parent is None:
             continue  # ja removido junto com um ancestral
         estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
+        classes = set(tag.get("class") or [])
+        # inline que reexibe vence a classe (especificidade)
+        oculta_classe = (
+            bool(classes & classes_sem_display)
+            and not ("display:" in estilo
+                     and "display:none" not in estilo)) or (
+            bool(classes & classes_invisiveis)
+            and "visibility:visible" not in estilo)
         if tag.has_attr("hidden") or "display:none" in estilo \
-                or "visibility:hidden" in estilo:
+                or "visibility:hidden" in estilo or oculta_classe:
             tag.decompose()
-    _remover_revogados(soup)
+    _remover_revogados(soup, classes_tachadas)
     for br in soup.find_all("br"):
         br.replace_with("\x02")
     # S-389: th/caption (anexo em tabela), dt/dd, blockquote e

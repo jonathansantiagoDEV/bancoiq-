@@ -29,7 +29,9 @@ Q_KW = re.compile(r"^\s*QUEST[ÃA]O\s+(\d{1,4})(?!\d)\s*(?:[º°]|(?-i:o)(?![A-Z
 # S-528: fecha-chave solto ("1} ...") idem, como a alternativa
 # "A}" (S-468); sem ele as questoes fundiam numa so.
 Q_PLAIN = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})(?:[º°]|(?-i:o))?\s*([\.\)\]\}\-–—:\|])\s*(.*)$")
-Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$")
+# S-555: ordinal sem separador ("1o Assinale...", NFKC de "1o")
+# idem ao numero pelado com espaco; sem ele as questoes fundiam.
+Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})(?:[º°ª]|(?-i:[oa]))?()\s+([A-ZÀ-Ú].{15,})$")
 # S-380: fallback "[1]" / numeral romano ("I.", "II)") — so entra
 # quando o leitor normal nao acha questao nenhuma (parse_questions),
 # para item romano dentro do enunciado nao virar questao. Romano
@@ -449,9 +451,15 @@ def _column_pairs_detalhe(region: list[str]):
         b2 = re.sub(r"\b(?:ANULADA|NULA)\b", "X", b2, flags=re.IGNORECASE)
         nums = re.findall(r"\d{1,4}", a2)
         lets = re.findall(r"(?<![A-Za-z])(CERTO|ERRADO|VERDADEIRO|FALSO|[A-EX\*])(?![A-Za-z])", b2, re.IGNORECASE)
-        if len(nums) >= 3 and len(nums) == len(lets) and re.fullmatch(r"[\d\s|]+", a2) and re.fullmatch(r"[\sA-EXa-ex\*|CERTODIFALSUVcertodifalsuv]+", b2):
+        # S-552: ";" e "," tambem separam as colunas (exportacao
+        # de planilha); so eles faltavam e a tabela vazava na E
+        if len(nums) >= 3 and len(nums) == len(lets) and re.fullmatch(r"[\d\s|;,]+", a2) and re.fullmatch(r"[\sA-EXa-ex\*|;,CERTODIFALSUVcertodifalsuv]+", b2):
             for n, l in zip(nums, lets):
-                v = _answer_value(l)
+                # S-552: anulada (X/*) ocupa a posicao como "X"
+                # (quem aplica descarta: sem gabarito, Curadoria);
+                # descartada aqui, tabela de 3 com 1 anulada caia
+                # abaixo do limiar e vazava inteira na alternativa E
+                v = _answer_value(l) or ("X" if l.upper() in ("X", "*") else None)
                 if v:
                     _grava_sem_conflito(out, conflitos, int(n), v)
     return out, conflitos

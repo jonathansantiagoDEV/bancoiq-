@@ -508,6 +508,22 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
     texto = (bruto or "").strip()
     if not texto:
         return []
+    # S-553: numeradas juntas ("1) x 2) y ...", "(1) x (2) y")
+    # sao a mesma sequencia A..E das colunas numeradas (S-531);
+    # sem isso a linha inteira era descartada (0 questoes). So
+    # sequencia 1..n a partir do inicio da celula: numero solto
+    # no meio do texto da alternativa nao corta.
+    numerados = list(re.finditer(
+        r"(?:^|[|\n;]|\s)\(?([1-5])\s*[\)\.\-–—:]\s*", texto))
+    if numerados and numerados[0].start() == 0 and len(numerados) >= 2 \
+            and [int(m.group(1)) for m in numerados] \
+            == list(range(1, len(numerados) + 1)):
+        partes = []
+        for k, m in enumerate(numerados):
+            fim = numerados[k + 1].start() \
+                if k + 1 < len(numerados) else len(texto)
+            partes.append(texto[m.end():fim].strip(" |\n;"))
+        return partes
     # "A) x | B) y", "A) x; B) y" (S-363) ou "A) x B) y": corta nos
     # marcadores em ordem; ";" dentro do texto da alternativa
     # (sem marcador depois) nao corta

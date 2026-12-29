@@ -301,7 +301,10 @@ def buscar(law_key: str, selection: str, quantidade: int,
     excluir = {x for x in (excluir or []) if isinstance(x, str)}
     candidatas: list[dict] = []
     for q in _carregar():
-        if q["lei"] != lei or q["id"] in excluir:
+        # S-561: canonizar tambem o lado do item — questao
+        # etiquetada cf88-b nao casava nem com cf88 nem cf88-b.
+        if _CANONICA.get(q["lei"], q["lei"]) != lei \
+                or q["id"] in excluir:
             continue
         for k in chaves:
             if (q["artigo"] == k["num"] and (q.get("sufixo") or "") == k["suffix"]

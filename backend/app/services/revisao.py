@@ -206,7 +206,13 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
         # S-248: era min(...): erro recente entrava ja vencido e erro
         # antigo gravava vencimento no passado. Regra documentada:
         # vence 1 dia apos o erro, ou agora se esse prazo ja passou.
-        venc = max(quando + timedelta(days=INTERVALOS[0]), agora)
+        try:
+            venc = max(quando + timedelta(days=INTERVALOS[0]), agora)
+        except OverflowError:
+            # S-556: erro legado no fim do calendario (9999-12-31)
+            # + 1 dia estoura; vencimento vale a propria data
+            # (futura, nao vencida), nunca 500 na fila/Hoje.
+            venc = max(quando, agora)
         db.add(RevisaoEspacada(owner_id=dono, question_id=qid, etapa=0,
                                vencimento=venc, acertos_seguidos=0,
                                erros=erros_por_questao.get(qid, 1),

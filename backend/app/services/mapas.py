@@ -92,6 +92,11 @@ def detectar_tipo(dados: bytes) -> str | None:
     # "(https?:)?//". href interno (#id) e url(#id) seguem aceitos.
     if ("<script" in baixo_todo or "<foreignobject" in baixo_todo
             or "<!entity" in baixo_todo or "javascript:" in baixo_todo
+            # S-562: identificador externo do DOCTYPE (SYSTEM/
+            # PUBLIC) busca DTD em outro documento, igual ao
+            # href relativo do S-538; so o DOCTYPE simples vale.
+            or _re.search(r"<!doctype[^>]*\b(?:system|public)\b",
+                          baixo_todo)
             or _re.search(r"@import\b", baixo_todo)
             # S-464: "/" antes de atributo tambem e ignorado pelo
             # parser (<svg/onload= executa); separador e espaco ou /

@@ -41,7 +41,10 @@ KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
              r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
-             r"tipo_?\d+|v\d+|\d+)\d*)*")
+             # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
+             # "_tipo_1" (S-375); sem gabarito ("prova_tipo_a")
+             # continua nao pareando
+             r"tipo_?(?:\d+|[a-z])|v\d+|\d+)\d*)*")
 
 
 def _norm(name: str) -> str:

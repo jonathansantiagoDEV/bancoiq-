@@ -144,6 +144,25 @@ def _duracao_legado(valor) -> int | None:
     return None
 
 
+def _contagem_legado(valor) -> int | None:
+    """S-557: nota/acertos/total legados fora de tipo (texto lixo,
+    BLOB, negativo) saiam crus no resumo/detalhe/historico e o
+    BLOB derrubava o JSON. Texto numerico vale como numero
+    (padrao S-533); lixo/negativo vale None, sem inventar nota."""
+    numero = _duracao_legado(valor)
+    return numero if numero is not None and numero >= 0 else None
+
+
+def _tempo_usado_legado(simulado: Simulado) -> int | None:
+    """S-557: tempo_usado legado fora de tipo/negativo/acima da
+    duracao saia cru na leitura; lixo vale None, numero clampado
+    em 0..duracao efetiva (a entrega ja capa assim)."""
+    numero = _duracao_legado(simulado.tempo_usado_segundos)
+    if numero is None:
+        return None
+    return max(0, min(duracao_efetiva(simulado), numero))
+
+
 def _bloco_legado(valor) -> str | None:
     """S-545: bloco gravado com caixa/espaco (" Gerais ") derrubava
     a entrega com KeyError em acertos[bloco]. Normaliza caixa/
@@ -511,16 +530,19 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
             duracao_efetiva(simulado),
             int((prazo_efetivo(simulado) - agora).total_seconds())))
         if simulado.status == "em_andamento" and prazo_efetivo(simulado) else 0,
-        "tempo_usado_segundos": simulado.tempo_usado_segundos,
+        # S-557: numerico legado fora de tipo nao sai cru (BLOB
+        # derrubava o JSON); lixo vale None, tempo clampado.
+        "tempo_usado_segundos": _tempo_usado_legado(simulado),
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "total": len(itens), "respondidas": respondidas,
         "em_branco": len(itens) - respondidas,
         "marcadas_revisar": sum(1 for item, _ in itens if item.marcada_revisar),
-        "total_gerais": simulado.total_gerais,
-        "total_especificos": simulado.total_especificos,
-        "nota": simulado.nota, "nota_maxima": simulado.nota_maxima,
-        "acertos_gerais": simulado.acertos_gerais,
-        "acertos_especificos": simulado.acertos_especificos,
+        "total_gerais": _contagem_legado(simulado.total_gerais),
+        "total_especificos": _contagem_legado(simulado.total_especificos),
+        "nota": _contagem_legado(simulado.nota),
+        "nota_maxima": _contagem_legado(simulado.nota_maxima),
+        "acertos_gerais": _contagem_legado(simulado.acertos_gerais),
+        "acertos_especificos": _contagem_legado(simulado.acertos_especificos),
         "composicao": _composicao(simulado),
     }
 
@@ -566,13 +588,16 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         return sorted(lista, key=lambda x: (x["accuracy"], -x["total"],
                                             x.get("subject", ""), x.get("topic", "")))
     return {
-        "nota": simulado.nota, "nota_maxima": simulado.nota_maxima,
-        "acertos_gerais": simulado.acertos_gerais, "total_gerais": simulado.total_gerais,
-        "acertos_especificos": simulado.acertos_especificos,
-        "total_especificos": simulado.total_especificos,
+        # S-557: idem resumo — numerico legado nao sai cru.
+        "nota": _contagem_legado(simulado.nota),
+        "nota_maxima": _contagem_legado(simulado.nota_maxima),
+        "acertos_gerais": _contagem_legado(simulado.acertos_gerais),
+        "total_gerais": _contagem_legado(simulado.total_gerais),
+        "acertos_especificos": _contagem_legado(simulado.acertos_especificos),
+        "total_especificos": _contagem_legado(simulado.total_especificos),
         "em_branco": sum(1 for item, _ in itens
                          if not item.resposta and item.acertou is not None),
-        "tempo_usado_segundos": simulado.tempo_usado_segundos,
+        "tempo_usado_segundos": _tempo_usado_legado(simulado),
         "tempo_esgotado": bool(simulado.tempo_esgotado),
         "por_disciplina": fechar(list(por_disciplina.values())),
         "por_assunto": fechar(list(por_assunto.values())),

@@ -58,7 +58,10 @@ def _horas_dia_bruto(concurso: dict) -> float | None:
             bruto = bruto.strip().replace(",", ".")
         try:
             horas = float(bruto or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            # S-559: inteiro gigante legado (10**400 no JSON)
+            # estoura o float() antes da guarda de finito; vale
+            # ausente, com fallback p/ o alias como o lixo (S-391).
             continue
         if horas > 0 and horas not in (float("inf"), float("-inf")) \
                 and horas == horas:

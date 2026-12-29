@@ -272,10 +272,16 @@ def resumo(db: Session, dono: str, tz_offset_minutos: int = -180,
         total_seg += dur
         iniciado = _sem_tz(s.iniciado_em)
         if iniciado:
-            dia_local = (iniciado + offset).date()
+            try:
+                dia_local = (iniciado + offset).date()
+            except OverflowError:
+                # S-558: iniciado legado no inicio do calendario
+                # (0001-01-01) + offset negativo estoura; conta no
+                # total, nunca em hoje/semana nem derruba o resumo.
+                dia_local = None
             if dia_local == hoje_local:
                 hoje_seg += dur
-            if dia_local >= inicio_semana_local:
+            if dia_local is not None and dia_local >= inicio_semana_local:
                 semana_seg += dur
     aberta = atual(db, dono)
     return {
