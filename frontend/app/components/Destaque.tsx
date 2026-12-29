@@ -930,7 +930,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      texto (marca-texto seguindo a linha ou caneta, traco de
      caderno do S-159) — antes a cor so filtrava a lista e o
      desenho ficava escondido na barra Comentarios. */
-  const [instrumento, setInstrumento] = useState<"marcador" | "desenho">("marcador");
+  const [instrumento, setInstrumento] = useState<"marcador" | "desenho" | "sublinhar">("marcador");
   /* S-218 (Jon 08:46): nada de 8 cores gigantes expandidas nem
      duplicadas no filtro — UM botao de cor (mostra a atual) abre
      painel compacto RGB/hexa com presets pequenos. */
@@ -950,13 +950,20 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
   const [filtroAberto, setFiltroAberto] = useState(false);
   const [corHex, setCorHex] = useState(infoCor(corAtiva).solido);
   const [marcando, setMarcando] = useState<{ cor: string;
-    instrumento: "marcador" | "desenho" | "apagador" } | null>(null);
-  const ativarMarcarNaLei = (cor: string) => {
+    instrumento: "marcador" | "desenho" | "sublinhar" | "apagador" } | null>(null);
+  /* Ciclo 40 (Jon 29/12 video): tocar Caneta/Marca-texto/Sublinhar
+     ATIVA na hora com a cor atual e ja escreve como papel — antes
+     so trocava o instrumento local e nada acontecia ao arrastar.
+     Selecionar uma cor tambem ativa/escreve com ela. */
+  const ativarMarcarNaLei = (cor: string,
+      inst: "marcador" | "desenho" | "sublinhar" = instrumento) => {
     superficieAtiva = `${prefixo}superficie`;
     corAtiva = cor;
-    definirFerramenta(instrumento);
-    setMarcando({ cor, instrumento });
-    setAberto(false);
+    setInstrumento(inst);
+    if (inst === "sublinhar") espessura = 2.5;
+    definirFerramenta(inst === "marcador" ? "marcador" : "desenho");
+    setMarcando({ cor, instrumento: inst });
+    setAberto(false); setCorAberta(false);
   };
   /* Borracha visivel no modo marcar (Jon 2026-12-24 10:59): a
      ferramenta apagador existia so na BarraComentarios. Aqui ela
@@ -973,7 +980,8 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     if (superficieAtiva === `${prefixo}superficie`) superficieAtiva = "";
     setMarcando(null);
   };
-  const marcandoAtivo = !!marcando && ferramenta === marcando.instrumento
+  const marcandoAtivo = !!marcando
+    && ferramenta === (marcando.instrumento === "sublinhar" ? "desenho" : marcando.instrumento)
     && corAtiva === marcando.cor
     && superficieAtiva === `${prefixo}superficie`;
   useEffect(() => {
@@ -1072,14 +1080,19 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         <div className="flex items-center gap-1.5" role="group" aria-label="Instrumento para marcar na lei">
           <ComDica dica="Marca-texto"><button type="button" aria-pressed={instrumento === "marcador"}
             title="Marca-texto" aria-label="Marca-texto"
-            onClick={() => setInstrumento("marcador")}
+            onClick={() => ativarMarcarNaLei(corAtiva, "marcador")}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "marcador" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
             <Paintbrush size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
           <ComDica dica="Caneta"><button type="button" aria-pressed={instrumento === "desenho"}
             title="Caneta" aria-label="Caneta"
-            onClick={() => setInstrumento("desenho")}
+            onClick={() => ativarMarcarNaLei(corAtiva, "desenho")}
             className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
             <Pencil size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
+          <ComDica dica="Sublinhar livre"><button type="button" aria-pressed={instrumento === "sublinhar"}
+            title="Sublinhar livre" aria-label="Sublinhar livre: arraste sob o trecho como no papel"
+            onClick={() => ativarMarcarNaLei(corAtiva, "sublinhar")}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "sublinhar" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
+            <Underline size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
           <ComDica dica="Borracha"><button type="button" data-borracha-na-lei
             title="Borracha" aria-label="Borracha: apagar qualquer marcação arrastando sobre ela"
             onClick={ativarBorrachaNaLei}
@@ -1099,6 +1112,28 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
             <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-black/20 text-white"
               style={{ background: infoCor(corAtiva).solido }}>
               <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button></ComDica>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Paleta completa: tocar numa cor ja escreve com ela">
+          {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
+            title={info.nome} aria-label={`Escrever de ${info.nome}`} aria-pressed={corAtiva === cor}
+            onClick={() => ativarMarcarNaLei(cor)}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105">
+            <span aria-hidden className={`grid h-7 w-7 place-items-center rounded-full border text-white ${corAtiva === cor ? "border-violet-700 ring-2 ring-violet-400" : "border-black/20"}`}
+              style={{ background: info.solido }}>
+              {corAtiva === cor && <Check size={13} strokeWidth={3} aria-hidden />}</span></button>)}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Espessura da caneta">
+          <span className="px-1 text-[12px] font-bold text-violet-900">Espessura</span>
+          {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
+            aria-label={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
+            title={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
+            onClick={() => { espessura = e; avisar(); }}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${espessura === e ? "bg-violet-600/15 ring-2 ring-violet-400" : "hover:bg-white"}`}>
+            <span aria-hidden className="w-6 rounded-full" style={{ height: e, background: infoCor(corAtiva).solido }} /></button>)}
+          <button type="button" aria-label="Desfazer ultima marcacao" title="Desfazer"
+            onClick={() => desfazer(prefixo)}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white text-violet-800 transition">
+            <Undo2 size={18} strokeWidth={1.75} aria-hidden /></button>
         </div>
         {corAberta && corPos && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
             style={{ left: corPos.left, top: corPos.top }}
@@ -1195,14 +1230,26 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     const painelAcima = typeof window !== "undefined" && pos.y > window.innerHeight * 0.55;
     return <div ref={painelRef} data-marcador-ui>
     {marcandoAtivo && marcando && <div data-chip-marcando role="status"
-      className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-[#261847]/95 py-1.5 pl-4 pr-1.5 text-[13px] font-bold text-violet-50 shadow-lg ring-1 ring-violet-400/40">
+      className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl bg-[#261847]/95 py-1.5 pl-4 pr-1.5 text-[13px] font-bold text-violet-50 shadow-lg ring-1 ring-violet-400/40">
       {marcando.instrumento === "apagador"
         ? <Eraser size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
         : <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
             style={{ background: infoCor(marcando.cor).solido }} />}
       <span className="truncate">{marcando.instrumento === "apagador"
         ? "Borracha — arraste sobre o traço para apagar"
-        : `Marcando de ${infoCor(marcando.cor).nome.split(" ·")[0].toLowerCase()} — arraste sobre a lei`}</span>
+        : `${marcando.instrumento === "desenho" ? "Caneta" : marcando.instrumento === "sublinhar" ? "Sublinhando" : "Marca-texto"} ${infoCor(marcando.cor).nome.split(" ·")[0].toLowerCase()} — escreva sobre a lei`}</span>
+      {marcando.instrumento !== "apagador" && marcando.instrumento !== "marcador" &&
+        [2, 3.5, 6].map(e => <button key={e} type="button" data-chip-espessura
+          aria-pressed={espessura === e}
+          aria-label={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
+          title={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
+          onClick={() => { espessura = e; avisar(); }}
+          className={`grid h-11 w-9 shrink-0 place-items-center rounded-full transition ${espessura === e ? "bg-violet-600 ring-1 ring-violet-300" : "bg-white/15 hover:bg-white/25"}`}>
+          <span aria-hidden className="w-5 rounded-full bg-white" style={{ height: e }} /></button>)}
+      <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
+        aria-label="Desfazer ultima marcacao" title="Desfazer"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-violet-50 transition hover:bg-white/25">
+        <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
       {marcando.instrumento !== "apagador" && <button type="button" data-chip-borracha
         onClick={ativarBorrachaNaLei} aria-label="Trocar para a borracha e apagar traço"
         title="Borracha"
@@ -1603,6 +1650,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
     e.preventDefault(); e.stopPropagation();
+    try { window.getSelection()?.removeAllRanges(); } catch {}
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const p = ponto(e);
     if (ferramenta === "apagador") {
@@ -1713,6 +1761,9 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   return <div ref={camadaRef} data-marcador-ui data-superficie={superficie} className="absolute inset-0 z-20"
     style={{ pointerEvents: captura ? "auto" : "none",
       touchAction: captura ? "none" : undefined,
+      userSelect: captura ? "none" : undefined,
+      WebkitUserSelect: captura ? "none" : undefined,
+      WebkitTouchCallout: captura ? "none" : undefined,
       cursor: !captura ? undefined : ferramenta === "mao" ? "grab" : "crosshair" }}
     onPointerDown={aoDescer} onPointerMove={aoMover} onPointerUp={aoSoltar}
     onPointerCancel={() => { arrasto.current = null; setRascunho(null); }}
