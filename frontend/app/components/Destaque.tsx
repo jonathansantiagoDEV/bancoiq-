@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { snapLinha, apagarDoTraco, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
@@ -94,8 +94,9 @@ let timerSync: ReturnType<typeof setTimeout> | null = null;
 const ouvintes = new Set<() => void>();
 const avisar = () => ouvintes.forEach(f => f());
 function usarVersao() {
-  const [, setV] = useState(0);
+  const [v, setV] = useState(0);
   useEffect(() => { const f = () => setV(v => v + 1); ouvintes.add(f); garantirCarga(); return () => { ouvintes.delete(f); }; }, []);
+  return v;
 }
 function salvarLocal() {
   try {
@@ -230,7 +231,9 @@ async function empurrarServidor() {
   if (sujos.size || removidos.size) agendarSync();
 }
 let ultimoSnapshotBorracha = 0;
-function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false) {
+function persistirAgora() { salvarLocal(); agendarSync(); }
+function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
+  opts?: { adiarPersistencia?: boolean }) {
   conferirIdentidade();
   // arrasto da borracha gera dezenas de mudancas: um snapshot so,
   // senao o Desfazer volta um pedacinho por clique e parece quebrado
@@ -242,7 +245,10 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false) {
   if (coalescer) ultimoSnapshotBorracha = agoraMs;
   for (const id of idsRemover) { if (itens.delete(id)) { sujos.delete(id); removidos.add(id); } }
   for (const h of novos) { itens.set(h.id, h); sujos.add(h.id); removidos.delete(h.id); }
-  salvarLocal(); avisar(); agendarSync();
+  /* ciclo 44: borracha em lote adia salvarLocal (JSON de tudo) p/ o
+     fim do gesto/intervalo — avisar continua imediato p/ sumir na tela */
+  if (!opts?.adiarPersistencia) { salvarLocal(); agendarSync(); }
+  avisar();
 }
 function desfazer(prefixo = "") {
   conferirIdentidade();
@@ -565,6 +571,11 @@ function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
   if (!Number.isFinite(ini) || !Number.isFinite(fim)) return null;
   const no = [...marca.childNodes].find(n => n.nodeType === 3);
   if (!no || !no.textContent) return { ini, fim };
+  /* ciclo 44: pre-check do rect do mark inteiro antes de medir
+     caractere a caractere (era o custo da borracha em mark longo) */
+  const rm = marca.getBoundingClientRect();
+  if (clientX < rm.left - raio || clientX > rm.right + raio
+      || clientY < rm.top - raio || clientY > rm.bottom + raio) return null;
   let menor = Infinity, maior = -Infinity;
   const range = document.createRange();
   for (let i = 0; i < no.textContent.length; i++) {
@@ -582,12 +593,12 @@ function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
   if (maior < 0) return null; // dedo nao encostou neste trecho
   return { ini: ini + menor, fim: ini + maior + 1 };
 }
-function apagarDestaqueNoPonto(clientX: number, clientY: number) {
+function coletarApagarDestaque(clientX: number, clientY: number,
+  vistos: Set<string> = new Set()): { restos: Hl[]; ids: string[] } {
   const marcas = (document.elementsFromPoint?.(clientX, clientY) || [])
     .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
     .filter(Boolean) as HTMLElement[];
   const ids: string[] = []; const restos: Hl[] = [];
-  const vistos = new Set<string>();
   for (const marca of marcas) {
     const faixa = faixaApagadaNoMark(marca, clientX, clientY);
     if (!faixa) continue;
@@ -613,8 +624,69 @@ function apagarDestaqueNoPonto(clientX: number, clientY: number) {
         atualizado: agora() });
     }
   }
+  return { restos, ids };
+}
+function apagarDestaqueNoPonto(clientX: number, clientY: number) {
+  const { restos, ids } = coletarApagarDestaque(clientX, clientY);
   if (ids.length) aplicarMudanca(restos, ids, true);
   return ids.length > 0;
+}
+/* Ciclo 44 + Jon 20:28: borracha apaga ONDE PASSAR, em qualquer
+   marcacao — grifo/sublinhado/tachado/ondulado de texto tambem, ao
+   longo de todo o caminho do gesto. Lote: junta as faixas tocadas
+   de cada marcacao e subtrai TODAS de uma vez (algebra de faixas),
+   p/ grifo longo apagado em varios pontos do mesmo frame nao
+   ressuscitar trecho ja apagado nem deixar buraco. */
+function coletarApagarDestaqueLote(pontos: { clientX: number; clientY: number }[]):
+  { restos: Hl[]; ids: string[] } {
+  const porId = new Map<string, { h: Hl; inicio: number; fim: number;
+    textoScope: string; faixas: { ini: number; fim: number }[] }>();
+  for (const p of pontos) {
+    const marcas = (document.elementsFromPoint?.(p.clientX, p.clientY) || [])
+      .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
+      .filter(Boolean) as HTMLElement[];
+    for (const marca of marcas) {
+      const faixa = faixaApagadaNoMark(marca, p.clientX, p.clientY);
+      if (!faixa) continue;
+      const scope = marca.dataset.destaqueScope || "";
+      for (const id of (marca.dataset.destaqueIds || "").split(",").filter(Boolean)) {
+        const h = itens.get(id);
+        if (!h || h.scope !== scope) continue;
+        let reg = porId.get(id);
+        if (!reg) {
+          const textoScope = [...registro.values()].find(r => r.scope === scope)?.text || "";
+          const pos = textoScope ? posicaoEfetiva(h, textoScope)
+            : { inicio: h.inicio, fim: h.fim };
+          if (!pos) continue;
+          reg = { h, inicio: pos.inicio, fim: pos.fim, textoScope, faixas: [] };
+          porId.set(id, reg);
+        }
+        const ini = Math.max(faixa.ini, reg.inicio), fim = Math.min(faixa.fim, reg.fim);
+        if (fim > ini) reg.faixas.push({ ini, fim });
+      }
+    }
+  }
+  const restos: Hl[] = []; const ids: string[] = [];
+  for (const reg of porId.values()) {
+    if (!reg.faixas.length) continue;
+    ids.push(reg.h.id);
+    const faixas = reg.faixas.sort((a, b) => a.ini - b.ini);
+    let cursor = reg.inicio;
+    const sobras: { ini: number; fim: number }[] = [];
+    for (const f of faixas) {
+      if (f.ini > cursor) sobras.push({ ini: cursor, fim: Math.min(f.ini, reg.fim) });
+      cursor = Math.max(cursor, f.fim);
+    }
+    if (cursor < reg.fim) sobras.push({ ini: cursor, fim: reg.fim });
+    for (const sobra of sobras) {
+      if (sobra.fim <= sobra.ini) continue;
+      restos.push({ ...reg.h, id: novoId(), inicio: sobra.ini, fim: sobra.fim,
+        texto: reg.textoScope.slice(sobra.ini, sobra.fim)
+          || reg.h.texto.slice(sobra.ini - reg.inicio, sobra.fim - reg.inicio),
+        atualizado: agora() });
+    }
+  }
+  return { restos, ids };
 }
 
 /** Texto com marcador. Selecione um trecho e escolha a cor. */
@@ -1561,50 +1633,96 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
 /** Camada espacial sobre o conteúdo. O pai deve ser position:relative. */
 export function CamadaAnotacoes({ superficie, rotulo = "" }:
   { superficie: string; rotulo?: string }) {
-  usarVersao();
+  const versao = usarVersao();
   const camadaRef = useRef<HTMLDivElement>(null);
   const [altura, setAltura] = useState(0);
   const [topos, setTopos] = useState<Record<string, number>>({});
-  const [rascunho, setRascunho] = useState<Geo | null>(null);
-  const [indicador, setIndicador] = useState<{ x: number; y: number } | null>(null);
+  const [rascunho, setRascunho] = useState<Geo | null>(null); // só área
   const [editor, setEditor] = useState<{ id: string | null; tipo: TipoAnotacao;
     geo: Geo; texto: string } | null>(null);
   const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
     rolagem: HTMLElement | null; ultimoX: number; ultimoY: number;
-    largura?: number } | null>(null);
+    largura?: number; ret?: { left: number; top: number; width: number };
+    desenhadosAte?: number; dRascunho?: string } | null>(null);
+  /* Ciclo 44 (Jon 20:26 travando muito caneta/borracha): gesto NAO
+     passa por estado React. Rascunho e indicador sao DOM direto via
+     ref (append incremental + flush em requestAnimationFrame, no
+     maximo 1 pintura por frame); borracha acumula o caminho e apaga
+     em lote 1x por frame. Antes cada pointermove rerenderizava a
+     camada inteira, remedindo ancoras e recalculando todos os tracos. */
+  const rascunhoCanetaRef = useRef<SVGPathElement>(null);
+  const rascunhoMarcadorRef = useRef<SVGPathElement>(null);
+  const indicadorRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef(0);
+  const filaBorrachaRef = useRef<{ x: number; y: number; clientX: number; clientY: number }[]>([]);
+  const ultimoPersistirRef = useRef(0);
+  const alturaRef = useRef(0);
 
-  const espaciais = [...itens.values()].filter(h => h.scope === superficie &&
-    ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || ""));
+  const espaciais = useMemo(() => [...itens.values()].filter(h => h.scope === superficie &&
+    ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || "")),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [versao, superficie]);
+  const espaciaisRef = useRef(espaciais); espaciaisRef.current = espaciais;
+  const toposRef = useRef(topos); toposRef.current = topos;
   const ativa = superficieAtiva === superficie;
   const captura = ativa && ["mao", "nota", "caixa", "balao", "desenho", "marcador", "area", "apagador"].includes(ferramenta);
+  const cursorAtual = !captura ? undefined : ferramenta === "mao" ? "grab"
+    : ["desenho", "marcador", "apagador"].includes(ferramenta) ? cursorFerramenta() : "crosshair";
 
   useLayoutEffect(() => {
     const camada = camadaRef.current; const pai = camada?.parentElement; if (!pai) return;
     const medir = () => {
       const base = pai.getBoundingClientRect();
-      if (Math.abs(base.height - altura) > 1) setAltura(base.height);
+      if (Math.abs(base.height - alturaRef.current) > 1) {
+        alturaRef.current = base.height; setAltura(base.height);
+      }
       const novos: Record<string, number> = {};
       pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']").forEach(el => {
         const chave = el.dataset.anotacaoAncora || el.id;
         novos[chave] = el.getBoundingClientRect().top - base.top;
       });
-      setTopos(prev => JSON.stringify(prev) === JSON.stringify(novos) ? prev : novos);
+      setTopos(prev => {
+        const chaves = Object.keys(novos);
+        if (chaves.length === Object.keys(prev).length
+            && chaves.every(k => Math.abs((prev[k] ?? -1e9) - novos[k]) < 1)) return prev;
+        return novos;
+      });
     };
     medir();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
     ro?.observe(pai);
-    return () => ro?.disconnect();
-  });
+    window.addEventListener("resize", medir);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", medir); };
+    // ciclo 44: medir so mount/resize/RO — nunca a cada render/gesto
+  }, [superficie]);
 
-  const topoDe = (g: Geo): number | null => {
+  const topoDe = (g: Geo, mapa: Record<string, number> = topos): number | null => {
     if (!g.ancora) return g.y;
-    return g.ancora in topos ? topos[g.ancora] + (g.dy || 0) : null; // âncora fora do filtro: esconde
+    return g.ancora in mapa ? mapa[g.ancora] + (g.dy || 0) : null; // âncora fora do filtro: esconde
   };
-  const ponto = (e: React.PointerEvent) => {
-    const pai = camadaRef.current!.parentElement!;
-    const r = pai.getBoundingClientRect();
+  /* tracos prontos p/ render: geo parseada + caminho 1x por
+     versao/topos, nao a cada render (ciclo 44) */
+  const renderizaveis = useMemo(() => espaciais.map(h => {
+    const g = lerGeo(h); const topo = topoDe(g);
+    return { h, g, topo,
+      d: h.tipo === "desenho" && topo !== null ? caminhoSuave(g.pontos || [], topo - g.y) : "" };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [espaciais, topos]);
+  const ponto = (e: { clientX: number; clientY: number }) => {
+    const r = arrasto.current?.ret
+      || camadaRef.current!.parentElement!.getBoundingClientRect();
     return { x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)),
              y: Math.max(0, e.clientY - r.top), clientX: e.clientX, clientY: e.clientY };
+  };
+  const mostrarIndicador = (q: { x: number; y: number }) => {
+    const el = indicadorRef.current; if (!el) return;
+    const largura = arrasto.current?.ret?.width
+      || camadaRef.current?.parentElement?.getBoundingClientRect().width || 360;
+    el.style.display = "block";
+    el.style.transform = `translate(${(q.x / 100) * largura}px, ${q.y}px)`;
+  };
+  const esconderIndicador = () => {
+    const el = indicadorRef.current; if (el) el.style.display = "none";
   };
   const ancorar = (clientX: number, clientY: number, y: number) => {
     const pai = camadaRef.current!.parentElement!;
@@ -1627,9 +1745,17 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     return null;
   };
   const linhasRef = useRef<{ top: number; bottom: number }[]>([]);
+  const linhasChaveRef = useRef("");
   const coletarLinhas = () => {
     const pai = camadaRef.current?.parentElement; if (!pai) { linhasRef.current = []; return; }
-    const base = pai.getBoundingClientRect(); const linhas: { top: number; bottom: number }[] = [];
+    const base = pai.getBoundingClientRect();
+    /* ciclo 44: cache das linhas por tamanho/estrutura — coletar
+       (TreeWalker+rects da lei inteira) a cada toque do marcador
+       travava o inicio do gesto */
+    const chave = `${Math.round(base.width)}x${Math.round(base.height)}:${pai.childElementCount}`;
+    if (chave === linhasChaveRef.current && linhasRef.current.length) return;
+    linhasChaveRef.current = chave;
+    const linhas: { top: number; bottom: number }[] = [];
     const walker = document.createTreeWalker(pai, NodeFilter.SHOW_TEXT);
     let no: Node | null;
     while ((no = walker.nextNode()) && linhas.length < 400) {
@@ -1642,89 +1768,170 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     }
     linhasRef.current = linhas;
   };
-  /* Borracha localizada (Jon 2026-12-24 14:04: "tem que limpar a
-     onde eu tocar"): no traço, apaga só o trecho dentro do raio do
-     dedo — o resto fica, dividido em trechos, e os outros traços
-     nem são tocados. Área/nota só apaga encostando nela. Destaque
-     de texto continua só tocando nele (mark onClick). */
-  const apagarNoPonto = (p: { x: number; y: number; clientX?: number; clientY?: number }) => {
-    const pai = camadaRef.current?.parentElement; if (!pai) return;
-    const largura = pai.getBoundingClientRect().width || 1;
-    const ids: string[] = [];
-    const restos: Hl[] = [];
-    for (const h of espaciais) {
-      const g = lerGeo(h); const topo = topoDe(g); if (topo === null) continue;
-      if (h.tipo === "desenho" && g.pontos) {
-        const desloc = topo - g.y;
-        const ajustados = g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
-        const trechos = apagarDoTraco(ajustados, p, 12, largura);
-        if (trechos === null) continue; // não encostou: intacto
-        ids.push(h.id);
-        for (const trecho of trechos) {
-          const pontos = trecho.map(([x, y]) => [x, y - desloc] as [number, number]);
-          const id = novoId();
-          restos.push({ ...h, id, grupo: id, atualizado: agora(),
-            dados: JSON.stringify({ ...g, x: pontos[0][0], y: pontos[0][1],
-              dy: g.ancora ? (g.dy || 0) + (pontos[0][1] - g.y) : g.dy,
-              pontos }) });
-        }
-      } else if (h.tipo === "area") {
-        if (p.x >= g.x && p.x <= g.x + (g.w || 0) && p.y >= topo && p.y <= topo + (g.h || 0)) ids.push(h.id);
-      } else if (Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28) ids.push(h.id);
+  /* Borracha localizada e precisa (Jon 2026-12-24 14:04 + 20:28:
+     apagar onde passar, qualquer marcacao/rabisco): traco livre
+     (caneta/marca-texto/sublinhar) recorta so o trecho dentro do
+     raio 12 do caminho, resto fica dividido, vizinhos intactos;
+     area/nota/caixa/balao apaga encostando; grifo de texto recorta
+     as faixas tocadas. Ciclo 44: lote por frame sobre lista de
+     trabalho (cortes sequenciais no mesmo gesto valem), bbox
+     pre-check por traco e UMA aplicarMudanca por flush. */
+  type Trab = { h: Hl; g: Geo; topo: number; origem: string | null;
+    bbox: [number, number, number, number] | null };
+  const bboxDe = (g: Geo, topo: number): Trab["bbox"] => {
+    if (!g.pontos?.length) return null;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const desloc = topo - g.y;
+    for (const [x, y] of g.pontos) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      const yy = y + desloc;
+      if (yy < minY) minY = yy; if (yy > maxY) maxY = yy;
     }
-    /* S-218 (Jon 08:42): borracha apaga QUALQUER marcacao, ate
-       destaque/sublinhado de texto. Antes a camada do apagador
-       cobria o texto (o clique no <mark> nunca chegava) e esta
-       funcao so tratava espaciais — destaque nao apagava. Agora
-       localiza o <mark> sob o dedo e recorta so o trecho tocado,
-       preservando o resto da marcacao e as vizinhas. */
-    if (p.clientX !== undefined && p.clientY !== undefined
-        && typeof document !== "undefined")
-      apagarDestaqueNoPonto(p.clientX, p.clientY);
-    if (ids.length) aplicarMudanca(restos, ids, true);
+    return [minX, minY, maxX, maxY];
+  };
+  const apagarAoLongo = (pontos: { x: number; y: number; clientX: number; clientY: number }[]) => {
+    if (!pontos.length) return;
+    const pai = camadaRef.current?.parentElement; if (!pai) return;
+    const largura = arrasto.current?.ret?.width || pai.getBoundingClientRect().width || 1;
+    const raioX = (12 / largura) * 100;
+    let trab: Trab[] = [];
+    for (const h of espaciaisRef.current) {
+      const g = lerGeo(h); const topo = topoDe(g, toposRef.current);
+      if (topo === null) continue;
+      trab.push({ h, g, topo, origem: h.id, bbox: bboxDe(g, topo) });
+    }
+    const removidosOrigem = new Set<string>();
+    let mudou = false;
+    for (const p of pontos) {
+      const proxima: Trab[] = [];
+      for (const t of trab) {
+        const { h, g, topo } = t;
+        if (h.tipo === "desenho" && g.pontos) {
+          if (t.bbox && (p.x < t.bbox[0] - raioX || p.x > t.bbox[2] + raioX
+              || p.y < t.bbox[1] - 12 || p.y > t.bbox[3] + 12)) { proxima.push(t); continue; }
+          const desloc = topo - g.y;
+          const ajustados = g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
+          const trechos = apagarDoTraco(ajustados, p, 12, largura);
+          if (trechos === null) { proxima.push(t); continue; }
+          mudou = true;
+          if (t.origem) removidosOrigem.add(t.origem);
+          for (const trecho of trechos) {
+            const pts = trecho.map(([x, y]) => [x, y - desloc] as [number, number]);
+            const id = novoId();
+            const resto: Hl = { ...h, id, grupo: id, atualizado: agora(),
+              dados: JSON.stringify({ ...g, x: pts[0][0], y: pts[0][1],
+                dy: g.ancora ? (g.dy || 0) + (pts[0][1] - g.y) : g.dy, pontos: pts }) };
+            const gResto: Geo = { ...g, x: pts[0][0], y: pts[0][1], pontos: pts };
+            proxima.push({ h: resto, g: gResto, topo, origem: null, bbox: bboxDe(gResto, topo) });
+          }
+        } else if (h.tipo === "area") {
+          if (p.x >= g.x && p.x <= g.x + (g.w || 0) && p.y >= topo && p.y <= topo + (g.h || 0)) {
+            mudou = true; if (t.origem) removidosOrigem.add(t.origem);
+          } else proxima.push(t);
+        } else if (Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28) {
+          mudou = true; if (t.origem) removidosOrigem.add(t.origem);
+        } else proxima.push(t);
+      }
+      trab = proxima;
+    }
+    const destaque = typeof document !== "undefined"
+      ? coletarApagarDestaqueLote(pontos) : { restos: [] as Hl[], ids: [] as string[] };
+    const restos = [...trab.filter(t => !t.origem).map(t => t.h), ...destaque.restos];
+    const ids = [...removidosOrigem, ...destaque.ids];
+    if (!mudou && !destaque.ids.length) return;
+    const agoraMs = Date.now();
+    const persistir = agoraMs - ultimoPersistirRef.current > 1200;
+    if (persistir) ultimoPersistirRef.current = agoraMs;
+    aplicarMudanca(restos, ids, true, { adiarPersistencia: !persistir });
+  };
+  const agendarFlushBorracha = () => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const fila = filaBorrachaRef.current; filaBorrachaRef.current = [];
+      apagarAoLongo(fila);
+    });
+  };
+  const flushBorrachaAgora = () => {
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+    const fila = filaBorrachaRef.current; filaBorrachaRef.current = [];
+    apagarAoLongo(fila);
+    ultimoPersistirRef.current = Date.now();
+    persistirAgora();
+  };
+  /* rascunho caneta/marcador: append incremental no path DOM,
+     flush 1x por frame — custo por frame = pontos novos, nao o
+     traco inteiro nem a camada (ciclo 44) */
+  const desenharRascunho = () => {
+    const a = arrasto.current; if (!a) return;
+    const el = ferramenta === "marcador" ? rascunhoMarcadorRef.current : rascunhoCanetaRef.current;
+    if (!el) return;
+    const de = a.desenhadosAte || 0;
+    if (de >= a.pontos.length) return;
+    let d = a.dRascunho || "";
+    for (let i = de; i < a.pontos.length; i++)
+      d += `${i === 0 ? "M" : "L"}${a.pontos[i][0]},${a.pontos[i][1]}`;
+    a.dRascunho = d; a.desenhadosAte = a.pontos.length;
+    el.setAttribute("d", d);
+  };
+  const agendarRascunho = () => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => { rafRef.current = 0; desenharRascunho(); });
+  };
+  const limparRascunhoDom = () => {
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+    rascunhoCanetaRef.current?.setAttribute("d", "");
+    rascunhoMarcadorRef.current?.setAttribute("d", "");
   };
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
-    if (e.pointerType !== "mouse"
-        && ["desenho", "marcador", "apagador"].includes(ferramenta)) {
-      const q = ponto(e); setIndicador({ x: q.x, y: q.y });
-    }
     e.preventDefault(); e.stopPropagation();
     try { window.getSelection()?.removeAllRanges(); } catch {}
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    /* ciclo 44: retangulo do pai medido 1x no gesto e reusado —
+       medir a cada evento forcava layout no meio do desenho */
+    const pai = camadaRef.current!.parentElement!;
+    const r = pai.getBoundingClientRect();
+    const ret = { left: r.left, top: r.top, width: r.width || 360 };
+    arrasto.current = { x: 0, y: 0, pontos: [], rolagem: null,
+      ultimoX: e.clientX, ultimoY: e.clientY, largura: ret.width, ret };
     const p = ponto(e);
+    if (e.pointerType !== "mouse"
+        && ["desenho", "marcador", "apagador"].includes(ferramenta)) mostrarIndicador(p);
     if (ferramenta === "apagador") {
-      arrasto.current = { x: p.x, y: p.y, pontos: [], rolagem: null,
-        ultimoX: e.clientX, ultimoY: e.clientY };
+      arrasto.current.x = p.x; arrasto.current.y = p.y;
       ultimoSnapshotBorracha = 0; // cada toque/arrasto = 1 desfazer
-      apagarNoPonto(p); return;
+      ultimoPersistirRef.current = Date.now();
+      apagarAoLongo([p]); return; // toque apaga na hora, onde encostou
     }
     if (ferramenta === "marcador") coletarLinhas();
     if (ferramenta === "mao") {
-      arrasto.current = { x: p.x, y: p.y, pontos: [], rolagem: rolavel(),
-        ultimoX: e.clientX, ultimoY: e.clientY }; return;
+      arrasto.current.x = p.x; arrasto.current.y = p.y;
+      arrasto.current.rolagem = rolavel(); return;
     }
     if (ferramenta === "nota" || ferramenta === "caixa" || ferramenta === "balao") {
+      arrasto.current = null;
       setEditor({ id: null, tipo: ferramenta, texto: "",
         geo: { x: p.x, y: p.y, ...ancorar(e.clientX, e.clientY, p.y) } }); return;
     }
     const y0 = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
-    arrasto.current = { x: p.x, y: y0, pontos: [[p.x, y0]], rolagem: null,
-      ultimoX: e.clientX, ultimoY: e.clientY,
-      largura: camadaRef.current?.parentElement?.getBoundingClientRect().width || 360 };
-    setRascunho(ferramenta === "desenho" || ferramenta === "marcador"
-      ? { x: p.x, y: y0, pontos: [[p.x, y0]], espessura: ferramenta === "marcador" ? 18 : espessura,
-          marcador: ferramenta === "marcador" }
-      : { x: p.x, y: p.y, w: 0, h: 0 });
+    arrasto.current.x = p.x; arrasto.current.y = y0;
+    arrasto.current.pontos = [[p.x, y0]];
+    arrasto.current.desenhadosAte = 0; arrasto.current.dRascunho = "";
+    if (ferramenta === "desenho" || ferramenta === "marcador") {
+      const el = ferramenta === "marcador" ? rascunhoMarcadorRef.current : rascunhoCanetaRef.current;
+      el?.setAttribute("stroke", infoCor(corAtiva).solido);
+      el?.setAttribute("stroke-width", String(ferramenta === "marcador" ? 18 : espessura));
+      desenharRascunho();
+    } else setRascunho({ x: p.x, y: p.y, w: 0, h: 0 });
   };
   const aoMover = (e: React.PointerEvent) => {
-    /* toque/caneta digital: sem cursor, o indicador da ferramenta
-       acompanha o dedo (mouse usa o cursor customizado) */
+    const a = arrasto.current;
+    /* toque/caneta digital: indicador acompanha o dedo via ref,
+       sem rerender (mouse usa o cursor customizado) */
     if (captura && e.pointerType !== "mouse"
-        && ["desenho", "marcador", "apagador"].includes(ferramenta)) {
-      const q = ponto(e); setIndicador({ x: q.x, y: q.y });
-    }
-    const a = arrasto.current; if (!a) return;
+        && ["desenho", "marcador", "apagador"].includes(ferramenta)) mostrarIndicador(ponto(e));
+    if (!a) return;
     e.preventDefault();
     if (ferramenta === "mao") {
       const dx = e.clientX - a.ultimoX, dy = e.clientY - a.ultimoY;
@@ -1733,40 +1940,37 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       else window.scrollBy(-dx, -dy);
       return;
     }
-    const p = ponto(e);
     if (ferramenta === "apagador") {
-      /* Ciclo 42 precisao: borracha apaga ao longo de TODO o
-         caminho entre um evento e outro (coalescidos + interpolacao
-         em passos de ~4px), nao so no ponto final — arrasto rapido
-         nao deixa buraco nem corte torto, e o raio de 12px e o
-         mesmo do circulo do cursor. */
+      /* Precisao (ciclos 42+44, Jon 20:28 apagar onde passar):
+         caminho inteiro entre eventos (coalescidos + interpolacao
+         ~4px, raio 12 = circulo do cursor), mas acumulado e
+         apagado em LOTE 1x por frame — antes cada passo varria
+         tudo, salvava tudo e rerenderizava tudo (travamento). */
       const eventos = (e.nativeEvent as PointerEvent).getCoalescedEvents?.()
         || [e.nativeEvent as PointerEvent];
-      const largura = camadaRef.current?.parentElement?.getBoundingClientRect().width || 360;
+      const largura = a.largura || 360;
       for (const ev of eventos) {
-        const q = ponto({ clientX: ev.clientX, clientY: ev.clientY } as React.PointerEvent);
+        const q = ponto(ev);
         const distPx = Math.hypot(((q.x - a.x) / 100) * largura, q.y - a.y);
         const passos = Math.max(1, Math.ceil(distPx / 4));
         for (let k = 1; k <= passos; k++)
-          apagarNoPonto({ x: a.x + ((q.x - a.x) * k) / passos,
+          filaBorrachaRef.current.push({ x: a.x + ((q.x - a.x) * k) / passos,
             y: a.y + ((q.y - a.y) * k) / passos,
             clientX: a.ultimoX + ((ev.clientX - a.ultimoX) * k) / passos,
             clientY: a.ultimoY + ((ev.clientY - a.ultimoY) * k) / passos });
         a.x = q.x; a.y = q.y; a.ultimoX = ev.clientX; a.ultimoY = ev.clientY;
       }
+      agendarFlushBorracha();
       return;
     }
     if (ferramenta === "desenho" || ferramenta === "marcador") {
-      /* como no caderno: todos os pontos que o dedo passou entre um
-         quadro e outro (coalescidos), amostragem fina em px, sem
-         arredondar o y — a curva suavizada faz o resto. Ciclo 42:
-         trecho longo entre eventos e interpolado em passos de
-         ~4px, p/ a curva seguir a mao sem cortar a esquina. */
+      /* como no caderno: coalescidos + interpolacao ~4px seguindo
+         a mao; pontos so no ref e pintura 1x por frame (ciclo 44) */
       const eventos = (e.nativeEvent as PointerEvent).getCoalescedEvents?.()
         || [e.nativeEvent as PointerEvent];
       const largura = a.largura || 360;
       for (const ev of eventos) {
-        const q = ponto({ clientX: ev.clientX, clientY: ev.clientY } as React.PointerEvent);
+        const q = ponto(ev);
         const y = ferramenta === "marcador" ? snapLinha(q.y, linhasRef.current) : q.y;
         const ult = a.pontos[a.pontos.length - 1];
         const distPx = Math.hypot(((q.x - ult[0]) / 100) * largura, y - ult[1]);
@@ -1777,19 +1981,19 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
               Math.round((ult[1] + ((y - ult[1]) * k) / passos) * 10) / 10]);
         }
       }
-      setRascunho({ x: a.x, y: a.y, pontos: [...a.pontos],
-        espessura: ferramenta === "marcador" ? 18 : espessura,
-        marcador: ferramenta === "marcador" });
+      agendarRascunho();
     } else if (ferramenta === "area") {
+      const p = ponto(e);
       setRascunho({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y),
         w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) });
     }
   };
   const aoSoltar = (e: React.PointerEvent) => {
-    setIndicador(null);
-    const a = arrasto.current; arrasto.current = null;
-    if (!a || ferramenta === "mao" || ferramenta === "apagador") { setRascunho(null); return; }
-    const p = ponto(e);
+    esconderIndicador();
+    const a = arrasto.current;
+    if (ferramenta === "apagador") { flushBorrachaAgora(); arrasto.current = null; return; }
+    arrasto.current = null;
+    if (!a || ferramenta === "mao") { limparRascunhoDom(); setRascunho(null); return; }
     if ((ferramenta === "desenho" || ferramenta === "marcador") && a.pontos.length >= 1) {
       if (a.pontos.length === 1) a.pontos.push([a.pontos[0][0] + 0.4, a.pontos[0][1]]);
       adicionarEspacial(superficie, rotulo, "desenho", corAtiva,
@@ -1802,12 +2006,13 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       adicionarEspacial(superficie, rotulo, "area", corAtiva, "Área destacada",
         { ...rascunho, ...ancorar(e.clientX, e.clientY, rascunho.y) });
     }
+    limparRascunhoDom();
     setRascunho(null);
   };
   const clicarEspacial = (h: Hl) => (e: React.MouseEvent) => {
     e.stopPropagation(); e.preventDefault();
     if (ferramenta === "apagador") {
-      // traço: quem apaga é o apagarNoPonto, só onde o dedo encostou
+      // traço: quem apaga é o apagarAoLongo, só onde a borracha passar
       // (clicar não pode remover o traço inteiro — Jon 14:04)
       if (h.tipo !== "desenho") aplicarMudanca([], [h.id]);
       return;
@@ -1829,8 +2034,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     setEditor(null);
   };
   const clicavel = ferramenta === "selecionar" || ferramenta === "apagador";
-  const desenhos = espaciais.filter(h => h.tipo === "desenho");
-  const caminho = (g: Geo, deslocY: number) => caminhoSuave(g.pontos || [], deslocY);
+  const desenhos = renderizaveis.filter(r => r.h.tipo === "desenho" && r.topo !== null);
 
   return <div ref={camadaRef} data-marcador-ui data-superficie={superficie} className="absolute inset-0 z-20"
     style={{ pointerEvents: captura ? "auto" : "none",
@@ -1838,11 +2042,11 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       userSelect: captura ? "none" : undefined,
       WebkitUserSelect: captura ? "none" : undefined,
       WebkitTouchCallout: captura ? "none" : undefined,
-      cursor: !captura ? undefined : ferramenta === "mao" ? "grab"
-      : ["desenho", "marcador", "apagador"].includes(ferramenta) ? cursorFerramenta() : "crosshair" }}
+      cursor: cursorAtual }}
     onPointerDown={aoDescer} onPointerMove={aoMover} onPointerUp={aoSoltar}
-    onPointerCancel={() => { arrasto.current = null; setRascunho(null); setIndicador(null); }}
-    onPointerLeave={() => setIndicador(null)}
+    onPointerCancel={() => { if (ferramenta === "apagador") flushBorrachaAgora();
+      arrasto.current = null; limparRascunhoDom(); setRascunho(null); esconderIndicador(); }}
+    onPointerLeave={esconderIndicador}
     onClick={e => { if (captura) { e.stopPropagation(); e.preventDefault(); } }}>
     {/* desenhos à mão livre. Ciclo 42 (Jon 09:52): marca-texto
         num grupo SVG unico com a opacidade aplicada UMA vez no
@@ -1855,41 +2059,41 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 100 ${Math.max(altura, 1)}`}
       preserveAspectRatio="none" style={{ pointerEvents: "none" }} aria-hidden>
       <g data-grupo-marcador opacity={0.38}>
-        {desenhos.filter(h => lerGeo(h).marcador).map(h => { const g = lerGeo(h); const topo = topoDe(g);
-          if (topo === null) return null;
-          return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
+        {desenhos.filter(r => r.g.marcador).map(({ h, g, d }) =>
+          <path key={h.id} data-anotacao-id={h.id} d={d}
             fill="none" stroke={infoCor(h.cor).solido}
             strokeWidth={g.espessura || 18} strokeLinecap="butt" strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
             style={{ pointerEvents: clicavel ? "stroke" : "none",
-              cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
-            onClick={clicarEspacial(h)} />; })}
-        {rascunho?.pontos && rascunho.marcador && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
-          stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 18}
-          strokeLinecap="butt" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+              cursor: ferramenta === "apagador" ? cursorAtual : undefined }}
+            onClick={clicarEspacial(h)} />)}
+        {/* rascunho marcador no mesmo grupo (nao acumula desenhando);
+            d escrito direto no DOM por frame, sem estado (ciclo 44) */}
+        <path ref={rascunhoMarcadorRef} data-rascunho-marcador d="" fill="none"
+          stroke={infoCor(corAtiva).solido} strokeWidth={18}
+          strokeLinecap="butt" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
       <g data-grupo-caneta opacity={0.92}>
-        {desenhos.filter(h => !lerGeo(h).marcador).map(h => { const g = lerGeo(h); const topo = topoDe(g);
-          if (topo === null) return null;
-          return <path key={h.id} data-anotacao-id={h.id} d={caminho(g, topo - g.y)}
+        {desenhos.filter(r => !r.g.marcador).map(({ h, g, d }) =>
+          <path key={h.id} data-anotacao-id={h.id} d={d}
             fill="none" stroke={infoCor(h.cor).solido}
             strokeWidth={g.espessura || 3} strokeLinecap="round" strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
             style={{ pointerEvents: clicavel ? "stroke" : "none",
-              cursor: ferramenta === "apagador" ? cursorFerramenta() : undefined }}
-            onClick={clicarEspacial(h)} />; })}
-        {rascunho?.pontos && !rascunho.marcador && <path d={caminhoSuave(rascunho.pontos, 0)} fill="none"
-          stroke={infoCor(corAtiva).solido} strokeWidth={rascunho.espessura || 3}
-          strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+              cursor: ferramenta === "apagador" ? cursorAtual : undefined }}
+            onClick={clicarEspacial(h)} />)}
+        <path ref={rascunhoCanetaRef} data-rascunho-caneta d="" fill="none"
+          stroke={infoCor(corAtiva).solido} strokeWidth={espessura}
+          strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
     </svg>
     {/* áreas, notas, caixas e balões */}
-    {espaciais.filter(h => h.tipo !== "desenho").map(h => {
-      const g = lerGeo(h); const topo = topoDe(g); if (topo === null) return null;
+    {renderizaveis.filter(r => r.h.tipo !== "desenho").map(({ h, g, topo }) => {
+      if (topo === null) return null;
       const c = infoCor(h.cor);
       const comum = { "data-anotacao-id": h.id, onClick: clicarEspacial(h),
         style: { left: `${g.x}%`, top: topo, pointerEvents: clicavel ? "auto" as const : "none" as const,
-          cursor: ferramenta === "apagador" ? cursorFerramenta() : "pointer" } };
+          cursor: ferramenta === "apagador" ? cursorAtual : "pointer" } };
       if (h.tipo === "area") return <div key={h.id} {...comum} title="Área destacada"
         className="absolute rounded-md"
         style={{ ...comum.style, width: `${g.w || 10}%`, height: g.h || 24,
@@ -1919,13 +2123,14 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
 
     {/* indicador da ferramenta no toque: anel no ponto exato
         (raio real da borracha/marca) + icone acima do dedo */}
-    {indicador && captura && ["desenho", "marcador", "apagador"].includes(ferramenta) && (() => {
+    {captura && ["desenho", "marcador", "apagador"].includes(ferramenta) && (() => {
       const d = ferramenta === "apagador" ? 24 : ferramenta === "marcador" ? 18 : Math.max(6, espessura * 2);
       const IconeInd = ferramenta === "apagador" ? Eraser
         : ferramenta === "marcador" ? Highlighter
         : modoEscrita === "sublinhar" ? Underline : Pencil;
-      return <div data-indicador-ferramenta aria-hidden className="pointer-events-none absolute z-30"
-        style={{ left: `${indicador.x}%`, top: indicador.y }}>
+      return <div ref={indicadorRef} data-indicador-ferramenta aria-hidden
+        className="pointer-events-none absolute left-0 top-0 z-30 will-change-transform"
+        style={{ display: "none" }}>
         <span className="absolute rounded-full border-2 border-dashed"
           style={{ width: d, height: d, left: -d / 2, top: -d / 2,
             borderColor: ferramenta === "apagador" ? "#db2777" : infoCor(corAtiva).solido,

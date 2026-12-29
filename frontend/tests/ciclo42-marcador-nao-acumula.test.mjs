@@ -10,12 +10,12 @@ assert.match(d, /<g data-grupo-caneta opacity=\{0\.92\}>/);
 assert.doesNotMatch(d, /opacity=\{g\.marcador \? 0\.45/);
 assert.doesNotMatch(d, /opacity=\{rascunho\.marcador \? 0\.45/);
 // rascunho dentro do mesmo grupo (passar de novo nao escurece nem desenhando)
-assert.match(d, /rascunho\?\.pontos && rascunho\.marcador/);
-assert.match(d, /rascunho\?\.pontos && !rascunho\.marcador/);
+assert.match(d, /data-rascunho-marcador/);
+assert.match(d, /data-rascunho-caneta/);
 // ponta quadrada do marcador: corte da borracha exato, sem vazar
 assert.match(d, /strokeWidth=\{g\.espessura \|\| 18\} strokeLinecap="butt"/);
 // borracha interpola caminho + coalescidos; caneta interpola trecho longo
-assert.match(d, /borracha apaga ao longo de TODO o/);
+assert.match(d, /caminho inteiro entre eventos/);
 assert.match(d, /Math\.ceil\(distPx \/ 4\)/g);
 assert.ok((d.match(/Math\.ceil\(distPx \/ 4\)/g) || []).length >= 2);
 // captura com a mesma regra de grupo
@@ -24,7 +24,7 @@ assert.match(b, /stroke-linecap="\$\{t\.marcador \? "butt" : "round"\}"/);
 assert.doesNotMatch(b, /opacity="\$\{t\.marcador \? 0\.45/);
 // corte preciso nas pontas
 assert.match(b, /distPonta <= 14/);
-assert.match(sw, /bancoiq-app-v96/);
+assert.match(sw, /bancoiq-app-v98/);
 
 // prova numerica de composicao: grupo = opacidade unica, N passadas
 // dao o mesmo alfa efetivo de 1 passada; modelo antigo acumulava.

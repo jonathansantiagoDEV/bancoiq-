@@ -120,6 +120,17 @@ export function apagarDoTraco(
 ): [number, number][][] | null {
   if (!pontos.length) return null;
   const px = (ponto.x / 100) * larguraPx, py = ponto.y;
+  /* Ciclo 44 performance: rejeicao rapida — se nenhum segmento do
+     traco original passa a <= raio do ponto, nenhum ponto fino
+     (que vive sobre os segmentos) seria tocado; nao interpolar o
+     traco inteiro a toa a cada passo da borracha. */
+  let perto = pontos.length === 1
+    && Math.hypot((pontos[0][0] / 100) * larguraPx - px, pontos[0][1] - py) <= raio;
+  for (let i = 1; i < pontos.length && !perto; i++)
+    perto = distanciaPontoSegmento(px, py,
+      (pontos[i - 1][0] / 100) * larguraPx, pontos[i - 1][1],
+      (pontos[i][0] / 100) * larguraPx, pontos[i][1]) <= raio;
+  if (!perto) return null;
   /* Borracha digital precisa (Jon 2026-12-25 09:44): interpola o
      traco em passos de ~2px antes de recortar — com pontos
      esparsos, tocar no meio de um segmento longo ou nao apagava
