@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado, EstadoConta
 from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn, detalhe_validacao_seguro
 
@@ -28,6 +28,13 @@ _IdPath = Annotated[int, _FPath(ge=1, le=9223372036854775807)]
 # sem teto era varrida inteira no catalogo e na query; a real e
 # slug curto. Teto generoso: gigante recusa 422, 404 segue igual.
 _ChavePath = Annotated[str, _FPath(max_length=128)]
+
+def _sem_tz(valor):
+    # S-449/S-450/S-451: Postgres timestamptz volta aware; o
+    # relogio interno e naive UTC (classe S-387/S-428/S-431).
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
 # Imports pesados (PyMuPDF/Pillow/OCR) só quando importar arquivo: o login
 # e o /health não podem pagar esse custo no cold start do Render.
 ALLOWED_SUFFIXES = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm",
@@ -951,8 +958,9 @@ def preferencias(data: PreferenciasIn, user: User = Depends(usuario_atual), db: 
             atual = _concurso_da_conta(user) or {}
             # S-415: auto-preset legado so grava na conta principal;
             # outra conta antiga nao recebe cronograma pessoal.
+            # S-451: created_at aware (timestamptz) normaliza p/ UTC naive
             legado = (getattr(user, "created_at", None) is not None
-                      and user.created_at < datetime(2026, 12, 21, 3, 0)
+                      and _sem_tz(user.created_at) < datetime(2026, 12, 21, 3, 0)
                       and cockpit_svc.conta_principal(db, user))
             if not (atual.get("preset") == preset or legado):
                 raise HTTPException(400, "Cadastre as matérias do seu edital: conta nova não usa preset.")
@@ -2576,7 +2584,8 @@ def sincronizar_destaques(data: _DestaquesSyncIn, request: Request,
             if existente:
                 continue
             atualizado = datetime.utcnow()
-        if existente and existente.atualizado_em and min(existente.atualizado_em, datetime.utcnow() + timedelta(minutes=5)) > atualizado:
+        # S-449: atualizado_em aware (timestamptz) normaliza p/ UTC naive
+        if existente and existente.atualizado_em and min(_sem_tz(existente.atualizado_em), datetime.utcnow() + timedelta(minutes=5)) > atualizado:
             continue  # versão do servidor é mais nova; não regride
         campos = dict(grupo=(item.grupo or client_id)[:80], scope=scope,
                       rotulo=(item.rotulo or "")[:200], inicio=item.inicio, fim=item.fim,
@@ -3628,7 +3637,8 @@ def legal_text(key: _ChavePath, request: Request, db: Session = Depends(get_db))
         or lei_seca.texto_com_historico(row.content)
         or lei_seca.texto_com_residuo(row.content)))
     # S-411: fetched_at NULL (legado) derrubava a comparacao (500)
-    stale = row is None or not row.content or truncated or (row.url and row.fetched_at and row.fetched_at < datetime.utcnow() - timedelta(days=STALE_DAYS))
+    # S-450: fetched_at aware (timestamptz) normaliza p/ UTC naive
+    stale = row is None or not row.content or truncated or (row.url and row.fetched_at and _sem_tz(row.fetched_at) < datetime.utcnow() - timedelta(days=STALE_DAYS))
     if stale and (entry["url"] or (row and row.url)):
         try:
             row = _refresh_legal_automatico(db, entry)  # S-020: cooldown/single-flight

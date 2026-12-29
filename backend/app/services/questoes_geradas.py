@@ -918,8 +918,11 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
             # artigo fora do trecho ou explicação incoerente descarta o
             # cache inteiro e gera de novo (nunca entrega a inválida).
             _conferidas: list[dict] = []
+            # S-454: limite e o pedido, nao o tamanho do cache —
+            # cache com mais questoes que o pedido (legado/
+            # corrompido) nao casa a contagem e vale miss.
             _validar(resultado["questions"], _conferidas, set(),
-                     len(resultado["questions"]), trecho=texto, labels=labels)
+                     quantidade, trecho=texto, labels=labels)
             if len(_conferidas) != len(resultado["questions"]):
                 resultado = None
             else:
@@ -927,8 +930,12 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
         if resultado and resultado.get("questions"):
             for q in resultado["questions"]:
                 yield {"tipo": "questao", "question": q}
+            # S-454: pedidas/entregues sao os reais, nao os gravados
+            # no cache (podem mentir em cache legado/corrompido).
             yield {"tipo": "fim", **{k: resultado.get(k) for k in
-                   ("labels", "missing", "provider", "pedidas", "entregues", "aviso")},
+                   ("labels", "missing", "provider", "aviso")},
+                   "pedidas": quantidade,
+                   "entregues": len(resultado["questions"]),
                    "cache": True}
             return
     if not ai_extract.available():

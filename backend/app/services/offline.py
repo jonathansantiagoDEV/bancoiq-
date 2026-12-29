@@ -183,7 +183,10 @@ def _quando(valor: str | None, agora: datetime) -> datetime:
         dt = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
         if dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta())
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
+        # S-453: extremo do calendario com fuso ("0001-01-01+14:00")
+        # passa no fromisoformat e estoura OverflowError na
+        # conversao; fora da janela sa vale agora (padrao S-432).
         return agora
     # S-426: futuro (relogio do aparelho adiantado) corta em agora,
     # padrao S-287/S-385 — aceito ate +1 dia, a tentativa futura

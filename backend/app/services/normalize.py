@@ -81,7 +81,7 @@ _INLINE_OPT = re.compile(r"\s+[\(\[]?([B-Eb-e])\s*[\)\].:]\s+(?=\S)|\s+([B-Eb-e]
 _Q_FORMS = re.compile(
     r"^\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:n\.?\s*[ºo°]|n[ºo°]|N[ºo°])?\s*[\.\-–—]?\s*|Q[\.\s]?)(\d{1,4})\b"
 )
-_MATRIX_LINE = re.compile(r"^\s*Q[\.\s]?\d{1,4}\s*[:\-–—]\s*[A-E]\b")
+_MATRIX_LINE = re.compile(r"^\s*Q[\.\s]?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447
 
 
 def _fix_options(line: str) -> list[str]:
@@ -168,7 +168,14 @@ def normalize_text(text: str) -> str:
         line = re.sub(r"[ \t]+", " ", raw).strip()
         # bullets antes da alternativa: "• A) ..." / "- (A) ..." / "- **A)** ..."
         # (S-177: o hifen prometido no comentario faltava na regex)
-        line = re.sub(r"^[•\*·\-]\s*(?=[\(\[]?[A-Ea-e]\s*[\)\]]|\*\*[A-Ea-e])", "", line)
+        # S-445: caixinha de marcar antes da letra ("☐ A) ...",
+        # "○ B) ...", "( ) C) ...", "- [ ] D) ...") e so
+        # formatacao, como o bullet; sem tira-la a prova
+        # inteira voltava found=0. So com letra de alternativa
+        # logo depois: caixinha solta no texto fica.
+        line = re.sub(r"^(?:[•\*·\-]\s*(?:☐|□|○|◯|▢|\(\s*\)|\[\s*\])?\s*"
+                      r"|(?:☐|□|○|◯|▢|\(\s*\)|\[\s*\])\s*)"
+                      r"(?=[\(\[]?[A-Ea-e]\s*[\)\]]|\*\*[A-Ea-e])", "", line)
         # S-355: marcador em negrito markdown ("**A)** texto", "**A.** texto",
         # "**A**) texto") e so formatacao do marcador, nao gabarito
         # destacado: o negrito fecha logo apos o marcador. Antes virava

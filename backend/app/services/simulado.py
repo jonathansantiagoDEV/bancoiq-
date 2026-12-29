@@ -414,6 +414,17 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
     return out
 
 
+def _composicao(simulado: Simulado) -> dict:
+    # S-452: composicao gravada fora do formato (legado/corrompida)
+    # vale {} — json.loads sem guarda derrubava historico/detalhe
+    # com 500 para sempre, e lista saia onde a tela espera objeto.
+    try:
+        dados = json.loads(simulado.composicao or "{}")
+    except Exception:
+        return {}
+    return dados if isinstance(dados, dict) else {}
+
+
 def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> dict:
     agora = _agora(agora)
     itens = _itens(db, simulado)
@@ -441,7 +452,7 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         "nota": simulado.nota, "nota_maxima": simulado.nota_maxima,
         "acertos_gerais": simulado.acertos_gerais,
         "acertos_especificos": simulado.acertos_especificos,
-        "composicao": json.loads(simulado.composicao or "{}"),
+        "composicao": _composicao(simulado),
     }
 
 
@@ -497,7 +508,7 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         "por_disciplina": fechar(list(por_disciplina.values())),
         "por_assunto": fechar(list(por_assunto.values())),
         "erros": erros,
-        "composicao": json.loads(simulado.composicao or "{}"),
+        "composicao": _composicao(simulado),
     }
 
 

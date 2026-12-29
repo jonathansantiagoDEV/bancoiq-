@@ -16,7 +16,7 @@ import secrets
 import time
 import uuid
 from collections import defaultdict, deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
@@ -52,6 +52,14 @@ def _texto(valor) -> str:
     # S-212: campo nao-texto vale vazio; str() gravava o repr
     # "['...']"/"{...}" como chave/titulo/corpo da tarefa.
     return valor if isinstance(valor, str) else ""
+
+
+def _sem_tz(valor: datetime | None) -> datetime | None:
+    # S-448: Postgres timestamptz volta aware; o relogio interno e
+    # naive UTC (classe S-387/S-428/S-431).
+    if valor is not None and valor.tzinfo:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+    return valor
 
 
 class AgentKey(Base):
@@ -526,7 +534,8 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
         raise HTTPException(404, "not found")
     if (t.status != "claimed" or t.claimed_by != k.agent
             or not t.lease_expires_at
-            or t.lease_expires_at < datetime.utcnow()):
+            # S-448: lease aware (timestamptz) normaliza p/ UTC naive
+            or _sem_tz(t.lease_expires_at) < datetime.utcnow()):
         _audit(db, k, "tasks:respond", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not claimed by you or lease expired")

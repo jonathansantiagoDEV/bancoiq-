@@ -23,9 +23,14 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-383: "gabarito2"/"gabarito_v2"/"gabarito_2" idem (versao do
 # gabarito); "_v2" sem gabarito/respostas ("prova_v2") nao pareia
 # e a versao da prova ("prova_v2_gabarito") fica na base.
+# S-444: plural do qualificador ("respostas_oficiais",
+# "respostas_definitivas") e digito grudado nele
+# ("gabarito_definitivo2", "gabarito_oficial2") idem; sem
+# gabarito/respostas ("prova_oficial") continua nao pareando.
 KEY_WORDS = (r"(?:gabaritos?|respostas?)\d*"
-             r"(?:_(?:oficial|definitivo|preliminar|final|"
-             r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+))*")
+             r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
+             r"preliminar(?:es)?|fina(?:l|is)|"
+             r"comentados?|comentadas?|tipo_?\d+|v\d+|\d+)\d*)*")
 
 
 def _norm(name: str) -> str:

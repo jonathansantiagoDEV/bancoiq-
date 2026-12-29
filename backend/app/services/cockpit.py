@@ -1354,6 +1354,8 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
               .filter(LegalText.owner_id == OWNER_ACERVO).all()}
     for grupo in lei_seca.CATALOG:
         for entrada in grupo["topics"]:
+            if len(leis) >= 8000:
+                break  # S-455: teto vale tambem p/ titulo seguinte
             titulo = entrada["title"]
             leis.append({"key": entrada["key"], "titulo": titulo,
                          "trecho": "", "linha": None})
@@ -1369,6 +1371,10 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
             if row and row.content:
                 for idx, paragrafo in enumerate(
                         lei_seca.reflow_text(row.content).split("\n")):
+                    # S-455: cortar no meio da lei — conferir o teto
+                    # so depois dela deixava lei grande entrar inteira.
+                    if len(leis) >= 8000:
+                        break
                     if paragrafo.strip():
                         leis.append({"key": entrada["key"], "titulo": titulo,
                                      "linha": idx, "trecho": paragrafo[:220]})
