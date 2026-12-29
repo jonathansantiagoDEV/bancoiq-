@@ -32,6 +32,9 @@ Q_SPACE = re.compile(r"^\s*(\d{1,3}(?:\.\d{3})+|\d{1,4})()\s+([A-ZÀ-Ú].{15,})$
 # restrito a I/V/X/L (1-99): "C."/"D." seguem sendo alternativa.
 _ROMANO = r"(?=[IVXL])(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})"
 Q_BRACKET = re.compile(r"^\s*\[(\d{1,4}|" + _ROMANO + r")\]()\s*(.*)$")
+# S-507: "(1)" idem ao "[1]" do S-380, so no mesmo fallback:
+# item "(1)/(2)" no enunciado de questao numerada nao vira questao.
+Q_PAREN = re.compile(r"^\s*\((\d{1,4}|" + _ROMANO + r")\)()\s*(.*)$")
 Q_ROMAN = re.compile(r"^\s*(" + _ROMANO + r")\s*([\.\)\-–—])\s+(.*)$")
 OPT_START = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.\-–—]\s*(.*)$")
 # S-371: VERDADEIRO/FALSO e o mesmo item binario de CERTO/ERRADO
@@ -63,6 +66,9 @@ ANSWER_INLINE = re.compile(
     # ("(Gabarito: C)") idem; o fechamento ja era consumido.
     r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:oficial|definitivo|preliminar|final|comentado|comentada))*"
     r"|resposta(?:\s+(?:correta|certa))?|alternativa\s+(?:correta|certa)"
+    # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
+    # (material comentado) idem; vazavam grudados na alternativa E.
+    r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
     r"|gab\.?|resp\.?)"
     # S-458: "|" tambem e separador da cabeca ("Gabarito | B"),
     # como ja valia na tabela "1 | B"; vazava grudado na E.
@@ -173,6 +179,11 @@ def _sem_markdown(l: str) -> str:
     # formatacao sai; o texto fica.
     while l.startswith(">"):
         l = l[1:].lstrip()
+    # S-505: cabeca "#1"/"#1."/"#1 -" (sem espaco apos o #) e
+    # numero de questao, como "# 1" ja valia; hashtag sem numero
+    # ("#concurso") fica texto comum.
+    l = re.sub(r"^#{1,6}(?=\d{1,4}\s*[\.\)\-–—:\|])", "", l)
+    l = re.sub(r"^#{1,6}(\d{1,4})(?=$|\s)", r"\1.", l)
     l = re.sub(r"^#{1,6}\s+", "", l)
     l = re.sub(r"^[-*+]\s+(?=(?:QUEST[ÃA]O\b|\(?[A-Ea-e]\s*[\)\.\-–—]|"
                r"gabarito\b|resposta\b))", "", l, flags=re.IGNORECASE)
@@ -834,7 +845,7 @@ def parse_questions(text: str) -> dict:
             break
     # S-380: fallback "[n]"/romano so sem nenhuma questao normal
     if best["found"] == 0:
-        for pattern in (Q_BRACKET, Q_ROMAN):
+        for pattern in (Q_BRACKET, Q_PAREN, Q_ROMAN):  # S-507: "(n)"
             res = _parse_with(lines, pattern, 3)
             if res["found"] > best["found"]:
                 best = res
@@ -844,7 +855,7 @@ def parse_questions(text: str) -> dict:
         if numeric:
             for pattern, max_gap in ((Q_KW, 3), (Q_PLAIN, 1),
                                      (Q_SPACE, 1), (Q_BRACKET, 3),
-                                     (Q_ROMAN, 3)):
+                                     (Q_PAREN, 3), (Q_ROMAN, 3)):
                 res = _parse_with(numeric, pattern, max_gap)
                 if res["found"] > best["found"]:
                     best = res

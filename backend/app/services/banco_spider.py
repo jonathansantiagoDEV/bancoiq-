@@ -15,7 +15,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .questoes_geradas import _parse_selection, _label, _balancear
+from .questoes_geradas import _parse_selection, _label, _balancear, _norm
 
 _DATA = Path(__file__).resolve().parent.parent / "data" / "banco-spider.json"
 _BANCO: list[dict] | None = None
@@ -54,6 +54,12 @@ def _questao_valida(q) -> bool:
     if not isinstance(alts, dict) or set(alts) != set("ABCDE"):
         return False
     if any(not isinstance(v, str) or not v.strip() for v in alts.values()):
+        return False
+    # S-515: alternativas gemeas (mesmo texto salvo caixa/acento/
+    # pontuacao final) tornam a questao impossivel apos o
+    # embaralhamento das letras: o texto certo aparece em duas
+    # letras e so uma e o gabarito. Distintas, como nas geradas.
+    if len({_norm(v).strip(" .") for v in alts.values()}) < 5:
         return False
     if q.get("gab") not in tuple("ABCDE"):
         return False

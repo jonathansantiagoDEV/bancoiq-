@@ -470,13 +470,27 @@ def _citacoes(texto: str) -> list[dict]:
         # S-297: ordinal apos o numero ("§ 6º do art.", que no _norm
         # vira "6o") e alinea antes nao casavam: a parte invertida
         # escapava da validacao de escopo.
+        # S-512: plural/lista antes do artigo ("incisos I e II do
+        # art. 5", "§§ 1 e 2 do...", "paragrafos 1 e 2 do...",
+        # "alineas a e b do...") tambem e parte desta citacao; so
+        # o singular casava e o plural escapava do escopo (S-465
+        # so expandia o plural depois do artigo).
         antes_parte = antes if re.search(
-            r"(§\s*\d+[º°o]?(?:-[a-z])?|paragrafo\s+(unico|\d+[º°o]?(?:-[a-z])?)|caput|inciso\s+[ivxlc]+(?:-[a-z])?|alinea\s+[a-z])\s+do\s*$",
+            r"(§§?\s*\d+[º°o]?(?:-[a-z])?(?:\s*(?:,|e)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z])?)(?:\s*(?:,|e)\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z])?(?:\s*(?:,|e)\s*[ivxlc]+(?:-[a-z])?)*"
+            r"|alineas?\s+[a-z](?:\s*(?:,|e)\s*[a-z])?)\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
-        mp = re.search(r"§\s*(\d+)(?:-([a-z]))?|paragrafo\s+(\d+)(?:-([a-z]))?", janela)
-        if "§§" in janela or "paragrafos" in janela:
+        mp = re.search(r"§§?\s*(\d+)(?:-([a-z]))?|paragrafos?\s+(\d+)(?:-([a-z]))?", janela)
+        # S-512: "§§ 1 e 2"/"paragrafos 1 e 2" e lista especifica,
+        # nao "todos": so o plural sem numero vale todos.
+        _lista_par = re.search(
+            r"(?:§§|paragrafos)\s+(\d+[º°o]?(?:-[a-z])?"
+            r"(?:\s*(?:,|e)\s*\d+[º°o]?(?:-[a-z])?)+)", janela)
+        if ("§§" in janela or "paragrafos" in janela) \
+                and not _lista_par and not mp:
             paragrafo = "todos"
         elif "paragrafo unico" in janela:
             paragrafo = "unico"
@@ -585,6 +599,16 @@ def _citacoes(texto: str) -> list[dict]:
                 if _pid not in _vistos:
                     _vistos.add(_pid)
                     _extra(paragrafo=_pid)
+            # S-512: numeros pelados da lista plural ("§§ 1 e 2",
+            # "paragrafos 1 e 2") nao tem §/palavra propria.
+            if _lista_par:
+                for mp3 in re.finditer(
+                        r"(\d+)[º°o]?(?:-([a-z]))?", _lista_par.group(1)):
+                    _pid = str(int(mp3.group(1))) \
+                        + (f"-{mp3.group(2).upper()}" if mp3.group(2) else "")
+                    if _pid not in _vistos:
+                        _vistos.add(_pid)
+                        _extra(paragrafo=_pid)
         _incisos: list[str] = []
         _mi_plural = re.search(
             r"incisos?\s+([ivxlc]{1,7}(?:-[a-z])?"

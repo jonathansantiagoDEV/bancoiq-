@@ -272,6 +272,15 @@ class UsuarioOut(BaseModel):
     # S-415: flag do servidor; cronograma pessoal so na principal
     cronograma_pessoal: bool = False
 
+    # S-511: conta legada com NULL/nao-texto em campo texto
+    # derrubava login/me com ValidationError (classe S-498);
+    # degrada so o campo sujo p/ vazio na leitura.
+    @field_validator("email", "nome", "tema", "foto",
+                     "termos_versao", mode="before")
+    @classmethod
+    def _texto_legado_vira_vazio(cls, valor):
+        return valor if isinstance(valor, str) else ""
+
 class AuthOut(BaseModel):
     token: str
     usuario: UsuarioOut

@@ -75,17 +75,42 @@ def garantir_colunas(engine) -> None:
             "ON attempts (owner_id, client_id)"))
 
 
+def _texto_legado(valor) -> str:
+    """S-510: texto gravado como esta; nao-texto vale vazio."""
+    return valor if isinstance(valor, str) else ""
+
+
+def _int_legado(valor) -> int | None:
+    """S-510: year/source_file_id gravados como texto ("2024") ou
+    lixo legado; texto numerico vale como numero, resto vira None
+    (sem inventar ano/id), nunca derruba o pacote."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def _gabarito_respondivel(q: Question) -> str | None:
     """S-183: gabarito utilizável ou None. Exige enunciado com
     texto, gabarito em A-E (minuscula normaliza) e a alternativa
     do gabarito com texto. Legada/importada fora disso era erro
     garantido no pacote e ao registrar (mesma classe do S-182)."""
-    if not (q.statement or "").strip():
+    # S-510: campo nao-texto legado (BLOB/int) nao e respondivel;
+    # .strip() cru derrubava pacote/sync inteiro com AttributeError.
+    if not isinstance(q.statement, str) or not q.statement.strip():
         return None
-    gab = (q.correct_option or "").strip().upper()
+    gab = q.correct_option.strip().upper() \
+        if isinstance(q.correct_option, str) else ""
     if gab not in tuple("ABCDE"):
         return None
-    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+    opcao = getattr(q, f"option_{gab.lower()}", "")
+    if not isinstance(opcao, str) or not opcao.strip():
         return None
     return gab
 
@@ -96,23 +121,29 @@ def _questao_dict(q: Question) -> dict:
     # (Previdenciario gravado, Constitucional pelo prefixo) entrava
     # no pacote DPE-PB rotulado fora do edital no aparelho.
     from . import curadoria as _cur
-    subj_ef, top_ef = _cur.corrigir_disciplina(q.subject, q.topic, q.statement)
+    # S-510: apoio nao-texto degrada so ele (vazio/A classificar/
+    # None); subject/topic crus derrubavam a canonizacao.
+    subj_ef, top_ef = _cur.corrigir_disciplina(
+        _texto_legado(q.subject), _texto_legado(q.topic), _texto_legado(q.statement))
+    numero = q.source_question_number
     return {
         "id": q.id, "subject": _cur.disciplina_canonica(subj_ef),
         "topic": _cur.topico_canonico(subj_ef, top_ef),
-        "statement": q.statement,
-        "option_a": q.option_a, "option_b": q.option_b,
-        "option_c": q.option_c, "option_d": q.option_d,
-        "option_e": q.option_e,
-        "correct_option": _gabarito_respondivel(q) or q.correct_option,
-        "explanation": q.explanation or "",
-        "legal_basis": q.legal_basis or "",
-        "source_question_number": q.source_question_number,
-        "source_file_id": q.source_file_id,
-        "review_reasons": q.review_reasons or "",
-        "exam_board": q.exam_board or "", "year": q.year,
-        "orgao": q.orgao or "", "cargo": q.cargo or "",
-        "nivel": q.nivel or "", "fonte": q.fonte or "",
+        "statement": _texto_legado(q.statement),
+        "option_a": _texto_legado(q.option_a), "option_b": _texto_legado(q.option_b),
+        "option_c": _texto_legado(q.option_c), "option_d": _texto_legado(q.option_d),
+        "option_e": _texto_legado(q.option_e),
+        "correct_option": _gabarito_respondivel(q) or _texto_legado(q.correct_option) or None,
+        "explanation": _texto_legado(q.explanation),
+        "legal_basis": _texto_legado(q.legal_basis),
+        "source_question_number": numero if isinstance(numero, str)
+        else (str(numero) if isinstance(numero, int)
+              and not isinstance(numero, bool) else None),
+        "source_file_id": _int_legado(q.source_file_id),
+        "review_reasons": _texto_legado(q.review_reasons),
+        "exam_board": _texto_legado(q.exam_board), "year": _int_legado(q.year),
+        "orgao": _texto_legado(q.orgao), "cargo": _texto_legado(q.cargo),
+        "nivel": _texto_legado(q.nivel), "fonte": _texto_legado(q.fonte),
     }
 
 
@@ -140,11 +171,13 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     excluidas_invalidas = 0
     _enunciados_vistos: set = set()
     for x in q.order_by(Question.id.asc()).yield_per(500):
-        if alvo is not None and _cur.disciplina_canonica(
-                _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]) != alvo:
+        # S-510: idem _questao_dict — nao-texto vale vazio aqui,
+        # senao uma linha suja derruba o pacote antes do filtro.
+        _subj_x = _cur.corrigir_disciplina(
+            _texto_legado(x.subject), _texto_legado(x.topic), _texto_legado(x.statement))[0]
+        if alvo is not None and _cur.disciplina_canonica(_subj_x) != alvo:
             continue
-        if preset == "dpe-pb" and _cur.fora_do_edital_dpe(
-                _cur.corrigir_disciplina(x.subject, x.topic, x.statement)[0]):
+        if preset == "dpe-pb" and _cur.fora_do_edital_dpe(_subj_x):
             continue
         # S-183: so questao respondivel entra no aparelho.
         if _gabarito_respondivel(x) is None:

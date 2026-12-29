@@ -65,7 +65,14 @@ def detectar_tipo(dados: bytes) -> str | None:
     # que ser <svg (S-288: html com svg dentro virava image/svg+xml)
     # e conteudo ativo e recusado (script/evento/foreignObject/
     # entity/javascript:/href externo) — mapa e imagem, nao programa.
-    texto = dados.decode("utf-8", errors="ignore")
+    # S-513: SVG gravado em UTF-16 (com BOM) e valido; decodificar
+    # so como UTF-8 intercalava NUL e a raiz <svg nunca casava.
+    # A trava de conteudo ativo abaixo vale sobre o texto ja
+    # decodificado, igual ao UTF-8.
+    if dados[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        texto = dados.decode("utf-16", errors="ignore")
+    else:
+        texto = dados.decode("utf-8", errors="ignore")
     # S-330: o navegador decodifica entidade e remove tab/CR/LF da
     # URL — href="java&#x73;cript:..." e "java<TAB>script:..."
     # passavam do S-313. Checar sobre o texto decodificado e sem

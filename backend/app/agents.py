@@ -54,6 +54,27 @@ def _texto(valor) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _inteiro_legado(valor) -> int:
+    """S-509: attempts/schema_version gravados como texto legado
+    ("2"/"lixo", coluna antiga sem tipo forte) estouravam as
+    comparacoes cruas (>= MAX_ATTEMPTS) com TypeError e derrubavam
+    toda rota /agents. Texto numerico vale como numero; lixo, bool
+    e negativo valem 0 (nenhuma tentativa provavel), sem apagar a
+    tarefa."""
+    if isinstance(valor, bool):
+        return 0
+    if isinstance(valor, int):
+        return max(0, valor)
+    if isinstance(valor, float):
+        return max(0, int(valor)) if valor == valor and abs(valor) != float("inf") else 0
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return max(0, int(texto))
+    return 0
+
+
 def _sem_tz(valor: datetime | None) -> datetime | None:
     # S-448: Postgres timestamptz volta aware; o relogio interno e
     # naive UTC (classe S-387/S-428/S-431).
@@ -280,14 +301,14 @@ def _expirar(db: Session):
                         or_(AgentTask.lease_expires_at.is_(None),
                             AgentTask.lease_expires_at < agora)).all())
     for t in vencidas:
-        esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
+        esgotou = _inteiro_legado(t.attempts) >= MAX_ATTEMPTS  # S-509
         t.status = "blocked" if esgotou else "pending"
         t.claimed_by = ""
         t.lease_expires_at = None
         db.add(AgentResponse(
             task_id=t.id, author="system", kind="expiracao",
             body=(f"Lease de {LEASE_MIN} min vencido sem resposta "
-                  f"(tentativa {t.attempts or 0}/{MAX_ATTEMPTS}); "
+                  f"(tentativa {_inteiro_legado(t.attempts)}/{MAX_ATTEMPTS}); "
                   + ("teto atingido, tarefa blocked/dead-letter."
                      if esgotou else "tarefa voltou a pending."))))
     if vencidas:
@@ -328,8 +349,9 @@ def _task_out(t: AgentTask) -> dict:
     return {"id": t.id, "sender": t.sender, "idempotency_key": t.idempotency_key,
             "type": t.type, "title": t.title, "body": t.body,
             "priority": t.priority, "status": t.status,
-            "claimed_by": t.claimed_by, "attempts": t.attempts or 0,
-            "schema_version": t.schema_version or SCHEMA_VERSION,
+            "claimed_by": t.claimed_by,
+            "attempts": _inteiro_legado(t.attempts),  # S-509
+            "schema_version": _inteiro_legado(t.schema_version) or SCHEMA_VERSION,
             "request_id": t.request_id or "",
             "lease_expires_at": t.lease_expires_at.isoformat() if t.lease_expires_at else None,
             "created_at": t.created_at.isoformat() if t.created_at else None}
@@ -510,7 +532,7 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
         t = db.get(AgentTask, task_id)
         if not t:
             raise HTTPException(404, "not found")
-        if t.status == "pending" and (t.attempts or 0) >= MAX_ATTEMPTS:
+        if t.status == "pending" and _inteiro_legado(t.attempts) >= MAX_ATTEMPTS:
             t.status = "blocked"
             t.claimed_by = ""
             t.lease_expires_at = None
@@ -518,6 +540,25 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
                 task_id=t.id, author="system", kind="expiracao",
                 body=(f"Teto de {MAX_ATTEMPTS} tentativas ja atingido; "
                       "tarefa blocked/dead-letter, sem novo claim.")))
+        # S-509: pending com attempts texto nao casa o UPDATE
+        # atomico (comparacao de tipo no SQL) e ficava em 409
+        # eterno; claim manual ainda atomico pelo status pending.
+        if t.status == "pending" and not isinstance(t.attempts, int):
+            stmt_legado = (update(AgentTask)
+                           .where(AgentTask.id == task_id,
+                                  AgentTask.status == "pending")
+                           .values(status="claimed",
+                                   attempts=_inteiro_legado(t.attempts) + 1,
+                                   claimed_by=k.agent,
+                                   lease_expires_at=(datetime.utcnow()
+                                                     + timedelta(minutes=LEASE_MIN))))
+            if db.execute(stmt_legado).rowcount == 1:
+                _audit(db, k, "tasks:claim", task_id, "claimed", request)
+                db.commit()
+                t = db.get(AgentTask, task_id)
+                db.refresh(t)
+                return _task_out(t)
+            db.rollback()
         _audit(db, k, "tasks:claim", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "already claimed")
@@ -566,7 +607,7 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
         raise HTTPException(422, "result must be done|failed|blocked")
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="entrega",
                          body=_texto(dados.get("body"))))
-    if resultado == "failed" and (t.attempts or 0) < MAX_ATTEMPTS:
+    if resultado == "failed" and _inteiro_legado(t.attempts) < MAX_ATTEMPTS:  # S-509
         t.status = "pending"
         t.claimed_by = ""
     elif resultado == "failed":
@@ -615,7 +656,7 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
     db.add(AgentResponse(task_id=task_id, author=k.agent, kind="auditoria",
                          body=f"{veredito}: {_texto(dados.get('body'))}"))
     if veredito == "reproved":
-        esgotou = (t.attempts or 0) >= MAX_ATTEMPTS
+        esgotou = _inteiro_legado(t.attempts) >= MAX_ATTEMPTS  # S-509
         t.status = "blocked" if esgotou else "pending"
         t.claimed_by = ""
         t.lease_expires_at = None

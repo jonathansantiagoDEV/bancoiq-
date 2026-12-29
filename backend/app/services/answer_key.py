@@ -87,6 +87,20 @@ def extract_key(text: str) -> dict[int, str]:
                 # representacao que discorda da tabela titulada
                 # nao vence em silencio: numero sai (Curadoria)
                 _grava_sem_conflito(key, conflitos, n, v)
+    if not key:
+        # S-504: arquivo so de letras soltas em ordem ("B C D A E",
+        # uma por linha ou por virgula) — o arquivo ja e gabarito
+        # pelo nome, a ordem e a numeracao 1..n e X (anulada)
+        # ocupa a posicao. So o arquivo inteiro (fora o titulo)
+        # feito de maiusculas A-E/X: prosa nao inventa gabarito.
+        corpo = [l for l in lines if l and not GAB_HEADING.match(l)]
+        tokens = [t for t in re.split(r"[\s,;|/]+", " ".join(corpo)) if t]
+        if len(tokens) >= 3 and all(
+                re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?", t) for t in tokens):
+            for i, t in enumerate(tokens, start=1):
+                letra = re.search(r"[A-EX]", t).group(0)
+                if letra != "X":
+                    key[i] = letra
     for n in [n for n, v in key.items() if v == "X"]:
         key.pop(n)  # anulada
     return key

@@ -19,6 +19,7 @@ Regras que este módulo NÃO quebra:
 import base64
 import enum
 import json
+import math
 import time
 from pathlib import Path
 from collections import deque
@@ -89,6 +90,10 @@ def _usuario_atual(authorization: str = Header("", max_length=512),
 
 
 def _valor(v):
+    # S-508: float nao-finito legado sai null, nunca NaN/Infinity
+    # cru (JSON invalido no arquivo exportado).
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
     if isinstance(v, datetime):
         return v.isoformat() + "Z"
     if isinstance(v, enum.Enum):
@@ -106,7 +111,10 @@ def _linha(obj) -> dict:
         v = getattr(obj, col.name)
         if col.name in _CAMPOS_JSON and isinstance(v, str) and v:
             try:
-                v = json.loads(v)
+                # S-508: constante suja legada vira null na leitura
+                # (classe S-496/S-499); sem isso a exportacao saia
+                # com NaN/Infinity crus e nao abria em JSON.parse.
+                v = json.loads(v, parse_constant=lambda _c: None)
             except Exception:
                 pass  # texto livre: exporta como está
         saida[col.name] = _valor(v)
@@ -159,7 +167,8 @@ def _pedidos_spider(db: Session, user_id: int) -> list:
                                  for p in padroes]))
                    .order_by(AgentTask.id).all()):
         try:
-            corpo = json.loads(tarefa.body or "{}")
+            corpo = json.loads(tarefa.body or "{}",
+                               parse_constant=lambda _c: None)  # S-508
         except Exception:
             continue
         dono = corpo.get("user_id") if isinstance(corpo, dict) else None
@@ -176,7 +185,8 @@ def _pedido_spider_out(db: Session, tarefa) -> dict:
     from .agents import AgentResponse
     item = _linha(tarefa)
     try:
-        corpo = json.loads(tarefa.body or "{}")
+        corpo = json.loads(tarefa.body or "{}",
+                           parse_constant=lambda _c: None)  # S-508
     except Exception:
         corpo = {}
     if isinstance(corpo, dict):

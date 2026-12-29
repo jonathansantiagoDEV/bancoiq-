@@ -576,7 +576,9 @@ def _concurso_da_conta(u) -> dict | None:
 
 def _usuario_out(u: User, db: Session | None = None) -> UsuarioOut:
     # S-415: flag do servidor, front libera cronograma pessoal so nela
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=_sem_tz(u.created_at).isoformat() + "Z" if getattr(u, "created_at", None) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
+    # S-511: created_at texto legado nao tem tzinfo/isoformat de
+    # datetime; sem data de verdade vale None, nunca 500 no login.
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=_sem_tz(u.created_at).isoformat() + "Z" if isinstance(getattr(u, "created_at", None), datetime) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()

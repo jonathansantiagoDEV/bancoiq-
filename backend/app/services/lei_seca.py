@@ -118,8 +118,15 @@ def marker_present(marker: str, texto: str) -> bool:
     if not marker:
         return True
     alvo = _normalizar_marcador(marker)
-    return re.search(r"(?<![0-9a-zà-ÿ])" + re.escape(alvo) +
-                     r"(?![0-9a-zà-ÿ])",
+    # S-514: marcador terminando em digito nao casa artigo com
+    # sufixo ("Art. 25" em "Art. 25-A", "Art. 4" no "4-A" com
+    # ordinal): e outro artigo, e copia cortada passava como
+    # completa. Terminando em letra, o hifen de "Revogam-se" vale.
+    fronteira = r"(?![0-9a-zà-ÿ])"
+    if alvo[-1:].isdigit():
+        fronteira = (r"(?![0-9a-zà-ÿ]"
+                     r"|[º°]?\s*-[a-z]{1,2}(?![0-9a-zà-ÿ]))")
+    return re.search(r"(?<![0-9a-zà-ÿ])" + re.escape(alvo) + fronteira,
                      _normalizar_marcador(texto)) is not None
 
 def host_ok(url: str) -> bool:
