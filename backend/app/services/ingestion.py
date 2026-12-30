@@ -440,12 +440,18 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # arquivo ("gabarito_final"/"gabarito_preliminar"/
 # "resposta_oficial"/"resposta_definitiva"/
 # "gabarito_apos_recursos") idem; importava sem gabarito.
+# S-663: "gabarito_apos_julgamento_dos_recursos"/
+# "gabarito_apos_os_recursos" idem; importava sem gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
                  "gabarito_final", "gabarito_preliminar",
                  "resposta_oficial", "resposta_definitiva",
                  "gabarito_apos_recursos", "gabarito_pos_recursos",
+                 "gabarito_apos_julgamento_dos_recursos",
+                 "gabarito_pos_julgamento_dos_recursos",
+                 "gabarito_apos_os_recursos",
+                 "resposta_apos_julgamento_dos_recursos",
                  "alternativa_correta", "letra_correta"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}

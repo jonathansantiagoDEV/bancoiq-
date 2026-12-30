@@ -455,17 +455,16 @@ def _classes_css_ocultas_tachadas(soup):
     de tabela o navegador trata como hidden.
     S-647: font-size:0 e color:transparent (classe/id) tambem
     sao trecho invisivel na pagina, igual a opacity:0.
+    S-671: @media screen/all sem condicao e @layer valem na
+    tela igual a regra de topo; @media print/condicional nao.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
     transparentes, ids_transparentes = set(), set()
     fonte_zero, ids_fonte_zero = set(), set()
     cor_transparente, ids_cor_transparente = set(), set()
-    for tag in soup.find_all("style"):
-        if any(p.name in ("template", "svg", "noscript", "iframe")
-               for p in tag.parents):
-            continue
-        css = re.sub(r"/\*.*?\*/", "", tag.get_text(), flags=re.S)
+
+    def _varrer(css):
         i = 0
         while i < len(css):
             abre = css.find("{", i)
@@ -483,8 +482,20 @@ def _classes_css_ocultas_tachadas(soup):
                 j += 1
             corpo = css[abre + 1:j]
             i = j + 1
-            if not seletores or seletores.startswith("@") \
-                    or "{" in corpo:
+            if seletores.startswith("@"):
+                # S-671: @media screen/all (sem condicao) e
+                # @layer valem na tela igual a regra de topo;
+                # @media print/condicional segue sem apagar.
+                cabeca = re.sub(r"\s+", " ", seletores.lower())
+                if re.fullmatch(r"@layer(?:\s+[\w-]+)?", cabeca) \
+                        or (cabeca.startswith("@media ") and any(
+                            re.fullmatch(
+                                r"(?:only\s+)?(?:screen|all)"
+                                r"|not\s+print", q.strip())
+                            for q in cabeca[7:].split(","))):
+                    _varrer(corpo)
+                continue
+            if not seletores or "{" in corpo:
                 continue
             declaracoes = re.sub(r"\s+", "", corpo.lower())
             for seletor in seletores.split(","):
@@ -514,6 +525,11 @@ def _classes_css_ocultas_tachadas(soup):
                     (cor_transparente if m
                      else ids_cor_transparente).add(
                         (m or mid).group(1))
+    for tag in soup.find_all("style"):
+        if any(p.name in ("template", "svg", "noscript", "iframe")
+               for p in tag.parents):
+            continue
+        _varrer(re.sub(r"/\*.*?\*/", "", tag.get_text(), flags=re.S))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),

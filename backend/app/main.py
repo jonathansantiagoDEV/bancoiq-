@@ -86,6 +86,16 @@ def _flag_nao_afirmativa(coluna):
         func.lower(func.trim(cast(coluna, String))), ""
     ).notin_(_AFIRMATIVOS_LEGADO)
 
+def _flag_gravada(db, modelo, registro_id, coluna) -> bool:
+    # S-668: flag de linha existente pelo CAST -- concluida/
+    # concluido/marcada_revisar='false' em texto lia True no
+    # bool() do ORM e a fusao de historico do reprocesso
+    # concluía/marcava o que estava ativo. So afirmativa
+    # explicita liga (padrao S-641).
+    bruto = (db.query(cast(coluna, String))
+             .filter(modelo.id == registro_id).scalar())
+    return _bool_legado(bruto) is True
+
 def _data_ou_minima(valor):
     # S-472: comparar aware x naive (ou NULL x datetime) estoura
     # com TypeError; normaliza p/ UTC ingenuo e NULL vale a data
@@ -1518,7 +1528,7 @@ def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) 
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
     for f in targets:
-        qs = db.query(Question).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=f.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
         applied += answer_key.apply_key(qs, key)
         saneamento.revalidar(qs)
         names.append(f.original_name)
@@ -1547,7 +1557,7 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and base and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid), permitir_ia)
-            qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+            qs = db.query(Question).filter_by(source_file_id=record.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
             db.commit()
@@ -1609,11 +1619,15 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
         if outra is None:
             rev.question_id = destino_id
         else:
+            _concluidas = (_flag_gravada(db, RevisaoEspacada, outra.id,
+                                         RevisaoEspacada.concluida)
+                           and _flag_gravada(db, RevisaoEspacada, rev.id,
+                                             RevisaoEspacada.concluida))
             if (rev.etapa or 0) > (outra.etapa or 0):
                 outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
                 outra.acertos_seguidos = rev.acertos_seguidos
             outra.erros = (outra.erros or 0) + (rev.erros or 0)
-            outra.concluida = bool(outra.concluida and rev.concluida)
+            outra.concluida = _concluidas
             db.delete(rev)
     for sq in db.query(SimuladoQuestao).filter(
             SimuladoQuestao.question_id == origem_id).all():
@@ -1626,8 +1640,11 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
             if not outra_sq.resposta and sq.resposta:
                 outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
                 outra_sq.attempt_id = sq.attempt_id
-            outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar
-                                            or sq.marcada_revisar)
+            outra_sq.marcada_revisar = (
+                _flag_gravada(db, SimuladoQuestao, outra_sq.id,
+                              SimuladoQuestao.marcada_revisar)
+                or _flag_gravada(db, SimuladoQuestao, sq.id,
+                                 SimuladoQuestao.marcada_revisar))
             db.delete(sq)
     for item in db.query(ItemRevisao).filter(
             ItemRevisao.tipo == "erro", ItemRevisao.ref == str(origem_id)).all():
@@ -1639,7 +1656,11 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
         else:
             if (item.etapa or 0) > (outro.etapa or 0):
                 outro.etapa, outro.vencimento = item.etapa, item.vencimento
-            outro.concluido = bool(outro.concluido and item.concluido)
+            outro.concluido = (
+                _flag_gravada(db, ItemRevisao, outro.id,
+                              ItemRevisao.concluido)
+                and _flag_gravada(db, ItemRevisao, item.id,
+                                  ItemRevisao.concluido))
             db.delete(item)
     # S-422: scope com zero a esquerda/sem sufixo migra junto,
     # preservando o sufixo (enunciado/alt:<letra>) como estava.
@@ -1687,7 +1708,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             Question.id, Question.owner_id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e, Question.correct_option)
             .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
-                    Question.arquivada.isnot(True))
+                    _flag_nao_afirmativa(Question.arquivada))
             .yield_per(500)):
         # S-191: gabarito legado invalido ("F"/" "/alternativa vazia)
         # nao e gabarito: vale como ausente, senao duplicada com
@@ -1810,7 +1831,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     from_key = apply_pending_key(db, record, permitir_ia) if novas else 0
     if from_key:
         # gabarito separado pode liberar questões que estavam aguardando
-        qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=record.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
         parsed = {**parsed,
                   "found": sum(1 for x in qs if not x.needs_review),
                   "pending_answer": sum(1 for x in qs if not x.correct_option
@@ -1955,7 +1976,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     _backfill_hashes(db, dono)
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=dono).first()
     if existing:
-        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).scalar() or 0
+        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(_flag_nao_afirmativa(Question.arquivada)).scalar() or 0
         ja_entrou = have > 0 or (answer_key.key_base(existing.original_name) is not None
                                  and existing.status == ImportStatus.completed)
         if ja_entrou:
@@ -1971,7 +1992,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
             # assim dá para marcar como prova oficial um PDF já importado.
             if metadados.tem_metadados(meta) and have:
                 metadados.aplicar_no_arquivo(existing, meta, so_vazios=True)
-                for q in db.query(Question).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).all():
+                for q in db.query(Question).filter_by(source_file_id=existing.id).filter(_flag_nao_afirmativa(Question.arquivada)).all():
                     metadados.aplicar_na_questao(q, meta, so_vazios=True)
                 db.commit()
                 detalhe += " Os metadados informados foram aplicados às questões já existentes (onde ainda não havia etiqueta)."
@@ -2366,10 +2387,10 @@ def delete_unanswered(file_id: _IdPath, request: Request, aluno: str = Depends(a
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
-    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), Question.arquivada.isnot(True)).all()]
+    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), _flag_nao_afirmativa(Question.arquivada)).all()]
     # S-245: idem delete_import — histórico alheio arquiva, não apaga.
     n, arquivadas = _apagar_questoes_arquivo(db, ids, f.owner_id)
-    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
+    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(_flag_nao_afirmativa(Question.arquivada)).scalar() or 0
     if left == 0:
         f.status = ImportStatus.needs_review
     db.commit()

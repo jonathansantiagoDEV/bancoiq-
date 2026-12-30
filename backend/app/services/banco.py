@@ -14,13 +14,22 @@ depois nasce zerada para sempre, até ativar por vontade própria.
 Visitante antigo com respostas registradas também mantém a base.
 """
 from datetime import datetime
-from sqlalchemy import String, cast
+from sqlalchemy import String, cast, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..models import Attempt, BancoUsuario, Question, User
 from . import curadoria
 
 OWNER_BASE = "local-dev"
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-667: flag em texto ('true'/'sim') nao casa isnot(True) e
+    # curadoria/arquivada inflava as contagens do status; so
+    # afirmativa explicita pelo CAST exclui (padrao S-641).
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
 _MARCADOR = "__migracao_banco_usuario__"
 
 
@@ -103,13 +112,14 @@ def ativar_base(db: Session, dono: str, autorizar_nova=None) -> dict:
 
 
 def status(db: Session, dono: str) -> dict:
-    from sqlalchemy import func
     pessoal = (db.query(func.count(Question.id))
                .filter(Question.owner_id == dono,
-                       Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
+                       _flag_nao_afirmativa(Question.needs_review),
+                       _flag_nao_afirmativa(Question.arquivada)).scalar() or 0)
     base = (db.query(func.count(Question.id))
             .filter(Question.owner_id == OWNER_BASE,
-                    Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
+                    _flag_nao_afirmativa(Question.needs_review),
+                    _flag_nao_afirmativa(Question.arquivada)).scalar() or 0)
     ativada = base_ativada(db, dono)
     total = pessoal + (base if ativada else 0)
     if ativada and dono != OWNER_BASE and pessoal and base:
@@ -118,8 +128,8 @@ def status(db: Session, dono: str) -> dict:
         # pode contar duas. Enunciado vazio conta por linha.
         enunciados = [e for (e,) in db.query(Question.statement)
                       .filter(Question.owner_id.in_([dono, OWNER_BASE]),
-                              Question.needs_review.isnot(True),
-                              Question.arquivada.isnot(True)).all()]
+                              _flag_nao_afirmativa(Question.needs_review),
+                              _flag_nao_afirmativa(Question.arquivada)).all()]
         chaves = [chave_enunciado(e) for e in enunciados]
         total = len({c for c in chaves if c}) + sum(1 for c in chaves if not c)
     return {"base_ativada": ativada, "questoes_pessoais": pessoal,

@@ -244,6 +244,17 @@ def _merge(parts: list[dict]) -> dict:
     def _texto(valor):
         return valor if isinstance(valor, str) else ""
 
+    def _opcao_texto(valor):
+        # S-664: alternativa como objeto ({"text": "um"}) vale
+        # pelo campo de texto; sem campo de texto, vale vazio.
+        if isinstance(valor, dict):
+            for campo in ("text", "texto", "option", "alternativa",
+                          "opcao", "content", "conteudo"):
+                if isinstance(valor.get(campo), str):
+                    return valor[campo]
+            return ""
+        return _texto(valor)
+
     key: dict[str, str] = {}
     for p in parts:
         if not isinstance(p, dict):
@@ -276,12 +287,26 @@ def _merge(parts: list[dict]) -> dict:
                 # S-652: lista ordenada (["um", "dois", ...]) e o
                 # mesmo A..E do dict; sem isso a questao inteira
                 # era descartada. Item nao-texto vale vazio.
-                raw_opts = {L: (raw_opts[i] if i < len(raw_opts)
-                                else "")
-                            for i, L in enumerate(LETTERS)}
+                # S-664: lista de objetos ([{"letter": "A",
+                # "text": "um"}, ...]) idem; havendo letra no
+                # objeto, ela manda (lista fora de ordem nao
+                # embaralha), sem letra vale a posicao.
+                lista, raw_opts = raw_opts, {}
+                for i, item in enumerate(lista):
+                    letra = ""
+                    if isinstance(item, dict):
+                        bruta = item.get("letter") or item.get("letra")
+                        if isinstance(bruta, str) and \
+                                len(bruta.strip()) == 1 and \
+                                bruta.strip().upper() in LETTERS:
+                            letra = bruta.strip().upper()
+                    if not letra and i < len(LETTERS):
+                        letra = LETTERS[i]
+                    if letra and letra not in raw_opts:
+                        raw_opts[letra] = item
             if not isinstance(raw_opts, dict):
                 raw_opts = {}
-            opts = {L: re.sub(r"\s+", " ", _texto(raw_opts.get(L)) or _texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}
+            opts = {L: re.sub(r"\s+", " ", _opcao_texto(raw_opts.get(L)) or _opcao_texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}
             ans = (_texto(q.get("answer")) or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:

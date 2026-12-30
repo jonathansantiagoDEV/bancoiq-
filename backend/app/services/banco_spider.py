@@ -82,7 +82,16 @@ _CITA_LETRA_RE = re.compile(
     r"|(?-i:\b[A-E])\s+é\s+(?:a\s+)?"
     r"(?:(?:alternativa|op[cç][aã]o|letra)\s+"
     r"|única\s+(?:(?:alternativa|op[cç][aã]o|letra)\s+)?)"
-    r"(?:correta|certa)\b",
+    r"(?:correta|certa)\b"
+    # S-672: adjetivo correto apos gabarito/item ("Gabarito
+    # correto: D", "o gabarito correto e a D") e rotulo com
+    # dois-pontos ("Alternativa: D", "Letra: D") tambem citam
+    # a letra; maiuscula exigida p/ "Gabarito correto: a
+    # igualdade..." seguir prosa balanceada.
+    r"|\b(?:gabarito|item)\s+correto\s*(?:[:=]|é)?\s*"
+    r"(?:a\s+)?(?-i:[A-E])\b"
+    r"|\b(?:alternativa|letra|op[cç][aã]o|item)\s*[:=]\s*"
+    r"(?:a\s+)?(?-i:[A-E])\b",
     re.I)
 
 

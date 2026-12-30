@@ -151,8 +151,12 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(r"[\s/]on[a-z]+\s*=", baixo_atributos)
             # S-410: <set>/<animate attributeName="on.../href">
             # instala handler/link sem atributo on*/href literal
+            # S-670: idem os atributos de recurso ja guardados
+            # literais (src/srcset/imagesrcset/poster/
+            # background/ping, S-633/S-646/S-658) via SMIL.
             or _re.search(
-                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href)\b",
+                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href"
+                r"|srcset|imagesrcset|src|poster|background|ping)\b",
                 baixo_todo)
             # S-526: elemento HTML ativo dentro do <svg> nao e SVG:
             # <meta refresh> redireciona, <embed>/<img> carregam

@@ -46,8 +46,11 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-650: "_apos_recursos"/"_pos_recursos" idem (gabarito apos o
 # julgamento dos recursos); sem eles nao pareava e o pelado
 # pareava com base errada ("apos_recursos").
+# S-662: "_apos_julgamento_dos_recursos"/"_apos_os_recursos"
+# idem; sem eles nao pareava e o pelado pareava com base
+# errada ("apos_julgamento_dos_recursos").
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|apos_recursos?|pos_recursos?|da_banca|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -136,7 +139,9 @@ def extract_key(text: str) -> dict[int, str]:
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|"
             r"extraoficia(?:l|is)|da\s+banca|da\s+prova|"
             # S-650: "Gabarito apos recursos: B C D" idem
-            r"(?:ap[óo]s|p[óo]s)[-\s]+recursos?|"
+            # S-662: "Gabarito apos o julgamento dos recursos:
+            # B C D" idem
+            r"(?:ap[óo]s|p[óo]s)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?|"
             r"da\s+quest[ãa]o|das\s+quest[õo]es))*\s*[:\-–—]\s*",
             "", l, flags=re.IGNORECASE) for l in corpo]
         # S-640: travessao (en/em dash) idem ao hifen do S-601.

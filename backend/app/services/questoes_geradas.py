@@ -619,6 +619,22 @@ def _citacoes(texto: str) -> list[dict]:
                         "adct": adct, "paragrafo": None,
                         "inciso": None, "alinea": None,
                         "caput": False})
+            elif _intervalo:
+                # S-669: intervalo de mesmo numero com sufixos
+                # ("arts. 37-A a 37-C", "arts. 37 a 37-B") cita
+                # todos os sufixos da faixa; so o primeiro era
+                # conferido e o meio escapava do escopo.
+                _suf_fim = (_intervalo.group(2) or "").upper()
+                if len(_suf_fim) == 1 and len(suffix) <= 1:
+                    _ini = ord(suffix) if suffix else ord("A") - 1
+                    _passo = 1 if ord(_suf_fim) >= _ini else -1
+                    for _c in range(_ini + _passo,
+                                    ord(_suf_fim) + _passo, _passo):
+                        citas.append({
+                            "num": num, "suffix": chr(_c),
+                            "adct": adct, "paragrafo": None,
+                            "inciso": None, "alinea": None,
+                            "caput": False})
             for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1)),
                               "suffix": (extra.group(2) or "").upper(),

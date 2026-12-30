@@ -15,7 +15,7 @@ import json
 import re
 from datetime import datetime, timedelta
 
-from sqlalchemy import String, cast, inspect, text
+from sqlalchemy import String, cast, func, inspect, text
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question
@@ -40,6 +40,15 @@ def _bool_explicito(valor) -> bool:
         return True
     return isinstance(valor, str) and valor.strip().lower() in (
         "true", "1", "sim")
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-666: idem _flag_legado no SQL do pacote -- 'true'/'sim'
+    # gravado nao casa isnot(True) e curadoria/arquivada descia
+    # para o aparelho com gabarito.
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
 
 
 def _flag_legado(bruto) -> bool:
@@ -162,7 +171,8 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
     q = (db.query(Question)
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
-                 Question.needs_review.isnot(True), Question.arquivada.isnot(True),
+                 _flag_nao_afirmativa(Question.needs_review),
+                 _flag_nao_afirmativa(Question.arquivada),
                  Question.correct_option.isnot(None)))
     if nivel:
         q = q.filter(Question.nivel == nivel)
