@@ -225,7 +225,16 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
 def revalidar(qs: list[Question]) -> None:
     """Recalcula 'com problema' depois que um gabarito separado foi aplicado."""
     for q in qs:
-        if getattr(q, "arquivada", False):
+        # S-728: arquivada="false" em texto lia True no ORM e a
+        # boa nunca revalidava (needs_review velho prendia na
+        # Curadoria); pelo CAST, so afirmativo explicito pula.
+        sessao = inspect(q).session if getattr(q, "id", None) else None
+        arquivada = (_flag_linha(sessao, Question,
+                                 Question.arquivada, q.id)
+                     if sessao is not None
+                     else _bool_legado(getattr(q, "arquivada", False))
+                     is True)
+        if arquivada:
             continue  # arquivada não volta ao acervo por revalidação (P0.3)
         d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option, "explanation": q.explanation}
         p, a = C.problemas(d), C.avisos(d)

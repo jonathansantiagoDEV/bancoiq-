@@ -115,7 +115,9 @@ _CITA_LETRA_RE = re.compile(
     # "Resposta definitiva: D", "Resposta final e D") tambem
     # cita a letra; maiuscula exigida p/ "Gabarito oficial: a
     # igualdade..." seguir prosa balanceada.
-    r"|\b(?:gabarito|resposta)\s+"
+    # S-733: idem os outros substantivos de rotulo
+    # ("Alternativa oficial: D", "Letra final e a D").
+    r"|\b(?:gabarito|resposta|alternativa|letra|op[cç][aã]o|item)\s+"
     r"(?:oficial|definitivo|definitiva|final)\s*"
     r"(?:[:=]|é)?\s*(?:a\s+|letra\s+|alternativa\s+)?(?-i:[A-E])\b",
     re.I)

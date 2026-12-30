@@ -930,7 +930,14 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"|\(?([A-E])\)\s+(?i:é|eh)\s+"
     r"(?:(?i:a)\s+(?i:resposta)|(?i:o)\s+(?i:gabarito))\b"
     r"|\b(?i:verdadeira|certo)\s+(?i:é|eh)\s+"
-    r"(?:(?i:a)\s+)?([A-E])\b")
+    r"(?:(?i:a)\s+)?([A-E])\b"
+    # S-730: rotulo com qualificador ("Gabarito oficial: B",
+    # "Resposta definitiva: B", "Resposta final e B"), forma
+    # do S-721 no banco do Spider, tambem cita a letra.
+    r"|\b(?i:gabarito|resposta)\s+"
+    r"(?i:oficial|definitivo|definitiva|final)\s*"
+    r"(?:[:=]|(?i:é|eh))?\s*"
+    r"(?:(?i:a|letra|alternativa)\s+)?([A-E])\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

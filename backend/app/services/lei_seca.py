@@ -457,6 +457,7 @@ def _classes_css_ocultas_tachadas(soup):
     sao trecho invisivel na pagina, igual a opacity:0.
     S-708: escala zero (classe/id) idem -- tamanho zero.
     S-720: filter:opacity(0) (classe/id) idem -- transparente.
+    S-732: clip-path de recorte total (classe/id) idem.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
@@ -465,6 +466,7 @@ def _classes_css_ocultas_tachadas(soup):
     cor_transparente, ids_cor_transparente = set(), set()
     escala_zero, ids_escala_zero = set(), set()
     filtro_zero, ids_filtro_zero = set(), set()
+    clip_total, ids_clip_total = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -526,6 +528,10 @@ def _classes_css_ocultas_tachadas(soup):
                     (filtro_zero if m
                      else ids_filtro_zero).add(
                         (m or mid).group(1))
+                if _CLIP_TOTAL_RE.search(declaracoes):
+                    (clip_total if m
+                     else ids_clip_total).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
@@ -533,7 +539,8 @@ def _classes_css_ocultas_tachadas(soup):
             (fonte_zero, ids_fonte_zero),
             (cor_transparente, ids_cor_transparente),
             (escala_zero, ids_escala_zero),
-            (filtro_zero, ids_filtro_zero))
+            (filtro_zero, ids_filtro_zero),
+            (clip_total, ids_clip_total))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -585,6 +592,14 @@ _ESCALA_ZERO_RE = re.compile(
 _FILTRO_OPACIDADE_ZERO_RE = re.compile(
     r"(?<![-\w])(?:-webkit-)?filter:[^;]*?opacity\("
     r"(?:0+(?:\.0*)?|\.0+)%?\)")
+
+# S-732: clip-path de recorte total sobre declaracao sem
+# espacos -- inset(>=50%) recorta dos quatro lados ate nao
+# sobrar nada e circle(0) tem raio zero; parcial fica.
+_CLIP_TOTAL_RE = re.compile(
+    r"(?<![-\w])(?:-webkit-)?clip-path:"
+    r"(?:inset\((?:[5-9]\d|\d{3,})(?:\.\d+)?%\)"
+    r"|circle\((?:0+(?:\.0*)?|\.0+)%?(?:at[^)]*)?\))")
 
 
 def _estilo_inline(tag) -> str:
@@ -689,7 +704,8 @@ def html_to_text(html: str) -> str:
         (classes_fonte_zero, ids_fonte_zero), \
         (classes_cor_transparente, ids_cor_transparente), \
         (classes_escala_zero, ids_escala_zero), \
-        (classes_filtro_zero, ids_filtro_zero) = \
+        (classes_filtro_zero, ids_filtro_zero), \
+        (classes_clip_total, ids_clip_total) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -743,7 +759,14 @@ def html_to_text(html: str) -> str:
             and not (re.search(
                 r"(?<![-\w])(?:-webkit-)?filter:", estilo)
                      and not _FILTRO_OPACIDADE_ZERO_RE.search(
-                         estilo)))
+                         estilo))) or (
+            # S-732: clip-path total por classe/id; inline
+            # com recorte normal reexibe e vence, igual filtro
+            bool(classes & classes_clip_total
+                 or tag.get("id") in ids_clip_total)
+            and not (re.search(
+                r"(?<![-\w])(?:-webkit-)?clip-path:", estilo)
+                     and not _CLIP_TOTAL_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
@@ -752,6 +775,7 @@ def html_to_text(html: str) -> str:
                 or _COR_TRANSPARENTE_RE.search(estilo) \
                 or _ESCALA_ZERO_RE.search(estilo) \
                 or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
+                or _CLIP_TOTAL_RE.search(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

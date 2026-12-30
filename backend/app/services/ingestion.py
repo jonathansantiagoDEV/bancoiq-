@@ -452,6 +452,8 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # gabarito.
 # S-712: "gabarito_divulgado"/"resposta_divulgada" idem;
 # importava sem gabarito.
+# S-724: "gabarito_publicado"/"resposta_publicada" idem
+# (sinonimo do divulgado); importava sem gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
@@ -467,6 +469,8 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "gabarito_comentado", "gabarito_atualizado",
                  "gabarito_divulgado", "gabarito_oficial_divulgado",
                  "resposta_divulgada",
+                 "gabarito_publicado", "gabarito_oficial_publicado",
+                 "resposta_publicada",
                  "gabarito_completo", "gabarito_revisado",
                  "gabarito_retificado", "gabarito_corrigido",
                  "gabarito_extraoficial", "gabarito_da_banca",

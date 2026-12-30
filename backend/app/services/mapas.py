@@ -229,7 +229,10 @@ def detectar_tipo(dados: bytes) -> str | None:
             # S-550: xml:base troca a base de resolucao e o
             # fragmento interno ("#id") passa a apontar para
             # outro documento, igual ao <base> do S-526.
-            or _re.search(r"[\s/]xml:base\s*=", baixo_atributos)
+            # S-731: idem outro prefixo do namespace XML no
+            # atributo literal ("q:base=..."), forma do S-719.
+            or _re.search(r"[\s/][a-z_][\w.-]*:base\s*=",
+                          baixo_atributos)
             or _re.search(r"url\(\s*[\"']?\s*(?![#\"')\s])",
                           baixo_todo)
             # S-597: image-set() com string carrega recurso fora

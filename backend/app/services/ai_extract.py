@@ -332,6 +332,8 @@ def _merge(parts: list[dict]) -> dict:
             # "correct_letter" idem; a letra se perdia.
             # S-713: "opcao_correta"/"item_correto" idem (ja
             # valem como cabeca inline, S-506); a letra se perdia.
+            # S-725: "resposta_certa"/"alternativa_certa" idem
+            # (ja valem como cabeca inline, S-361); idem.
             ans = (_texto(q.get("answer")) or _texto(q.get("gabarito"))
                    or _texto(q.get("resposta"))
                    or _texto(q.get("resposta_correta"))
@@ -342,6 +344,8 @@ def _merge(parts: list[dict]) -> dict:
                    or _texto(q.get("correct_letter"))
                    or _texto(q.get("opcao_correta"))
                    or _texto(q.get("item_correto"))
+                   or _texto(q.get("resposta_certa"))
+                   or _texto(q.get("alternativa_certa"))
                    or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:

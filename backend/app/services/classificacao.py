@@ -36,6 +36,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import String, cast
 from sqlalchemy.orm import Session
 
 from ..models import ClassificacaoBackup, ClassificacaoRelatorio, Question
@@ -385,6 +386,27 @@ def _contagens(db: Session, owners: list[str]) -> dict:
     logada x todas as contas, arquivadas dentro/fora) que gerou a
     divergência 110 a classificar na tela x 13 incertas no relatório."""
     todas = db.query(Question).filter(Question.owner_id.in_(owners)).all()
+    # S-727: needs_review/arquivada legadas em texto ("false")
+    # liam True no ORM e a boa sumia do total contando como
+    # arquivada; leitura pelo CAST p/ texto (padrao S-716), so
+    # afirmativo explicito exclui.
+    _flags = {qid: (curadoria, arquivada)
+              for qid, curadoria, arquivada in (
+                  db.query(Question.id,
+                           cast(Question.needs_review, String),
+                           cast(Question.arquivada, String))
+                  .filter(Question.id.in_(
+                      [q.id for q in todas] or [0])).all())}
+
+    def _afirmativa(bruto) -> bool:
+        return isinstance(bruto, str) \
+            and bruto.strip().lower() in ("true", "1", "sim")
+
+    def _em_curadoria(q) -> bool:
+        return _afirmativa(_flags.get(q.id, (None, None))[0])
+
+    def _arquivada(q) -> bool:
+        return _afirmativa(_flags.get(q.id, (None, None))[1])
     # S-402: disciplina EFETIVA (prefixo do enunciado), igual a
     # classificar_questao (S-329) e as outras telas — pelo subject
     # cru, Previdenciario pelo prefixo contava no total e virava
@@ -393,7 +415,7 @@ def _contagens(db: Session, owners: list[str]) -> dict:
                                             q.statement)
                for q in todas}
     qs = [q for q in todas
-          if not q.needs_review and not q.arquivada
+          if not _em_curadoria(q) and not _arquivada(q)
           and not C.fora_do_edital_dpe(efetiva[q.id][0])]
     a_class = [q for q in qs
                if C.topico_canonico(efetiva[q.id][0], efetiva[q.id][1])
@@ -405,11 +427,11 @@ def _contagens(db: Session, owners: list[str]) -> dict:
                    else f"{len(owners)} dono(s)"),
         "total": len(qs),
         "total_no_escopo": len(todas),
-        "excluidas_arquivadas": sum(1 for q in todas if q.arquivada),
+        "excluidas_arquivadas": sum(1 for q in todas if _arquivada(q)),
         "excluidas_needs_review": sum(1 for q in todas
-                                      if q.needs_review and not q.arquivada),
+                                      if _em_curadoria(q) and not _arquivada(q)),
         "excluidas_fora_do_edital": sum(
-            1 for q in todas if not q.needs_review and not q.arquivada
+            1 for q in todas if not _em_curadoria(q) and not _arquivada(q)
             and C.fora_do_edital_dpe(efetiva[q.id][0])),
         "a_classificar": len(a_class),
         "por_disciplina": dict(Counter(

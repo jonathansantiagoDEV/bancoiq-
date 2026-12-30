@@ -83,7 +83,9 @@ def _flag_afirmativa(coluna):
     # antiga sem tipo forte) nao casa is_(True)/isnot(True) no
     # SQL ('true' IS NOT 1): curadoria/arquivada ressuscitava na
     # lista/sessao/stats/erros/disciplinas/imports/catalogo e
-    # sumia da fila de curadoria. Leitura pelo CAST p/ texto +
+    # sumia da fila de curadoria; S-726 idem nos caminhos de
+    # importacao (gabarito separado/duplicado/sem-gabarito).
+    # Leitura pelo CAST p/ texto +
     # afirmativo explicito (padrao S-629/S-631); negativa/NULL/
     # lixo segue como o isnot(True) de hoje.
     return func.lower(func.trim(cast(coluna, String))).in_(
@@ -1544,7 +1546,7 @@ def link_answer_file(db: Session, record: SourceFile, permitir_ia: bool = True) 
                and answer_key.base_name(f.original_name) == base]
     applied, names = 0, []
     for f in targets:
-        qs = db.query(Question).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=f.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
         applied += answer_key.apply_key(qs, key)
         saneamento.revalidar(qs)
         names.append(f.original_name)
@@ -1573,7 +1575,7 @@ def apply_pending_key(db: Session, record: SourceFile, permitir_ia: bool = True)
     for fid, nome in db.query(SourceFile.id, SourceFile.original_name).filter_by(owner_id=record.owner_id).all():
         if fid != record.id and base and answer_key.key_base(nome) == base:
             key = _key_from(db.get(SourceFile, fid), permitir_ia)
-            qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+            qs = db.query(Question).filter_by(source_file_id=record.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
             n = answer_key.apply_key(qs, key)
             saneamento.revalidar(qs)
             db.commit()
@@ -1735,7 +1737,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
             Question.id, Question.owner_id, Question.statement, Question.option_a, Question.option_b,
             Question.option_c, Question.option_d, Question.option_e, Question.correct_option)
             .filter(Question.owner_id.in_(banco_svc.owners_visiveis(db, record.owner_id)), ~Question.id.in_(old_ids or [0]),
-                    Question.arquivada.isnot(True))
+                    _flag_nao_afirmativa(Question.arquivada))
             .yield_per(500)):
         # S-191: gabarito legado invalido ("F"/" "/alternativa vazia)
         # nao e gabarito: vale como ausente, senao duplicada com
@@ -1858,7 +1860,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     from_key = apply_pending_key(db, record, permitir_ia) if novas else 0
     if from_key:
         # gabarito separado pode liberar questões que estavam aguardando
-        qs = db.query(Question).filter_by(source_file_id=record.id).filter(Question.arquivada.isnot(True)).all()
+        qs = db.query(Question).filter_by(source_file_id=record.id).filter(_flag_nao_afirmativa(Question.arquivada)).all()
         parsed = {**parsed,
                   "found": sum(1 for x in qs if not x.needs_review),
                   "pending_answer": sum(1 for x in qs if not x.correct_option
@@ -2003,7 +2005,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
     _backfill_hashes(db, dono)
     existing = db.query(SourceFile).filter_by(sha256=digest, owner_id=dono).first()
     if existing:
-        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).scalar() or 0
+        have = db.query(func.count(Question.id)).filter_by(source_file_id=existing.id).filter(_flag_nao_afirmativa(Question.arquivada)).scalar() or 0
         ja_entrou = have > 0 or (answer_key.key_base(existing.original_name) is not None
                                  and existing.status == ImportStatus.completed)
         if ja_entrou:
@@ -2019,7 +2021,7 @@ async def _importar_arquivo(origem: Path, digest: str, filename: str, content_ty
             # assim dá para marcar como prova oficial um PDF já importado.
             if metadados.tem_metadados(meta) and have:
                 metadados.aplicar_no_arquivo(existing, meta, so_vazios=True)
-                for q in db.query(Question).filter_by(source_file_id=existing.id).filter(Question.arquivada.isnot(True)).all():
+                for q in db.query(Question).filter_by(source_file_id=existing.id).filter(_flag_nao_afirmativa(Question.arquivada)).all():
                     metadados.aplicar_na_questao(q, meta, so_vazios=True)
                 db.commit()
                 detalhe += " Os metadados informados foram aplicados às questões já existentes (onde ainda não havia etiqueta)."
@@ -2421,10 +2423,10 @@ def delete_unanswered(file_id: _IdPath, request: Request, aluno: str = Depends(a
     """Mantém o arquivo e apaga só as questões dele que vieram sem gabarito."""
     f = _arquivo_gerenciavel(db, file_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "import_sem_gabarito")  # S-050
-    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), Question.arquivada.isnot(True)).all()]
+    ids = [i for (i,) in db.query(Question.id).filter(Question.source_file_id == f.id, _sem_gabarito_valido(), _flag_nao_afirmativa(Question.arquivada)).all()]
     # S-245: idem delete_import — histórico alheio arquiva, não apaga.
     n, arquivadas = _apagar_questoes_arquivo(db, ids, f.owner_id)
-    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(Question.arquivada.isnot(True)).scalar() or 0
+    left = db.query(func.count(Question.id)).filter_by(source_file_id=f.id).filter(_flag_nao_afirmativa(Question.arquivada)).scalar() or 0
     if left == 0:
         f.status = ImportStatus.needs_review
     db.commit()

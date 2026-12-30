@@ -60,8 +60,11 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-711: "_divulgado"/"_divulgadas" idem (gabarito
 # publicado pela banca); sem ele nao pareava e o pelado
 # pareava com base errada ("divulgado").
+# S-723: "_publicado"/"_publicadas" idem (sinonimo do
+# "_divulgado"); sem ele nao pareava e o pelado pareava
+# com base errada ("publicado").
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|divulgad[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|divulgad[oa]s?|publicad[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -147,7 +150,7 @@ def extract_key(text: str) -> dict[int, str]:
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|"
             r"definitiv[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
-            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+banca)?|"
+            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+banca)?|publicad[oa]s?(?:\s+pela\s+banca)?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             # S-699: "Gabarito da organizadora: B C D" idem
             r"extraoficia(?:l|is)|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|da\s+prova|"
@@ -196,9 +199,20 @@ def extract_key(text: str) -> dict[int, str]:
 def apply_key(questions, key: dict[int, str]) -> int:
     """Grava o gabarito nas questões pelo número. Retorna quantas foram atualizadas."""
     done = 0
+    # S-729: campo legado fora de texto (BLOB/int) vale vazio/
+    # ausente naquele campo (padrao S-535/S-655); cru derrubava
+    # a aplicacao inteira com TypeError. Numero inteiro vale.
+    def _texto(valor) -> str:
+        return valor if isinstance(valor, str) else ""
+
     for q in questions:
+        numero = q.source_question_number
+        if isinstance(numero, bool):
+            continue
+        if isinstance(numero, int):
+            numero = str(numero)
         try:
-            n = int(re.sub(r"\D", "", q.source_question_number or ""))
+            n = int(re.sub(r"\D", "", _texto(numero)))
         except ValueError:
             continue
         ans = key.get(n)
@@ -209,20 +223,20 @@ def apply_key(questions, key: dict[int, str]) -> int:
         if ans in ("CERTO", "ERRADO") or (is_ce and ans in ("C", "E")):
             cand = "A" if ans in ("CERTO", "C") else "B"
             # S-195: CERTO/ERRADO tambem so grava em alternativa com texto
-            letter = cand if (opts.get(cand) or "").strip() else None
+            letter = cand if _texto(opts.get(cand)).strip() else None
         else:
-            letter = ans if (opts.get(ans) or "").strip() else None
+            letter = ans if _texto(opts.get(ans)).strip() else None
         if letter:
             # S-195: gabarito legado invalido (fora de A-E ou em alternativa
             # vazia) vale ausente; conflito so valido x valido
-            bruto = (getattr(q, "correct_option", "") or "").strip().upper()
-            atual = bruto if bruto in opts and (opts.get(bruto) or "").strip() else ""
+            bruto = _texto(getattr(q, "correct_option", "")).strip().upper()
+            atual = bruto if bruto in opts and _texto(opts.get(bruto)).strip() else ""
             if atual and atual != letter:
                 if hasattr(q, "needs_review"):
                     q.needs_review = True
                     motivo = f"gabarito conflitante: arquivo {letter} × acervo {atual}"
-                    if motivo not in (q.review_reasons or ""):
-                        q.review_reasons = "; ".join([x for x in [(q.review_reasons or ""), motivo] if x])
+                    if motivo not in _texto(q.review_reasons):
+                        q.review_reasons = "; ".join([x for x in [_texto(q.review_reasons), motivo] if x])
                 continue
             q.correct_option = letter
             q.answer_verified = True
