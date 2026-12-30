@@ -1042,8 +1042,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
         </button>)}
       </div>}
 
-      {/* S-734 (John 30/12 spec 6-7): linha unica mobile Art./lista/
-          marcacoes/anotar sem flutuar; painel suspenso 3 colunas com
+      {/* S-734 (John 30/12 spec 6-7): linha mobile Art./lista; dock
+          marcacoes/anotar MOVEL flutuante (S-735); painel suspenso 3 colunas com
           artigos da busca atual (contador dinamico, sem valor fixo).
           Desktop intocado: chips e lista antiga seguem em sm+. */}
       <div className="lei-linha-artigos relative mt-1.5 flex items-center gap-1.5 sm:hidden">
@@ -1073,7 +1073,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           <span aria-hidden>{filtro ? filtro.found.length : selected.size}</span>
         </button>
         <span className="min-w-0 flex-1" />
-        <PainelDestaques modoIcone linhaMobile prefixo={`lei:${law.key}:`} titulo="Anotações da Lei" onIr={irAoDestaque}/>
+        <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações da Lei" onIr={irAoDestaque}/>
         {painelArtigosAberto && <div role="dialog" aria-label="Artigos selecionados"
           className="lei-painel-artigos absolute inset-x-0 top-full z-40 mt-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
           {filtro && filtro.found.length > 0 ? <div className="grid grid-cols-3 gap-1.5">

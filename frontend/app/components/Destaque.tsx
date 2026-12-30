@@ -1093,8 +1093,8 @@ const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u03
 
 
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
-export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false, linhaMobile = false }:
-  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean; linhaMobile?: boolean }) {
+export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
+  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
   usarVersao(prefixo || undefined);
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
@@ -1218,14 +1218,27 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     if (dockArrastou.current) return;
     if (e.detail > 0 && Date.now() - dockSuprimirClique.current < 700) return;
     acaoDock(acao); };
-  useEffect(() => {
-    try { const bruto = localStorage.getItem("editalize_dock_anotacoes_pos");
-      if (bruto) { const pos = JSON.parse(bruto);
-        if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) setDockPos(pos); } } catch {}
-  }, []);
   const limitarDock = (x: number, y: number) => ({
     x: Math.max(4, Math.min(x, window.innerWidth - 60)),
     y: Math.max(4, Math.min(y, window.innerHeight - 104)) });
+  useEffect(() => {
+    try { const bruto = localStorage.getItem("editalize_dock_anotacoes_pos");
+      if (bruto) { const pos = JSON.parse(bruto);
+        if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y))
+          setDockPos(limitarDock(pos.x, pos.y)); } } catch {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* S-735 (John 20:08): dock MOVEL igual a bolinha, tambem dentro
+     da lei expandida. Posicao salva reclampada ao girar/expandir
+     p/ nunca ficar fora da tela ou atras do menu inferior. */
+  useEffect(() => {
+    const reclamparDock = () => setDockPos(pos => pos ? limitarDock(pos.x, pos.y) : pos);
+    window.addEventListener("resize", reclamparDock);
+    document.addEventListener("fullscreenchange", reclamparDock);
+    return () => { window.removeEventListener("resize", reclamparDock);
+      document.removeEventListener("fullscreenchange", reclamparDock); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /* Ciclo 47: dock lateral discreto + drawer; fullscreen porta
      dock/drawer/barra p/ dentro do elemento em tela inteira. */
   const [elementoTelaInteira, setElementoTelaInteira] = useState<Element | null>(null);
@@ -1331,7 +1344,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     {/* dock lateral recolhido: anotacoes (badge) + caneta */}
     <div data-dock-anotacoes data-dock-livre role="toolbar" aria-label="Anotações da lei (arraste para mover)"
       title="Arraste para mover"
-      onPointerDown={e => { if (linhaMobile && window.innerWidth < 640) return; if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+      onPointerDown={e => { if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const alvo = (e.target as Element).closest?.("[data-dock-lista],[data-dock-caneta]");
         dockArrasto.current = { x: e.clientX, y: e.clientY, dx: r.left, dy: r.top, moveu: false,
@@ -1351,7 +1364,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         else if (a.acao) { dockSuprimirClique.current = Date.now(); acaoDock(a.acao); } }}
       onPointerCancel={() => { dockArrasto.current = null; dockArrastou.current = false; }}
       style={dockPos ? { left: dockPos.x, top: dockPos.y } : undefined}
-      className={`${linhaMobile ? "lei-dock-linha " : ""}fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
+      className={`fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
       <button type="button" data-dock-lista aria-expanded={aberto}
         title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"}`}
         onClick={cliqueDock("lista")}

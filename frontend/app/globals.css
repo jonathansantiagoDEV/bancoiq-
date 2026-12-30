@@ -2926,12 +2926,12 @@ html.dark .banner-rede{background-color:#33270f;border-color:#6b5518;
   .lei-leitura-tela-inteira .lei-texto-rolagem,
   .lei-leitura:fullscreen .lei-texto-rolagem{height:100dvh;max-height:100dvh}
   .lei-texto-interno{padding-inline:12px}
-  /* dock de entrada em linha (item 6): estatico, sem flutuar */
-  .lei-dock-linha{position:static!important;transform:none!important;
-    flex-direction:row;touch-action:auto;border-radius:12px;
-    padding:0;gap:6px;background:transparent;border:0;box-shadow:none}
-  .lei-dock-linha>button{width:44px;height:44px;border-radius:12px;
-    border:1px solid var(--borda,#e2e8f0);background:var(--superficie,#fff)}
-  .lei-dock-linha>button[data-dock-caneta]{background:#7c3aed;color:#fff;border-color:#7c3aed}
+  /* S-735 (John 20:08): dock marcacoes/anotar MOVEL igual a
+     bolinha, tambem dentro da lei expandida; contraste nos
+     dois temas, toque 44px (h-11/w-11 no componente). */
+  [data-dock-livre]{background:var(--superficie);border-color:var(--borda)}
+  [data-dock-livre]>button{color:var(--texto)}
+  [data-dock-livre]>button[aria-pressed="true"],
+  [data-dock-livre]>button[aria-expanded="true"]{background:#7c3aed;color:#fff}
   .lei-painel-artigos{max-height:46dvh;overflow-y:auto}
 }

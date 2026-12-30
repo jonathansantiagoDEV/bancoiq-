@@ -19,7 +19,7 @@ def test_sem_mostrando_so_painel_3col():
     assert "filtro.found.length" in lei  # contador dinamico
 def test_linha_art_lista_marcacoes():
     assert "lei-linha-artigos" in lei and "chipsAnotados[0]" in lei
-    assert "linhaMobile" in des  # entrada em linha, ferramentas intactas
+    assert "data-dock-livre" in des  # S-735: dock movel, ferramentas intactas
 def test_texto_17_16():
     assert "--lei-fonte" in lei and "--lei-fonte:17px" in css and "line-height:1.6" in css
 def test_menu_inferior_ordem():
@@ -28,4 +28,4 @@ def test_cabecalho_mobile_alinhado():
     assert "cabecalho-mobile-app" in page
 def test_css_mobile_e_sw():
     assert "lei-acoes-mobile" in css and "@media (max-width:639px)" in css
-    assert "bancoiq-app-v107" in sw
+    assert "bancoiq-app-v109" in sw
