@@ -72,13 +72,19 @@ export function caminhoSuave(
   if (p.length === 1) return `M${f(p[0][0])},${f(p[0][1])} L${f(p[0][0])},${f(p[0][1])}`;
   if (p.length === 2)
     return `M${f(p[0][0])},${f(p[0][1])} L${f(p[1][0])},${f(p[1][1])}`;
+  /* S-673 (John 30/12 precisao do lapis): Catmull-Rom -> Bezier
+     passando EXATAMENTE por cada ponto do dedo. A quadratica por
+     pontos medios cortava a esquina (curva nao passava no ponto)
+     e o traco "andava" ao soltar, diferente do rascunho. */
   let d = `M${f(p[0][0])},${f(p[0][1])}`;
-  for (let i = 1; i < p.length - 1; i++) {
-    const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
-    d += ` Q${f(p[i][0])},${f(p[i][1])} ${f(mx)},${f(my)}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1];
+    const p3 = p[Math.min(p.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${f(c1x)},${f(c1y)} ${f(c2x)},${f(c2y)} ${f(p2[0])},${f(p2[1])}`;
   }
-  const u = p[p.length - 1];
-  return `${d} L${f(u[0])},${f(u[1])}`;
+  return d;
 }
 
 function distanciaPontoSegmento(

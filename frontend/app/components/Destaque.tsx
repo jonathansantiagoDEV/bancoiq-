@@ -259,7 +259,7 @@ async function empurrarServidor() {
 let ultimoSnapshotBorracha = 0;
 function persistirAgora() { salvarLocal(); agendarSync(); }
 function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
-  opts?: { adiarPersistencia?: boolean; preservarRefazer?: boolean }) {
+  opts?: { adiarPersistencia?: boolean; preservarRefazer?: boolean; semSnapshot?: boolean }) {
   conferirIdentidade();
   // arrasto da borracha gera dezenas de mudancas: um snapshot so,
   // senao o Desfazer volta um pedacinho por clique e parece quebrado
@@ -267,7 +267,7 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
   /* ciclo 45: snapshot 1x por gesto da borracha (reset no
      pointerdown/clique) — antes a cada 900ms copiava TODOS os
      itens no meio do arrasto e engasgava */
-  if (!coalescer || !ultimoSnapshotBorracha || !historico.length) {
+  if (!opts?.semSnapshot && (!coalescer || !ultimoSnapshotBorracha || !historico.length)) {
     historico.push([...itens.values()].map(h => ({ ...h })));
     if (historico.length > 30) historico.shift();
     if (!opts?.preservarRefazer) historicoRefazer = []; // mudanca nova invalida o refazer
@@ -302,8 +302,16 @@ function desfazer(prefixo = "") {
     if (!candidatos.length) return;
     const recente = candidatos.sort((a, b) =>
       (b.atualizado || "").localeCompare(a.atualizado || ""))[0];
+    /* S-673 (John 30/12 "essa seta nao funciona"): o fallback
+       chamava aplicarMudanca comum, que LIMPA o refazer e empilha
+       snapshot — desfazer marcacao de outra sessao matava o
+       refazer. Agora guarda o estado p/ refazer restaurar exato
+       e nao empilha snapshot (desfazer de novo remove a proxima). */
+    historicoRefazer.push([...itens.values()].map(h => ({ ...h })));
+    if (historicoRefazer.length > 30) historicoRefazer.shift();
     aplicarMudanca([], [...itens.values()]
-      .filter(h => h.grupo === recente.grupo).map(h => h.id));
+      .filter(h => h.grupo === recente.grupo).map(h => h.id), false,
+      { semSnapshot: true, preservarRefazer: true });
     return;
   }
   historicoRefazer.push([...itens.values()].map(h => ({ ...h })));
@@ -659,11 +667,26 @@ function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
   if (maior < 0) return null; // dedo nao encostou neste trecho
   return { ini: ini + menor, fim: ini + maior + 1 };
 }
+/* S-673 precisao borracha: o anel tem raio 12, mas o grifo so era
+   achado com o dedo EXATAMENTE sobre ele (elementsFromPoint no
+   centro) — encostar o anel ao lado nao apagava nada. Amostras
+   dentro do raio acham o mark; faixaApagadaNoMark recorta so os
+   caracteres dentro do raio, vizinho fora do raio intacto. */
+const amostrasBorracha = (clientX: number, clientY: number) =>
+  [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8], [6, 6], [-6, 6], [6, -6], [-6, -6]]
+    .map(([dx, dy]) => [clientX + dx, clientY + dy] as const);
+function marcasNoRaioBorracha(clientX: number, clientY: number): HTMLElement[] {
+  const achadas = new Set<HTMLElement>();
+  for (const [x, y] of amostrasBorracha(clientX, clientY))
+    for (const el of document.elementsFromPoint?.(x, y) || []) {
+      const m = (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null;
+      if (m) achadas.add(m);
+    }
+  return [...achadas];
+}
 function coletarApagarDestaque(clientX: number, clientY: number,
   vistos: Set<string> = new Set()): { restos: Hl[]; ids: string[] } {
-  const marcas = (document.elementsFromPoint?.(clientX, clientY) || [])
-    .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
-    .filter(Boolean) as HTMLElement[];
+  const marcas = marcasNoRaioBorracha(clientX, clientY);
   const ids: string[] = []; const restos: Hl[] = [];
   for (const marca of marcas) {
     const faixa = faixaApagadaNoMark(marca, clientX, clientY);
@@ -717,9 +740,7 @@ function coletarApagarDestaqueLote(pontos: { clientX: number; clientY: number }[
         p.clientY - ultimoAmostra.clientY) < 8
         && p !== pontos[pontos.length - 1]) continue;
     ultimoAmostra = p;
-    const marcas = (document.elementsFromPoint?.(p.clientX, p.clientY) || [])
-      .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
-      .filter(Boolean) as HTMLElement[];
+    const marcas = marcasNoRaioBorracha(p.clientX, p.clientY);
     for (const marca of marcas) {
       const faixa = faixaApagadaNoMark(marca, p.clientX, p.clientY);
       if (!faixa) continue;
@@ -1090,6 +1111,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      duplicadas no filtro — UM botao de cor (mostra a atual) abre
      painel compacto RGB/hexa com presets pequenos. */
   const [corAberta, setCorAberta] = useState(false);
+  const [legendaAberta, setLegendaAberta] = useState(false);
   const [listaAberta, setListaAberta] = useState(false);
   const [filtroAberto, setFiltroAberto] = useState(false);
   const [corHex, setCorHex] = useState(infoCor(corAtiva).solido);
@@ -1304,7 +1326,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     </div>;
   if (modoIcone) {
     const btnDock = "relative grid h-11 w-11 place-items-center rounded-full transition";
-    const btnBarra = "grid h-10 w-10 shrink-0 place-items-center rounded-full transition";
+    const btnBarra = "grid h-9 w-9 shrink-0 place-items-center rounded-full transition sm:h-10 sm:w-10";
     const conteudo = <div ref={painelRef} data-marcador-ui>
     {/* dock lateral recolhido: anotacoes (badge) + caneta */}
     <div data-dock-anotacoes data-dock-livre role="toolbar" aria-label="Anotações da lei (arraste para mover)"
@@ -1364,7 +1386,14 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     {/* barra fina do modo caneta: sem banner, so icones + Concluir */}
     {marcandoAtivo && marcando && <div data-barra-caneta role="toolbar"
       aria-label="Ferramentas de desenho"
-      className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-16px)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#3B3556] bg-[#1E1B2E]/97 px-1.5 py-1 shadow-lg backdrop-blur">
+      className="fixed bottom-[84px] left-1/2 z-50 flex w-[min(430px,calc(100vw-12px))] max-w-[calc(100vw-12px)] -translate-x-1/2 flex-col items-center justify-center gap-1 rounded-[20px] border border-[#3B3556] bg-[#1E1B2E]/97 px-1.5 py-1.5 shadow-lg backdrop-blur sm:bottom-5 sm:w-auto sm:flex-row sm:flex-wrap sm:rounded-full sm:py-1">
+      {/* S-673 (John 30/12 design mobile horrivel): era pill
+          rounded-full com ~700px de conteudo quebrando em 3
+          fileiras = oval gigante cobrindo a lei. Mobile: 2
+          fileiras compactas (ferramentas+desfazer/refazer/? e
+          cores+espessura+Concluir), cabem em 320px; desktop
+          volta a pill de 1 fileira. Nenhuma funcao removida. */}
+      <span className="flex items-center gap-0.5 sm:contents">
       <button type="button" data-barra-caneta-btn aria-pressed={marcando.instrumento === "desenho"}
         title="Caneta" aria-label="Caneta"
         onClick={() => ativarMarcarNaLei(corAtiva, "desenho")}
@@ -1385,13 +1414,41 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         onClick={ativarBorrachaNaLei}
         className={`${btnBarra} ${marcando.instrumento === "apagador" ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Eraser size={17} strokeWidth={1.75} aria-hidden /></button>
-      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
+      <span aria-hidden className="mx-0.5 hidden h-5 w-px shrink-0 bg-white/15 sm:block" />
+      <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
+        disabled={historico.length === 0 && grupos.size === 0}
+        aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)"
+        className={`${btnBarra} text-slate-300 hover:bg-white/10 disabled:opacity-35`}>
+        <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-chip-refazer onClick={() => refazer()}
+        disabled={historicoRefazer.length === 0}
+        aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)"
+        className={`${btnBarra} text-slate-300 hover:bg-white/10 disabled:opacity-35`}>
+        <Redo2 size={16} strokeWidth={1.75} aria-hidden /></button>
+      <span className="relative shrink-0">
+      <button type="button" data-barra-legenda aria-expanded={legendaAberta}
+        title="Legenda" aria-label="Legenda das ferramentas"
+        onClick={() => setLegendaAberta(v => !v)}
+        className={`${btnBarra} text-slate-300 hover:bg-white/10 ${legendaAberta ? "bg-violet-600 text-white" : ""}`}>
+        <span aria-hidden className="text-[15px] font-extrabold leading-none">?</span></button>
+      {legendaAberta && <div data-painel-legenda role="dialog" aria-label="Legenda das ferramentas"
+        className="fixed bottom-[196px] left-1/2 z-[70] w-[248px] max-w-[calc(100vw-16px)] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-3 text-[13px] leading-6 text-[#e7e5f4] shadow-2xl ring-1 ring-white/10 sm:bottom-[84px]">
+        <p><Pencil size={13} className="mr-1.5 inline" aria-hidden />Caneta: desenho livre</p>
+        <p><Paintbrush size={13} className="mr-1.5 inline" aria-hidden />Marca-texto: segue a linha</p>
+        <p><Underline size={13} className="mr-1.5 inline" aria-hidden />Sublinhar livre</p>
+        <p><Eraser size={13} className="mr-1.5 inline" aria-hidden />Borracha: apaga onde passar</p>
+        <p><Undo2 size={13} className="mr-1.5 inline" aria-hidden />Desfazer · <Redo2 size={13} className="mx-0.5 inline" aria-hidden />Refazer</p>
+        <p>P/M/G: espessura · +: cor personalizada</p>
+      </div>}
+      </span>
+      </span>
+      <span className="flex flex-wrap items-center justify-center gap-0.5 sm:contents">
       <span className="flex shrink-0 items-center" role="group" aria-label="Cores">
       {PALETA_SEMANTICA.map(cor => <button key={cor} type="button"
         title={CORES[cor].nome} aria-label={`Escrever de ${CORES[cor].nome}`}
         aria-pressed={corAtiva === cor}
         onClick={() => ativarMarcarNaLei(cor, marcando.instrumento === "apagador" ? instrumento : marcando.instrumento)}
-        className="grid h-10 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110">
+        className="grid h-9 w-[28px] shrink-0 place-items-center rounded-full transition hover:scale-110 sm:h-10 sm:w-8">
         <span aria-hidden className={`h-5 w-5 rounded-full border ${corAtiva === cor ? "border-violet-700 ring-2 ring-violet-400" : "border-black/20"}`}
           style={{ background: CORES[cor].solido }} /></button>)}
       </span>
@@ -1399,10 +1456,10 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       <button type="button" data-botao-cor aria-expanded={corAberta}
         title="Cor personalizada" aria-label="Cor personalizada"
         onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
-        className={`${btnBarra} w-8 text-slate-300 hover:bg-white/10 ${corAberta ? "bg-violet-600 text-white" : ""}`}>
+        className={`${btnBarra} w-[28px] text-slate-300 hover:bg-white/10 sm:w-8 ${corAberta ? "bg-violet-600 text-white" : ""}`}>
         <Plus size={15} strokeWidth={2.25} aria-hidden /></button>
       {corAberta && <div data-painel-cor role="dialog" aria-label="Cor personalizada"
-        className="fixed bottom-[84px] left-1/2 z-[70] w-[190px] max-w-[calc(100vw-16px)] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
+        className="fixed bottom-[196px] left-1/2 z-[70] w-[190px] max-w-[calc(100vw-16px)] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10 sm:bottom-[84px]">
         <RodaCor tamanho={100} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
           onCor={setCorHex}
           onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c, marcando.instrumento === "apagador" ? instrumento : marcando.instrumento); }} />
@@ -1418,28 +1475,20 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         </div>
       </div>}
       </span>
-      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
       <span className="flex shrink-0 items-center" role="group" aria-label="Espessura da caneta">
       {([["P", 2], ["M", 3.5], ["G", 6]] as const).map(([rotuloE, e]) =>
         <button key={rotuloE} type="button" data-chip-espessura aria-pressed={espessura === e}
           aria-label={`Espessura ${rotuloE === "P" ? "fina" : rotuloE === "M" ? "média" : "grossa"}`}
           title={`Espessura ${rotuloE}`}
           onClick={() => { espessura = e; avisar(); }}
-          className={`grid h-10 w-8 shrink-0 place-items-center rounded-full text-[12px] font-extrabold transition ${espessura === e ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
+          className={`grid h-9 w-[26px] shrink-0 place-items-center rounded-full text-[12px] font-extrabold transition sm:h-10 sm:w-8 ${espessura === e ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
           {rotuloE}</button>)}
       </span>
-      <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
-        aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)"
-        className={`${btnBarra} text-slate-300 hover:bg-white/10`}>
-        <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
-      <button type="button" data-chip-refazer onClick={() => refazer()}
-        aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)"
-        className={`${btnBarra} text-slate-300 hover:bg-white/10`}>
-        <Redo2 size={16} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-barra-concluir onClick={sairDoMarcar}
         aria-label="Concluir (Esc)" title="Concluir (Esc)"
-        className="h-10 shrink-0 rounded-full bg-violet-600 px-3.5 text-[13px] font-bold text-white transition hover:bg-violet-500">
+        className="h-9 shrink-0 rounded-full bg-violet-600 px-2.5 text-[12px] font-bold text-white transition hover:bg-violet-500 sm:h-10 sm:px-3.5 sm:text-[13px]">
         Concluir</button>
+      </span>
     </div>}
   </div>;
     return elementoTelaInteira ? createPortal(conteudo, elementoTelaInteira) : conteudo;
@@ -1907,14 +1956,21 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     if (!canvas || !a?.ret) return null;
     const pai = camadaRef.current?.parentElement;
     const alturaPx = Math.max(alturaRef.current || pai?.getBoundingClientRect().height || 1, 1);
+    /* S-673 precisao lapis: lei longa = altura de dezenas de
+       milhares de px; canvas altura*dpr passava do limite do
+       navegador e o rascunho sumia/deslocava enquanto desenhava.
+       Escala com teto por eixo (8192) mantem a geometria exata:
+       CSS h-full/w-full estica de volta, so a resolucao cai. */
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(a.ret.width * dpr);
-    canvas.height = Math.round(alturaPx * dpr);
+    const escalaX = Math.min(dpr, 4096 / Math.max(a.ret.width, 1));
+    const escalaY = Math.min(dpr, 8192 / Math.max(alturaPx, 1));
+    canvas.width = Math.max(1, Math.round(a.ret.width * escalaX));
+    canvas.height = Math.max(1, Math.round(alturaPx * escalaY));
     canvas.style.display = "block";
     canvas.style.opacity = ferramenta === "marcador" ? "0.38" : "0.92";
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(escalaX, 0, 0, escalaY, 0, 0);
     ctx.strokeStyle = infoCor(corAtiva).solido;
     ctx.lineWidth = ferramenta === "marcador" ? 18 : espessura;
     ctx.lineCap = ferramenta === "marcador" ? "butt" : "round";
