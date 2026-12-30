@@ -21,15 +21,6 @@ from ..models import Attempt, BancoUsuario, Question, User
 from . import curadoria
 
 OWNER_BASE = "local-dev"
-
-
-def _flag_nao_afirmativa(coluna):
-    # S-667: flag em texto ('true'/'sim') nao casa isnot(True) e
-    # curadoria/arquivada inflava as contagens do status; so
-    # afirmativa explicita pelo CAST exclui (padrao S-641).
-    return func.coalesce(
-        func.lower(func.trim(cast(coluna, String))), ""
-    ).notin_(("true", "1", "sim"))
 _MARCADOR = "__migracao_banco_usuario__"
 
 
@@ -109,6 +100,15 @@ def ativar_base(db: Session, dono: str, autorizar_nova=None) -> dict:
     linha.ativado_em = datetime.utcnow()
     db.commit()
     return status(db, dono)
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-690: flag em texto ("true") nao casa isnot(True) no SQL
+    # e curadoria/arquivada contava como disponivel no status;
+    # pelo CAST, so afirmativa explicita exclui (padrao S-641).
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
 
 
 def status(db: Session, dono: str) -> dict:

@@ -541,8 +541,12 @@ _FONTE_ZERO_RE = re.compile(
 # com virgula ou barra ("rgb(0,0,0,0)", "rgb(0 0 0 / 0)" sem
 # espacos vira "rgb(000/0)") e hex com alfa ("#0000",
 # "#ff000000"); alfa parcial segue visivel.
+# S-696: -webkit-text-fill-color transparente/alfa zero idem --
+# o preenchimento do texto vence o color no navegador e o
+# lookbehind impedia o "color" de text-fill-color de casar.
 _COR_TRANSPARENTE_RE = re.compile(
-    r"(?<![-\w])color:(?:transparent"
+    r"(?<![-\w])(?:color|-webkit-text-fill-color|"
+    r"text-fill-color):(?:transparent"
     r"|rgba?\(\d+,\d+,\d+,0+(?:\.0*)?%?\)"
     r"|hsla?\(\d+(?:\.\d+)?(?:deg|rad|grad|turn)?,\d+(?:\.\d+)?%,"
     r"\d+(?:\.\d+)?%,0+(?:\.0*)?%?\)"
@@ -687,7 +691,9 @@ def html_to_text(html: str) -> str:
                      and not _FONTE_ZERO_RE.search(estilo))) or (
             bool(classes & classes_cor_transparente
                  or tag.get("id") in ids_cor_transparente)
-            and not (re.search(r"(?<![-\w])color:", estilo)
+            and not (re.search(
+                r"(?<![-\w])(?:color|-webkit-text-fill-color|"
+                r"text-fill-color):", estilo)
                      and not _COR_TRANSPARENTE_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \

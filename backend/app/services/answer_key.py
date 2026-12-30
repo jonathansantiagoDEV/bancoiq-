@@ -51,9 +51,12 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # errada ("apos_julgamento_dos_recursos").
 # S-674: "_da_banca_examinadora" idem; sem ele nao pareava e o
 # pelado pareava com base errada ("examinadora").
+# S-687: "_provisorio"/"_provisorias" idem (sinonimo do
+# "_preliminar" ja aceito); sem ele nao pareava e o pelado
+# pareava com base errada ("provisorio").
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
              r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_examinadora)?|oficia(?:l|is)|definitiv[oa]s?|"
-             r"preliminar(?:es)?|fina(?:l|is)|"
+             r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
              # "_tipo_1" (S-375); sem gabarito ("prova_tipo_a")
@@ -137,7 +140,7 @@ def extract_key(text: str) -> dict[int, str]:
         corpo = [re.sub(
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|"
-            r"definitiv[oa]s?|preliminar(?:es)?|fina(?:l|is)|"
+            r"definitiv[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             r"extraoficia(?:l|is)|da\s+banca(?:\s+examinadora)?|da\s+prova|"

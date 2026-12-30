@@ -344,6 +344,22 @@ def _card_ativo():
         "").notin_(("true", "1", "sim"))
 
 
+def _flag_texto(coluna):
+    return func.lower(func.trim(cast(coluna, String)))
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-691/S-692: flag em texto ("true") nao casa isnot(True)
+    # no SQL e curadoria/arquivada vazava p/ busca/indice/topicos;
+    # pelo CAST, so afirmativa explicita exclui (padrao S-641).
+    return func.coalesce(_flag_texto(coluna), "").notin_(
+        ("true", "1", "sim"))
+
+
+def _flag_afirmativa(coluna):
+    return _flag_texto(coluna).in_(("true", "1", "sim"))
+
+
 def _recencia(dias: float | None) -> int:
     if dias is None:
         return 0
@@ -395,8 +411,8 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     questoes = (db.query(Question.id, Question.subject, Question.topic,
                          enunciado)
                 .filter(Question.owner_id.in_(owners),
-                        Question.needs_review.isnot(True),
-                        Question.arquivada.isnot(True))
+                        _flag_nao_afirmativa(Question.needs_review),
+                        _flag_nao_afirmativa(Question.arquivada))
                 .order_by(Question.id).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
@@ -455,11 +471,16 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     # Agregado por questão no SQL: tentativas/acertos/última prática
     # sem carregar o histórico linha a linha (erros = total - acertos,
     # pois is_correct nulo fica fora, igual ao laço anterior).
+    # S-692: is_correct pelo CAST -- " sim " e acerto, "false" e
+    # erro e lixo fica fora do total (padrao S-604); o is_(True)
+    # cru transformava acerto em texto em erro.
     q_tentativas = (db.query(
                         Attempt.question_id,
-                        func.count(Attempt.id),
-                        func.sum(case((Attempt.is_correct.is_(True), 1),
-                                      else_=0)),
+                        func.sum(case((_flag_texto(Attempt.is_correct).in_(
+                            ("true", "1", "sim", "false", "0", "nao",
+                             "não")), 1), else_=0)),
+                        func.sum(case((_flag_afirmativa(
+                            Attempt.is_correct), 1), else_=0)),
                         func.max(Attempt.created_at))
                     .filter(Attempt.owner_id == dono,
                             Attempt.is_correct.isnot(None))
@@ -488,9 +509,11 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     # fila, que conta a copia ativa).
     q_revisao = (db.query(RevisaoEspacada.question_id,
                           RevisaoEspacada.vencimento,
-                          RevisaoEspacada.concluida)
+                          cast(RevisaoEspacada.concluida, String))
                  .filter(RevisaoEspacada.owner_id == dono)
-                 .order_by(case((RevisaoEspacada.concluida.is_(True), 1),
+                 # S-692: concluida pelo CAST (padrao S-595)
+                 .order_by(case((_flag_afirmativa(
+                                RevisaoEspacada.concluida), 1),
                                 else_=0),
                            # S-387: NULL por ultimo nos dois bancos
                            # (SQLite poe primeiro, Postgres por
@@ -514,7 +537,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         _revisao_contada.add(canonico.get(qid, qid))
         t = topicos[chave]
         vencimento = _sem_tz(vencimento)
-        if concluida:
+        if revisao_svc._bool_legado(concluida) is True:  # S-692
             t["revisao_concluidas"] += 1
         else:
             t["revisao_ativas"] += 1
@@ -1275,7 +1298,8 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+                      _flag_nao_afirmativa(Question.needs_review),
+                      _flag_nao_afirmativa(Question.arquivada))
               .order_by(Question.id.asc()).all()):
         # S-309: disciplina efetiva (prefixo explicito manda), padrao
         # S-009 — subject gravado contaminado nao filtra, nao casa e
@@ -1396,10 +1420,10 @@ def _digital_indice(db: Session, dono: str) -> tuple:
         Question.owner_id.in_(donos)).one()
     q_arq = db.query(func.count(Question.id)).filter(
         Question.owner_id.in_(donos),
-        Question.arquivada.is_(True)).scalar()
+        _flag_afirmativa(Question.arquivada)).scalar()  # S-691
     q_rev = db.query(func.count(Question.id)).filter(
         Question.owner_id.in_(donos),
-        Question.needs_review.is_(True)).scalar()
+        _flag_afirmativa(Question.needs_review)).scalar()
     a = db.query(func.count(Attempt.id), func.max(Attempt.id)).filter(
         Attempt.owner_id == dono).one()
     d = db.query(func.count(DestaqueTexto.id),
@@ -1425,7 +1449,8 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     questoes, vistos = [], set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+                      _flag_nao_afirmativa(Question.needs_review),
+                      _flag_nao_afirmativa(Question.arquivada))
               .order_by(Question.id.asc()).all()):
         # S-309: disciplina efetiva (prefixo explicito manda), padrao
         # S-009 — igual a busca: subject cru nao filtra nem rotula.

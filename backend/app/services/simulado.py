@@ -568,20 +568,40 @@ def montar(db: Session, dono: str, owner_acervo: str,
     return _agrupar_contextos(escolhidas), composicao
 
 
+def _questao_elegivel(q: Question) -> bool:
+    """S-693: so pontua/revela o que montar aceitaria hoje --
+    fora de Curadoria/arquivada e com gabarito verificado, pelas
+    flags gravadas (CAST guardado em _itens; padrao S-631).
+    Questao fora de _itens vale o atributo."""
+    return (not _marcada_legado(getattr(q, "_curadoria_bruta",
+                                        q.needs_review))
+            and not _marcada_legado(getattr(q, "_arquivada_bruta",
+                                            q.arquivada))
+            and _marcada_legado(getattr(q, "_verificada_bruta",
+                                        q.answer_verified)))
+
+
 def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Question]]:
     # S-617: acertou tambem pelo CAST p/ texto (o ORM ja leu
     # "false" como True); o bruto fica no item p/ _acertou_legado
     # decidir, sem reescrever a linha na leitura.
     linhas = (db.query(SimuladoQuestao, Question,
                        cast(SimuladoQuestao.acertou, String),
-                       cast(SimuladoQuestao.marcada_revisar, String))
+                       cast(SimuladoQuestao.marcada_revisar, String),
+                       cast(Question.needs_review, String),
+                       cast(Question.arquivada, String),
+                       cast(Question.answer_verified, String))
               .join(Question, Question.id == SimuladoQuestao.question_id)
               .filter(SimuladoQuestao.simulado_id == simulado.id)
               .order_by(SimuladoQuestao.ordem.asc()).all())
     itens = []
-    for item, questao, acertou_bruto, marcada_bruta in linhas:
+    for (item, questao, acertou_bruto, marcada_bruta, curadoria_bruta,
+         arquivada_bruta, verificada_bruta) in linhas:
         item._acertou_bruto = acertou_bruto
         item._marcada_bruto = marcada_bruta  # S-677: idem marcada
+        questao._curadoria_bruta = curadoria_bruta  # S-693
+        questao._arquivada_bruta = arquivada_bruta
+        questao._verificada_bruta = verificada_bruta
         itens.append((item, questao))
     return itens
 
@@ -613,12 +633,18 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
         "nivel": _texto(q.nivel), "fonte": _texto(q.fonte),
     }
     if revelar:
-        out.update({"correct_option": _gabarito_respondivel(q) or _texto(q.correct_option) or None,
+        # S-693: curadoria/arquivada/nao verificada nao revela
+        # gabarito nem comentario (nunca inventar gabarito).
+        elegivel = _questao_elegivel(q)
+        out.update({"correct_option": (_gabarito_respondivel(q)
+                                       or _texto(q.correct_option)
+                                       or None) if elegivel else None,
                     # S-263: invalida e None (nem acerto nem erro);
                     # bool(None) a mostrava como erro na tela.
                     # S-617: idem acertou em texto legado, pelo CAST.
                     "acertou": _acertou_legado(item),
-                    "explanation": _texto(q.explanation), "legal_basis": _texto(q.legal_basis)})
+                    "explanation": _texto(q.explanation) if elegivel else "",
+                    "legal_basis": _texto(q.legal_basis) if elegivel else ""})
     return out
 
 
@@ -768,7 +794,9 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     invalidas = {"gerais": 0, "especificos": 0}
     peso_invalidas = 0
     for item, q in itens:
-        gab = _gabarito_respondivel(q)
+        # S-693: inelegivel (curadoria/arquivada/nao verificada)
+        # vira invalida, igual gabarito invalido (S-187/S-263).
+        gab = _gabarito_respondivel(q) if _questao_elegivel(q) else None
         bloco = _bloco_legado(item.bloco)  # S-545
         # S-545: resposta vale a letra A-E normalizada ou branco;
         # " a " gravava selected_option fora da letra na tentativa.

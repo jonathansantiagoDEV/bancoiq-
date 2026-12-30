@@ -324,7 +324,14 @@ def _merge(parts: list[dict]) -> dict:
                                 and letra.lower() not in raw_opts:
                             raw_opts[letra] = valor
             opts = {L: re.sub(r"\s+", " ", _opcao_texto(raw_opts.get(L)) or _opcao_texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}
-            ans = (_texto(q.get("answer")) or key.get(number) or "").strip().upper()
+            # S-689: letra no campo "gabarito"/"resposta"/
+            # "resposta_correta"/"correct_answer" (desvio do
+            # schema em "answer") vale igual; "answer" manda.
+            ans = (_texto(q.get("answer")) or _texto(q.get("gabarito"))
+                   or _texto(q.get("resposta"))
+                   or _texto(q.get("resposta_correta"))
+                   or _texto(q.get("correct_answer"))
+                   or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:
                 if ans not in ("CERTO", "ERRADO", "CERTA", "ERRADA"):

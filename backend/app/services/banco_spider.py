@@ -91,7 +91,16 @@ _CITA_LETRA_RE = re.compile(
     # letra; maiuscula exigida p/ "Certa: a igualdade..."
     # seguir prosa balanceada.
     r"|\b(?:alternativa|letra|op[cç][aã]o|item|certa|certo|"
-    r"errada|incorreta|falsa|falso)\s*[:=]\s*(?:a\s+)?(?-i:[A-E])\b",
+    r"errada|incorreta|falsa|falso)\s*[:=]\s*(?:a\s+)?(?-i:[A-E])\b"
+    # S-697: letra entre/fechando parenteses com falsa/
+    # verdadeira ("(A) e falsa", "D) e a verdadeira") e rotulo
+    # sem dois-pontos ("Errada e A", "Erradas sao A e C")
+    # tambem citam a letra; maiuscula exigida p/ "Falsa e a
+    # alegacao..." seguir prosa balanceada.
+    r"|(?-i:\(?[A-E]\))\s+(?:está|esta|é)\s+(?:a\s+)?"
+    r"(?:falsa|verdadeira)\b"
+    r"|\b(?:errada|incorreta|falsa)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
+    r"|\b(?:erradas|incorretas|falsas)\s+(?:são|sao)\s+(?-i:[A-E])\b",
     re.I)
 
 

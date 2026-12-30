@@ -882,6 +882,9 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
 # banco do Spider ja tratava (S-635/S-648/S-660): "B, portanto,
 # e a correta", "B e a alternativa/unica correta", "(B) esta
 # correta", "B e a resposta"/"B e o gabarito".
+# S-694: idem falsa/verdadeira e rotulo singular com dois-pontos
+# do S-685: "B e falsa", "A e C sao falsas", "Falsas: A e C",
+# "Errada: A", "Certa: B", "Alternativa: B", "Letra: B".
 _LETRA_EXPLICACAO_RE = re.compile(
     r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
     r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
@@ -895,11 +898,14 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"|\b(?:(?i:a)\s+)?(?i:certa|correta)\s+(?i:é|eh)\s+"
     r"(?:(?i:a)\s+)?([A-E])\b"
     r"|\b([A-E])\s+(?i:é|eh)\s+(?:(?i:a)\s+)?"
-    r"(?i:correta|certa|errada|incorreta)\b"
+    r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
     r"|\b([A-E])(?:\s*,\s*[A-E])*(?:\s+(?i:e)\s+[A-E])?\s+"
-    r"(?i:está|esta|estão|estao)\s+"
-    r"(?i:errada|erradas|incorreta|incorretas)\b"
-    r"|\b(?i:erradas|incorretas)\s*[:=]\s*([A-E])\b"
+    r"(?i:está|esta|estão|estao|é|eh|são|sao)\s+(?:(?i:a)\s+)?"
+    r"(?i:errada|erradas|incorreta|incorretas|falsa|falsas|"
+    r"verdadeira|verdadeiras|correta|corretas|certa|certas)\b"
+    r"|\b(?i:erradas|incorretas|falsas|errada|incorreta|falsa|"
+    r"certa|alternativa|letra|op[cç][aã]o|item)\s*[:=]\s*"
+    r"(?:(?i:a)\s+)?([A-E])\b"
     r"|\b([A-E])\s*,\s*(?i:portanto|logo|assim)\s*,\s*(?i:é|eh)\s+"
     r"(?:(?i:a)\s+)?(?i:correta|certa)\b"
     r"|\b([A-E])\s+(?i:é|eh)\s+(?:(?i:a)\s+)?"
