@@ -842,7 +842,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         **_topico_out(t, agora),
         "sessao_ids": sessao_ids,
         "erros_ids": erros_ids[:20],
-        "leis": _leis_da_disciplina(disciplina, topico),
+        "leis": (_leis_da_disciplina(disciplina, topico) if _banco.acervo_visivel(db, dono) else []),
         "anotacoes": anotacoes,
         "mapas": mapas,
         "erros_recentes": erros_recentes,
@@ -1369,9 +1369,14 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
                  f"{_texto_legado(m.nome_original)} "
                  f"{_texto_legado(m.disciplina)}")][:limite]
     leis, leis_vistas = [], set()
+    # Ciclo 52: lei do acervo so com direito; lei propria do dono entra.
+    for row in db.query(LegalText).filter(LegalText.owner_id == dono).all():
+        titulo = getattr(row, "titulo", "") or row.key
+        if alvo in _sem_acento(titulo) or alvo in _sem_acento(_texto_legado(row.content)):
+            leis.append({"key": row.key, "titulo": titulo, "trecho": "", "linha": None})
     textos = {row.key: row for row in db.query(LegalText)
-              .filter(LegalText.owner_id == OWNER_ACERVO).all()}
-    for grupo in lei_seca.CATALOG:
+              .filter(LegalText.owner_id == OWNER_ACERVO).all()} if _banco.acervo_visivel(db, dono) else {}
+    for grupo in (lei_seca.CATALOG if textos or _banco.acervo_visivel(db, dono) else []):
         for entrada in grupo["topics"]:
             titulo = entrada["title"]
             # S-348: a CF esta em 3 entradas do catalogo (cf88, cf88,
@@ -1504,9 +1509,13 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
              .filter(MapaMental.owner_id == dono).all()
              if not _fora_dpe(preset, _texto_legado(m.disciplina))]
     leis, paragrafos_indexados = [], set()
+    for row in db.query(LegalText).filter(LegalText.owner_id == dono).all():
+        leis.append({"key": row.key, "titulo": getattr(row, "titulo", "") or row.key,
+                     "trecho": "", "linha": None})
+    _direito_acervo = _banco.acervo_visivel(db, dono)
     textos = {row.key: row for row in db.query(LegalText)
-              .filter(LegalText.owner_id == OWNER_ACERVO).all()}
-    for grupo in lei_seca.CATALOG:
+              .filter(LegalText.owner_id == OWNER_ACERVO).all()} if _direito_acervo else {}
+    for grupo in (lei_seca.CATALOG if _direito_acervo else []):
         for entrada in grupo["topics"]:
             if len(leis) >= 8000:
                 break  # S-455: teto vale tambem p/ titulo seguinte

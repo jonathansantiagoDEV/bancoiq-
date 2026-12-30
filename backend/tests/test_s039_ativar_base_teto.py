@@ -46,22 +46,15 @@ def test_teto_de_ativacoes_novas_visitante_por_ip():
     main._LIMITES_USO["banco_base_novo"] = 2
     try:
         cab = {"x-forwarded-for": "1.2.3.4, 9.9.9.39"}
-        for aluno in (a, b):
+        # Ciclo 52: conta nova/visitante nao ativa mais o acervo base
+        for aluno in (a, b, c):
             r = client.post(f"/banco/ativar-base?aluno={aluno}",
                             headers=cab)
-            assert r.status_code == 200, (r.status_code, r.text)
-            assert r.json()["base_ativada"] is True
-        # repetir com a base ja ativada nao queima cota (idempotente)
-        r = client.post(f"/banco/ativar-base?aluno={a}", headers=cab)
-        assert r.status_code == 200, (r.status_code, r.text)
-        # terceiro dono novo do mesmo IP estoura o teto e nao grava linha
-        r = client.post(f"/banco/ativar-base?aluno={c}", headers=cab)
-        assert r.status_code == 429, (r.status_code, r.text)
-        assert _linhas(f"s039{run}") == {f"aluno:{a}", f"aluno:{b}"}
+            assert r.status_code == 403, (r.status_code, r.text)
+        assert _linhas(f"s039{run}") == set()
         # outro IP tem cota propria
         r = client.post(f"/banco/ativar-base?aluno={c}",
                         headers={"x-forwarded-for": "1.2.3.4, 9.9.9.40"})
-        assert r.status_code == 200, (r.status_code, r.text)
-        assert r.json()["base_ativada"] is True
+        assert r.status_code == 403, (r.status_code, r.text)
     finally:
         main._LIMITES_USO["banco_base_novo"] = 20

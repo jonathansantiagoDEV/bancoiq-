@@ -314,7 +314,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
 
   const importarProva = async (prova: ProvaCatalogo) => {
     setImportando(prova.id);
-    setResultadoCat(r => ({ ...r, [prova.id]: "Buscando o PDF oficial na FCC e lendo as questões…" }));
+    setResultadoCat(r => ({ ...r, [prova.id]: "Buscando o PDF oficial na banca e lendo as questões…" }));
     try {
       const aluno = (()=>{ try{ return localStorage.getItem("bancoiq_aluno")||""; }catch{ return ""; } })();
       const r = await fetchComTimeout(`${api}/provas/catalogo/${encodeURIComponent(prova.id)}/importar?aluno=${aluno}`, { method: "POST", headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }, 90000);
@@ -429,7 +429,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="titulo-conteudo flex items-center gap-2 font-bold"><Landmark size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Provas anteriores</h2>
-          <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-500">Treine com provas anteriores. Seu cargo é de <b>nível médio</b>: questões de nível superior costumam ser mais difíceis que as da sua prova — use o filtro de nível para uma referência adequada.</p>
+          <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-500">Treine com provas anteriores. Use o filtro de nível para uma referência adequada ao seu cargo.</p>
         </div>
         <button onClick={() => buscar(filtros)} aria-label="Atualizar filtros" className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"><RefreshCw size={16} strokeWidth={1.75} /> Atualizar filtros</button>
       </div>
@@ -437,12 +437,12 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
     </div>
 
     <div className={card}>
-      <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-slate-900"><Search size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Buscar prova oficial FCC</div>
+      <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-slate-900"><Search size={18} strokeWidth={1.75} className="shrink-0 text-violet-600" /> Buscar prova oficial</div>
       <p className="mt-2 text-justify text-[15px] leading-[1.65] text-slate-500">Pesquise no catálogo e toque em <b>Importar prova</b>: ela entra no acervo sozinha.</p>
       {erroCat && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{erroCat}</span><button onClick={buscarCatalogo} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>}
       <label className="mt-4 block text-sm font-semibold text-slate-700">Pesquisar por órgão, cargo, disciplina ou ano
         <span className="relative mt-2 block">
-          <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: DPE, técnico, administrativo, 2019"
+          <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar provas anteriores por órgão, cargo, assunto ou ano" placeholder="Ex.: órgão, cargo, disciplina, ano"
             className="block h-11 w-full rounded-xl border border-slate-200 bg-white pl-3 pr-12 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
           {busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"
             className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"><X size={16} strokeWidth={1.75} /></button>}
@@ -491,7 +491,7 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           </button>}
         </div>)}
       </div>
-      {(MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+      {(catalogo?.total ?? 0) > 0 && (MAPEADAS_BLOQUEADAS.length ?? 0) > 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
         <div className="text-[15px] font-bold text-amber-950">Provas recentes 2024–2026 mapeadas, ainda sem fonte pública</div>
         <p className="mt-1 text-justify text-[15px] leading-[1.65] text-amber-900">Só entram provas com caderno e gabarito públicos oficiais. Estas ainda não estão públicos na FCC (só janela de recursos/portal do candidato com login).</p>
         <ul className="mt-3 space-y-2">
@@ -524,13 +524,13 @@ export default function ProvasAnteriores({ api, authToken = "", history, onMonta
           { valor: "material_john", rotulo: "Meu material", n: contagem(facetas?.fontes, "material_john") },
         ])}
         {facetas?.por_fonte && <p className="mt-2 text-justify text-[13px] leading-5 text-slate-500">
-          Neste recorte: <b>{fmtMilhar(facetas.por_fonte.oficial_fcc)}</b> {plural(facetas.por_fonte.oficial_fcc,"oficial FCC","oficiais FCC")} · <b>{fmtMilhar(facetas.por_fonte.inedita)}</b> {plural(facetas.por_fonte.inedita,"inédita","inéditas")} · <b>{fmtMilhar(facetas.por_fonte.material_john)}</b> do seu material
+          Neste recorte: <b>{fmtMilhar(facetas.por_fonte.oficial_fcc)}</b> {plural(facetas.por_fonte.oficial_fcc,"oficial","oficiais")} · <b>{fmtMilhar(facetas.por_fonte.inedita)}</b> {plural(facetas.por_fonte.inedita,"inédita","inéditas")} · <b>{fmtMilhar(facetas.por_fonte.material_john)}</b> do seu material
           {facetas.por_fonte.sem_fonte > 0 && <> · <b>{fmtMilhar(facetas.por_fonte.sem_fonte)}</b> sem fonte informada</>}.
-          Banca, ano e órgão abaixo só contam as oficiais FCC — inédita e material não são da banca.
+          Banca, ano e órgão abaixo só contam as oficiais — inédita e material não são da banca.
           {(facetas.oficiais_sem_ano ?? 0) > 0 && <> {fmtMilhar(facetas.oficiais_sem_ano ?? 0)} {plural(facetas.oficiais_sem_ano ?? 0,"oficial","oficiais")} sem ano informado não {plural(facetas.oficiais_sem_ano ?? 0,"entra","entram")} na soma dos anos.</>}
         </p>}
         {filtros.fonte === "oficial_fcc" && facetas && facetas.total === 0 && !carregando &&
-          <p className="mt-3 rounded-2xl bg-violet-50 p-4 text-justify text-[15px] leading-[1.65] text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial FCC</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
+          <p className="mt-3 rounded-2xl bg-violet-50 p-4 text-justify text-[15px] leading-[1.65] text-violet-900">Ainda não há prova oficial neste filtro. Use a <b>busca de prova oficial</b> aqui em cima: pesquise, toque em <b>Importar prova</b> e ela entra no acervo sozinha, já etiquetada.</p>}
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -17,6 +17,7 @@ from datetime import datetime
 from sqlalchemy import String, cast, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from ..config import settings
 from ..models import Attempt, BancoUsuario, Question, User
 from . import curadoria
 
@@ -51,25 +52,52 @@ def _base_ativada_gravada(db: Session, dono: str) -> bool | None:
         "true", "1", "sim")
 
 
-def base_ativada(db: Session, dono: str) -> bool:
-    gravada = _base_ativada_gravada(db, dono)
-    if gravada is not None:
-        return gravada
-    # Visitante de antes desta versão, com progresso real neste aparelho:
-    # o banco que ele já usava continua visível (nada some debaixo dele).
-    if dono.startswith("aluno:") and db.query(Attempt.id).filter(
-            Attempt.owner_id == dono).first() is not None:
-        db.add(BancoUsuario(owner_id=dono, base_ativada=True,
-                            ativado_em=datetime.utcnow()))
-        try:
-            db.commit()
-        except IntegrityError:
-            # S-172 (L17): outra leitura simultanea gravou a mesma PK
-            # entre a checagem e o commit; reler em vez de estourar 500.
-            db.rollback()
-            return _base_ativada_gravada(db, dono) or False
+def _conta_principal(db: Session, dono: str) -> bool:
+    """Mesma regra de cockpit.conta_principal (sem import circular):
+    ADMIN_EMAILS, senao a primeira conta. Visitante nunca."""
+    if not (isinstance(dono, str) and dono.startswith("user:")):
+        return False
+    try:
+        uid = int(dono.split(":", 1)[1])
+    except ValueError:
+        return False
+    bruto = getattr(settings, "admin_emails", "") or ""
+    emails = {e.strip().lower() for e in bruto.replace(";", ",").replace(" ", ",").split(",") if e.strip()}
+    if emails:
+        user = db.get(User, uid)
+        return bool(user and (user.email or "").strip().lower() in emails)
+    primeiro = db.query(func.min(User.id)).scalar()
+    return primeiro is not None and uid == primeiro
+
+
+def acervo_visivel(db: Session, dono: str) -> bool:
+    """Ciclo 52 (ordem Jon): conta nova nasce sem leis nem questoes do
+    acervo base -- o usuario cadastra as proprias. Direito ao acervo
+    so para a conta principal (Jon, dados preservados) e para quem ja
+    tinha a base ativada antes desta regra (nada e apagado nem some
+    debaixo de quem ja usava). Ninguem novo ativa."""
+    if dono == OWNER_BASE:
         return True
-    return False
+    if _base_ativada_gravada(db, dono):
+        return True
+    return _conta_principal(db, dono)
+
+
+def donos_leis(db: Session, dono: str) -> list[str]:
+    """Donos cujas leis este usuario pode ver: as proprias sempre;
+    as do acervo base so com direito (acervo_visivel)."""
+    if dono == OWNER_BASE:
+        return [OWNER_BASE]
+    donos = [dono]
+    if acervo_visivel(db, dono):
+        donos.append(OWNER_BASE)
+    return donos
+
+
+def base_ativada(db: Session, dono: str) -> bool:
+    # Ciclo 52: sem auto-ativacao de visitante por ter respondido
+    # questao (propria ou nao) -- responder nao concede o acervo.
+    return acervo_visivel(db, dono)
 
 
 def owners_visiveis(db: Session, dono: str) -> list[str]:
@@ -77,7 +105,7 @@ def owners_visiveis(db: Session, dono: str) -> list[str]:
     if dono == OWNER_BASE:
         return [OWNER_BASE]
     owners = [dono]
-    if base_ativada(db, dono):
+    if acervo_visivel(db, dono):
         owners.append(OWNER_BASE)
     return owners
 
@@ -88,8 +116,13 @@ def ativar_base(db: Session, dono: str, autorizar_nova=None) -> dict:
     # base ja ativada, inclusive visitante antigo reconhecido em
     # base_ativada, nao queima cota. Sem isto, visitante trocando o
     # id do aparelho gravava uma linha BancoUsuario por id, sem teto.
-    if base_ativada(db, dono):
+    if acervo_visivel(db, dono):
         return status(db, dono)
+    # Ciclo 52: acervo base nao e mais ativavel por conta nova nem
+    # visitante -- cada um cadastra as proprias questoes e leis.
+    raise PermissionError(
+        "Conta nova comeca zerada: cadastre suas proprias questoes "
+        "e leis pelo Importar. O acervo base nao e ativavel.")
     if autorizar_nova is not None:
         autorizar_nova()
     linha = db.get(BancoUsuario, dono)
@@ -120,7 +153,7 @@ def status(db: Session, dono: str) -> dict:
             .filter(Question.owner_id == OWNER_BASE,
                     _flag_nao_afirmativa(Question.needs_review),
                     _flag_nao_afirmativa(Question.arquivada)).scalar() or 0)
-    ativada = base_ativada(db, dono)
+    ativada = acervo_visivel(db, dono)
     total = pessoal + (base if ativada else 0)
     if ativada and dono != OWNER_BASE and pessoal and base:
         # S-289: copia pessoal + copia da base da mesma questao sao
@@ -133,7 +166,7 @@ def status(db: Session, dono: str) -> dict:
         chaves = [chave_enunciado(e) for e in enunciados]
         total = len({c for c in chaves if c}) + sum(1 for c in chaves if not c)
     return {"base_ativada": ativada, "questoes_pessoais": pessoal,
-            "questoes_base": base, "total": total}
+            "questoes_base": base if ativada else 0, "total": total}
 
 
 # ------------------------------------------- sessão filtrada e dedupe

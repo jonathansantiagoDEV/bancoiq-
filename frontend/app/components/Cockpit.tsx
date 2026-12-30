@@ -1118,7 +1118,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
                   : <>Nada encontrado{busca.trim() ? ` para “${busca.trim()}”` : " neste filtro"}</>}</div>
               <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-600">
                 {listaEfetiva.length === 0 && !erro
-                  ? "Por isso ainda não há disciplinas nem tópicos aqui. Adicione o acervo base grátis no botão abaixo, importe seu material ou crie um tópico personalizado."
+                  ? "Por isso ainda não há disciplinas nem tópicos aqui. Importe seu material ou crie um tópico personalizado."
                   : "Confira a escrita, limpe os filtros ou crie esse tópico como personalizado — grátis, sem cadeado."}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {listaEfetiva.length === 0 && !erro && onAtivarBase &&

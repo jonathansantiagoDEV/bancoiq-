@@ -145,7 +145,14 @@ const limparHistoricoLocal = (text: string) => {
     return !(atual && atual === (linhas[i - 1] || "").trim());
   }).join("\n");
 };
-const CHAVE_CACHE_LEI = (key: string) => `bancoiq_lei_cache_v2_${key}`;
+const donoLei = () => { try {
+  const u = JSON.parse(localStorage.getItem("bancoiq_usuario") || "null");
+  return u?.id ? `user:${u.id}` : `aluno:${localStorage.getItem("bancoiq_aluno") || "visitante"}`;
+} catch { return "visitante"; } };
+// Cache por dono (ciclo 52): conta nova neste aparelho nao le lei
+// guardada da conta anterior.
+const CHAVE_CACHE_LEI = (key: string) => `bancoiq_lei_cache_v3_${donoLei()}_${key}`;
+const CHAVE_CATALOGO_LEI = () => `bancoiq_lei_catalogo_${donoLei()}`;
 // v17.22i: mesma junta curada do backend (lei_seca.py), aplicada ja na
 // leitura da copia guardada e na resposta do servidor. Sem isso, a
 // primeira exibicao apos a v17.22h mostrava a copia antiga do aparelho
@@ -205,6 +212,9 @@ const lerCacheLei = (key: string): { law: Law | null; vencido: boolean } => {
 
 export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; abrirLei?: { key: string; linha?: number | null; nonce: number } | null; onLeiAberta?: (titulo: string | null) => void }) {
   const [catalog, setCatalog] = useState<Group[] | null>(null);
+  const [novaLei, setNovaLei] = useState({ titulo: "", disciplina: "", texto: "", url: "" });
+  const [novaLeiMsg, setNovaLeiMsg] = useState("");
+  const [salvandoLei, setSalvandoLei] = useState(false);
   const [catalogErro, setCatalogErro] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [law, setLaw] = useState<Law | null>(null);
@@ -378,7 +388,8 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
 
   const loadCatalog = useCallback(async () => {
     try {
-      const r = await fetch(`${api}/lei-seca`);
+      const alunoLocal = (() => { try { return localStorage.getItem("bancoiq_aluno") || ""; } catch { return ""; } })();
+      const r = await fetch(`${api}/lei-seca${alunoLocal ? `?aluno=${alunoLocal}` : ""}`, { headers: cabecalhoAuth() });
       if (!r.ok) throw new Error();
       const j = await r.json();
       // Catalogo com forma errada nao derruba a lista: so grupo com
@@ -396,10 +407,10 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
               fetched_at: typeof t.fetched_at === "string" ? t.fetched_at : null })) }))
         .filter(g => g.topics.length > 0);
       setCatalog(grupos); setCatalogErro("");
-      try { localStorage.setItem("bancoiq_lei_catalogo", JSON.stringify(grupos)); } catch {}
+      try { localStorage.setItem(CHAVE_CATALOGO_LEI(), JSON.stringify(grupos)); } catch {}
     } catch {
       // S-359 offline: lista guardada abre as leis ja baixadas.
-      try { const copia = JSON.parse(localStorage.getItem("bancoiq_lei_catalogo") || "null");
+      try { const copia = JSON.parse(localStorage.getItem(CHAVE_CATALOGO_LEI()) || "null");
         if (Array.isArray(copia) && copia.length) { setCatalog(copia);
           setCatalogErro("Sem internet agora: mostrando a lista de leis guardada neste aparelho. Leis já abertas abrem da cópia local."); return; } } catch {}
       setCatalogErro("Não consegui carregar o catálogo de leis agora. O servidor pode estar acordando — toque em Tentar de novo em instantes."); }
@@ -1258,7 +1269,25 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     {catalogErro && catalog === null
       ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-justify text-[15px] leading-[1.65] text-amber-900"><span>{catalogErro}</span><button type="button" onClick={loadCatalog} className="min-h-[44px] shrink-0 rounded-xl bg-amber-600 px-4 text-[13px] font-bold text-white transition hover:bg-amber-700">Tentar de novo</button></div>
       : catalog === null ? <div role="status" aria-label="carregando catálogo de leis" className="mt-4"><p className="text-[15px] font-medium text-slate-500">Carregando catálogo de leis…</p><div className="mt-3 space-y-2" aria-hidden="true">{[0,1,2].map(i=><div key={i} className="h-11 animate-pulse rounded-2xl bg-slate-100"/>)}</div></div>
-      : catalog.length === 0 ? <p className="mt-4 text-[15px] leading-[1.65] text-slate-500">Nenhuma norma no catálogo ainda.</p> :
+      : catalog.length === 0 ? <div className="mt-4">
+          <p className="text-[15px] leading-[1.65] text-slate-500">Sua conta começa sem leis: cadastre a sua, do seu edital.</p>
+          <div className="mt-3 grid gap-2">
+            <input value={novaLei.titulo} onChange={e => setNovaLei({ ...novaLei, titulo: e.target.value })} aria-label="Título da lei" placeholder="Título da lei (ex.: Lei nº 8.112/1990)" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-[15px] outline-none focus:border-violet-400" />
+            <input value={novaLei.disciplina} onChange={e => setNovaLei({ ...novaLei, disciplina: e.target.value })} aria-label="Disciplina" placeholder="Disciplina (opcional)" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-[15px] outline-none focus:border-violet-400" />
+            <input value={novaLei.url} onChange={e => setNovaLei({ ...novaLei, url: e.target.value })} type="url" inputMode="url" aria-label="Link oficial da lei" placeholder="Link oficial (https://…)" className="h-11 w-full rounded-xl border border-slate-200 px-3 text-[15px] outline-none focus:border-violet-400" />
+            <textarea value={novaLei.texto} onChange={e => setNovaLei({ ...novaLei, texto: e.target.value })} rows={5} aria-label="Texto da lei" placeholder="…ou cole o texto da lei aqui" className="w-full rounded-xl border border-slate-200 p-3 text-[15px] leading-[1.65] outline-none focus:border-violet-400" />
+            {novaLeiMsg && <p role="status" className="text-sm font-semibold text-slate-600">{novaLeiMsg}</p>}
+            <button type="button" disabled={salvandoLei || novaLei.titulo.trim().length < 2 || (!novaLei.texto.trim() && !novaLei.url.trim())}
+              onClick={async () => { setSalvandoLei(true); setNovaLeiMsg("");
+                try { const alunoLocal = localStorage.getItem("bancoiq_aluno") || "";
+                  const r = await fetch(`${api}/lei-seca${alunoLocal ? `?aluno=${alunoLocal}` : ""}`, { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhoAuth() }, body: JSON.stringify(novaLei) });
+                  const j = await r.json().catch(() => null);
+                  if (!r.ok) throw new Error(j?.detail || "Não consegui cadastrar a lei agora.");
+                  setNovaLei({ titulo: "", disciplina: "", texto: "", url: "" }); setNovaLeiMsg("Lei cadastrada na sua conta."); await loadCatalog();
+                } catch (e) { setNovaLeiMsg((e as Error).message); } finally { setSalvandoLei(false); } }}
+              className="min-h-[44px] rounded-xl bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-50">{salvandoLei ? "Cadastrando…" : "Cadastrar minha lei"}</button>
+          </div>
+        </div> :
       <div className="mt-4 space-y-2">{(() => { let last = ""; return catalog.map(g => { const head = g.group !== last; last = g.group; const isOpen = open === g.subject; return <div key={g.subject}>
         {head && <div className="mb-2 mt-6 break-words text-xs font-bold uppercase tracking-wider text-violet-600">{nomeExibicao(g.group)}</div>}
         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.subject)} className="flex min-h-[44px] w-full items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-left text-[15px] font-semibold text-slate-800 transition hover:bg-slate-50">{isOpen ? <ChevronDown aria-hidden size={16} strokeWidth={1.75} /> : <ChevronRight aria-hidden size={16} strokeWidth={1.75} />}<span className="min-w-0 flex-1 break-words">{nomeExibicao(g.subject)}</span><span className="shrink-0 text-xs font-normal text-slate-500">{fmtMilhar(g.topics.length)} {g.topics.length===1?'norma':'normas'}</span></button>

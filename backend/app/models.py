@@ -156,6 +156,10 @@ class LegalText(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     last_error: Mapped[str] = mapped_column(Text, default="")
+    # Ciclo 52: lei cadastrada pelo proprio usuario (titulo/disciplina
+    # dele); linhas do acervo base ficam vazias, intocadas.
+    titulo: Mapped[str] = mapped_column(String(300), default="")
+    disciplina: Mapped[str] = mapped_column(String(160), default="")
 
 class User(Base):
     """Conta do aluno: o progresso (attempts.owner_id = 'user:<id>') acompanha

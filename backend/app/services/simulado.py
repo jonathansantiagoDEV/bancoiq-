@@ -444,11 +444,15 @@ def _ordenar_pool(questoes: list[Question], respondidas: set[int],
 
 
 def montar(db: Session, dono: str, owner_acervo: str,
-           rng: random.Random | None = None) -> tuple[list[tuple[Question, str]], dict]:
+           rng: random.Random | None = None,
+           formato: str = "dpe-pb") -> tuple[list[tuple[Question, str]], dict]:
     """Escolhe as 60 questões (20/40) e devolve (questão, bloco) na ordem da
     prova + a composição real. Disciplina sem questões suficientes é
     completada com outras do mesmo bloco (registrado em 'completado_com')."""
     rng = rng or random.Random()
+    generico = formato != "dpe-pb"
+    cotas_local = COTAS
+    totais_local = TOTAIS
     disciplinas = [d for bloco in COTAS.values() for d in bloco]
     # Sem filtro de disciplina no SQL: importações antigas gravaram
     # apelidos ("Português" x "Língua Portuguesa") e o agrupamento é
@@ -474,6 +478,35 @@ def montar(db: Session, dono: str, owner_acervo: str,
             if not _marcada_legado(curadoria_bruta)
             and not _marcada_legado(arquivada_bruta)
             and _marcada_legado(verificada_bruta)]
+    if generico:
+        # Ciclo 52: fora do preset DPE-PB o simulado nasce das
+        # disciplinas do proprio banco do usuario, proporcional ao
+        # que ele cadastrou -- sem cotas/disciplinas da DPE.
+        from collections import Counter as _Counter
+        contagem = _Counter(_efetiva(q) for q in pool_bruto
+                            if _questao_respondivel(q)
+                            and not contexto_orfao(q.statement)
+                            and _efetiva(q) != curadoria.A_CLASSIFICAR)
+        disciplinas = sorted(contagem)
+        alvo = min(TOTAL_QUESTOES, sum(contagem.values()))
+        cotas_g = {}
+        if alvo and contagem:
+            resto = alvo
+            for d in disciplinas:
+                cotas_g[d] = max(1, round(alvo * contagem[d] / sum(contagem.values()))) if resto > 0 else 0
+                resto -= cotas_g[d]
+            # ajusta arredondamento sem passar do disponivel
+            while sum(cotas_g.values()) > alvo:
+                d = max(cotas_g, key=lambda x: cotas_g[x])
+                cotas_g[d] -= 1
+            while sum(cotas_g.values()) < alvo:
+                cand = [d for d in disciplinas if cotas_g[d] < contagem[d]]
+                if not cand:
+                    break
+                d = max(cand, key=lambda x: contagem[x] - cotas_g[x])
+                cotas_g[d] += 1
+        cotas_local = {"gerais": cotas_g}
+        totais_local = {"gerais": alvo}
     pool_filtrado = [q for q in pool_bruto
             if _efetiva(q) in disciplinas
             and _questao_respondivel(q)
@@ -526,7 +559,7 @@ def montar(db: Session, dono: str, owner_acervo: str,
     escolhidas: list[tuple[Question, str]] = []
     usadas: set[int] = set()
     composicao: dict = {"blocos": {}, "fontes": {}, "nao_respondidas": 0}
-    for bloco, cotas in COTAS.items():
+    for bloco, cotas in cotas_local.items():
         falta = 0
         detalhe = {}
         selecionadas_bloco: list[Question] = []
@@ -556,12 +589,13 @@ def montar(db: Session, dono: str, owner_acervo: str,
             if q.id not in respondidas:
                 composicao["nao_respondidas"] += 1
         composicao["blocos"][bloco] = {
-            "rotulo": ROTULOS[bloco], "peso": PESOS[bloco],
-            "esperado": TOTAIS[bloco], "montadas": len(selecionadas_bloco),
+            "rotulo": ROTULOS.get(bloco, "Questões do seu banco"), "peso": PESOS.get(bloco, 1),
+            "esperado": totais_local[bloco], "montadas": len(selecionadas_bloco),
             "disciplinas": detalhe, "completado_com": completado,
         }
     composicao["total"] = len(escolhidas)
-    composicao["esperado"] = TOTAL_QUESTOES
+    composicao["esperado"] = sum(totais_local.values())
+    composicao["formato"] = "generico" if generico else "dpe-pb"
     composicao["excluidas_contexto_orfao"] = excluidas_orfao
     composicao["duplicadas_removidas"] = duplicadas_removidas
     composicao["excluidas_invalidas"] = excluidas_invalidas
@@ -881,7 +915,7 @@ def criar(db: Session, dono: str, owner_acervo: str,
           duracao_segundos: int = DURACAO_PADRAO,
           agora: datetime | None = None,
           rng: random.Random | None = None,
-          autorizar_nova=None) -> tuple[Simulado, bool]:
+          autorizar_nova=None, formato: str = "dpe-pb") -> tuple[Simulado, bool]:
     """Inicia um simulado novo — ou retoma o que já está em andamento
     (retornou=True), para não perder a prova ao tocar em iniciar de novo.
     duracao_segundos menor que 3h existe só para teste interno; a tela
@@ -894,7 +928,7 @@ def criar(db: Session, dono: str, owner_acervo: str,
         return existente, True
     if autorizar_nova is not None:
         autorizar_nova()
-    escolhidas, composicao = montar(db, dono, owner_acervo, rng)
+    escolhidas, composicao = montar(db, dono, owner_acervo, rng, formato=formato)
     if not escolhidas:
         raise ValueError("Não há questões com gabarito no acervo para montar o simulado. "
                          "Importe material ou provas anteriores primeiro.")

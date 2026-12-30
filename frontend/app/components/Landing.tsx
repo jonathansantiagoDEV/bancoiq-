@@ -18,7 +18,7 @@ const DISCIPLINAS = [
 const ROTA = [
   ["Edital mapeado", "Cadastre as matérias do seu edital, do zero, na sua conta.", Layers],
   ["Hoje, sem pensar", "A fila do dia organiza revisão e matérias do seu edital, no seu ritmo.", Compass],
-  ["Questões com gabarito comentado", "Questões do acervo e do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
+  ["Questões com gabarito comentado", "Questões do seu material, com gabarito comentado e lei/artigo nas classificadas.", ListChecks],
   ["Revisões que voltam", "Errou a questão, ela volta em 1 dia; acertando, espaça para 3, 7 e 15 dias até sair da fila.", Repeat],
   ["Simulado com nota ponderada", "Simulado com nota ponderada no formato padrão atual; confira o formato do seu concurso no edital.", Timer],
   ["Reta final guiada", "Revisão de véspera com os seus erros e grifos.", Flag],
@@ -132,14 +132,6 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
   logado?: boolean; nomeUsuario?: string; onVoltarApp?: () => void;
 }) {
   const ref = useRevelar();
-  const [questoesBase, setQuestoesBase] = useState<number | null>(null);
-  useEffect(() => {
-    const api = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
-    if (!api) return;
-    fetch(`${api}/banco/status?aluno=landing-publico`).then(r => r.json())
-      .then(d => { if (typeof d?.questoes_base === "number") setQuestoesBase(d.questoes_base); })
-      .catch(() => {});
-  }, []);
   const dataProva = concurso?.dataProva || "";
   const temData = !!dataProva;
   const dias = (() => { if (!dataProva) return 0; const [a, m, d] = dataProva.split("-").map(Number);
@@ -203,9 +195,6 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             "Sem internet com o pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-start gap-2.5"><CheckCircle2 size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-emerald-400" /><span>{t}</span></li>)}
         </ul>
-        {questoesBase !== null && <p className="mt-7 max-w-xl text-base leading-7 text-violet-100/85">
-          <b className="text-xl text-amber-300">{questoesBase.toLocaleString("pt-BR")} questões</b> no acervo base atual, que você adiciona à sua conta quando quiser — a conta nova começa zerada.
-        </p>}
         {temData && <p className="mt-6 text-base font-semibold text-amber-200">{dias} {dias === 1 ? "dia" : "dias"} até a prova prevista em {dataProvaTexto} <span className="font-normal text-violet-100/70">(previsão, sem confirmação oficial)</span>.</p>}
       </div>
 

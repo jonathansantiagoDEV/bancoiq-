@@ -653,6 +653,11 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
 
 
 def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
+    if not banco_svc.acervo_visivel(db, f"user:{user.id}"):
+        proprias = db.query(LegalText).filter(LegalText.owner_id == f"user:{user.id}").all()
+        return {"normas": [{"chave": r.key, "titulo": getattr(r, "titulo", "") or r.key,
+                            "disciplina": getattr(r, "disciplina", "") or "",
+                            "texto_disponivel": bool(r.content)} for r in proprias]}
     baixadas = {r.key for r in db.query(LegalText.key)
                 .filter(LegalText.owner_id == OWNER_BASE, LegalText.content != "").all()}
     normas = []
@@ -669,6 +674,13 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
     limite = _limite_int(args.get("limite_caracteres"), 12000, 500, 30000,
                          nome="limite de caracteres")
     chave = _texto(args.get("chave")).strip()
+    if not banco_svc.acervo_visivel(db, f"user:{user.id}"):
+        row = (db.query(LegalText)
+               .filter(LegalText.owner_id == f"user:{user.id}", LegalText.key == chave).first())
+        if not row or not row.content:
+            raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")
+        return {"chave": chave, "titulo": getattr(row, "titulo", "") or chave,
+                "texto": row.content[:limite]}
     entry = lei_seca.find_entry(chave)
     if not entry:
         raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")

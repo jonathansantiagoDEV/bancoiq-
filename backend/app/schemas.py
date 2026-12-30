@@ -577,3 +577,11 @@ class SessaoEstudoEncerrarIn(BaseModel):
     @classmethod
     def _sem_bool(cls, valor):
         return _recusar_bool(valor)
+
+
+class LeiPropriaIn(BaseModel):
+    """Lei cadastrada pelo proprio usuario (ciclo 52)."""
+    titulo: str = Field(min_length=2, max_length=300)
+    disciplina: str = Field(default="", max_length=160)
+    texto: str = Field(default="", max_length=2000000)
+    url: str = Field(default="", max_length=500)

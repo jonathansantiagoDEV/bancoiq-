@@ -28,6 +28,12 @@ from app.main import app  # noqa: E402
 from app.models import LegalText  # noqa: E402
 
 client = TestClient(app, raise_server_exceptions=False)
+_cab_cache = {}
+def _cab_principal():
+    if "h" not in _cab_cache:
+        r = client.post("/auth/registrar", json={"email": "principal@s020.test", "senha": "senha-forte-123", "nome": "Principal"})
+        _cab_cache["h"] = {"Authorization": f"Bearer {r.json()['token']}"}
+    return _cab_cache["h"]
 _chamadas = {"n": 0}
 
 
@@ -49,9 +55,9 @@ def _preparar():
 
 def test_get_sem_copia_nao_repete_download_que_falhou():
     _preparar()
-    r1 = client.get("/lei-seca/lai")
+    r1 = client.get("/lei-seca/lai", headers=_cab_principal())
     assert r1.status_code == 502, (r1.status_code, r1.text)
-    r2 = client.get("/lei-seca/lai")
+    r2 = client.get("/lei-seca/lai", headers=_cab_principal())
     assert r2.status_code == 502, (r2.status_code, r2.text)
     assert _chamadas["n"] == 1, _chamadas  # 2o GET nao baixou de novo
 
@@ -67,7 +73,7 @@ def test_get_com_copia_vencida_serve_cache_sem_remartelar():
     db.commit()
     db.close()
     for _ in range(3):
-        r = client.get("/lei-seca/lai")
+        r = client.get("/lei-seca/lai", headers=_cab_principal())
         assert r.status_code == 200, (r.status_code, r.text)
         assert "copia completa anterior" in r.json()["text"]
     assert _chamadas["n"] == 1, _chamadas
@@ -77,7 +83,7 @@ def test_refresh_manual_do_dono_nao_tem_cooldown():
     # _refresh_legal e o caminho manual (POST /refresh e PUT, so admin):
     # continua tentando na hora, mesmo apos falha automatica recente.
     _preparar()
-    r = client.get("/lei-seca/lai")
+    r = client.get("/lei-seca/lai", headers=_cab_principal())
     assert r.status_code == 502 and _chamadas["n"] == 1
     entry = main.lei_seca.find_entry("lai")
     db = SessionLocal()

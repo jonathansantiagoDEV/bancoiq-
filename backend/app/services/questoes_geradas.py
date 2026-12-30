@@ -1,7 +1,7 @@
 """Questões inéditas geradas a partir de artigos selecionados da lei seca.
 
 A IA (Gemini/Claude, mesma chave da leitura de arquivos) recebe SOMENTE o texto
-dos artigos/trechos selecionados e cria questões padrão FCC sobre eles.
+dos artigos/trechos selecionados e cria questões no padrão da banca do edital do usuário sobre eles.
 Não entram no acervo nem no progresso: é sessão de treino separada, rotulada
 como inédita gerada dos artigos, nunca oficial.
 """
@@ -19,10 +19,10 @@ ART_RE = re.compile(r"^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?(?!\s*,\
 HEAD_RE = re.compile(r"^((T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS DISPOSI[ÇC][ÕO]ES)", re.I)
 ROMAN = re.compile(r"^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 
-SYSTEM = """Crie as questões inéditas pedidas, padrão FCC (nível médio/técnico), SOMENTE sobre o trecho de lei fornecido, cada uma sobre um ponto diferente.
+SYSTEM = """Crie as questões inéditas pedidas, no padrão da banca do edital (nível do cargo), SOMENTE sobre o trecho de lei fornecido, cada uma sobre um ponto diferente.
 Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
 Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
-Distratores plausíveis FCC: palavra trocada, exceção omitida, número/prazo alterado, troca de papéis, meio-verdade. Nada absurdo.
+Distratores plausíveis de banca: palavra trocada, exceção omitida, número/prazo alterado, troca de papéis, meio-verdade. Nada absurdo.
 "explanation": no máximo 2 frases, citando artigo/inciso/parágrafo DO TRECHO e por que a principal errada falha. Nunca cite a letra da alternativa na explicação (as letras são embaralhadas depois) e nunca cite artigo fora do trecho.
 "artigo": ex. "art. 37" ou "art. 5º, XXIII". Não copie questão de prova real.
 Responda APENAS JSON válido, sem ```:
@@ -1230,7 +1230,7 @@ def generate_stream(law_title: str, law_text: str, selection: str, quantidade: i
         # lote inteiro de chamadas novas nem entregar zero.
         candidatas_pedir = min(pedir + 3, 8)
         prompt = (f"Lei: {law_title} ({', '.join(labels)}). Gere exatamente {candidatas_pedir} questões "
-                  f"inéditas padrão FCC somente sobre o trecho abaixo, cada uma sobre um ponto "
+                  f"inéditas no padrão da banca do edital somente sobre o trecho abaixo, cada uma sobre um ponto "
                   f"específico diferente dele.\n\n--- TRECHO ---\n{trecho[:6500]}")
         try:
             data = ai_extract.call_with_system(

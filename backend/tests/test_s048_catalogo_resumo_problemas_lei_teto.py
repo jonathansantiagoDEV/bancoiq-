@@ -41,13 +41,19 @@ from app.main import app  # noqa: E402
 from app.models import LegalText  # noqa: E402
 
 client = TestClient(app)
+_cab_cache = {}
+def _cab_principal():
+    if "h" not in _cab_cache:
+        r = client.post("/auth/registrar", json={"email": "principal@s048.test", "senha": "senha-forte-123", "nome": "Principal"})
+        _cab_cache["h"] = {"Authorization": f"Bearer {r.json()['token']}"}
+    return _cab_cache["h"]
 
 
 def _confere_teto(recurso, teto, url, ip):
     assert main._LIMITES_USO[recurso] == teto
     main._LIMITES_USO[recurso] = 2
     try:
-        cab = {"x-forwarded-for": f"1.2.3.4, {ip}"}
+        cab = {"x-forwarded-for": f"1.2.3.4, {ip}", **(_cab_principal() if "lei-seca" in url else {})}
         for _ in range(2):
             r = client.get(url.format(aluno="aparelho-s048"), headers=cab)
             assert r.status_code == 200, (r.status_code, r.text)
@@ -57,7 +63,7 @@ def _confere_teto(recurso, teto, url, ip):
         # outro IP tem cota propria
         outro = ip.rsplit(".", 1)[0] + "." + str(int(ip.rsplit(".", 1)[1]) + 1)
         r = client.get(url.format(aluno="aparelho-s048"),
-                       headers={"x-forwarded-for": f"1.2.3.4, {outro}"})
+                       headers={"x-forwarded-for": f"1.2.3.4, {outro}", **(_cab_principal() if "lei-seca" in url else {})})
         assert r.status_code == 200, (r.status_code, r.text)
     finally:
         main._LIMITES_USO[recurso] = teto
@@ -98,7 +104,7 @@ def test_teto_lei_seca_texto_por_ip():
     # norma inexistente: 404 sem queimar cota (cota so apos achar a norma)
     main._LIMITES_USO["lei_seca_texto"] = 2
     try:
-        cab = {"x-forwarded-for": "1.2.3.4, 9.9.9.90"}
+        cab = {"x-forwarded-for": "1.2.3.4, 9.9.9.90", **_cab_principal()}
         for _ in range(3):
             r = client.get("/lei-seca/norma-que-nao-existe", headers=cab)
             assert r.status_code == 404, (r.status_code, r.text)

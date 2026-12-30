@@ -1947,15 +1947,14 @@ export default function Home() {
  const bancoZerado = bancoStatus ? !bancoStatus.base_ativada : loaded && apiQuestions.length===0;
  const demoBanner = bancoZerado && <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-200 bg-blue-50 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
    <div className="min-w-0 w-full max-w-xl"><div className="flex items-center gap-2 font-bold text-blue-900"><Database size={18}/> Seu banco de questões está zerado</div>
-   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Adicione grátis o acervo base do edital{bancoStatus?` (${plural(bancoStatus.questoes_base,"questão","questões")})`:""} ou importe o seu material.</p></div>
+   <p className="mt-1 text-sm leading-6 text-blue-900/80">Como deve ser numa conta nova: nada de outra pessoa aqui dentro. Cadastre suas próprias questões importando o seu material.</p></div>
    <div className="grid w-full min-w-0 grid-cols-1 gap-2 min-[430px]:grid-cols-2 sm:w-auto sm:min-w-[22rem]">
-     <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl bg-blue-600 px-3 py-2.5 text-center text-sm font-bold leading-5 text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
-     <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
+      <button onClick={()=>setView("importar")} className="min-h-[44px] w-full min-w-0 whitespace-normal break-words rounded-xl border border-blue-300 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-5 text-blue-900 hover:bg-blue-50">Importar meu material</button>
    </div></div>;
 
  const demoBannerCompacto = bancoZerado && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-violet-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-   <span className="flex min-w-0 flex-1 basis-56 items-center gap-2"><Database size={16} className="shrink-0"/><span className="min-w-0"><b>Banco zerado.</b> Adicione o acervo base grátis ou importe seu material.</span></span>
-   <button onClick={ativarBase} disabled={ativandoBase} className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar grátis"}</button>
+   <span className="flex min-w-0 flex-1 basis-56 items-center gap-2"><Database size={16} className="shrink-0"/><span className="min-w-0"><b>Banco zerado.</b> Importe seu material para cadastrar suas questões.</span></span>
+   <button onClick={()=>setView("importar")} className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white hover:bg-blue-700">Importar</button>
  </div>;
  const propsEdital = { api:API, logado:!!usuario, concurso, carregando:!authChecked || (!!usuario && concursoResolvidoPara!==usuario.id), authHeaders:()=>authHeaders(),
    onSalvar:(c:Concurso)=>salvarConcurso(c,true), onManual:abrirConcurso,
@@ -2007,7 +2006,7 @@ export default function Home() {
          <span className="break-words font-semibold" title={r.sent_name||r.original_name}>{nomeAmigavel(r.sent_name||r.original_name)}</span>
          {r.duplicado
            ? <span className="block text-amber-900">{r.message}</span>
-           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no seu banco","novas no seu banco")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial FCC":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
+           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no seu banco","novas no seu banco")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
         </div>)}
        </div>
        {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava no seu banco foi recusado, sem duplicar questões.</p>}
@@ -2567,10 +2566,10 @@ export default function Home() {
     {contaSemEdital || (!concurso && bancoZerado)
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
           <div className="text-lg font-extrabold text-slate-900">{contaSemEdital ? "Sua conta está zerada" : "Comece por aqui"}</div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">{contaSemEdital ? "Nenhuma matéria vem pronta: as matérias só aparecem do edital que você escolher ou importar. Sem edital escolhido, não há bloco, matéria do dia nem fila." : <>1. Cadastre seu concurso e as matérias do edital. 2. Adicione as questões{bancoStatus?` — acervo base grátis com ${plural(bancoStatus.questoes_base,"questão","questões")}`:""} ou importe seu material. Aí o Hoje monta sua fila do dia.</>}</p>
+          <p className="mt-1 text-sm leading-6 text-slate-600">{contaSemEdital ? "Nenhuma matéria vem pronta: as matérias só aparecem do edital que você escolher ou importar. Sem edital escolhido, não há bloco, matéria do dia nem fila." : <>1. Cadastre seu concurso e as matérias do edital. 2. Cadastre suas questões importando seu material. Aí o Hoje monta sua fila do dia.</>}</p>
           <div className="mt-3 grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
             <button onClick={abrirConcurso} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800">{contaSemEdital ? "Escolher meu edital" : "Cadastrar meu concurso"}</button>
-            <button onClick={ativarBase} disabled={ativandoBase} className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-50">{ativandoBase?"Adicionando…":"Adicionar acervo base grátis"}</button>
+            <button onClick={()=>setView("importar")} className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-100">Importar meu material</button>
           </div>
           <button onClick={()=>setView("importar")} className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-violet-700 underline-offset-4 hover:underline">ou importar meu material</button>
         </div>
@@ -2672,13 +2671,13 @@ export default function Home() {
          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-slate-100">
           <span className="block h-full rounded-full bg-blue-500 transition-all group-hover:bg-blue-600" style={{width:`${Math.max(2,Math.round(n/maior*100))}%`}}/></span>
         </button>; })}</div>
-      :<p className="mt-3 text-sm text-slate-500">Importe um material ou adicione o acervo base para ver a distribuição.</p>}</div>
+      :<p className="mt-3 text-sm text-slate-500">Importe seu material para ver a distribuição.</p>}</div>
     </div>}
    </>}
 
    {view==="offline" && <div className="mx-auto w-full max-w-4xl">{offlineCard}</div>}
 
-   {view==="topicos" && <>{demoBannerCompacto}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina} onAtivarBase={ativarBase} ativandoBase={ativandoBase}/></>}
+   {view==="topicos" && <>{demoBannerCompacto}<TelaTopicos key={`${authToken||"visitante"}|${bancoStatus?.base_ativada?"base":"sem-base"}`} api={API} authToken={authToken} preset={presetAtual} acoes={acoesCockpit} abrir={abrirTopico} disciplinaInicial={abrirDisciplina}/></>}
 
    {view==="resolver" && <>
     {demoBannerCompacto}
@@ -2823,7 +2822,7 @@ export default function Home() {
        const pagina=Math.min(acervoPagina,totalPaginas);
        const visiveis=filtradas.slice((pagina-1)*porPagina,pagina*porPagina);
        if(!loaded) return <p className="mt-3 text-sm text-slate-500" role="status">Conferindo o acervo…</p>;
-       if(apiQuestions.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no acervo. Importe um material ou adicione o acervo base.</p>;
+       if(apiQuestions.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão no seu banco. Importe seu material para cadastrar.</p>;
        if(filtradas.length===0) return <p className="mt-3 text-sm text-slate-500">Nenhuma questão encontrada para “{acervoBusca.trim()}”. <button className="inline-flex min-h-[44px] items-center px-1 font-semibold text-blue-600 underline" onClick={()=>{setAcervoBusca(""); setAcervoPagina(1);}}>Limpar busca</button></p>;
        return <>
         <p className="mt-2 text-xs text-slate-500" role="status">{plural(filtradas.length,"questão","questões")}{termo?" na busca":""} · página {pagina} de {totalPaginas}</p>

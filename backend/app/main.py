@@ -18,7 +18,7 @@ from .config import settings
 from .database import Base, engine, get_db
 from datetime import datetime, timedelta, timezone
 from .models import SourceFile, Question, Attempt, ImportStatus, LegalText, User, LocalClaim, MapaMental, RevisaoEspacada, Simulado, SimuladoQuestao, DestaqueTexto, NotaTopico, ItemRevisao, BancoUsuario, SessaoEstudo, CronogramaProgresso, CronometroEstado, EstadoConta
-from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn, detalhe_validacao_seguro
+from .schemas import ImportOut, QuestionOut, AttemptIn, SincronizarIn, SourceOut, StatsOut, SubjectStat, TopicError, ErrorQuestion, Notebook, ErrorsOut, LegalSource, GerarQuestoesIn, GabaritoIn, RegistrarIn, EntrarIn, AuthOut, UsuarioOut, ReivindicarIn, PreferenciasIn, MapaOut, SimuladoIn, SimuladoRespostaIn, RecuperarSenhaIn, RedefinirSenhaIn, AceitarTermosIn, CronogramaIn, CronometroIn, EstadoIn, SessaoEstudoIniciarIn, SessaoEstudoEncerrarIn, LeiPropriaIn, detalhe_validacao_seguro
 
 # S-137: id de caminho fora do bigint estoura na query do Postgres
 # (500) em vez do 404 amigavel — mesma classe do S-134. Faixa
@@ -2187,6 +2187,11 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
     # filtra com debounce de 300 ms, uso real bem abaixo do teto.
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "provas_catalogo")
+    if not banco_svc.acervo_visivel(db, aluno):
+        # Ciclo 52: catalogo preparado (FCC/DPE) e do acervo base;
+        # conta nova importa as proprias provas pelo Importar.
+        return {"total": 0, "anos": [], "niveis": {"medio": 0, "superior": 0},
+                "provas": []}
     try:
         nivel_norm = metadados.normalizar_nivel(nivel) if nivel else ""
     except ValueError as exc:
@@ -2235,6 +2240,8 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
 
 @app.post("/provas/catalogo/{prova_id}/importar", response_model=ImportOut)
 async def importar_prova_catalogo(prova_id: _ChavePath, request: Request, aluno: str = Depends(aluno_id), db: Session = Depends(get_db)):
+    if not banco_svc.acervo_visivel(db, aluno):
+        raise HTTPException(403, "Conta nova comeca zerada: importe suas proprias provas pelo Importar.")
     prova = catalogo.buscar_prova(prova_id)
     if not prova:
         raise HTTPException(404, "Prova não encontrada no catálogo. Atualize a lista e tente de novo.")
@@ -3067,6 +3074,8 @@ def criar_simulado(request: Request, data: SimuladoIn | None = None,
     try:
         simulado, retomado = simulado_svc.criar(
             db, aluno, _owners(db, aluno),
+            formato=("dpe-pb" if cockpit_svc.preset_efetivo(db, aluno) == "dpe-pb"
+                     else "generico"),
             duracao_segundos=(data.duracao_segundos if data and data.duracao_segundos
                               else simulado_svc.DURACAO_PADRAO),
             autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "simulado_novo"))
@@ -3752,9 +3761,12 @@ def banco_ativar_base(request: Request, aluno: str = Depends(aluno_id),
     S-039: teto de ativacoes novas (logado pela conta, visitante pelo
     IP real); repetir ja ativado nao queima cota."""
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
-    return banco_svc.ativar_base(
-        db, aluno,
-        autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "banco_base_novo"))
+    try:
+        return banco_svc.ativar_base(
+            db, aluno,
+            autorizar_nova=lambda: _limitar_uso_dono(dono_cota, "banco_base_novo"))
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc))
 
 
 # ---------------- Lei seca ----------------
@@ -3773,6 +3785,38 @@ def _sanitizar_texto_lei(texto: str) -> str:
 def _legal_row(db: Session, key: str):
     return db.query(LegalText).filter_by(
         owner_id=OWNER, key=_CHAVE_CANONICA.get(key, key)).first()
+
+def _dono_opcional(db: Session, aluno: str = "", authorization: str = "") -> str:
+    """Dono para rotas da Lei seca: logado = conta; visitante com id
+    valido = aluno:<id>; sem identificacao = sem-dono (nenhum direito
+    ao acervo, nenhuma lei propria). Token invalido nao concede nada."""
+    token = ""
+    auth = (authorization or "").strip()
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if token:
+        user = auth_svc.usuario_do_token(db, token)
+        return f"user:{user.id}" if user else "sem-dono"
+    import re as _re2
+    if _re2.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
+        return "aluno:" + aluno
+    return "sem-dono"
+
+def _legal_row_dono(db: Session, dono: str, key: str):
+    """Lei visivel para o dono: a propria primeiro; a do acervo base
+    so com direito (ciclo 52). Conta nova nao ve lei do acervo."""
+    canonica = _CHAVE_CANONICA.get(key, key)
+    if dono != "sem-dono":
+        propria = db.query(LegalText).filter_by(owner_id=dono, key=canonica).first()
+        if propria is not None:
+            return propria
+        # lei propria tem chave unica fora do catalogo: busca crua
+        propria = db.query(LegalText).filter_by(owner_id=dono, key=key).first()
+        if propria is not None:
+            return propria
+    if banco_svc.acervo_visivel(db, dono):
+        return _legal_row(db, key)
+    return None
 
 def _refresh_legal(db: Session, entry: dict, url: str | None = None) -> LegalText:
     row = _legal_row(db, entry["key"])
@@ -3838,14 +3882,34 @@ def _refresh_legal_automatico(db: Session, entry: dict) -> LegalText:
         return _refresh_legal(db, entry)
 
 @app.get("/lei-seca")
-def legal_catalog(request: Request, db: Session = Depends(get_db)):
+def legal_catalog(request: Request, aluno: str = Query("", max_length=64),
+                  authorization: str = Header("", max_length=512),
+                  db: Session = Depends(get_db)):
     # S-048: carrega as linhas de LegalText inteiras (content nao e
     # deferred) so para listar o catalogo, sem teto. Rota publica
     # compartilhada, sem aluno: cota pelo IP real para todo mundo.
     # Front chama ao abrir a tela da Lei seca.
     _limitar_uso_dono(f"ip:{_ip_real(request)}", "lei_seca_catalogo")
-    rows = {r.key: r for r in db.query(LegalText).filter_by(owner_id=OWNER).all()}
+    dono = _dono_opcional(db, aluno, authorization)
     out = []
+    # Leis proprias do usuario (ciclo 52): sempre as dele, agrupadas
+    # pela disciplina que ele cadastrou.
+    if dono != "sem-dono":
+        proprias = (db.query(LegalText).filter_by(owner_id=dono)
+                    .order_by(LegalText.id.asc()).all())
+        grupos: dict[str, list] = {}
+        for r in proprias:
+            grupos.setdefault((r.disciplina or "").strip() or "Minhas leis", []).append({
+                "key": r.key, "title": (r.titulo or r.key), "url": r.url,
+                "note": "Lei cadastrada por voce", "downloaded": bool(r.content),
+                "fetched_at": r.fetched_at.isoformat() if r.fetched_at else None,
+                "propria": True})
+        for disciplina, topics in grupos.items():
+            out.append({"group": "Minhas leis", "subject": disciplina, "topics": topics})
+    if not banco_svc.acervo_visivel(db, dono):
+        # Conta nova/visitante: nenhuma lei do acervo (catalogo DPE).
+        return out
+    rows = {r.key: r for r in db.query(LegalText).filter_by(owner_id=OWNER).all()}
     for g in lei_seca.CATALOG:
         # S-399: cf88-b compartilha a linha da cf88 (_legal_row);
         # procurar rows["cf88-b"] cru dizia nao baixada com a CF
@@ -3864,10 +3928,56 @@ def legal_catalog(request: Request, db: Session = Depends(get_db)):
             for t in g["topics"]]})
     return out
 
+@app.post("/lei-seca", status_code=201)
+def legal_create_own(data: LeiPropriaIn, aluno: str = Depends(aluno_id),
+                     db: Session = Depends(get_db)):
+    """Cadastra lei propria do usuario (ciclo 52): titulo + texto
+    colado ou link oficial. Fica so na conta dele."""
+    texto = (data.texto or "").strip()
+    url = (data.url or "").strip()
+    if not texto and not url:
+        raise HTTPException(400, "Cole o texto da lei ou informe o link oficial.")
+    if url and not url.lower().startswith(("https://", "http://")):
+        raise HTTPException(400, "Link invalido: use o endereco oficial da norma.")
+    if not texto and url:
+        try:
+            texto = lei_seca.fetch_law_text(url, "", "propria")
+        except Exception:
+            raise HTTPException(502, "Nao consegui baixar o texto desse link. Cole o texto da lei.")
+    import uuid as _uuid
+    chave = "propria-" + _uuid.uuid4().hex[:16]
+    row = LegalText(owner_id=aluno, key=chave, url=url or None,
+                    content=texto, titulo=data.titulo.strip(),
+                    disciplina=(data.disciplina or "").strip())
+    db.add(row); db.commit(); db.refresh(row)
+    return {"key": row.key, "title": row.titulo, "url": row.url,
+            "fetched_at": row.fetched_at.isoformat() if row.fetched_at else None,
+            "text": _sanitizar_texto_lei(row.content), "warning": ""}
+
+
 @app.get("/lei-seca/{key}")
-def legal_text(key: _ChavePath, request: Request, db: Session = Depends(get_db)):
+def legal_text(key: _ChavePath, request: Request, aluno: str = Query("", max_length=64),
+               authorization: str = Header("", max_length=512),
+               db: Session = Depends(get_db)):
+    dono = _dono_opcional(db, aluno, authorization)
     entry = lei_seca.find_entry(key)
     if not entry:
+        # lei propria do usuario (fora do catalogo do acervo)
+        row_propria = _legal_row_dono(db, dono, key)
+        if row_propria is None or not row_propria.content:
+            raise HTTPException(404, "Norma não encontrada no catálogo.")
+        _limitar_uso_dono(f"ip:{_ip_real(request)}", "lei_seca_texto")
+        return {"key": key, "title": row_propria.titulo or key, "url": row_propria.url,
+                "fetched_at": row_propria.fetched_at.isoformat() if row_propria.fetched_at else None,
+                "text": _sanitizar_texto_lei(row_propria.content), "warning": ""}
+    if not banco_svc.acervo_visivel(db, dono):
+        # lei do catalogo com o mesmo nome cadastrada pelo usuario vale
+        row_propria = _legal_row_dono(db, dono, key)
+        if row_propria is not None and row_propria.content and row_propria.owner_id == dono:
+            _limitar_uso_dono(f"ip:{_ip_real(request)}", "lei_seca_texto")
+            return {"key": key, "title": row_propria.titulo or entry["title"], "url": row_propria.url,
+                    "fetched_at": row_propria.fetched_at.isoformat() if row_propria.fetched_at else None,
+                    "text": _sanitizar_texto_lei(row_propria.content), "warning": ""}
         raise HTTPException(404, "Norma não encontrada no catálogo.")
     # S-048: sanitiza e devolve o texto integral da norma a cada
     # chamada, sem teto (o cooldown do S-020 so freia o download da
@@ -3913,10 +4023,22 @@ def legal_refresh(key: _ChavePath, user: User = Depends(_exigir_login), db: Sess
     row = _refresh_legal(db, entry)
     return {"key": key, "title": entry["title"], "url": row.url, "fetched_at": row.fetched_at.isoformat(), "text": _sanitizar_texto_lei(row.content), "warning": ""}
 
-def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn):
+def _lei_para_questoes(db: Session, key: str, data: GerarQuestoesIn, dono: str = ""):
     entry = lei_seca.find_entry(key)
     if not entry:
-        raise HTTPException(404, "Norma não encontrada no catálogo.")
+        row = _legal_row_dono(db, dono, key) if dono else None
+        if row is None or not row.content:
+            raise HTTPException(404, "Norma não encontrada no catálogo.")
+        if not data.articles.strip():
+            raise HTTPException(400, "Selecione ao menos um artigo para gerar questões.")
+        return {"key": key, "title": row.titulo or key, "url": row.url}, row
+    if dono and not banco_svc.acervo_visivel(db, dono):
+        row_propria = _legal_row_dono(db, dono, key)
+        if row_propria is None or row_propria.owner_id != dono:
+            raise HTTPException(404, "Norma não encontrada no catálogo.")
+        if not data.articles.strip():
+            raise HTTPException(400, "Selecione ao menos um artigo para gerar questões.")
+        return entry, row_propria
     row = _legal_row(db, key)
     truncated = bool(row and row.content and entry.get("url") and (
         (entry.get("marker") and not lei_seca.marker_present(entry["marker"], row.content))
@@ -4019,7 +4141,7 @@ async def legal_generate_questions(key: _ChavePath, data: GerarQuestoesIn,
                                    db: Session = Depends(get_db)):
     """Questões inéditas geradas só dos artigos selecionados (treino separado, fora do acervo)."""
     _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
-    entry, row = _lei_para_questoes(db, key, data)
+    entry, row = _lei_para_questoes(db, key, data, dono=f"user:{user.id}")
     try:
         resultado = await run_in_threadpool(
             questoes_geradas.generate, entry["title"], row.content,
@@ -4035,7 +4157,12 @@ async def legal_generate_questions(key: _ChavePath, data: GerarQuestoesIn,
 
 
 @app.post("/lei-seca/{key}/questoes/banco")
-def legal_bank_questions(key: _ChavePath, data: GerarQuestoesIn, request: Request):
+def legal_bank_questions(key: _ChavePath, data: GerarQuestoesIn, request: Request,
+                         aluno: str = Query("", max_length=64),
+                         authorization: str = Header("", max_length=512),
+                         db: Session = Depends(get_db)):
+    if not banco_svc.acervo_visivel(db, _dono_opcional(db, aluno, authorization)):
+        raise HTTPException(403, "Conta nova comeca zerada: cadastre suas proprias questoes e leis.")
     """Banco do Spider: questões pré-geradas e etiquetadas por artigo.
     Instantâneo, sem IA. Só entrega questão do artigo/trecho selecionado;
     se faltar, avisa quantas faltam para completar por IA."""
@@ -4060,7 +4187,7 @@ def legal_generate_questions_stream(key: _ChavePath, data: GerarQuestoesIn,
     fica pronta, sem esperar o lote inteiro (era 1-3min de espera)."""
     import json as _json
     _limitar_uso(user, "gerar_questoes")  # P0.2: IA só logado, com teto
-    entry, row = _lei_para_questoes(db, key, data)
+    entry, row = _lei_para_questoes(db, key, data, dono=f"user:{user.id}")
     titulo, conteudo = entry["title"], row.content
 
     def eventos():
@@ -4255,7 +4382,7 @@ def legal_spider_pedir(key: _ChavePath, data: GerarQuestoesIn,
             403, "A geração pelo Spider é só da conta do dono do acervo. "
                  "Use a IA comum ou o banco de inéditas.")
     _limitar_uso(user, "gerar_questoes")
-    entry, row = _lei_para_questoes(db, key, data)
+    entry, row = _lei_para_questoes(db, key, data, dono=f"user:{user.id}")
     if not (1 <= data.quantidade <= 20):
         raise HTTPException(400, "Quantidade inválida: escolha 5, 10 ou 20.")
     try:
