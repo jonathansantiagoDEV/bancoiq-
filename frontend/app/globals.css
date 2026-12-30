@@ -2902,3 +2902,36 @@ html.dark .bg-slate-50\/60{background-color:#241d3a}
 html.dark .border-slate-200\/80{border-color:var(--borda)}
 html.dark .banner-rede{background-color:#33270f;border-color:#6b5518;
   color:#fde68a}
+
+/* S-734 (John 30/12 19:55, spec 1-9 + imagem): leitura de lei
+   mobile reorganizada, so layout. Desktop intocado (regras
+   abaixo so <=639px; base .lei-texto-rolagem mantem 15.5/1.7
+   via --lei-fonte padrao no inline). Bolinha "3h Estudar" e
+   itens de marcacao (ferramentas/painel/precisao) intocados:
+   so os botoes de entrada marcacoes/anotar saem do dock
+   flutuante e entram na linha do item 6 no mobile. */
+.lei-texto-rolagem{line-height:1.7}
+@media (max-width:639px){
+  /* referencia do John: na leitura, sem barra-topo/abas comendo
+     a tela; Voltar e menu inferior continuam o caminho. */
+  main:has(.lei-leitura) .barra-topo{display:none!important}
+  main:has(.lei-leitura) .acervo-abas{display:none!important}
+  main:has(.lei-leitura) .conteudo-interno{padding-top:8px}
+  .acervo-lei-card{padding:10px}
+  .lei-acoes-mobile .lei-acao-44{height:44px;border-radius:12px}
+  .lei-meta-linha{min-height:44px}
+  .lei-texto-rolagem{--lei-fonte:17px;line-height:1.6;
+    height:max(300px,calc(100dvh - 438px));
+    max-height:max(300px,calc(100dvh - 438px))}
+  .lei-leitura-tela-inteira .lei-texto-rolagem,
+  .lei-leitura:fullscreen .lei-texto-rolagem{height:100dvh;max-height:100dvh}
+  .lei-texto-interno{padding-inline:12px}
+  /* dock de entrada em linha (item 6): estatico, sem flutuar */
+  .lei-dock-linha{position:static!important;transform:none!important;
+    flex-direction:row;touch-action:auto;border-radius:12px;
+    padding:0;gap:6px;background:transparent;border:0;box-shadow:none}
+  .lei-dock-linha>button{width:44px;height:44px;border-radius:12px;
+    border:1px solid var(--borda,#e2e8f0);background:var(--superficie,#fff)}
+  .lei-dock-linha>button[data-dock-caneta]{background:#7c3aed;color:#fff;border-color:#7c3aed}
+  .lei-painel-artigos{max-height:46dvh;overflow-y:auto}
+}

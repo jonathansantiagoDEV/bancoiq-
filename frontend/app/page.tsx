@@ -2504,12 +2504,12 @@ export default function Home() {
    </div>
   </aside>
   {/* topo enxuto no celular (a lateral vira menu inferior) */}
-  <header className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
-   <div className="flex items-center justify-between gap-1.5 px-3 py-1.5 sm:px-4">
+  <header className={`cabecalho-mobile-app sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`}>
+   <div className="flex min-h-[57px] items-center justify-between gap-1.5 px-3 py-1.5 sm:px-4">
     <button onClick={()=>setMostrarLanding(true)} title="Página inicial do Editalize" aria-label="Página inicial do Editalize"
-     className="flex shrink-0 items-center gap-2 rounded-xl text-left">
+     className="flex min-h-11 min-w-0 shrink items-center gap-2 rounded-xl text-left">
      <img src="/icon.svg" alt="" aria-hidden width={36} height={36} className="h-9 w-9 shrink-0 rounded-xl" />
-     <span className="whitespace-nowrap text-[16px] font-extrabold tracking-tight text-slate-900">Editalize</span>
+     <span className="truncate whitespace-nowrap text-[15px] font-extrabold tracking-tight text-slate-900 sm:text-[16px]">Editalize</span>
     </button>
     <div className="flex shrink-0 items-center gap-2">
      <button onClick={()=>mudarTema(proximoTema)} aria-label={`Tema ${temaLabel}. Toque para trocar.`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">{temaIcon}</button>
@@ -2794,7 +2794,7 @@ export default function Home() {
    {view==="acervo" && <>
     {!leiAbertaTitulo && <>
     {!usuario && <p className="text-sm leading-6 text-slate-600">Como visitante, você pode estudar e consultar — excluir e reprocessar pedem conta.</p>}
-    <div className="flex flex-wrap gap-2">{([["lei","Lei seca"],["arquivos","Arquivos e questões"],["mapas","Mapas mentais"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`min-h-[44px] acervo-controle rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
+    <div className="acervo-abas flex flex-wrap gap-2">{([["lei","Lei seca"],["arquivos","Arquivos e questões"],["mapas","Mapas mentais"]] as const).map(([id,label])=><button key={id} onClick={()=>setAcervoTab(id)} aria-pressed={acervoTab===id} className={`min-h-[44px] acervo-controle rounded-xl px-4 py-2 text-sm font-semibold ${acervoTab===id?"bg-blue-600 text-white":"bg-white text-slate-600 hover:bg-slate-50"}`}>{label}</button>)}</div></>}
     {acervoTab==="mapas" && <MapasMentais key={authToken||"visitante"} api={API} authToken={authToken} logado={!!usuario} disciplinas={EDITAL} onEntrar={()=>abrirConta("criar")}/>}
     {acervoTab==="lei" && <LeiSeca api={API} abrirLei={abrirLei} onLeiAberta={setLeiAbertaTitulo}/>}
     {acervoTab==="arquivos" && <>
@@ -2987,7 +2987,7 @@ export default function Home() {
   </div>}
   <nav aria-label="Menu" onPointerDown={iniciarArrastoBarra} onPointerMove={moverArrastoBarra} onPointerUp={soltarArrastoBarra} onPointerCancel={soltarArrastoBarra} onClickCapture={e=>{if(suprimirCliqueBarra.current){suprimirCliqueBarra.current=false;e.preventDefault();e.stopPropagation();}}} className={`menu-inferior fixed inset-x-0 bottom-0 z-40 touch-none select-none border border-slate-200 bg-white/95 backdrop-blur lg:hidden ${emProvaSimulado?"hidden":""}`} style={{paddingBottom:"env(safe-area-inset-bottom)"}}>
    <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
-    {navItems.filter(([id])=>["painel","topicos","resolver","acervo"].includes(id) && !prefsAparencia.modulosOcultos.includes(id)).map(([id,label,Icon])=><button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-1.5 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-6 w-11 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{id==="acervo"?"Acervo":shortLabel[id]??label}</span></button>)}
+    {(["painel","topicos","acervo","resolver"] as View[]).filter(id=>!prefsAparencia.modulosOcultos.includes(id)).map(id=>{ const [,label,Icon]=navItems.find(n=>n[0]===id)!; return (<button key={id} data-tour={`nav-${id}`} onClick={()=>{setView(id); rolarParaTopo({top:0});}} aria-label={label} aria-current={view===id?"page":undefined} className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-1.5 text-[11px] leading-tight ${view===id?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-6 w-11 place-items-center rounded-full ${view===id?"bg-blue-50":""}`}><Icon size={18}/></span><span className="w-full truncate text-center">{id==="acervo"?"Acervo":shortLabel[id]??label}</span></button>); })}
     <button data-tour="menu-mais" onClick={()=>{deslocMais.current=0; setMenuMais(true);}} aria-label="Mais opções" aria-haspopup="dialog" aria-expanded={menuMais} aria-current={(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"page":undefined} className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-1.5 text-[11px] leading-tight ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"font-semibold text-blue-600":"text-slate-500"}`}><span className={`grid h-6 w-11 place-items-center rounded-full ${(!menuMais && !["painel","topicos","resolver","acervo"].includes(view))?"bg-blue-50":""}`}><MoreHorizontal size={18}/></span><span className="w-full truncate text-center">Mais</span></button>
    </div>
   </nav>

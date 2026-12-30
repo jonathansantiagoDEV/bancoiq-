@@ -1093,8 +1093,8 @@ const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u03
 
 
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
-export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
-  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
+export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false, linhaMobile = false }:
+  { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean; linhaMobile?: boolean }) {
   usarVersao(prefixo || undefined);
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
@@ -1331,7 +1331,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     {/* dock lateral recolhido: anotacoes (badge) + caneta */}
     <div data-dock-anotacoes data-dock-livre role="toolbar" aria-label="Anotações da lei (arraste para mover)"
       title="Arraste para mover"
-      onPointerDown={e => { if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+      onPointerDown={e => { if (linhaMobile && window.innerWidth < 640) return; if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
         const r = e.currentTarget.getBoundingClientRect();
         const alvo = (e.target as Element).closest?.("[data-dock-lista],[data-dock-caneta]");
         dockArrasto.current = { x: e.clientX, y: e.clientY, dx: r.left, dy: r.top, moveu: false,
@@ -1351,7 +1351,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         else if (a.acao) { dockSuprimirClique.current = Date.now(); acaoDock(a.acao); } }}
       onPointerCancel={() => { dockArrasto.current = null; dockArrastou.current = false; }}
       style={dockPos ? { left: dockPos.x, top: dockPos.y } : undefined}
-      className={`fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
+      className={`${linhaMobile ? "lei-dock-linha " : ""}fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
       <button type="button" data-dock-lista aria-expanded={aberto}
         title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"}`}
         onClick={cliqueDock("lista")}
