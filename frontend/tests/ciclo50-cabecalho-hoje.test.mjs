@@ -23,5 +23,5 @@ assert.match(p, /auto-rows-fr grid-cols-2/);
 assert.match(p, /max-w-3xl pb-1\.5 text-\[13px\] leading-6/);
 // barra sem vazio central
 assert.match(g, /\.barra-hoje \[data-tour="busca-topo"\]\{margin-inline:0!important/);
-assert.match(sw, /bancoiq-app-v104/);
+assert.match(sw, /bancoiq-app-v105/);
 console.log("ciclo50 ok");

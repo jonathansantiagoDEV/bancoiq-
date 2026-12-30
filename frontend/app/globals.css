@@ -2869,3 +2869,36 @@ html.modo-caneta-lei .lei-leitura { user-select: none; -webkit-user-select: none
 html.dark .cabecalho-hoje{background:#17122b;border-color:#2e2752}
 html.dark .cabecalho-hoje nav{border-color:#2e2752}
 html.dark .cabecalho-hoje nav button{background:#1f1940;border-color:#3a3170;color:#e7e2ff}
+
+/* ciclo 51: cagada do ciclo 50 no Hoje (Jon 12:16, prints).
+   Titulo: escala unica proporcional p/ todos os titulos do site,
+   esquerda e flex none (antes 18px centralizado em flex de 450px
+   no Hoje, 36-40px gigante nas outras telas). Secao h2/h3 na
+   mesma hierarquia. Barra Hoje estatica no fluxo no celular
+   (antes absolute sobre o cartao de saudacao). Superficies com
+   /60 e bordas /80 ganham dark (escapavam dos overrides e os
+   Blocos do dia ficavam cinza claro ilegiveis no escuro). */
+.barra-topo .titulo-topo{flex:0 1 auto;text-align:left;
+  justify-content:flex-start;font-size:22px;line-height:1.2}
+.barra-hoje .titulo-topo{font-size:22px}
+.conteudo-interno h2{font-size:18px;line-height:1.3}
+.conteudo-interno h3{font-size:15px;line-height:1.35}
+.barra-topo [data-tour="busca-topo"]{flex:1 1 auto;max-width:640px;
+  margin-inline:auto}
+@media(min-width:1024px){
+  .barra-topo .titulo-topo,.barra-hoje .titulo-topo{font-size:26px}
+}
+@media(max-width:1023px){
+  .barra-topo.barra-hoje{position:static!important;width:100%;
+    margin:0 0 8px;padding:0}
+  .barra-hoje [data-tour="busca-topo"]{width:44px;flex:none;
+    margin-left:auto;margin-right:0}
+}
+@media(max-width:639px){
+  .barra-topo [data-tour="busca-topo"]{width:44px;flex:none;
+    margin-left:auto;margin-right:0}
+}
+html.dark .bg-slate-50\/60{background-color:#241d3a}
+html.dark .border-slate-200\/80{border-color:var(--borda)}
+html.dark .banner-rede{background-color:#33270f;border-color:#6b5518;
+  color:#fde68a}

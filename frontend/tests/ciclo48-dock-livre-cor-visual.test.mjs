@@ -56,5 +56,5 @@ assert.deepEqual([...por.entries()], [["1",1],["5",3],["37",3]]);
 // responsivo: pill quebra linha centrada, larguras limitadas a viewport
 assert.match(d, /flex-wrap items-center justify-center/);
 assert.match(d, /max-w-\[calc\(100vw-16px\)\]/);
-assert.match(sw, /bancoiq-app-v104/);
+assert.match(sw, /bancoiq-app-v105/);
 console.log("ciclo48 ok");

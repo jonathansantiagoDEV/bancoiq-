@@ -813,18 +813,18 @@ export default function Home() {
  const loadQuestions = useCallback(async(forcar=false)=>{ const d=await buscarCache(`q:${authToken||"v"}:${presetAtual}`,comAluno(`${API}/questions${presetAtual?`?preset=${encodeURIComponent(presetAtual)}`:""}`),authToken?{Authorization:`Bearer ${authToken}`}:{},60000,forcar);
    if(d){ setApiQuestions(d); salvarCacheDados(chaveDados("questoes"),d); limparErroRede("questoes"); }
    else { const copia=await lerCacheDados<any[]>(chaveDados("questoes"));
-     if(copia?.length){ setApiQuestions(copia); marcarErroRede("questoes","Sem internet agora: mostrando as questões guardadas neste aparelho."); }
+     if(copia?.length){ setApiQuestions(copia); marcarErroRede("questoes","Servidor não respondeu agora: mostrando as questões guardadas neste aparelho."); }
      else marcarErroRede("questoes","Não consegui carregar as questões do servidor — a lista pode estar incompleta ou vazia por falha de conexão, não porque seu banco esteja vazio."); }
    setLoaded(true); },[authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual,donoOffline]);
  const loadSources = useCallback(async(forcar=false)=>{ const d=await buscarCache(`s:${authToken||"v"}`,comAluno(`${API}/imports`),authToken?{Authorization:`Bearer ${authToken}`}:{},30000,forcar);
    if(d){ setSources(d); salvarCacheDados(chaveDados("fontes"),d); limparErroRede("acervo"); }
    else { const copia=await lerCacheDados<any[]>(chaveDados("fontes"));
-     if(copia){ setSources(copia); marcarErroRede("acervo","Sem internet agora: mostrando o acervo guardado neste aparelho."); }
+     if(copia){ setSources(copia); marcarErroRede("acervo","Servidor não respondeu agora: mostrando o acervo guardado neste aparelho."); }
      else marcarErroRede("acervo","Não consegui carregar os arquivos do acervo — se a lista aparecer vazia, é falha de conexão, não arquivo apagado."); }
    return d; },[authToken,buscarCache,limparErroRede,marcarErroRede,donoOffline,presetAtual]);
  const loadBanco = useCallback(async()=>{ try{ const r=await fetch(comAluno(`${API}/banco/status`),{headers:authToken?{Authorization:`Bearer ${authToken}`}:{}});
    if(r.ok){ setBancoStatus(await r.json()); limparErroRede("banco"); } else marcarErroRede("banco","Não consegui conferir o estado do acervo base no servidor."); }
-   catch{ marcarErroRede("banco","Sem conexão para conferir o estado do acervo base."); } },[authToken,limparErroRede,marcarErroRede]);
+   catch{ marcarErroRede("banco","Servidor não respondeu para conferir o estado do acervo base."); } },[authToken,limparErroRede,marcarErroRede]);
  const ativarBase = async () => { if(ativandoBase) return; setAtivandoBase(true); limparErroRede("ativarBase");
    try{ const r=await fetch(comAluno(`${API}/banco/ativar-base`),{method:"POST",headers:authToken?{Authorization:`Bearer ${authToken}`}:{}});
      if(r.ok){ setBancoStatus(await r.json()); await Promise.all([loadQuestions(true),loadSources(true),loadStats(true)]); }
@@ -854,12 +854,12 @@ export default function Home() {
  const loadStats = useCallback(async(forcar=false)=>{ const d=await buscarCache(`st:${authToken||"v"}:${presetAtual}`,comAluno(`${API}/stats${presetAtual?`?preset=${encodeURIComponent(presetAtual)}`:""}`),authHeaders(),15000,forcar);
    if(d){ setApiStats(d); setStatsAt(new Date()); salvarCacheDados(chaveDados("stats"),d); limparErroRede("estatisticas"); }
    else { const copia=await lerCacheDados<any>(chaveDados("stats"));
-     if(copia){ setApiStats(copia); marcarErroRede("estatisticas","Sem internet agora: mostrando suas estatísticas guardadas neste aparelho."); }
+     if(copia){ setApiStats(copia); marcarErroRede("estatisticas","Servidor não respondeu agora: mostrando suas estatísticas guardadas neste aparelho."); }
      else marcarErroRede("estatisticas","Não consegui carregar suas estatísticas — números zerados ou parados aqui são falha de conexão, não perda de progresso."); } },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,presetAtual,donoOffline]);
  const loadHistory = useCallback(async(forcar=false)=>{ const d=await buscarCache(`h:${authToken||"v"}`,comAluno(`${API}/attempts/resumo`),authHeaders(),15000,forcar);
    if(d){ setHistory(d); salvarCacheDados(chaveDados("historico"),d); limparErroRede("historico"); }
    else { const copia=await lerCacheDados<any>(chaveDados("historico"));
-     if(copia){ setHistory(copia); marcarErroRede("historico","Sem internet agora: mostrando seu histórico guardado neste aparelho."); }
+     if(copia){ setHistory(copia); marcarErroRede("historico","Servidor não respondeu agora: mostrando seu histórico guardado neste aparelho."); }
      else marcarErroRede("historico","Não consegui carregar seu histórico de respostas — erros e acertos podem não refletir tudo agora."); } },[authHeaders,authToken,buscarCache,limparErroRede,marcarErroRede,donoOffline,presetAtual]);
  const tentarDeNovoRede = useCallback(()=>{ loadQuestions(true); loadSources(true); loadStats(true); loadHistory(true); loadBanco(); },
    [loadQuestions,loadSources,loadStats,loadHistory,loadBanco]);
@@ -2524,7 +2524,7 @@ export default function Home() {
    <div className={`conteudo-interno w-full px-3 pb-32 sm:px-5 lg:px-5 lg:pb-36 2xl:px-6 ${view==="acervo"?"pt-2 sm:pt-2.5 lg:pt-3":"pt-2 sm:pt-5 lg:pt-6"}`}>
    {!emProvaSimulado && <div className={`barra-topo sticky top-0 z-30 flex items-center gap-3 px-1 sm:gap-4 ${view==="painel"&&concurso?"barra-hoje ":""}${view==="acervo"?"mb-1 py-0.5":"mb-1.5 py-0.5 sm:mb-2.5 sm:py-1.5"}`}>
     {view==="painel"
-      ? <span aria-hidden className="titulo-topo hidden shrink-0 lg:inline-flex">{shortLabel[view] || "Hoje"}</span>
+      ? <span aria-hidden className="titulo-topo shrink-0">{shortLabel[view] || "Hoje"}</span>
       : <h1 className="titulo-topo shrink-0">{shortLabel[view] || navItems.find(n=>n[0]===view)?.[1] || "Editalize"}</h1>}
     <button aria-haspopup="dialog" data-tour="busca-topo" onClick={()=>setBuscaAberta(true)} aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
      className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-500 shadow-sm transition hover:border-violet-300 hover:text-slate-700 sm:mx-auto sm:flex sm:min-h-[44px] sm:w-full sm:max-w-[560px] sm:min-w-0 sm:flex-1 sm:items-center sm:gap-2 sm:px-3.5 sm:text-left sm:text-[13.5px]">
@@ -2538,15 +2538,11 @@ export default function Home() {
     </button>
    </div>}
    <section id="conteudo-tela" tabIndex={-1} className="min-w-0 space-y-2.5 outline-none sm:space-y-3.5">
-   {Object.keys(errosRede).length>0 && (!online
-     ? <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-5 text-slate-600">
-         <CloudOff size={15} className="shrink-0 text-slate-500"/>
-         <span className="min-w-0 flex-1">Você está sem internet — usando o que está guardado neste aparelho. Só gerar questões e atualizar lei do Planalto precisam de conexão.</span>
-       </div>
-     : <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
-         <span className="min-w-0 flex-1 basis-64"><b>Falha de conexão.</b> {Object.values(errosRede)[0]}</span>
-         <button onClick={tentarDeNovoRede} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"><RefreshCw size={15}/> Tentar de novo</button>
-       </div>)}
+   {Object.keys(errosRede).length>0 && <div role="status" className="banner-rede flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1 text-[13px] leading-5 text-amber-900">
+         <CloudOff size={15} className="shrink-0"/>
+         <span className="min-w-0 flex-1">{Object.values(errosRede)[0]}</span>
+         <button onClick={tentarDeNovoRede} className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-1.5 text-[13px] font-bold underline-offset-4 hover:underline"><RefreshCw size={14}/> Tentar de novo</button>
+       </div>}
 
    {view==="painel" && <>
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
