@@ -22,7 +22,7 @@ já gravada, pode rodar em toda subida):
 import re
 import unicodedata
 
-from sqlalchemy import inspect, text, func
+from sqlalchemy import String, cast, inspect, text, func
 from sqlalchemy.orm import Session
 
 from ..models import Question, SourceFile
@@ -437,6 +437,16 @@ def _donos(owner) -> list:
     return list(owner) if isinstance(owner, (list, tuple)) else [owner]
 
 
+def _flag_nao_afirmativa(coluna):
+    # S-715: flag legada em texto ("true"/" sim ") nao casa
+    # isnot(True) no SQL e curadoria/arquivada entrava no
+    # total/ids/contagens das facetas; pelo CAST, so afirmativa
+    # explicita exclui (padrao S-641).
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
+
+
 def _contagens_disciplina(db: Session, owner, filtros: dict,
                           preset: str | None = None) -> list[dict]:
     # Contagem por disciplina efetiva, refletindo os OUTROS filtros:
@@ -449,7 +459,8 @@ def _contagens_disciplina(db: Session, owner, filtros: dict,
     enunciado = Question.statement if multi else _prefixo_enunciado()
     q = (db.query(Question.subject, enunciado)
          .filter(Question.owner_id.in_(_donos(owner)),
-                 Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+                 _flag_nao_afirmativa(Question.needs_review),
+                 _flag_nao_afirmativa(Question.arquivada)))
     q = aplicar_filtros(q, filtros, ignorar="disciplina")
     cont: dict[str, int] = {}
     cache: dict = {}
@@ -479,10 +490,14 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
     multi = len(_donos(owner)) > 1
     if multi:
         q = (db.query(coluna, Question.id, Question.statement)
-             .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+             .filter(Question.owner_id.in_(_donos(owner)),
+                     _flag_nao_afirmativa(Question.needs_review),
+                     _flag_nao_afirmativa(Question.arquivada)))
     else:
         q = (db.query(coluna, func.count(Question.id))
-             .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+             .filter(Question.owner_id.in_(_donos(owner)),
+                     _flag_nao_afirmativa(Question.needs_review),
+                     _flag_nao_afirmativa(Question.arquivada)))
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
         q = q.filter(Question.fonte == "oficial_fcc")
@@ -551,7 +566,9 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     multi = len(_donos(owner)) > 1
     enunciado = Question.statement if multi else _prefixo_enunciado()
     base = (db.query(Question.id, Question.subject, enunciado)
-            .filter(Question.owner_id.in_(_donos(owner)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+            .filter(Question.owner_id.in_(_donos(owner)),
+                    _flag_nao_afirmativa(Question.needs_review),
+                    _flag_nao_afirmativa(Question.arquivada)))
     # disciplina filtra pela efetiva (prefixo), fora do SQL, igual à lista
     _sem_disc = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
     _alvo = curadoria.disciplina_canonica(str(filtros["disciplina"])) if (filtros or {}).get("disciplina") else ""

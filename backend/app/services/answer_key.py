@@ -57,8 +57,11 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-699: "_da_organizadora"/"_da_banca_organizadora"/
 # "_da_comissao_organizadora" idem; sem eles nao pareava e o
 # pelado pareava com base errada ("da_organizadora").
+# S-711: "_divulgado"/"_divulgadas" idem (gabarito
+# publicado pela banca); sem ele nao pareava e o pelado
+# pareava com base errada ("divulgado").
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|divulgad[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -144,7 +147,7 @@ def extract_key(text: str) -> dict[int, str]:
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|"
             r"definitiv[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
-            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|"
+            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+banca)?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             # S-699: "Gabarito da organizadora: B C D" idem
             r"extraoficia(?:l|is)|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|da\s+prova|"

@@ -168,8 +168,13 @@ def detectar_tipo(dados: bytes) -> str | None:
             # atributo literal, mesmo com o href interno.
             # S-707: idem dynsrc/lowsrc/longdesc/data/code/
             # codebase/archive/classid/action/formaction/manifest.
+            # S-719: attributeName e QName -- outro prefixo do
+            # namespace xlink ("q:href") e a base ("xml:base"/
+            # "q:base") instalam o mesmo endereco/base externo
+            # sem o nome literal href/xlink:href.
             or _re.search(
-                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href"
+                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+"
+                r"|(?:[a-z_][\w.-]*:)?(?:href|base)"
                 r"|srcset|imagesrcset|attributionsrc|src|ping|poster"
                 r"|background|dynsrc|lowsrc|longdesc|data|code"
                 r"|codebase|archive|classid|action|formaction"

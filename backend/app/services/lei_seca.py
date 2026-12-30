@@ -456,6 +456,7 @@ def _classes_css_ocultas_tachadas(soup):
     S-647: font-size:0 e color:transparent (classe/id) tambem
     sao trecho invisivel na pagina, igual a opacity:0.
     S-708: escala zero (classe/id) idem -- tamanho zero.
+    S-720: filter:opacity(0) (classe/id) idem -- transparente.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
@@ -463,6 +464,7 @@ def _classes_css_ocultas_tachadas(soup):
     fonte_zero, ids_fonte_zero = set(), set()
     cor_transparente, ids_cor_transparente = set(), set()
     escala_zero, ids_escala_zero = set(), set()
+    filtro_zero, ids_filtro_zero = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -520,13 +522,18 @@ def _classes_css_ocultas_tachadas(soup):
                     (escala_zero if m
                      else ids_escala_zero).add(
                         (m or mid).group(1))
+                if _FILTRO_OPACIDADE_ZERO_RE.search(declaracoes):
+                    (filtro_zero if m
+                     else ids_filtro_zero).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
             (transparentes, ids_transparentes),
             (fonte_zero, ids_fonte_zero),
             (cor_transparente, ids_cor_transparente),
-            (escala_zero, ids_escala_zero))
+            (escala_zero, ids_escala_zero),
+            (filtro_zero, ids_filtro_zero))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -570,6 +577,14 @@ _ESCALA_ZERO_RE = re.compile(
     r"(?:0+(?:\.0*)?|\.0+)%?(?:,|\)|$)"
     r"|(?<![-\w])scale:(?:0+(?:\.0*)?|\.0+)%?"
     r"(?:!important)?(?:;|$))")
+
+# S-720: filter:opacity(0) sobre declaracao sem espacos --
+# o filtro renderiza o trecho transparente igual a
+# opacity:0; parcial (opacity(0.5)) fica e backdrop-filter
+# nao casa (so o fundo some, o texto segue visivel).
+_FILTRO_OPACIDADE_ZERO_RE = re.compile(
+    r"(?<![-\w])(?:-webkit-)?filter:[^;]*?opacity\("
+    r"(?:0+(?:\.0*)?|\.0+)%?\)")
 
 
 def _estilo_inline(tag) -> str:
@@ -673,7 +688,8 @@ def html_to_text(html: str) -> str:
         (classes_transparentes, ids_transparentes), \
         (classes_fonte_zero, ids_fonte_zero), \
         (classes_cor_transparente, ids_cor_transparente), \
-        (classes_escala_zero, ids_escala_zero) = \
+        (classes_escala_zero, ids_escala_zero), \
+        (classes_filtro_zero, ids_filtro_zero) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -719,7 +735,15 @@ def html_to_text(html: str) -> str:
                  or tag.get("id") in ids_escala_zero)
             and not (("transform:" in estilo
                       or re.search(r"(?<![-\w])scale:", estilo))
-                     and not _ESCALA_ZERO_RE.search(estilo)))
+                     and not _ESCALA_ZERO_RE.search(estilo))) or (
+            # S-720: filter:opacity(0) por classe/id; inline
+            # com filtro normal reexibe e vence, igual escala
+            bool(classes & classes_filtro_zero
+                 or tag.get("id") in ids_filtro_zero)
+            and not (re.search(
+                r"(?<![-\w])(?:-webkit-)?filter:", estilo)
+                     and not _FILTRO_OPACIDADE_ZERO_RE.search(
+                         estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
@@ -727,6 +751,7 @@ def html_to_text(html: str) -> str:
                 or _FONTE_ZERO_RE.search(estilo) \
                 or _COR_TRANSPARENTE_RE.search(estilo) \
                 or _ESCALA_ZERO_RE.search(estilo) \
+                or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

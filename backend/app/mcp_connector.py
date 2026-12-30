@@ -310,6 +310,32 @@ def _flag_nao_afirmativa(coluna):
     return func.coalesce(_flag_texto(coluna), "").notin_(_AFIRMATIVOS)
 
 
+def _data_legada(valor) -> datetime | None:
+    """S-717: data legada lida pelo CAST p/ texto — lixo/BLOB
+    em coluna DateTime estourava no processador do SQLAlchemy
+    e aware no extremo estourava o astimezone cru. Data de
+    verdade vale (aware converte p/ UTC ingenuo, extremo
+    clampa no limite, padrao S-628); resto vale ausente."""
+    from datetime import timedelta, timezone
+    if isinstance(valor, str):
+        texto = valor.strip()
+        if texto.endswith(("Z", "z")):
+            texto = texto[:-1] + "+00:00"
+        try:
+            valor = datetime.fromisoformat(texto)
+        except ValueError:
+            return None
+    if not isinstance(valor, datetime):
+        return None
+    if valor.tzinfo:
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
+    return valor
+
+
 def _concurso(user: User) -> dict | None:
     try:
         # S-619: concurso legado com NaN/1e999 saia cru na
@@ -396,33 +422,31 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
     # S-629: concluida em texto ('false') nao casava o is_(False)
     # e a revisao vencida sumia do resumo; pelo CAST p/ texto,
     # so concluida afirmativa sai da contagem (padrao S-595).
-    from datetime import timezone as _tz
+    # S-717: vencimento pelo CAST p/ texto + _data_legada —
+    # lixo/BLOB/extremo nao derruba a ferramenta.
+    _agora_rev = datetime.utcnow()
     vencidas = sum(
         1 for concluida, vencimento in (
             db.query(cast(RevisaoEspacada.concluida, String),
-                     RevisaoEspacada.vencimento)
+                     cast(RevisaoEspacada.vencimento, String))
             .filter(RevisaoEspacada.owner_id.in_(donos)).all())
         if _bool_legado(concluida) is not True
-        and vencimento is not None
-        and (vencimento.astimezone(_tz.utc).replace(tzinfo=None)
-             if getattr(vencimento, "tzinfo", None) else vencimento)
-        <= datetime.utcnow())
+        and (_venc := _data_legada(vencimento)) is not None
+        and _venc <= _agora_rev)
     # S-385: clamp 0..12h por sessao (S-287) e sessao com inicio
     # no futuro fora (S-167); somar a duracao crua contava legado
     # negativo, sessao de 100h e estudo que ainda nao aconteceu.
-    from datetime import timedelta, timezone
+    from datetime import timedelta
     agora = datetime.utcnow()
     segundos = 0
-    for duracao, iniciado in (db.query(SessaoEstudo.duracao_segundos,
-                                       SessaoEstudo.iniciado_em)
-                              .filter(SessaoEstudo.owner_id.in_(donos))
-                              .all()):
-        if iniciado is not None:
-            if iniciado.tzinfo:
-                iniciado = iniciado.astimezone(
-                    timezone.utc).replace(tzinfo=None)
-            if iniciado > agora + timedelta(minutes=5):
-                continue
+    for duracao, iniciado_bruto in (
+            db.query(SessaoEstudo.duracao_segundos,
+                     cast(SessaoEstudo.iniciado_em, String))
+            .filter(SessaoEstudo.owner_id.in_(donos)).all()):
+        iniciado = _data_legada(iniciado_bruto)  # S-717
+        if iniciado is not None \
+                and iniciado > agora + timedelta(minutes=5):
+            continue
         # S-582: duracao legada fora de tipo (texto/lixo) via o
         # mesmo helper da sessao (S-521); crua estourava o min/max.
         segundos += max(0, min(sessoes_svc.DURACAO_MAX_SEGUNDOS,

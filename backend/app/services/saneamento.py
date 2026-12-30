@@ -5,7 +5,7 @@ duplicatas. Idempotente: rodar de novo não apaga questão boa.
 Nunca apaga registros de source_files (arquivos-fonte) nem o texto extraído deles.
 """
 from collections import Counter, defaultdict
-from sqlalchemy import inspect, text
+from sqlalchemy import String, cast, func, inspect, text
 from sqlalchemy.orm import Session
 from ..models import Question, Attempt, RevisaoEspacada, SimuladoQuestao, SourceFile, ItemRevisao, DestaqueTexto
 from . import curadoria as C
@@ -33,6 +33,38 @@ def _inteiro_legado(valor) -> int:
     else:
         numero = 0
     return max(0, numero)
+
+
+def _bool_legado(valor) -> bool | None:
+    # S-716: flag legada em texto ("false") lia True no ORM;
+    # afirmativo/negativo explicito vale, resto vale None
+    # (padrao S-595/S-678).
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, (int, float)):
+        return True if valor == 1 else False if valor == 0 else None
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in ("true", "1", "sim"):
+            return True
+        if texto in ("false", "0", "nao", "não"):
+            return False
+    return None
+
+
+def _flag_linha(db, modelo, coluna, linha_id) -> bool:
+    bruto = (db.query(cast(coluna, String))
+             .filter(modelo.id == linha_id).scalar())
+    return _bool_legado(bruto) is True
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-716: arquivada="true" nao casa isnot(True) no SQL e a
+    # arquivada entrava no saneamento (podia ser apagada como
+    # duplicata); pelo CAST, so afirmativa explicita exclui.
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
 
 
 def _etapa_legado(valor) -> int:
@@ -138,7 +170,13 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
                 outra.vencimento = rev.vencimento
                 outra.acertos_seguidos = _inteiro_legado(rev.acertos_seguidos)
             outra.erros = _inteiro_legado(outra.erros) + _inteiro_legado(rev.erros)
-            outra.concluida = bool(outra.concluida and rev.concluida)
+            # S-716: concluida="false" em texto nao conclui
+            db.flush()  # fusao anterior entra na leitura
+            outra.concluida = bool(
+                _flag_linha(db, RevisaoEspacada,
+                            RevisaoEspacada.concluida, outra.id)
+                and _flag_linha(db, RevisaoEspacada,
+                                RevisaoEspacada.concluida, rev.id))
             db.delete(rev)
         db.flush()
     for sq in db.query(SimuladoQuestao).filter(SimuladoQuestao.question_id.in_(sai)).all():
@@ -150,7 +188,12 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
             if not outra_sq.resposta and sq.resposta:
                 outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
                 outra_sq.attempt_id = sq.attempt_id
-            outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar or sq.marcada_revisar)
+            db.flush()
+            outra_sq.marcada_revisar = bool(
+                _flag_linha(db, SimuladoQuestao,
+                            SimuladoQuestao.marcada_revisar, outra_sq.id)
+                or _flag_linha(db, SimuladoQuestao,
+                               SimuladoQuestao.marcada_revisar, sq.id))
             db.delete(sq)
         db.flush()
     for item in db.query(ItemRevisao).filter(
@@ -163,7 +206,12 @@ def transferir_historico(db, sai: list[int], fica: int) -> None:
             if _etapa_legado(item.etapa) > _etapa_legado(outro.etapa):
                 outro.etapa = _etapa_legado(item.etapa)
                 outro.vencimento = item.vencimento
-            outro.concluido = bool(outro.concluido and item.concluido)
+            db.flush()
+            outro.concluido = bool(
+                _flag_linha(db, ItemRevisao, ItemRevisao.concluido,
+                            outro.id)
+                and _flag_linha(db, ItemRevisao,
+                                ItemRevisao.concluido, item.id))
             db.delete(item)
         db.flush()
     for qid in sai:
@@ -281,11 +329,21 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
 
 def sanear(db: Session, owner: str, aplicar: bool) -> dict:
     todas = (db.query(Question).filter_by(owner_id=owner)
-             .filter(Question.arquivada.isnot(True)).order_by(Question.id).all())  # arquivada fora do saneamento (P0.3)
+             .filter(_flag_nao_afirmativa(Question.arquivada))
+             .order_by(Question.id).all())  # arquivada fora (P0.3/S-716)
     fontes = {f.id: f.extracted_text or "" for f in db.query(SourceFile).filter_by(owner_id=owner).all()}
     antes_total = len(todas)
-    antes_ativas = sum(1 for q in todas if not q.needs_review)
-    estava_bloqueada = {q.id: bool(q.needs_review) for q in todas}
+    # S-716: needs_review="false" lia True no ORM e a boa
+    # contava bloqueada; leitura pelo CAST p/ texto.
+    _curadoria_bruta = dict(
+        db.query(Question.id, cast(Question.needs_review, String))
+        .filter(Question.id.in_([q.id for q in todas] or [0])).all())
+    antes_ativas = sum(
+        1 for q in todas
+        if _bool_legado(_curadoria_bruta.get(q.id)) is not True)
+    estava_bloqueada = {
+        q.id: _bool_legado(_curadoria_bruta.get(q.id)) is True
+        for q in todas}
     mapa: dict[str, Counter] = defaultdict(Counter)
     limpezas = recuperados = 0
 

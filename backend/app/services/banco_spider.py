@@ -110,7 +110,14 @@ _CITA_LETRA_RE = re.compile(
     r"|(?-i:\(?[A-E]\))\s+é\s+(?:a\s+resposta|o\s+gabarito)\b"
     r"|(?-i:\b[A-E])\s*,\s*(?:portanto|logo|assim)\s*,\s*é\s+"
     r"(?:a\s+)?(?:falsa|verdadeira|errada|incorreta)\b"
-    r"|\b(?:verdadeira|certo)\s+é\s+(?:a\s+)?(?-i:[A-E])\b",
+    r"|\b(?:verdadeira|certo)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
+    # S-721: rotulo com qualificador ("Gabarito oficial: D",
+    # "Resposta definitiva: D", "Resposta final e D") tambem
+    # cita a letra; maiuscula exigida p/ "Gabarito oficial: a
+    # igualdade..." seguir prosa balanceada.
+    r"|\b(?:gabarito|resposta)\s+"
+    r"(?:oficial|definitivo|definitiva|final)\s*"
+    r"(?:[:=]|é)?\s*(?:a\s+|letra\s+|alternativa\s+)?(?-i:[A-E])\b",
     re.I)
 
 

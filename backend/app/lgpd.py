@@ -28,7 +28,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import or_
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -363,6 +363,25 @@ def exportar_meus_dados(user: User = Depends(_usuario_atual),
         })
 
 
+def _flag_legada(db: Session, coluna, linha_id):
+    """S-714: flag legada em texto ("false") lia True no ORM.
+    Pelo CAST p/ texto: True/False explicito, None = NULL
+    legado, "lixo" = valor fora do vocabulario (nunca prova
+    nada, padrao S-678)."""
+    linha = (db.query(cast(coluna, String))
+             .filter(User.id == linha_id).first())
+    bruto = linha[0] if linha else None
+    if bruto is None:
+        return None
+    if isinstance(bruto, str):
+        texto = bruto.strip().lower()
+        if texto in ("true", "1", "sim"):
+            return True
+        if texto in ("false", "0", "nao", "não"):
+            return False
+    return "lixo"
+
+
 class ExcluirContaIn(BaseModel):
     # S-145: tetos generosos (confirmacao real e "EXCLUIR", email
     # idem schemas de auth S-132); sem eles texto gigante era
@@ -407,14 +426,17 @@ def excluir_minha_conta(data: ExcluirContaIn, request: Request,
             auth_svc.registrar_falha(user.email, ip)
             raise HTTPException(401, "Senha incorreta. "
                                      "Nada foi excluído.")
-    elif not (getattr(user, "email_verificado", False)
-              and getattr(user, "senha_definida", None) is not True
+    elif not (_flag_legada(db, User.email_verificado, user.id) is True
+              and _flag_legada(db, User.senha_definida, user.id)
+              in (False, None)
               and auth_svc.normalizar_email(data.email or "")
               == user.email):
         # Sem senha: só conta Google verificada SEM senha definida
         # (S-261: vinculada com senha conhecida exige a senha —
         # quem rouba a sessao sabe o e-mail), digitando o e-mail.
-        # Legada NULL mantem o caminho antigo.
+        # Legada NULL mantem o caminho antigo. S-714: flags pelo
+        # CAST — "false" em texto nao verifica nem define senha,
+        # e lixo nao prova nenhuma das duas.
         raise HTTPException(
             401, "Informe sua senha atual para excluir a conta. "
                  "Se você entra com o Google, digite o e-mail "

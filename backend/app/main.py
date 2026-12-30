@@ -11,7 +11,7 @@ from fastapi import Path as _FPath  # Path ja e o do pathlib
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, cast, Integer, String, or_, and_
+from sqlalchemy import case, func, cast, Integer, String, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .config import settings
@@ -857,7 +857,10 @@ def entrar_supabase_google(data: _SupabaseGoogleIn, request: Request, db: Sessio
             user = db.query(User).filter_by(email=email).first()
             if user is None:
                 raise HTTPException(503, "Não consegui validar o login com Google agora. Tente de novo.")
-    if not getattr(user, "email_verificado", False):
+    # S-714: email_verificado legado em texto ("false") lia True
+    # no ORM e pulava o vinculo P0.1; pelo CAST, so afirmativo
+    # explicito entra direto (padrao S-678).
+    if not _flag_linha(db, User, User.email_verificado, user.id):
         # Vínculo: provar a senha atual uma vez; sem isso, nada de entrar.
         # Senha atual errada entra no mesmo freio do login (P1.6); pedir o
         # vínculo sem senha não conta como falha.
@@ -3364,12 +3367,18 @@ def _digital_facetas(db: Session, donos: tuple) -> tuple:
     # que as 9 contagens agrupadas.
     def _soma(coluna):
         return func.coalesce(func.sum(func.length(coluna)), 0)
+    def _soma_flag(coluna):
+        # S-715: CAST p/ inteiro lia flag legada em texto
+        # ('true'/'false') como 0 no SQLite: virar a flag nao
+        # mudava a digital e o cache servia contagem velha.
+        return func.coalesce(func.sum(
+            case((_flag_afirmativa(coluna), 1), else_=0)), 0)
     return db.query(
         func.count(Question.id), func.max(Question.id),
         func.coalesce(func.sum(Question.id), 0),
         func.coalesce(func.sum(func.coalesce(Question.year, 0)), 0),
-        func.coalesce(func.sum(cast(Question.arquivada, Integer)), 0),
-        func.coalesce(func.sum(cast(Question.needs_review, Integer)), 0),
+        _soma_flag(Question.arquivada),
+        _soma_flag(Question.needs_review),
         _soma(Question.subject), _soma(Question.topic),
         _soma(Question.exam_board), _soma(Question.orgao),
         _soma(Question.cargo), _soma(Question.nivel),
