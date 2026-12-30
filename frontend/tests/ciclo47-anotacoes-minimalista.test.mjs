@@ -65,5 +65,5 @@ assert.match(d, /desenharRascunho\(\); \/\/ sincrono/);
 assert.match(d, /data-grupo-marcador opacity=\{0\.38\}/);
 assert.match(d, /apagarDoTracoCaminho/);
 assert.match(d, /identidadeAtual/);
-assert.match(sw, /bancoiq-app-v102/);
+assert.match(sw, /bancoiq-app-v103/);
 console.log("ciclo47 anotacoes minimalista ok");

@@ -10,8 +10,8 @@ assert.match(d, /data-dock-livre/);
 assert.match(d, /editalize_dock_anotacoes_pos/);
 assert.match(d, /Math\.hypot\(e\.clientX - a\.x, e\.clientY - a\.y\) < 6/);
 assert.match(d, /setPointerCapture\(e\.pointerId\)/);
-assert.match(d, /if \(dockArrastou\.current\) return; setAberto/);
-assert.match(d, /if \(dockArrastou\.current\) return;\s*\n\s*marcandoAtivo \? sairDoMarcar/);
+assert.match(d, /onClick=\{cliqueDock\("lista"\)\}/);
+assert.match(d, /onClick=\{cliqueDock\("caneta"\)\}/);
 assert.match(d, /touch-none select-none/);
 assert.match(css, /\[data-dock-livre\] \{ cursor: grab; \}/);
 // simulacao gesto: toque parado = clique; arrasto = move sem clicar; clamp na tela
@@ -56,5 +56,5 @@ assert.deepEqual([...por.entries()], [["1",1],["5",3],["37",3]]);
 // responsivo: pill quebra linha centrada, larguras limitadas a viewport
 assert.match(d, /flex-wrap items-center justify-center/);
 assert.match(d, /max-w-\[calc\(100vw-16px\)\]/);
-assert.match(sw, /bancoiq-app-v102/);
+assert.match(sw, /bancoiq-app-v103/);
 console.log("ciclo48 ok");

@@ -24,5 +24,5 @@ assert.doesNotMatch(d, /ferramenta === "apagador" \? "pointer"/);
 assert.match(d, /data-indicador-ferramenta/);
 assert.match(d, /e\.pointerType !== "mouse"/);
 assert.match(d, /onPointerLeave=\{\(\) => \{ esconderIndicador\(\);/);
-assert.match(sw, /bancoiq-app-v102/);
+assert.match(sw, /bancoiq-app-v103/);
 console.log("ciclo41 cursor ferramenta ok");

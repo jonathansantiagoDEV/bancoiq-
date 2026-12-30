@@ -1180,8 +1180,22 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      clique continua clique (limiar de 6px; arrastar NAO ativa caneta
      nem abre a lista). */
   const [dockPos, setDockPos] = useState<{ x: number; y: number } | null>(null);
-  const dockArrasto = useRef<{ x: number; y: number; dx: number; dy: number; moveu: boolean } | null>(null);
+  const dockArrasto = useRef<{ x: number; y: number; dx: number; dy: number; moveu: boolean;
+    acao: "lista" | "caneta" | null } | null>(null);
   const dockArrastou = useRef(false);
+  /* Ciclo 49 (Jon 11:08 lapis nao abre): a captura no pointerdown
+     redirecionava o click ao contenedor e o onClick do botao nunca
+     disparava. Agora captura so apos o limiar; clique sem arrasto
+     executa no pointerup e o click seguinte e suprimido 1x. */
+  const dockSuprimirClique = useRef(0);
+  const acaoDock = (acao: "lista" | "caneta") => {
+    if (acao === "lista") { setAberto(v => !v); setListaAberta(true); }
+    else if (marcandoAtivo) sairDoMarcar();
+    else ativarMarcarNaLei(corAtiva, "desenho"); };
+  const cliqueDock = (acao: "lista" | "caneta") => (e: { detail: number }) => {
+    if (dockArrastou.current) return;
+    if (e.detail > 0 && Date.now() - dockSuprimirClique.current < 700) return;
+    acaoDock(acao); };
   useEffect(() => {
     try { const bruto = localStorage.getItem("editalize_dock_anotacoes_pos");
       if (bruto) { const pos = JSON.parse(bruto);
@@ -1295,32 +1309,37 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     {/* dock lateral recolhido: anotacoes (badge) + caneta */}
     <div data-dock-anotacoes data-dock-livre role="toolbar" aria-label="Anotações da lei (arraste para mover)"
       title="Arraste para mover"
-      onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect();
-        dockArrasto.current = { x: e.clientX, y: e.clientY, dx: r.left, dy: r.top, moveu: false };
-        dockArrastou.current = false;
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }}
+      onPointerDown={e => { if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        const alvo = (e.target as Element).closest?.("[data-dock-lista],[data-dock-caneta]");
+        dockArrasto.current = { x: e.clientX, y: e.clientY, dx: r.left, dy: r.top, moveu: false,
+          acao: alvo?.hasAttribute("data-dock-caneta") ? "caneta"
+            : alvo?.hasAttribute("data-dock-lista") ? "lista" : null };
+        dockArrastou.current = false; }}
       onPointerMove={e => { const a = dockArrasto.current; if (!a) return;
         if (!a.moveu && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 6) return;
+        if (!a.moveu) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }
         a.moveu = true; dockArrastou.current = true;
         setDockPos(limitarDock(a.dx + e.clientX - a.x, a.dy + e.clientY - a.y)); }}
       onPointerUp={() => { const a = dockArrasto.current; dockArrasto.current = null;
-        if (a?.moveu) { setDockPos(pos => { if (pos) { try {
+        if (!a) return;
+        if (a.moveu) { setDockPos(pos => { if (pos) { try {
           localStorage.setItem("editalize_dock_anotacoes_pos", JSON.stringify(pos)); } catch {} } return pos; });
-          setTimeout(() => { dockArrastou.current = false; }, 0); } }}
+          setTimeout(() => { dockArrastou.current = false; }, 0); }
+        else if (a.acao) { dockSuprimirClique.current = Date.now(); acaoDock(a.acao); } }}
       onPointerCancel={() => { dockArrasto.current = null; dockArrastou.current = false; }}
       style={dockPos ? { left: dockPos.x, top: dockPos.y } : undefined}
       className={`fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
       <button type="button" data-dock-lista aria-expanded={aberto}
         title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"}`}
-        onClick={() => { if (dockArrastou.current) return; setAberto(v => !v); setListaAberta(true); }}
+        onClick={cliqueDock("lista")}
         className={`${btnDock} ${aberto ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <ListChecks size={18} strokeWidth={1.75} aria-hidden />
         {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
       </button>
       <button type="button" data-dock-caneta aria-pressed={marcandoAtivo}
         title="Caneta" aria-label="Caneta: desenho livre sobre a lei"
-        onClick={() => { if (dockArrastou.current) return;
-          marcandoAtivo ? sairDoMarcar() : ativarMarcarNaLei(corAtiva, "desenho"); }}
+        onClick={cliqueDock("caneta")}
         className={`${btnDock} ${marcandoAtivo ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Pencil size={18} strokeWidth={1.75} aria-hidden />
       </button>

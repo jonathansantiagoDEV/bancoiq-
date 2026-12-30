@@ -11,5 +11,5 @@ assert.match(lei, /<TextoDestaque scope=\{`lei:\$\{law\.key\}:\$\{i\}`\}/);
 assert.match(lei, /<CamadaAnotacoes superficie=\{`lei:\$\{law\.key\}:superficie`\}/);
 // expandir/recolher continua
 assert.match(lei, /lei-expandir/);
-assert.match(sw, /bancoiq-app-v102/);
+assert.match(sw, /bancoiq-app-v103/);
 console.log("ciclo43 sem icone amarelo ok");
