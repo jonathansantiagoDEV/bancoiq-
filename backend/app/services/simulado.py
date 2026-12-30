@@ -212,6 +212,15 @@ def _marcada_legado(valor) -> bool:
         "true", "1", "sim")
 
 
+def _marcada_item(item: SimuladoQuestao) -> bool:
+    """S-677: marcada gravada "false" em texto lia True no ORM
+    antes do _marcada_legado ver o valor; a leitura e pelo CAST
+    guardado em _itens (padrao S-617). Item fora de _itens vale
+    o atributo."""
+    return _marcada_legado(getattr(item, "_marcada_bruto",
+                                   item.marcada_revisar))
+
+
 def _acertou_legado(item: SimuladoQuestao) -> bool | None:
     """S-617: acertou legado em texto ("false" de coluna antiga)
     lido pelo ORM vira True sempre (bool("false")) e o cru do
@@ -564,13 +573,15 @@ def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Quest
     # "false" como True); o bruto fica no item p/ _acertou_legado
     # decidir, sem reescrever a linha na leitura.
     linhas = (db.query(SimuladoQuestao, Question,
-                       cast(SimuladoQuestao.acertou, String))
+                       cast(SimuladoQuestao.acertou, String),
+                       cast(SimuladoQuestao.marcada_revisar, String))
               .join(Question, Question.id == SimuladoQuestao.question_id)
               .filter(SimuladoQuestao.simulado_id == simulado.id)
               .order_by(SimuladoQuestao.ordem.asc()).all())
     itens = []
-    for item, questao, acertou_bruto in linhas:
+    for item, questao, acertou_bruto, marcada_bruta in linhas:
         item._acertou_bruto = acertou_bruto
+        item._marcada_bruto = marcada_bruta  # S-677: idem marcada
         itens.append((item, questao))
     return itens
 
@@ -596,7 +607,7 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
         "option_c": _texto(q.option_c), "option_d": _texto(q.option_d),
         "option_e": _texto(q.option_e),
         "resposta": _resposta_legado(item.resposta),
-        "marcada_revisar": _marcada_legado(item.marcada_revisar),
+        "marcada_revisar": _marcada_item(item),  # S-677
         "exam_board": _texto(q.exam_board), "year": _ano_legado(q.year),
         "orgao": _texto(q.orgao), "cargo": _texto(q.cargo),
         "nivel": _texto(q.nivel), "fonte": _texto(q.fonte),
@@ -661,7 +672,7 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         "total": len(itens), "respondidas": respondidas,
         "em_branco": len(itens) - respondidas,
         "marcadas_revisar": sum(1 for item, _ in itens
-                                if _marcada_legado(item.marcada_revisar)),
+                                if _marcada_item(item)),  # S-677
         "total_gerais": _contagem_legado(simulado.total_gerais),
         "total_especificos": _contagem_legado(simulado.total_especificos),
         "nota": _contagem_legado(simulado.nota),

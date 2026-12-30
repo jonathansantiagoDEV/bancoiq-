@@ -119,6 +119,17 @@ def detectar_tipo(dados: bytes) -> str | None:
             baixo_atributos)
         for url in (m.group(1) or m.group(2)
                     or m.group(3) or "").split())
+    # S-682: attributionsrc tambem e lista de URLs; qualquer
+    # item fora de fragmento interno recebe o registro de
+    # atribuicao, mesmo com o href interno, igual ao ping.
+    _attributionsrc_externo = any(
+        not url.startswith("#")
+        for m in _re.finditer(
+            r"[\s/]attributionsrc\s*=\s*"
+            r"(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+            baixo_atributos)
+        for url in (m.group(1) or m.group(2)
+                    or m.group(3) or "").split())
     # S-658: srcset/imagesrcset e lista de candidatos; qualquer
     # candidato fora de fragmento interno ("#g 1x, https://...
     # 2x") carrega recurso fora do arquivo, igual ao ping.
@@ -151,12 +162,8 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(r"[\s/]on[a-z]+\s*=", baixo_atributos)
             # S-410: <set>/<animate attributeName="on.../href">
             # instala handler/link sem atributo on*/href literal
-            # S-670: idem os atributos de recurso ja guardados
-            # literais (src/srcset/imagesrcset/poster/
-            # background/ping, S-633/S-646/S-658) via SMIL.
             or _re.search(
-                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href"
-                r"|srcset|imagesrcset|src|poster|background|ping)\b",
+                r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href)\b",
                 baixo_todo)
             # S-526: elemento HTML ativo dentro do <svg> nao e SVG:
             # <meta refresh> redireciona, <embed>/<img> carregam
@@ -218,6 +225,10 @@ def detectar_tipo(dados: bytes) -> str | None:
             # externo ao seguir o link, mesmo com href interno
             # ("#x"); so fragmento interno vale, igual ao href.
             or _ping_externo
+            # S-682: attributionsrc idem -- registro de
+            # atribuicao ao endereco externo, href interno
+            # nao salva; so fragmento interno vale.
+            or _attributionsrc_externo
             # S-621: as mesmas checagens de recurso externo
             # sobre o texto com escapes CSS decodificados
             # ("\75rl(https://...)", "@\69mport '...'",

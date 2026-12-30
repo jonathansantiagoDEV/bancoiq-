@@ -54,10 +54,13 @@ _CITA_LETRA_RE = re.compile(
     # "B e C estao erradas", "A, B e C estao incorretas",
     # "E e incorreta") tambem cita a letra; maiuscula exigida
     # p/ "A lei esta errada" seguir prosa balanceada.
+    # S-684: idem falsa/verdadeira e o plural com "sao" ("A e
+    # falsa", "A e C sao falsas", "D e a verdadeira").
     r"|(?-i:\b[A-E])(?:\s*,\s*(?-i:[A-E]))*"
-    r"(?:\s+e\s+(?-i:[A-E]))?\s+(?:está|esta|estão|estao|é)\s+"
+    r"(?:\s+e\s+(?-i:[A-E]))?\s+"
+    r"(?:está|esta|estão|estao|é|são|sao)\s+(?:a\s+)?"
     r"(?:errada|erradas|incorreta|incorretas|correta|corretas|"
-    r"certa|certas)\b"
+    r"certa|certas|falsa|falsas|verdadeira|verdadeiras)\b"
     r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
     r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
     r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b"
@@ -68,7 +71,7 @@ _CITA_LETRA_RE = re.compile(
     r"|(?-i:\(?[A-E]\))\s+(?:está|esta|é)\s+(?:a\s+)?"
     r"(?:correta|certa|errada|incorreta)\b"
     r"|\b(?:a\s+)?(?:certa|correta)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
-    r"|\b(?:erradas|incorretas)\s*[:=]\s*(?-i:[A-E])\b"
+    r"|\b(?:erradas|incorretas|falsas)\s*[:=]\s*(?-i:[A-E])\b"
     # S-648: "D e a resposta"/"D e o gabarito" e "D, portanto,
     # e a correta" tambem citam a letra; maiuscula exigida p/
     # "A resposta e a igualdade..." seguir prosa balanceada.
@@ -83,15 +86,12 @@ _CITA_LETRA_RE = re.compile(
     r"(?:(?:alternativa|op[cç][aã]o|letra)\s+"
     r"|única\s+(?:(?:alternativa|op[cç][aã]o|letra)\s+)?)"
     r"(?:correta|certa)\b"
-    # S-672: adjetivo correto apos gabarito/item ("Gabarito
-    # correto: D", "o gabarito correto e a D") e rotulo com
-    # dois-pontos ("Alternativa: D", "Letra: D") tambem citam
-    # a letra; maiuscula exigida p/ "Gabarito correto: a
-    # igualdade..." seguir prosa balanceada.
-    r"|\b(?:gabarito|item)\s+correto\s*(?:[:=]|é)?\s*"
-    r"(?:a\s+)?(?-i:[A-E])\b"
-    r"|\b(?:alternativa|letra|op[cç][aã]o|item)\s*[:=]\s*"
-    r"(?:a\s+)?(?-i:[A-E])\b",
+    # S-684: rotulo singular com dois-pontos ("Errada: A",
+    # "Certa: D", "Alternativa: D", "Letra: D") tambem cita a
+    # letra; maiuscula exigida p/ "Certa: a igualdade..."
+    # seguir prosa balanceada.
+    r"|\b(?:alternativa|letra|op[cç][aã]o|item|certa|certo|"
+    r"errada|incorreta|falsa|falso)\s*[:=]\s*(?:a\s+)?(?-i:[A-E])\b",
     re.I)
 
 

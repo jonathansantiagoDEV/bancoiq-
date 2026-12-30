@@ -29,53 +29,6 @@ from . import banco as _banco, curadoria, lei_seca, revisao as revisao_svc
 
 OWNER_ACERVO = "local-dev"
 
-_AFIRMATIVOS_LEGADO = ("true", "1", "sim")
-_NEGATIVOS_LEGADO = ("false", "0", "nao", "não")
-
-
-def _flag_texto(coluna):
-    return func.lower(func.trim(cast(coluna, String)))
-
-
-def _flag_afirmativa(coluna):
-    # S-665: flag legada em texto ('true'/'sim') nao casa
-    # is_(True)/isnot(True) no SQL e o bool() cru do ORM le
-    # 'false' como True: curadoria/arquivada contava no topico e
-    # vazava na busca/indice/Hoje, is_correct='false' virava
-    # acerto e sumia do detalhe, concluida/concluido em texto
-    # invertia revisao/card. Leitura pelo CAST p/ texto (padrao
-    # S-641/S-595): so afirmativa/negativa explicita vale.
-    return _flag_texto(coluna).in_(_AFIRMATIVOS_LEGADO)
-
-
-def _flag_nao_afirmativa(coluna):
-    return func.coalesce(_flag_texto(coluna), "").notin_(
-        _AFIRMATIVOS_LEGADO)
-
-
-def _flag_negativa(coluna):
-    return _flag_texto(coluna).in_(_NEGATIVOS_LEGADO)
-
-
-def _bool_legado(valor) -> bool | None:
-    if isinstance(valor, bool):
-        return valor
-    if isinstance(valor, (int, float)):
-        return True if valor == 1 else False if valor == 0 else None
-    if isinstance(valor, str):
-        texto = valor.strip().lower()
-        if texto in _AFIRMATIVOS_LEGADO:
-            return True
-        if texto in _NEGATIVOS_LEGADO:
-            return False
-    return None
-
-
-def _concluido_gravado(db, item) -> bool:
-    bruto = (db.query(cast(ItemRevisao.concluido, String))
-             .filter(ItemRevisao.id == item.id).scalar())
-    return _bool_legado(bruto) is True
-
 def _horas_dia_num(concurso: dict) -> float | None:
     """horasDia da conta como numero sao (0 < h <= 24) ou None.
 
@@ -372,6 +325,25 @@ def _etapa_card(valor) -> int:
     return revisao_svc._etapa(valor)
 
 
+def _concluido_card(db, item) -> bool:
+    """S-679: concluido gravado "false" em texto lia True no ORM
+    e o card nunca avancava; pelo CAST, so afirmativo explicito
+    conclui (padrao S-595). Sem id, vale o atributo."""
+    if item is None or item.id is None:
+        return bool(item.concluido) if item is not None else False
+    bruto = (db.query(cast(ItemRevisao.concluido, String))
+             .filter(ItemRevisao.id == item.id).scalar())
+    return revisao_svc._bool_legado(bruto) is True
+
+
+def _card_ativo():
+    # S-679: "true" em texto nao casa isnot(True) e card
+    # concluido voltava p/ Hoje/detalhe; pelo CAST (S-641).
+    return func.coalesce(
+        func.lower(func.trim(cast(ItemRevisao.concluido, String))),
+        "").notin_(("true", "1", "sim"))
+
+
 def _recencia(dias: float | None) -> int:
     if dias is None:
         return 0
@@ -423,8 +395,8 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     questoes = (db.query(Question.id, Question.subject, Question.topic,
                          enunciado)
                 .filter(Question.owner_id.in_(owners),
-                        _flag_nao_afirmativa(Question.needs_review),
-                        _flag_nao_afirmativa(Question.arquivada))
+                        Question.needs_review.isnot(True),
+                        Question.arquivada.isnot(True))
                 .order_by(Question.id).all())
     topicos: dict[tuple[str, str], dict] = {}
     questao_topico: dict[int, tuple[str, str]] = {}
@@ -485,18 +457,10 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     # pois is_correct nulo fica fora, igual ao laço anterior).
     q_tentativas = (db.query(
                         Attempt.question_id,
-                        func.sum(case(
-                            (_flag_afirmativa(Attempt.is_correct), 1),
-                            (_flag_negativa(Attempt.is_correct), 1),
-                            else_=0)),
-                        func.sum(case(
-                            (_flag_afirmativa(Attempt.is_correct), 1),
-                            else_=0)),
-                        func.max(case(
-                            (_flag_afirmativa(Attempt.is_correct),
-                             Attempt.created_at),
-                            (_flag_negativa(Attempt.is_correct),
-                             Attempt.created_at))))
+                        func.count(Attempt.id),
+                        func.sum(case((Attempt.is_correct.is_(True), 1),
+                                      else_=0)),
+                        func.max(Attempt.created_at))
                     .filter(Attempt.owner_id == dono,
                             Attempt.is_correct.isnot(None))
                     .group_by(Attempt.question_id))
@@ -505,8 +469,8 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
             Attempt.question_id.in_(list(questao_topico)))
     for qid, total, acertos, quando in q_tentativas.all():
         chave = questao_topico.get(qid)
-        if not chave or not total:
-            continue  # S-665: is_correct lixo nao e tentativa provavel
+        if not chave:
+            continue
         t = topicos[chave]
         acertos = int(acertos or 0)
         t["tentativas"] += total
@@ -524,10 +488,9 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     # fila, que conta a copia ativa).
     q_revisao = (db.query(RevisaoEspacada.question_id,
                           RevisaoEspacada.vencimento,
-                          cast(RevisaoEspacada.concluida, String))
+                          RevisaoEspacada.concluida)
                  .filter(RevisaoEspacada.owner_id == dono)
-                 .order_by(case((_flag_afirmativa(
-                                     RevisaoEspacada.concluida), 1),
+                 .order_by(case((RevisaoEspacada.concluida.is_(True), 1),
                                 else_=0),
                            # S-387: NULL por ultimo nos dois bancos
                            # (SQLite poe primeiro, Postgres por
@@ -551,7 +514,7 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         _revisao_contada.add(canonico.get(qid, qid))
         t = topicos[chave]
         vencimento = _sem_tz(vencimento)
-        if _bool_legado(concluida) is True:
+        if concluida:
             t["revisao_concluidas"] += 1
         else:
             t["revisao_ativas"] += 1
@@ -770,21 +733,17 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     # maximo por (created_at, id), created_at None vale minimo.
     ultima: dict[int, bool] = {}
     _chave_ultima: dict[int, tuple] = {}
-    for qid, ok_bruto, quando, attempt_id in (
-            db.query(Attempt.question_id,
-                     cast(Attempt.is_correct, String),
+    for qid, ok, quando, attempt_id in (
+            db.query(Attempt.question_id, Attempt.is_correct,
                      Attempt.created_at, Attempt.id)
             .filter(Attempt.owner_id == dono,
                     Attempt.question_id.in_(todos_ids),
                     Attempt.is_correct.isnot(None)).all()):
-        ok = _bool_legado(ok_bruto)
-        if ok is None:
-            continue  # S-665: sem acerto/erro provavel
         qid = alias.get(qid, qid)
         chave = (_sem_tz(quando) or datetime.min, attempt_id or 0)
         if qid not in _chave_ultima or chave > _chave_ultima[qid]:
             _chave_ultima[qid] = chave
-            ultima[qid] = ok
+            ultima[qid] = bool(ok)
     erros_ids = [i for i in ids if ultima.get(i) is False]
     novas_ids = [i for i in ids if i not in ultima]
     resto = [i for i in ids if ultima.get(i) is True]
@@ -795,7 +754,7 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     for tentativa, questao in (db.query(Attempt, Question)
                                .join(Question, Question.id == Attempt.question_id)
                                .filter(Attempt.owner_id == dono,
-                                       _flag_negativa(Attempt.is_correct),
+                                       Attempt.is_correct.is_(False),
                                        Question.id.in_(todos_ids))
                                .order_by(case((Attempt.created_at.is_(None), 1),
                                               else_=0).asc(),
@@ -837,12 +796,11 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     nota = (db.query(NotaTopico)
             .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
             .first())
-    itens = [_item_out(i, bruto) for i, bruto in db.query(
-                 ItemRevisao, cast(ItemRevisao.concluido, String))
+    itens = [_item_out(i) for i in db.query(ItemRevisao)
              .filter(ItemRevisao.owner_id == dono,
                      ItemRevisao.disciplina == disciplina,
                      ItemRevisao.topico == topico,
-                     _flag_nao_afirmativa(ItemRevisao.concluido))
+                     _card_ativo())  # S-679
              .order_by(case((ItemRevisao.vencimento.is_(None), 1),
                             else_=0),
                        ItemRevisao.vencimento.asc()).limit(50).all()]
@@ -934,7 +892,7 @@ def _mapa_out(m) -> dict:
             "disciplina": _texto_legado(m.disciplina)}
 
 
-def _item_out(i: ItemRevisao, concluido_bruto=None) -> dict:
+def _item_out(i: ItemRevisao) -> dict:
     return {"id": i.id, "tipo": _texto_legado(i.tipo),
             "ref": _texto_legado(i.ref),
             "titulo": _texto_legado(i.titulo),
@@ -946,11 +904,9 @@ def _item_out(i: ItemRevisao, concluido_bruto=None) -> dict:
             "intervalo_dias": INTERVALOS[_etapa_card(i.etapa)],
             "vencimento": _sem_tz(i.vencimento).isoformat() + "Z"
                           if i.vencimento else None,
-            # S-665: concluido pelo CAST quando veio da query;
-            # bool() cru lia 'false' gravado como True
-            "concluido": (_bool_legado(concluido_bruto) is True
-                          if concluido_bruto is not None
-                          else bool(i.concluido))}
+            # S-679: bruto do CAST quando veio; bool cru lia "false" True
+            "concluido": revisao_svc._bool_legado(
+                getattr(i, "_concluido_bruto", i.concluido)) is True}
 
 
 def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> None:
@@ -989,7 +945,7 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
     # S-387: vencimento aware (timestamptz) ou NULL legado nao
     # quebra; NULL = sem data, nao bloqueia (igual concluir_item).
     vencimento = _sem_tz(item.vencimento) if item is not None else None
-    if item is None or _concluido_gravado(db, item) or (vencimento
+    if item is None or _concluido_card(db, item) or (vencimento
                                           and vencimento > agora):
         return
     item.atualizado_em = agora
@@ -1000,7 +956,7 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
         item.concluido = True
     else:
         item.etapa += 1
-        item.concluido = False  # S-665: nao herda o 'false' lido True
+        item.concluido = False  # S-679: normaliza o texto legado
         item.vencimento = agora + timedelta(days=INTERVALOS[item.etapa])
 
 
@@ -1040,9 +996,11 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
     # 4 chamadas em segundos pulavam 1/3/7/15 e concluiam o card.
     # Ja concluido tambem nao mexe (legado etapa<3 avancava de novo).
     vencimento = _sem_tz(item.vencimento)  # S-387: aware/NULL
-    concluido = _concluido_gravado(db, item)  # S-665
-    if concluido or (vencimento and vencimento > agora):
-        return _item_out(item, "true" if concluido else "false")
+    item._concluido_bruto = (db.query(
+        cast(ItemRevisao.concluido, String))
+        .filter(ItemRevisao.id == item.id).scalar())  # S-679
+    if _concluido_card(db, item) or (vencimento and vencimento > agora):
+        return _item_out(item)
     item.atualizado_em = agora
     # S-320/S-532: base clampada — etapa negativa/fora de tipo
     # avancava p/ INTERVALOS[-1] ou derrubava o avanco
@@ -1051,9 +1009,10 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
         item.concluido = True
     else:
         item.etapa += 1
-        item.concluido = False  # S-665: idem registrar_acerto
+        item.concluido = False  # S-679: normaliza o texto legado
         item.vencimento = agora + timedelta(days=INTERVALOS[item.etapa])
     db.commit()
+    item._concluido_bruto = item.concluido  # S-679: valor novo manda
     return _item_out(item)
 
 
@@ -1115,12 +1074,10 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # teto de 10 do item (grifo previdenciário no preset dpe-pb não
     # entra nem ocupa vaga de grifo do edital). A mesma lista filtrada
     # alimenta o item e a contagem revisoes_hoje, mais abaixo.
-    grifos_todos = [(g, bruto) for g, bruto in (
-                    db.query(ItemRevisao,
-                             cast(ItemRevisao.concluido, String))
+    grifos_todos = [g for g in (db.query(ItemRevisao)
                     .filter(ItemRevisao.owner_id == dono,
                             ItemRevisao.tipo == "grifo",
-                            _flag_nao_afirmativa(ItemRevisao.concluido),
+                            _card_ativo(),  # S-679
                             ItemRevisao.vencimento <= agora)
                     .order_by(ItemRevisao.vencimento.asc()).all())
                     if not _fora_dpe(preset, _texto_legado(g.disciplina))]
@@ -1129,12 +1086,11 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
         itens.append({
             "tipo": "grifos", "titulo": "Revisar grifos marcados",
             # S-570: rotulo nao-texto vale vazio, sem derrubar o Hoje
-            "disciplina": _texto_legado(grifos[0][0].disciplina),
-            "topico": _texto_legado(grifos[0][0].topico),
+            "disciplina": _texto_legado(grifos[0].disciplina),
+            "topico": _texto_legado(grifos[0].topico),
             "motivo": f"{len(grifos)} grifos que você mandou para revisão.",
             "minutos": min(20, max(5, len(grifos) * 2)),
-            "acao": {"tipo": "itens",
-                     "itens": [_item_out(g, bruto) for g, bruto in grifos]},
+            "acao": {"tipo": "itens", "itens": [_item_out(g) for g in grifos]},
         })
     # 3) tópico fraco com dados (score baixo, sem revisão vencida já listada)
     fracos = [o for o in outs.values()
@@ -1237,16 +1193,13 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     semana = agora - timedelta(days=7)
     # S-253: mesmo recorte de /stats (S-173) — tentativa de questao
     # arquivada ou em curadoria nao entra nos indicadores do Hoje.
-    tentativas = [t for t in (db.query(
-                      Attempt.elapsed_seconds,
-                      cast(Attempt.is_correct, String),
-                      Attempt.created_at)
+    tentativas = (db.query(Attempt.elapsed_seconds, Attempt.is_correct,
+                           Attempt.created_at)
                   .join(Question, Question.id == Attempt.question_id)
                   .filter(Attempt.owner_id == dono,
                           Attempt.is_correct.isnot(None),
-                          _flag_nao_afirmativa(Question.needs_review),
-                          _flag_nao_afirmativa(Question.arquivada)).all())
-                  if _bool_legado(t[1]) is not None]  # S-665
+                          Question.needs_review.isnot(True),
+                          Question.arquivada.isnot(True)).all())
     segundos_semana = sum(min(max(_segundos_legado(t[0]), 0), 600)
                           for t in tentativas  # S-523
                           if t[2] and _sem_tz(t[2]) >= semana)  # S-387
@@ -1260,7 +1213,7 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     hoje_data = agora_local.date()
     questoes_hoje = sum(1 for t in tentativas
                         if t[2] and (_sem_tz(t[2]) + offset).date() == hoje_data)
-    acertos = sum(1 for t in tentativas if _bool_legado(t[1]) is True)
+    acertos = sum(1 for t in tentativas if t[1])
     # S-264: contagem da mesma lista filtrada do item (passo 2),
     # total vencido do edital — não o teto de 10 exibido.
     grifos_vencidos = len(grifos_todos)
@@ -1322,8 +1275,7 @@ def busca(db: Session, dono: str, termo: str, limite: int = 8, preset: str | Non
     _enunciados_vistos: set = set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      _flag_nao_afirmativa(Question.needs_review),
-                      _flag_nao_afirmativa(Question.arquivada))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         # S-309: disciplina efetiva (prefixo explicito manda), padrao
         # S-009 — subject gravado contaminado nao filtra, nao casa e
@@ -1444,10 +1396,10 @@ def _digital_indice(db: Session, dono: str) -> tuple:
         Question.owner_id.in_(donos)).one()
     q_arq = db.query(func.count(Question.id)).filter(
         Question.owner_id.in_(donos),
-        _flag_afirmativa(Question.arquivada)).scalar()
+        Question.arquivada.is_(True)).scalar()
     q_rev = db.query(func.count(Question.id)).filter(
         Question.owner_id.in_(donos),
-        _flag_afirmativa(Question.needs_review)).scalar()
+        Question.needs_review.is_(True)).scalar()
     a = db.query(func.count(Attempt.id), func.max(Attempt.id)).filter(
         Attempt.owner_id == dono).one()
     d = db.query(func.count(DestaqueTexto.id),
@@ -1473,8 +1425,7 @@ def indice_busca(db: Session, dono: str, preset: str | None = None) -> dict:
     questoes, vistos = [], set()
     for q in (db.query(Question)
               .filter(Question.owner_id.in_(_owners(db, dono)),
-                      _flag_nao_afirmativa(Question.needs_review),
-                      _flag_nao_afirmativa(Question.arquivada))
+                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(Question.id.asc()).all()):
         # S-309: disciplina efetiva (prefixo explicito manda), padrao
         # S-009 — igual a busca: subject cru nao filtra nem rotula.

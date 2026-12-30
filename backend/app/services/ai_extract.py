@@ -306,6 +306,23 @@ def _merge(parts: list[dict]) -> dict:
                         raw_opts[letra] = item
             if not isinstance(raw_opts, dict):
                 raw_opts = {}
+            else:
+                # S-676: chave com o marcador ("A)", "(B)",
+                # "[C]", "D.") vale pela letra dela; sem isso as
+                # alternativas viravam vazias e a questao sumia.
+                # Chave pelada ("A"/"a") ja presente manda.
+                raw_opts = dict(raw_opts)
+                for chave, valor in list(raw_opts.items()):
+                    if not isinstance(chave, str):
+                        continue
+                    m = re.fullmatch(
+                        r"\s*[\(\[\{]?([A-Ea-e])\s*[\)\]\}\.\-–—:]\s*",
+                        chave)
+                    if m:
+                        letra = m.group(1).upper()
+                        if letra not in raw_opts \
+                                and letra.lower() not in raw_opts:
+                            raw_opts[letra] = valor
             opts = {L: re.sub(r"\s+", " ", _opcao_texto(raw_opts.get(L)) or _opcao_texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}
             ans = (_texto(q.get("answer")) or key.get(number) or "").strip().upper()
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans

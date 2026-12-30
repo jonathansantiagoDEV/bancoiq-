@@ -619,22 +619,6 @@ def _citacoes(texto: str) -> list[dict]:
                         "adct": adct, "paragrafo": None,
                         "inciso": None, "alinea": None,
                         "caput": False})
-            elif _intervalo:
-                # S-669: intervalo de mesmo numero com sufixos
-                # ("arts. 37-A a 37-C", "arts. 37 a 37-B") cita
-                # todos os sufixos da faixa; so o primeiro era
-                # conferido e o meio escapava do escopo.
-                _suf_fim = (_intervalo.group(2) or "").upper()
-                if len(_suf_fim) == 1 and len(suffix) <= 1:
-                    _ini = ord(suffix) if suffix else ord("A") - 1
-                    _passo = 1 if ord(_suf_fim) >= _ini else -1
-                    for _c in range(_ini + _passo,
-                                    ord(_suf_fim) + _passo, _passo):
-                        citas.append({
-                            "num": num, "suffix": chr(_c),
-                            "adct": adct, "paragrafo": None,
-                            "inciso": None, "alinea": None,
-                            "caput": False})
             for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1)),
                               "suffix": (extra.group(2) or "").upper(),
@@ -894,6 +878,10 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
 # "Alternativa certa: B", "A certa e a B", "B e a certa",
 # "Erradas: A e C"); letra maiuscula exigida p/ "A lei esta
 # errada"/"A certa e a igualdade..." seguirem prosa.
+# S-681: idem as formas com palavra interposta/parenteses que o
+# banco do Spider ja tratava (S-635/S-648/S-660): "B, portanto,
+# e a correta", "B e a alternativa/unica correta", "(B) esta
+# correta", "B e a resposta"/"B e o gabarito".
 _LETRA_EXPLICACAO_RE = re.compile(
     r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
     r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
@@ -911,7 +899,18 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"|\b([A-E])(?:\s*,\s*[A-E])*(?:\s+(?i:e)\s+[A-E])?\s+"
     r"(?i:está|esta|estão|estao)\s+"
     r"(?i:errada|erradas|incorreta|incorretas)\b"
-    r"|\b(?i:erradas|incorretas)\s*[:=]\s*([A-E])\b")
+    r"|\b(?i:erradas|incorretas)\s*[:=]\s*([A-E])\b"
+    r"|\b([A-E])\s*,\s*(?i:portanto|logo|assim)\s*,\s*(?i:é|eh)\s+"
+    r"(?:(?i:a)\s+)?(?i:correta|certa)\b"
+    r"|\b([A-E])\s+(?i:é|eh)\s+(?:(?i:a)\s+)?"
+    r"(?:(?:(?i:alternativa|op[cç][aã]o|letra)\s+)"
+    r"|(?i:única|unica)\s+"
+    r"(?:(?:(?i:alternativa|op[cç][aã]o|letra)\s+)?))"
+    r"(?i:correta|certa)\b"
+    r"|\(?([A-E])\)\s+(?i:está|esta|é|eh)\s+(?:(?i:a)\s+)?"
+    r"(?i:correta|certa|errada|incorreta)\b"
+    r"|\b([A-E])\s+(?i:é|eh)\s+"
+    r"(?:(?i:a)\s+(?i:resposta)|(?i:o)\s+(?i:gabarito))\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

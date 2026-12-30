@@ -72,6 +72,7 @@ ANSWER_INLINE = re.compile(
     # ("(Gabarito: C)") idem; o fechamento ja era consumido.
     # S-600: "Gabarito da banca/oficial da banca/extraoficial: B"
     # idem; vazava grudado na E e a letra era perdida.
+    # S-673: "da banca examinadora" idem; vazava grudado na E.
     # S-565: "Gabarito/Resposta da questao/da prova/das questoes: B"
     # idem (qualificador ja valia no titulo de tabela e no nome do
     # arquivo); vazava grudado na E e a letra era perdida.
@@ -83,12 +84,12 @@ ANSWER_INLINE = re.compile(
     # republicado apos o julgamento dos recursos); vazava na E.
     # S-661: "apos o julgamento dos recursos"/"apos os recursos"
     # idem; vazava grudado na E e a letra era perdida.
-    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+examinadora)?|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
     # S-529: "Resposta oficial/definitiva/preliminar: B" idem
     # (mesmos qualificadores do gabarito, no feminino).
-    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)"
+    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+examinadora)?|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -127,8 +128,8 @@ ANSWER_INLINE = re.compile(
 # S-540: "Resposta correta/certa: anulada" e "Alternativa
 # correta: anulada" idem (a mesma cabeca com letra ja valia,
 # S-361/S-506); vazavam grudadas na alternativa E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DA\s+BANCA|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+examinadora)?|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+examinadora)?|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DA\s+BANCA(?:\s+EXAMINADORA)?|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-625: gabarito entre parenteses/colchetes logo apos o numero
 # ("Questao 1 (Gabarito: B) Assinale...") e cabeca da questao,

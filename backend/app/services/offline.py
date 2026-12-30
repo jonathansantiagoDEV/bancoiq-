@@ -42,15 +42,6 @@ def _bool_explicito(valor) -> bool:
         "true", "1", "sim")
 
 
-def _flag_nao_afirmativa(coluna):
-    # S-666: idem _flag_legado no SQL do pacote -- 'true'/'sim'
-    # gravado nao casa isnot(True) e curadoria/arquivada descia
-    # para o aparelho com gabarito.
-    return func.coalesce(
-        func.lower(func.trim(cast(coluna, String))), ""
-    ).notin_(("true", "1", "sim"))
-
-
 def _flag_legado(bruto) -> bool:
     """S-654: flag gravada pelo CAST p/ texto; so afirmativa
     explicita liga. needs_review/answer_verified='false' em
@@ -58,6 +49,15 @@ def _flag_legado(bruto) -> bool:
     e gabarito nao verificado pontuava/revelava (padrao S-641)."""
     return isinstance(bruto, str) and bruto.strip().lower() in (
         "true", "1", "sim")
+
+
+def _flag_nao_afirmativa(coluna):
+    # S-680: flag em texto ("true") nao casa isnot(True) no SQL
+    # e curadoria/arquivada entrava no pacote com gabarito;
+    # pelo CAST, so afirmativa explicita exclui (padrao S-641).
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(("true", "1", "sim"))
 
 
 def _question_id(valor) -> int | None:
@@ -171,7 +171,7 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
     q = (db.query(Question)
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
-                 _flag_nao_afirmativa(Question.needs_review),
+                 _flag_nao_afirmativa(Question.needs_review),  # S-680
                  _flag_nao_afirmativa(Question.arquivada),
                  Question.correct_option.isnot(None)))
     if nivel:
