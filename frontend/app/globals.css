@@ -2935,3 +2935,9 @@ html.dark .banner-rede{background-color:#33270f;border-color:#6b5518;
   [data-dock-livre]>button[aria-expanded="true"]{background:#7c3aed;color:#fff}
   .lei-painel-artigos{max-height:46dvh;overflow-y:auto}
 }
+
+/* S-736 (John 20:18): texto da lei expandida cortado nas laterais
+   — guarda de overflow horizontal na leitura, palavra inteira
+   desce (break-word ja vigente), nada vaza da viewport. */
+.lei-texto-interno{max-width:100%;overflow-x:hidden;box-sizing:border-box}
+.lei-leitura{overflow-x:hidden}

@@ -63,4 +63,4 @@ def test_bolinha_e_ferramentas_intocadas_sw_sobe():
     assert "data-barra-caneta" in DEST
     assert "data-borracha-na-lei" in DEST
     assert "data-chip-refazer" in DEST
-    assert "bancoiq-app-v109" in SW
+    assert "bancoiq-app-v111" in SW

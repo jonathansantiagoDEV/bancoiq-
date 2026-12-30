@@ -1707,7 +1707,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     geo: Geo; texto: string } | null>(null);
   const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
     rolagem: HTMLElement | null; ultimoX: number; ultimoY: number;
-    largura?: number; ret?: { left: number; top: number; width: number };
+    largura?: number; ret?: { left: number; top: number; width: number; larguraLayout?: number; escalaY?: number };
     desenhadosAte?: number } | null>(null);
   /* Ciclo 44 (Jon 20:26 travando muito caneta/borracha): gesto NAO
      passa por estado React. Rascunho e indicador sao DOM direto via
@@ -1720,7 +1720,13 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const rafRef = useRef(0);
   const previewBorrachaRef = useRef<HTMLElement | null>(null);
   const filaBorrachaRef = useRef<{ x: number; y: number; clientX: number; clientY: number }[]>([]);
-  const alturaRef = useRef(0);
+  /* S-736 (John 20:18 traco deslocado na lei expandida): altura e
+     coordenadas do desenho sao px de LAYOUT. O retangulo visual
+     (getBoundingClientRect) muda com zoom/escala do expandido;
+     misturar os dois escalava rascunho e traco salvo longe do
+     dedo/cursor. Conversao sempre dividindo pela escala visual
+     (rect/offset) e altura remedida de offsetHeight. */
+  const alturaLayoutRef = useRef(0);
 
   const espaciais = useMemo(() => [...itens.values()].filter(h => h.scope === superficie &&
     ["nota", "caixa", "balao", "desenho", "area"].includes(h.tipo || "")),
@@ -1737,13 +1743,16 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const camada = camadaRef.current; const pai = camada?.parentElement; if (!pai) return;
     const medir = () => {
       const base = pai.getBoundingClientRect();
-      if (Math.abs(base.height - alturaRef.current) > 1) {
-        alturaRef.current = base.height; setAltura(base.height);
+      const alturaLayout = pai.offsetHeight || base.height;
+      const escalaVisualY = alturaLayout > 0 ? base.height / alturaLayout : 1;
+      if (Math.abs(alturaLayout - alturaLayoutRef.current) > 1) {
+        alturaLayoutRef.current = alturaLayout; setAltura(alturaLayout);
       }
       const novos: Record<string, number> = {};
       pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']").forEach(el => {
         const chave = el.dataset.anotacaoAncora || el.id;
-        novos[chave] = el.getBoundingClientRect().top - base.top;
+        novos[chave] = (el.getBoundingClientRect().top - base.top)
+          / (escalaVisualY || 1);
       });
       setTopos(prev => {
         const chaves = Object.keys(novos);
@@ -1756,7 +1765,17 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
     ro?.observe(pai);
     window.addEventListener("resize", medir);
-    return () => { ro?.disconnect(); window.removeEventListener("resize", medir); };
+    /* S-736: expandir/girar/zoom muda a escala visual e a altura
+       real sem sempre disparar RO/resize — remediar tambem nesses
+       eventos para o SVG/canvas nunca escalarem o traco. */
+    document.addEventListener("fullscreenchange", medir);
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    vv?.addEventListener("resize", medir);
+    vv?.addEventListener("scroll", medir);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", medir);
+      document.removeEventListener("fullscreenchange", medir);
+      vv?.removeEventListener("resize", medir);
+      vv?.removeEventListener("scroll", medir); };
     // ciclo 44: medir so mount/resize/RO — nunca a cada render/gesto
   }, [superficie]);
 
@@ -1790,13 +1809,17 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const ponto = (e: { clientX: number; clientY: number }) => {
     const r = arrasto.current?.ret
       || camadaRef.current!.parentElement!.getBoundingClientRect();
+    /* S-736: x em % ja e invariante a escala; y precisa virar px
+       de layout dividindo pela escala visual do gesto. */
+    const escalaVisualY = (r as { escalaY?: number }).escalaY || 1;
     return { x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)),
-             y: Math.max(0, e.clientY - r.top), clientX: e.clientX, clientY: e.clientY };
+             y: Math.max(0, (e.clientY - r.top) / escalaVisualY),
+             clientX: e.clientX, clientY: e.clientY };
   };
   const mostrarIndicador = (q: { x: number; y: number }) => {
     const el = indicadorRef.current; if (!el) return;
-    const largura = arrasto.current?.ret?.width
-      || camadaRef.current?.parentElement?.getBoundingClientRect().width || 360;
+    const largura = arrasto.current?.ret?.larguraLayout
+      || camadaRef.current?.parentElement?.offsetWidth || 360;
     el.style.display = "block";
     el.style.transform = `translate(${(q.x / 100) * largura}px, ${q.y}px)`;
   };
@@ -1811,7 +1834,9 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       const alvo = (el as HTMLElement).closest?.("[data-anotacao-ancora], [id^='ln-']") as HTMLElement | null;
       if (alvo && pai.contains(alvo)) {
         const chave = alvo.dataset.anotacaoAncora || alvo.id;
-        return { ancora: chave, dy: y - (alvo.getBoundingClientRect().top - base.top) };
+        const escalaY = pai.offsetHeight > 0 ? base.height / pai.offsetHeight : 1;
+        return { ancora: chave,
+          dy: y - (alvo.getBoundingClientRect().top - base.top) / (escalaY || 1) };
       }
     }
     return {};
@@ -1841,8 +1866,11 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
       if (!(no.textContent || "").trim()) continue;
       if ((no.parentElement as HTMLElement)?.closest?.("[data-marcador-ui]")) continue;
       try { const r = document.createRange(); r.selectNodeContents(no);
+        const escalaY = pai.offsetHeight > 0 ? base.height / pai.offsetHeight : 1;
         for (const rect of Array.from(r.getClientRects()))
-          if (rect.height > 4) linhas.push({ top: rect.top - base.top, bottom: rect.bottom - base.top });
+          if (rect.height > 4) linhas.push({
+            top: (rect.top - base.top) / (escalaY || 1),
+            bottom: (rect.bottom - base.top) / (escalaY || 1) });
       } catch {}
     }
     linhasRef.current = linhas;
@@ -1876,7 +1904,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const apagarAoLongo = (pontos: { x: number; y: number; clientX: number; clientY: number }[]) => {
     if (!pontos.length) return;
     const pai = camadaRef.current?.parentElement; if (!pai) return;
-    const largura = arrasto.current?.ret?.width || pai.getBoundingClientRect().width || 1;
+    const largura = arrasto.current?.ret?.larguraLayout || pai.offsetWidth || 1;
     const raioX = (12 / largura) * 100;
     /* ciclo 45 incremental: trabalho montado 1x por gesto; cada
        flush e UMA passada com o caminho inteiro da borracha
@@ -1968,16 +1996,16 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const canvas = rascunhoCanvasRef.current; const a = arrasto.current;
     if (!canvas || !a?.ret) return null;
     const pai = camadaRef.current?.parentElement;
-    const alturaPx = Math.max(alturaRef.current || pai?.getBoundingClientRect().height || 1, 1);
+    const alturaPx = Math.max(alturaLayoutRef.current || pai?.offsetHeight || 1, 1);
     /* S-673 precisao lapis: lei longa = altura de dezenas de
        milhares de px; canvas altura*dpr passava do limite do
        navegador e o rascunho sumia/deslocava enquanto desenhava.
        Escala com teto por eixo (8192) mantem a geometria exata:
        CSS h-full/w-full estica de volta, so a resolucao cai. */
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const escalaX = Math.min(dpr, 4096 / Math.max(a.ret.width, 1));
+    const escalaX = Math.min(dpr, 4096 / Math.max(a.ret.larguraLayout || a.ret.width, 1));
     const escalaY = Math.min(dpr, 8192 / Math.max(alturaPx, 1));
-    canvas.width = Math.max(1, Math.round(a.ret.width * escalaX));
+    canvas.width = Math.max(1, Math.round((a.ret.larguraLayout || a.ret.width) * escalaX));
     canvas.height = Math.max(1, Math.round(alturaPx * escalaY));
     canvas.style.display = "block";
     canvas.style.opacity = ferramenta === "marcador" ? "0.38" : "0.92";
@@ -1996,7 +2024,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const ctx = canvas?.getContext("2d"); if (!ctx) return;
     const de = a.desenhadosAte || 0;
     if (de >= a.pontos.length) return;
-    const largura = a.ret.width;
+    const largura = a.ret.larguraLayout || a.ret.width;
     ctx.beginPath();
     const inicio = Math.max(0, de - 1);
     ctx.moveTo((a.pontos[inicio][0] / 100) * largura, a.pontos[inicio][1]);
@@ -2021,9 +2049,18 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
        medir a cada evento forcava layout no meio do desenho */
     const pai = camadaRef.current!.parentElement!;
     const r = pai.getBoundingClientRect();
-    const ret = { left: r.left, top: r.top, width: r.width || 360 };
+    /* S-736: remediar a altura de layout no inicio do gesto —
+       expandir/girar/zoom entre a medicao e o toque nao pode
+       escalar o traco; escala visual do gesto fica no ret. */
+    const alturaLayout = pai.offsetHeight || r.height;
+    if (Math.abs(alturaLayout - alturaLayoutRef.current) > 1) {
+      alturaLayoutRef.current = alturaLayout; setAltura(alturaLayout);
+    }
+    const ret = { left: r.left, top: r.top, width: r.width || 360,
+      larguraLayout: pai.offsetWidth || r.width || 360,
+      escalaY: alturaLayout > 0 ? r.height / alturaLayout : 1 };
     arrasto.current = { x: 0, y: 0, pontos: [], rolagem: null,
-      ultimoX: e.clientX, ultimoY: e.clientY, largura: ret.width, ret };
+      ultimoX: e.clientX, ultimoY: e.clientY, largura: ret.larguraLayout, ret };
     const p = ponto(e);
     if (e.pointerType !== "mouse"
         && ["desenho", "marcador", "apagador"].includes(ferramenta)) mostrarIndicador(p);
@@ -2331,9 +2368,11 @@ export function capturarSuperficie(superficie: string, prefixo: string): {
   const pai = camada?.parentElement || null;
   const base = pai?.getBoundingClientRect();
   const topos: Record<string, number> = {};
-  if (pai && base) pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']")
+  if (pai && base) { const escalaY = pai.offsetHeight > 0
+      ? base.height / pai.offsetHeight : 1;
+    pai.querySelectorAll<HTMLElement>("[data-anotacao-ancora], [id^='ln-']")
     .forEach((el) => { topos[el.dataset.anotacaoAncora || el.id] =
-      el.getBoundingClientRect().top - base.top; });
+      (el.getBoundingClientRect().top - base.top) / (escalaY || 1); }); }
   const tracos: TracoCaptura[] = []; const notas: string[] = [];
   for (const h of itens.values()) {
     if (h.scope === superficie && h.tipo === "desenho") {
@@ -2350,5 +2389,5 @@ export function capturarSuperficie(superficie: string, prefixo: string): {
     }
   }
   return { tracos, notas: [...new Set(notas)].slice(0, 30),
-    altura: base ? Math.round(base.height) : 400 };
+    altura: pai ? Math.round(pai.offsetHeight || base?.height || 400) : 400 };
 }
