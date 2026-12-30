@@ -2961,8 +2961,8 @@ def obter_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depends(
     # S-049: detalhe completo; teto apos achar, 404 nao queima
     _limitar_uso_dono(_dono_cota(request, aluno), "simulado_detalhe")
     prazo = simulado_svc.prazo_efetivo(simulado)
-    if simulado.status == "em_andamento" and prazo \
-            and datetime.utcnow() >= prazo:
+    if simulado_svc._status_legado(simulado.status) == "em_andamento" \
+            and prazo and datetime.utcnow() >= prazo:  # S-580
         simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=True)
     return simulado_svc.detalhe(db, simulado)
 
@@ -2974,7 +2974,7 @@ def responder_simulado(simulado_id: _IdPath, ordem: Annotated[int, _FPath(ge=1, 
     """Salva (ou troca/desmarca) a resposta e a marcação de revisar.
     Sem feedback de acerto: a resposta só é conferida na entrega."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
-    if simulado.status != "em_andamento":
+    if simulado_svc._status_legado(simulado.status) != "em_andamento":  # S-580
         raise HTTPException(409, "Este simulado já foi encerrado.")
     prazo = simulado_svc.prazo_efetivo(simulado)
     if prazo and datetime.utcnow() >= prazo:
@@ -3005,12 +3005,13 @@ def entregar_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depen
     """Entrega e corrige. Repetir a entrega devolve o mesmo resultado,
     sem duplicar tentativas. Prazo já zerado = tempo esgotado."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
-    if simulado.status == "abandonado":
+    if simulado_svc._status_legado(simulado.status) == "abandonado":  # S-580
         raise HTTPException(409, "Este simulado foi abandonado e não pode ser entregue.")
     # S-050: repetir a entrega remonta o detalhe completo sem teto
     _limitar_uso_dono(_dono_cota(request, aluno), "simulado_entregar")
     prazo = simulado_svc.prazo_efetivo(simulado)
-    esgotado = bool(simulado.status == "em_andamento" and prazo
+    esgotado = bool(simulado_svc._status_legado(simulado.status)
+                    == "em_andamento" and prazo  # S-580
                     and datetime.utcnow() >= prazo)
     simulado = simulado_svc.entregar(db, simulado, tempo_esgotado=esgotado)
     return simulado_svc.detalhe(db, simulado)
@@ -3022,10 +3023,11 @@ def abandonar_simulado(simulado_id: _IdPath, request: Request, aluno: str = Depe
     """Abandona sem registrar tentativa (a tela confirma antes)."""
     simulado = _simulado_do_dono(db, simulado_id, aluno)
     _limitar_uso_dono(_dono_cota(request, aluno), "simulado_abandonar")  # S-050
-    if simulado.status == "em_andamento":
+    if simulado_svc._status_legado(simulado.status) == "em_andamento":  # S-580
         simulado.status = "abandonado"
         db.commit()
-    return {"ok": True, "status": simulado.status,
+    return {"ok": True,
+            "status": simulado_svc._status_legado(simulado.status),
             "message": "Simulado abandonado. Nenhuma resposta foi registrada no seu progresso."}
 
 

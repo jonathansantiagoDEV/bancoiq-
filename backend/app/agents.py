@@ -346,13 +346,17 @@ async def _payload(request: Request) -> dict:
 
 
 def _task_out(t: AgentTask) -> dict:
-    return {"id": t.id, "sender": t.sender, "idempotency_key": t.idempotency_key,
-            "type": t.type, "title": t.title, "body": t.body,
-            "priority": t.priority, "status": t.status,
-            "claimed_by": t.claimed_by,
+    # S-581: texto legado fora de tipo (BLOB/NULL) vale vazio so
+    # naquele campo; cru derrubava o JSON de listar/detalhe.
+    return {"id": t.id, "sender": _texto(t.sender),
+            "idempotency_key": _texto(t.idempotency_key),
+            "type": _texto(t.type), "title": _texto(t.title),
+            "body": _texto(t.body),
+            "priority": _texto(t.priority), "status": _texto(t.status),
+            "claimed_by": _texto(t.claimed_by),
             "attempts": _inteiro_legado(t.attempts),  # S-509
             "schema_version": _inteiro_legado(t.schema_version) or SCHEMA_VERSION,
-            "request_id": t.request_id or "",
+            "request_id": _texto(t.request_id),
             "lease_expires_at": t.lease_expires_at.isoformat() if t.lease_expires_at else None,
             "created_at": t.created_at.isoformat() if t.created_at else None}
 
@@ -494,8 +498,9 @@ def detalhe(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
             .order_by(AgentResponse.id.desc()).limit(_HISTORICO_MAX).all())
     hist.reverse()
     out = _task_out(t)
-    out["history"] = [{"id": r.id, "author": r.author, "kind": r.kind,
-                       "body": r.body,
+    out["history"] = [{"id": r.id, "author": _texto(r.author),
+                       "kind": _texto(r.kind),  # S-581: idem _task_out
+                       "body": _texto(r.body),
                        "created_at": r.created_at.isoformat() if r.created_at else None}
                       for r in hist]
     out["history_total"] = total

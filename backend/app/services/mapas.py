@@ -139,7 +139,10 @@ def detectar_tipo(dados: bytes) -> str | None:
                           r"(?![#\"'>\s])",
                           baixo_todo)):
         return None
-    inicio = texto[:8192].lstrip("\ufeff \t\r\n")
+    # S-586: sem janela de 8192 -- comentario de cabecalho longo
+    # (licenca/metadados do editor) empurrava a raiz <svg> para
+    # fora da janela e o mapa valido era recusado.
+    inicio = texto.lstrip("\ufeff \t\r\n")
     # pula declaracao XML, doctype simples (sem subconjunto interno)
     # e comentarios ate a raiz
     while True:

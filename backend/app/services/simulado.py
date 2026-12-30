@@ -40,6 +40,7 @@ import random
 import re
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question, Simulado, SimuladoQuestao
@@ -97,6 +98,19 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
 
 def _agora(agora: datetime | None) -> datetime:
     return _sem_tz(agora) or datetime.utcnow()
+
+
+def _status_legado(valor) -> str:
+    """S-580: status gravado com caixa/espaco (" Em_Andamento ")
+    normaliza, igual ao status da sessao (S-571); nao-texto vale
+    vazio. Sem isto a prova aberta sumia do atual e a entregue
+    nao revelava nem era idempotente."""
+    return valor.strip().lower() if isinstance(valor, str) else ""
+
+
+def _status_e(status: str):
+    """Filtro SQL do status normalizado (caixa/espaco das pontas)."""
+    return func.lower(func.trim(Simulado.status)) == status
 
 
 def _texto(valor) -> str:
@@ -560,7 +574,7 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
     respondidas = sum(1 for item, _ in itens
                       if _resposta_legado(item.resposta))
     return {
-        "id": simulado.id, "status": _texto(simulado.status),
+        "id": simulado.id, "status": _status_legado(simulado.status),  # S-580
         "iniciado_em": _iso_z(simulado.iniciado_em),
         "prazo_em": _iso_z(prazo_efetivo(simulado)),
         "entregue_em": _iso_z(simulado.entregue_em),
@@ -571,7 +585,8 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         "restante_segundos": max(0, min(
             duracao_efetiva(simulado),
             int((prazo_efetivo(simulado) - agora).total_seconds())))
-        if simulado.status == "em_andamento" and prazo_efetivo(simulado) else 0,
+        if _status_legado(simulado.status) == "em_andamento"  # S-580
+            and prazo_efetivo(simulado) else 0,
         # S-557: numerico legado fora de tipo nao sai cru (BLOB
         # derrubava o JSON); lixo vale None, tempo clampado.
         "tempo_usado_segundos": _tempo_usado_legado(simulado),
@@ -593,7 +608,7 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
 def detalhe(db: Session, simulado: Simulado, agora: datetime | None = None) -> dict:
     """Simulado completo: em andamento sem gabarito; entregue com resultado."""
     out = resumo(db, simulado, agora)
-    revelar = simulado.status == "entregue"
+    revelar = _status_legado(simulado.status) == "entregue"  # S-580
     out["questoes"] = [_questao_out(item, q, revelar) for item, q in _itens(db, simulado)]
     if revelar:
         out["resultado"] = _resultado(db, simulado)
@@ -656,7 +671,7 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     """Corrige, grava UMA tentativa por questão (branco = erro) e alimenta
     estatísticas/revisão espaçada. Idempotente: já entregue, devolve como
     está, sem duplicar tentativa nem mexer na fila de novo."""
-    if simulado.status == "entregue":
+    if _status_legado(simulado.status) == "entregue":  # S-580
         return simulado
     agora = _agora(agora)
     itens = _itens(db, simulado)
@@ -734,7 +749,7 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
     (tempo esgotado) e devolve o entregue — é a entrega automática."""
     agora = _agora(agora)
     abertos = (db.query(Simulado)
-               .filter(Simulado.owner_id == dono, Simulado.status == "em_andamento")
+               .filter(Simulado.owner_id == dono, _status_e("em_andamento"))  # S-580
                .order_by(Simulado.id.desc()).all())
     simulado = abertos[0] if abertos else None
     if len(abertos) > 1:
@@ -767,7 +782,7 @@ def criar(db: Session, dono: str, owner_acervo: str,
     acervo inteiro); retomada nao chama."""
     agora = _agora(agora)
     existente = atual(db, dono, agora)
-    if existente and existente.status == "em_andamento":
+    if existente and _status_legado(existente.status) == "em_andamento":  # S-580
         return existente, True
     if autorizar_nova is not None:
         autorizar_nova()
@@ -797,7 +812,7 @@ def criar(db: Session, dono: str, owner_acervo: str,
 def historico(db: Session, dono: str, limite: int = 30) -> list[dict]:
     """Simulados entregues, do mais recente para o mais antigo (evolução)."""
     linhas = (db.query(Simulado)
-              .filter(Simulado.owner_id == dono, Simulado.status == "entregue")
+              .filter(Simulado.owner_id == dono, _status_e("entregue"))  # S-580
               .order_by(Simulado.entregue_em.desc(), Simulado.id.desc())
               .limit(limite).all())
     return [resumo(db, s) for s in linhas]

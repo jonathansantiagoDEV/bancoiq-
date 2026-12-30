@@ -488,6 +488,16 @@ def _classes_css_ocultas_tachadas(soup):
     return sem_display, invisiveis, tachadas
 
 
+def _estilo_inline(tag) -> str:
+    """Style inline sem espacos nem comentario CSS (S-587:
+    "display:/**/none" oculta no navegador e nao casava a
+    comparacao; a folha <style> ja tinha o comentario fora)."""
+    sem_comentario = re.sub(r"/\*.*?\*/", "",
+                            (tag.get("style") or "").lower(),
+                            flags=re.S)
+    return re.sub(r"\s+", "", sem_comentario)
+
+
 def _remover_revogados(soup, classes_tachadas=frozenset()) -> None:
     """Remove redações históricas/revogadas do texto compilado do Planalto.
 
@@ -502,7 +512,7 @@ def _remover_revogados(soup, classes_tachadas=frozenset()) -> None:
     for tag in list(soup.find_all(True)):
         if tag.attrs is None or tag.parent is None:
             continue  # já removido junto com um ancestral tachado
-        estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
+        estilo = _estilo_inline(tag)
         # S-563: tachado por classe da folha <style> tambem e
         # redacao revogada; inline sem tachado reexibe e vence.
         tachado_classe = bool(
@@ -581,7 +591,7 @@ def html_to_text(html: str) -> str:
     for tag in list(soup.find_all(True)):
         if tag.attrs is None or tag.parent is None:
             continue  # ja removido junto com um ancestral
-        estilo = re.sub(r"\s+", "", (tag.get("style") or "").lower())
+        estilo = _estilo_inline(tag)
         classes = set(tag.get("class") or [])
         # inline que reexibe vence a classe (especificidade)
         oculta_classe = (

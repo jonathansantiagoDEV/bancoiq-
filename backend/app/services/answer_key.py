@@ -92,7 +92,7 @@ def extract_key(text: str) -> dict[int, str]:
     loose = _pares_gabarito_densos(
         [l for l in lines if not GAB_HEADING.match(l)])
     # tabela em colunas sem título ("Questão 1 2 3" / "Gabarito A C E"): tira o rótulo das linhas
-    bare = [re.sub(r"^(?:quest\w*|n[º°o]\.?|q|gabarito|gab\.?|resposta\w*|resp\.?)\s*[:|]?\s*", "", l, flags=re.IGNORECASE) for l in lines]  # S-372
+    bare = [re.sub(r"^(?:quest\w*|ite(?:m|ns)|n[º°o]\.?|q|gabarito|gab\.?|resposta\w*|resp\.?)\s*[:|]?\s*", "", l, flags=re.IGNORECASE) for l in lines]  # S-372; S-578: "Item 1 2 3"
     cols = _column_pairs(bare)
     conflitos: set[int] = set()  # S-440
     for cand in (cols, loose):

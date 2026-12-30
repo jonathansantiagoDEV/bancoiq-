@@ -272,6 +272,15 @@ def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
                     return v.upper()
                 if _norm_pai(parte_q.get("pai")) != _norm_pai(p["pai"]):
                     continue
+                # S-585: paragrafo ancestral pedido ("5 § 2 I a")
+                # tambem precisa bater na etiqueta; sem ele a
+                # alinea do § 1 (ou sem paragrafo, indistinguivel)
+                # era entregue como do § 2. Pai sendo o proprio
+                # paragrafo ("5 § 2 alinea a") ja prova o trecho.
+                if p.get("par") and str(p["pai"])[:1].isalpha() \
+                        and _norm_pai(parte_q.get("par")) \
+                        != _norm_pai(p["par"]):
+                    continue
             return True
     return False
 

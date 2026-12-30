@@ -176,8 +176,11 @@ def _inline_value(m) -> str | None:
 # S-564: "B e/ou C", "B, ou C", "B ou opcao C" e "B ou a letra C"
 # sao o mesmo duplo; sem reconhecer, gravava B (ou C, na ultima)
 # em silencio.
+# S-576: separador de pontuacao ("B; C", "B | C", "B & C") idem;
+# gravava so a primeira letra. Prosa apos o separador ("B;
+# segunda opcao") nao casa: exige letra A-E isolada.
 _DUAL_APOS = re.compile(
-    r"\s*(?:,\s*(?:e\s*/\s*ou|ou|e)?|e\s*/\s*ou|ou|e|/|,)\s*"
+    r"\s*(?:,\s*(?:e\s*/\s*ou|ou|e)?|e\s*/\s*ou|ou|e|/|,|;|\||&)\s*"
     r"(?:(?:a|o)\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?"
     r"([A-E])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)
 
@@ -403,7 +406,7 @@ def _gabarito_tables(lines: list[str], begin: int) -> dict[int, str]:
                     or (len(l) > 90
                     and not _pares_gabarito_densos([l])
                     and not re.fullmatch(
-                        r"(?:quest\w*|gabarito|gab\.?|respostas?|q)?"
+                        r"(?:quest\w*|ite(?:m|ns)|gabarito|gab\.?|respostas?|q)?"  # S-578
                         r"(?:[\s:|.\dA-EXa-ex*]|\bANULADA\b|\bNULA\b)+",
                         l, re.IGNORECASE)):
                 break
@@ -451,7 +454,9 @@ def _column_pairs_detalhe(region: list[str]):
     for a, b in zip(region, region[1:]):
         # S-372: rotulo singular/abreviado ("Questao 1 2 3",
         # "Q | 1 | 2", "Gab | B | C") tambem e linha de colunas
-        a2 = re.sub(r"^(?:quest\w*|n[ºo°]\.?|q)\s*[:|]?\s*", "", a, flags=re.IGNORECASE).strip(" |")
+        # S-578: "Item/Itens 1 2 3" idem (nome da questao em
+        # prova de certo/errado); sem ele a tabela sumia/vazava
+        a2 = re.sub(r"^(?:quest\w*|ite(?:m|ns)|n[ºo°]\.?|q)\s*[:|]?\s*", "", a, flags=re.IGNORECASE).strip(" |")
         b2 = re.sub(r"^(?:gabarito|gab\.?|respostas?|resp\.?)\s*[:|]?\s*", "", b, flags=re.IGNORECASE).strip(" |")
         # S-441: ANULADA/NULA por extenso na coluna vale X (conta
         # na sequencia, sem gabarito); antes derrubava a tabela.
@@ -533,7 +538,8 @@ _PAIR_SINGLE = re.compile(
     # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
     # S-564: "1 - B e/ou C" idem; sem ele a tabela vertical inteira
     # vazava na alternativa E e nenhum gabarito era aplicado
-    r"(?:\s*(?:e\s*/\s*ou|ou|e|/)\s*(?:(?:a|o)\s+)?"
+    # S-576: "1 - B; C" idem (separador de pontuacao)
+    r"(?:\s*(?:e\s*/\s*ou|ou|e|/|;|\||&)\s*(?:(?:a|o)\s+)?"
     r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?([A-E])[\)\]]?)?\s*$",
     re.IGNORECASE)  # S-419
 

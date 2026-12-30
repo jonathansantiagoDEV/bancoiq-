@@ -838,10 +838,15 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
     return True
 
 
+# S-584: "a alternativa correta e a B", "Correta: B" e "B esta
+# correta" tambem citam a letra (que o balanceamento troca).
 _LETRA_EXPLICACAO_RE = re.compile(
     r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
     r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
-    r"|\b(?i:resposta)(?:\s+(?i:correta))?\s+(?:(?i:é|eh)\s+)?(?:(?i:a)\s+)?([A-E])\b")
+    r"|\b(?i:resposta)(?:\s+(?i:correta))?\s+(?:(?i:é|eh)\s+)?(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?i:alternativa)\s+(?i:correta)\s+(?i:é|eh)\s+(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?i:correta)\s*[:=]\s*(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b([A-E])\s+(?i:está|esta)\s+(?i:correta)\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

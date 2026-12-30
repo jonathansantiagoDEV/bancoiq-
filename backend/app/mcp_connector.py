@@ -318,7 +318,11 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
               .group_by(Question.subject).all())
     for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
         ok = max(0, min(n or 0, int(ok or 0)))  # S-385: clamp
-        por_disciplina.append({"disciplina": disciplina, "respostas": n, "acertos": ok,
+        # S-582: disciplina legada fora de texto (BLOB) vale vazia;
+        # crua derrubava o JSON da resposta da ferramenta.
+        por_disciplina.append({"disciplina": disciplina
+                               if isinstance(disciplina, str) else "",
+                               "respostas": n, "acertos": ok,
                                "acerto_pct": round(100 * ok / n) if n else None})
     vencidas = (db.query(func.count(RevisaoEspacada.id))
                 .filter(RevisaoEspacada.owner_id.in_(donos),
@@ -340,8 +344,11 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
                     timezone.utc).replace(tzinfo=None)
             if iniciado > agora + timedelta(minutes=5):
                 continue
+        # S-582: duracao legada fora de tipo (texto/lixo) via o
+        # mesmo helper da sessao (S-521); crua estourava o min/max.
         segundos += max(0, min(sessoes_svc.DURACAO_MAX_SEGUNDOS,
-                               duracao or 0))
+                               sessoes_svc._segundos_legado(duracao)
+                               or 0))
     minutos = segundos // 60
     return {"respostas": total or 0, "acertos": int(certas or 0),
             "acerto_pct": round(100 * (certas or 0) / total) if total else None,

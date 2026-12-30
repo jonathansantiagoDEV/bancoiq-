@@ -433,6 +433,33 @@ class MapaOut(BaseModel):
     duplicado: bool = False  # mesmo conteúdo já constava no acervo do dono
     message: str = ""
 
+    # S-583: mapa legado com campo fora de tipo (BLOB/NULL,
+    # tamanho em texto) derrubava a listagem inteira (classe
+    # S-498/S-511); degrada so o campo sujo na leitura.
+    @field_validator("titulo", "disciplina", "nome_original",
+                     "content_type", "criado_em", "message",
+                     mode="before")
+    @classmethod
+    def _texto_legado_vira_vazio(cls, valor):
+        return valor if isinstance(valor, str) else ""
+
+    @field_validator("tamanho", mode="before")
+    @classmethod
+    def _tamanho_legado(cls, valor):
+        if isinstance(valor, bool) or valor is None:
+            return 0
+        if isinstance(valor, int):
+            return max(0, valor)
+        if isinstance(valor, float):
+            return max(0, int(valor)) if math.isfinite(valor) else 0
+        if isinstance(valor, str):
+            texto = valor.strip()
+            digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+            if digitos.isascii() and digitos.isdigit() \
+                    and len(digitos) <= 18:
+                return max(0, int(texto))
+        return 0
+
 class RecuperarSenhaIn(BaseModel):
     email: str = Field(default="", max_length=320)  # S-132
 

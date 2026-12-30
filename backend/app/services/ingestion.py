@@ -540,6 +540,22 @@ def _csv_opcoes_juntas(bruto: str) -> list[str]:
             fim = marcadores[k + 1].start() if k + 1 < len(marcadores) else len(texto)
             partes.append(texto[m.end():fim].strip(" |\n;"))
         return partes
+    # S-577: juntas separadas so por espaco ("A) x B) y C) z",
+    # "(A) x (B) y") idem, como no texto corrido (S-256); sem
+    # isso a linha inteira era descartada. So sequencia A..E em
+    # ordem a partir do inicio da celula: marcador fora de ordem
+    # ou no meio do texto nao corta.
+    espacados = list(re.finditer(
+        r"(?:^|\s)[\(\[\{]?([A-Ea-e])\s*[\)\]\}\.\-–—:]\s*", texto))
+    letras_e = [m.group(1).upper() for m in espacados]
+    if len(espacados) >= 2 and espacados[0].start() == 0 \
+            and letras_e == list("ABCDE"[:len(letras_e)]):
+        partes = []
+        for k, m in enumerate(espacados):
+            fim = espacados[k + 1].start() \
+                if k + 1 < len(espacados) else len(texto)
+            partes.append(texto[m.end():fim].strip(" |\n;"))
+        return partes
     # sem marcadores: "x; y; z" tambem separa (S-363); com marcadores
     # fora de ordem, ";" pode ser da prosa e nao separa
     padrao = r"[|\n]" if marcadores else r"[|\n;]"
@@ -554,10 +570,13 @@ def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
     # S-442: colchete ("[B]", "letra [b]") e "opção b" idem, como
     # no texto (S-419/ANSWER_INLINE); Verdadeiro/Falso (S-371)
     # mapeiam p/ CERTO/ERRADO como certo/errado ja faziam.
+    # S-579: separador entre a palavra e a letra ("Letra: B",
+    # "alternativa: B", "letra - B") idem, como "Letra: B" no
+    # texto corrido (S-492); sem ele a celula ficava sem gabarito
     m = re.fullmatch(
-        r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?"
+        r"(?:(?:letra|alternativa|op[cç][aã]o)\s*[:\-–—]?\s*)?"
         r"[\"'\(\[]?([A-Ea-e])[\"'\)\]]?[\.:]?",
-        g)
+        g, re.IGNORECASE)
     if m:
         letra = m.group(1).upper()
         return letra if opcoes.get(letra) else None
