@@ -40,7 +40,7 @@ import random
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func
+from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question, Simulado, SimuladoQuestao
@@ -210,6 +210,20 @@ def _marcada_legado(valor) -> bool:
         return valor == 1
     return isinstance(valor, str) and valor.strip().lower() in (
         "true", "1", "sim")
+
+
+def _tempo_esgotado_legado(db: Session, simulado: Simulado) -> bool:
+    """S-606: tempo_esgotado legado em texto ("false") lido pelo
+    ORM vira True sempre (bool("false")) e o bool() cru do
+    resumo/resultado mostrava prova entregue no prazo como
+    esgotada. Leitura pelo CAST p/ texto (padrao S-595) +
+    afirmativo explicito; lixo vale False, sem inventar
+    esgotamento. Sem id (nao gravado), vale o atributo cru."""
+    if simulado.id is not None:
+        bruto = (db.query(cast(Simulado.tempo_esgotado, String))
+                 .filter(Simulado.id == simulado.id).scalar())
+        return _marcada_legado(bruto)
+    return _marcada_legado(simulado.tempo_esgotado)
 
 
 def _peso_legado(item: SimuladoQuestao) -> int | None:
@@ -602,7 +616,7 @@ def resumo(db: Session, simulado: Simulado, agora: datetime | None = None) -> di
         # S-557: numerico legado fora de tipo nao sai cru (BLOB
         # derrubava o JSON); lixo vale None, tempo clampado.
         "tempo_usado_segundos": _tempo_usado_legado(simulado),
-        "tempo_esgotado": bool(simulado.tempo_esgotado),
+        "tempo_esgotado": _tempo_esgotado_legado(db, simulado),  # S-606
         "total": len(itens), "respondidas": respondidas,
         "em_branco": len(itens) - respondidas,
         "marcadas_revisar": sum(1 for item, _ in itens
@@ -670,7 +684,7 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
                          if not _resposta_legado(item.resposta)  # S-569
                          and item.acertou is not None),
         "tempo_usado_segundos": _tempo_usado_legado(simulado),
-        "tempo_esgotado": bool(simulado.tempo_esgotado),
+        "tempo_esgotado": _tempo_esgotado_legado(db, simulado),  # S-606
         "por_disciplina": fechar(list(por_disciplina.values())),
         "por_assunto": fechar(list(por_assunto.values())),
         "erros": erros,

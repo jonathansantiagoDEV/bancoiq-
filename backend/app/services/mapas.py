@@ -139,7 +139,12 @@ def detectar_tipo(dados: bytes) -> str | None:
             # do arquivo sem url(/href ("image-set('https://...'
             # 1x)", inclusive como 2a opcao apos url(#id));
             # image-set(url(#id)...) interno segue aceito.
-            or _re.search(r"image-set\([^;{}]*?[\"']\s*(?!#)",
+            # S-609: image()/cross-fade() idem ("image('https://
+            # ...')", "cross-fade(url(#id) 50%, 'externo.png')",
+            # inclusive -webkit-cross-fade); so com fragmento
+            # interno seguem aceitos.
+            or _re.search(r"(?:image-set|cross-fade|image)"
+                          r"\([^;{}]*?[\"']\s*(?!#)",
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
                           r"(?![#\"'>\s])",

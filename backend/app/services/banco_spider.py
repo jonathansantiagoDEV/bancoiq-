@@ -43,6 +43,13 @@ _CITA_LETRA_RE = re.compile(
     # maiuscula p/ "Correta: a igualdade..." nao virar citacao.
     r"|\b(?:correta|resposta)\s*[:=]\s*(?:a\s+)?(?-i:[A-E])\b"
     r"|(?-i:\b[A-E])\s+(?:está|esta)\s+correta\b"
+    # S-611: formas com certa/certo ("Alternativa certa: D",
+    # "Resposta certa: D", "Gabarito certo: D") e "D e a
+    # correta" tambem citam a letra; maiuscula exigida p/
+    # "Resposta certa: a igualdade..." seguir prosa.
+    r"|\b(?:alternativa|letra|op[cç][aã]o|item|resposta|gabarito)"
+    r"\s+(?:certa|certo)\s*(?:[:=]|é)?\s*(?:a\s+)?(?-i:[A-E])\b"
+    r"|(?-i:\b[A-E])\s+é\s+(?:a\s+)?(?:correta|certa)\b"
     r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
     r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
     r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b",

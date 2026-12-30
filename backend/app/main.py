@@ -36,6 +36,25 @@ def _sem_tz(valor):
         return valor.astimezone(timezone.utc).replace(tzinfo=None)
     return valor
 
+def _bool_legado(valor):
+    # S-604: is_correct legado fora de 0/1 ("false"/"true" em
+    # texto, 2) lido pelo ORM vira True sempre (bool("false")):
+    # erro antigo contava acerto em /stats e sumia de /errors e
+    # do resumo. Leitura pelo CAST p/ texto + este helper (padrao
+    # S-595): afirmativo/negativo explicito vale, resto vale None
+    # (sem acerto/erro provavel), nunca acerto inventado.
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, (int, float)):
+        return True if valor == 1 else False if valor == 0 else None
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in ("true", "1", "sim"):
+            return True
+        if texto in ("false", "0", "nao", "não"):
+            return False
+    return None
+
 def _data_ou_minima(valor):
     # S-472: comparar aware x naive (ou NULL x datetime) estoura
     # com TypeError; normaliza p/ UTC ingenuo e NULL vale a data
@@ -2329,12 +2348,16 @@ def resumo_tentativas(request: Request = None, aluno: str = Depends(aluno_id), d
     # cache de 15 s, uso real bem abaixo do teto.
     dono_cota = aluno if aluno.startswith("user:") or request is None else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "tentativas_resumo")
-    rows = (db.query(Attempt.question_id, Attempt.is_correct)
+    # S-604: CAST p/ texto — "false" legado nao vira acerto
+    rows = (db.query(Attempt.question_id,
+                     cast(Attempt.is_correct, String))
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None))
             .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
     last: dict[int, bool] = {}
     for qid, ok in rows:
-        last[qid] = bool(ok)
+        ok = _bool_legado(ok)
+        if ok is not None:
+            last[qid] = ok
     return {"answered_ids": sorted(last), "error_ids": sorted(q for q, ok in last.items() if not ok)}
 
 
@@ -3048,7 +3071,7 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     # subject gravado), igual à lista de Questões e a Disciplinas —
     # agrupar pelo subject fazia Estatísticas divergir das outras telas
     rows = (db.query(Question.subject, Question.topic, Question.statement,
-                     Attempt.is_correct)
+                     cast(Attempt.is_correct, String))  # S-604
             .join(Attempt, Attempt.question_id == Question.id)
             # S-324: escopo de dono tambem na questao — attempt
             # cruzado (legado/sync) nao contamina a estatistica
@@ -3059,6 +3082,9 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     # "Língua Portuguesa"), como nas outras telas
     agrupado: dict[str, list[int]] = {}
     for subject, topic, statement, is_correct in rows:
+        is_correct = _bool_legado(is_correct)  # S-604
+        if is_correct is None:
+            continue
         efetiva, _ = curadoria.corrigir_disciplina(subject, topic, statement)
         chave = curadoria.disciplina_canonica(efetiva)
         atual = agrupado.setdefault(chave, [0, 0])
@@ -3072,8 +3098,12 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     # S-173 (L9): media sobre a MESMA populacao das tentativas acima
     # (corrigivel, fora de revisao, nao arquivada) — antes arquivada e
     # tentativa sem correcao puxavam a media sem entrar na contagem
+    # S-604: media na mesma populacao provavel das contagens
     avg = (db.query(func.avg(Attempt.elapsed_seconds)).join(Question, Question.id == Attempt.question_id)
-           .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
+           .filter(Attempt.owner_id == aluno,
+                   func.lower(func.trim(cast(Attempt.is_correct, String))).in_(
+                       ("true", "1", "sim", "false", "0", "nao", "não")),
+                   Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
     attempts = sum(v[0] for v in agrupado.values()); correct = sum(v[1] for v in agrupado.values())
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -3096,13 +3126,16 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     # historico preservado no banco, so nao conta como erro atual
     # S-324: escopo de dono tambem na questao — attempt cruzado
     # nao expoe enunciado privado de outra conta no quadro.
-    rows = (db.query(Attempt.question_id, Attempt.is_correct, Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)
+    rows = (db.query(Attempt.question_id, cast(Attempt.is_correct, String), Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)  # S-604
             .join(Question, Question.id == Attempt.question_id)
             .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
             .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
     for qid, ok, _aid, subject, topic, statement, num, exam_board, year, orgao, nivel, fonte in rows:
+        ok = _bool_legado(ok)  # S-604
+        if ok is None:
+            continue
         # disciplina efetiva (prefixo explícito manda), igual às outras
         # telas: erro de questão contaminada não cai no caderno errado
         subject, topic = curadoria.corrigir_disciplina(subject, topic, statement)
@@ -3302,12 +3335,15 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
         _vistos.add(_chave); ids.append(_i)
     if modo != "all":
         dono = dono_sessao
-        rows = (db.query(Attempt.question_id, Attempt.is_correct)
+        rows = (db.query(Attempt.question_id,
+                         cast(Attempt.is_correct, String))  # S-604
                 .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
                 .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
         ultimo: dict[int, bool] = {}
         for qid, ok in rows:
-            ultimo[qid] = bool(ok)
+            ok = _bool_legado(ok)
+            if ok is not None:
+                ultimo[qid] = ok
         if modo == "erros":
             ids = [i for i in ids if ultimo.get(i) is False]
         else:

@@ -92,6 +92,10 @@ def _usuario_atual(authorization: str = Header("", max_length=512),
 def _valor(v):
     # S-508: float nao-finito legado sai null, nunca NaN/Infinity
     # cru (JSON invalido no arquivo exportado).
+    # S-607: idem aninhado — 1e999 gravado vira Infinity pelo
+    # parse_float (o S-508 so saneou a constante) dentro do
+    # objeto/lista do campo JSON e saia cru; recursao sanea so
+    # o valor sujo, sem apagar o resto do campo.
     if isinstance(v, float) and not math.isfinite(v):
         return None
     if isinstance(v, datetime):
@@ -100,6 +104,10 @@ def _valor(v):
         return v.value
     if isinstance(v, (bytes, bytearray)):
         return {"base64": base64.b64encode(bytes(v)).decode("ascii")}
+    if isinstance(v, dict):
+        return {k: _valor(item) for k, item in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_valor(item) for item in v]
     return v
 
 
@@ -190,7 +198,7 @@ def _pedido_spider_out(db: Session, tarefa) -> dict:
     except Exception:
         corpo = {}
     if isinstance(corpo, dict):
-        item["pedido"] = corpo
+        item["pedido"] = _valor(corpo)  # S-607: 1e999 nao sai cru
     item["respostas"] = []
     if _tabela_existe(db, AgentResponse):
         item["respostas"] = [

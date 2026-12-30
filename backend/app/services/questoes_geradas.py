@@ -461,6 +461,16 @@ def _citacoes(texto: str) -> list[dict]:
     # dela. Troca por espaco (mesmo comprimento, indices do
     # texto original seguem valendo no norm).
     norm = re.sub(r"\b(incs?)\.(?=\s)", r"\1 ", _norm(texto))
+    # S-608: idem o paragrafo abreviado ("art. 5, par. 2",
+    # "par. 2 do art. 5", "pars. 1 e 2", "parag. 2", "par.
+    # unico"): vira o §/§§ equivalente no mesmo comprimento,
+    # e toda a leitura de paragrafo abaixo (lista, intervalo,
+    # invertida) vale igual. O ponto tambem cortava a janela.
+    norm = re.sub(
+        r"\b(?:parags?|pars?)\.(?=\s)",
+        lambda m: ("§§" if m.group(0).startswith(("pars", "parags"))
+                   else "§").ljust(len(m.group(0))),
+        norm)
     citas = []
     for m in _ART_CIT_RE.finditer(texto):
         num = int(m.group(1) or m.group(3))
@@ -490,7 +500,7 @@ def _citacoes(texto: str) -> list[dict]:
         # S-572: intervalo com "ate" ("incisos I ate III do
         # art. 5") idem; separador ate/a/ao em toda a funcao.
         antes_parte = antes if re.search(
-            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
             r"|alineas?\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
@@ -509,7 +519,9 @@ def _citacoes(texto: str) -> list[dict]:
         if ("§§" in janela or "paragrafos" in janela) \
                 and not _lista_par and not mp:
             paragrafo = "todos"
-        elif "paragrafo unico" in janela:
+        elif "paragrafo unico" in janela \
+                or re.search(r"§\s*unico", janela):
+            # S-608: "par. unico" virou "§ unico" no norm acima
             paragrafo = "unico"
         elif mp:
             paragrafo = str(int(mp.group(1) or mp.group(3)))
@@ -543,7 +555,7 @@ def _citacoes(texto: str) -> list[dict]:
             # ("§ 1, a administracao...") nao sao: essas so contam
             # com pontuacao/fim depois da letra.
             for mb in re.finditer(
-                    r"(?:^\s*|,\s*(?:§\s*\d+o?(?:-[a-z])?"
+                    r"(?:^\s*|,\s*(?:§\s*(?:\d+o?(?:-[a-z])?|unico)"
                     r"|paragrafo\s+(?:\d+o?|unico)|caput"
                     r"|(?:inciso\s+)?([ivxlc]{1,7})(?:-[a-z])?)\s*)"
                     r",\s*([a-z])($|[\s,;.):])", depois):

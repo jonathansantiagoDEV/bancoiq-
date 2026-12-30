@@ -449,9 +449,12 @@ def _classes_css_ocultas_tachadas(soup):
     tela e classe sem regra na pagina nao esconde nada.
     S-598: seletor de id simples (#oculto, p#revogado) idem --
     so a classe era lida e o trecho oculto/tachado por id
-    vazava. Devolve ((classes, ids), ...) por efeito."""
+    vazava. S-610: opacity:0 (classe/id) tambem e trecho
+    invisivel na pagina, igual a display/visibility.
+    Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
+    transparentes, ids_transparentes = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -494,9 +497,19 @@ def _classes_css_ocultas_tachadas(soup):
                 if "line-through" in declaracoes:
                     (tachadas if m else ids_tachados).add(
                         (m or mid).group(1))
+                if _OPACIDADE_ZERO_RE.search(declaracoes):
+                    (transparentes if m else ids_transparentes).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
-            (tachadas, ids_tachados))
+            (tachadas, ids_tachados),
+            (transparentes, ids_transparentes))
+
+
+# S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
+# declaracao sem espacos; opacity:0.5 e parcial e fica.
+_OPACIDADE_ZERO_RE = re.compile(
+    r"opacity:(?:0+(?:\.0*)?|\.0+)%?(?:!important)?(?:;|$)")
 
 
 def _estilo_inline(tag) -> str:
@@ -596,7 +609,8 @@ def html_to_text(html: str) -> str:
     # S-563: ler as classes ocultas/tachadas da folha <style>
     # antes de descarta-la; so o inline era aplicado.
     (classes_sem_display, ids_sem_display), \
-        (classes_invisiveis, ids_invisiveis), classes_tachadas = \
+        (classes_invisiveis, ids_invisiveis), classes_tachadas, \
+        (classes_transparentes, ids_transparentes) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -617,9 +631,16 @@ def html_to_text(html: str) -> str:
                      and "display:none" not in estilo)) or (
             bool(classes & classes_invisiveis
                  or tag.get("id") in ids_invisiveis)
-            and "visibility:visible" not in estilo)
+            and "visibility:visible" not in estilo) or (
+            # S-610: opacity:0 por classe/id; inline com
+            # opacidade nao-zero reexibe e vence, igual display
+            bool(classes & classes_transparentes
+                 or tag.get("id") in ids_transparentes)
+            and not ("opacity:" in estilo
+                     and not _OPACIDADE_ZERO_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
-                or "visibility:hidden" in estilo or oculta_classe:
+                or "visibility:hidden" in estilo \
+                or _OPACIDADE_ZERO_RE.search(estilo) or oculta_classe:
             tag.decompose()
     _remover_revogados(soup, classes_tachadas)
     for br in soup.find_all("br"):

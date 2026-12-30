@@ -33,12 +33,14 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-530: abreviatura "gab" idem ("prova_gab", "gab_prova", pelado
 # "gab"), como "Gab.: C" no texto (S-481) e a coluna "gab" do
 # CSV; sem ela o gabarito era lido como questoes e nunca aplicado.
+# S-603: "_extraoficial"/"_completo"/"_atualizado"/"_da_banca"
+# idem; sem eles nao pareava (o pelado pareava com base errada).
 # S-541: qualificador "da_prova"/"das_questoes" idem
 # ("prova_gabarito_da_prova", pelado "gabarito_da_prova"), como o
 # titulo "GABARITO DA PROVA" no texto; sem gabarito/respostas
 # ("prova_da_prova") continua nao pareando.
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|da_banca|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -111,7 +113,10 @@ def extract_key(text: str) -> dict[int, str]:
         # (como ja valia na tabela em colunas, S-441); sem ela o
         # arquivo inteiro devolvia {}.
         corpo = [l for l in lines if l and not GAB_HEADING.match(l)]
-        tokens = [t for t in re.split(r"[\s,;|/]+", " ".join(corpo)) if t]
+        # S-601: hifen/ponto tambem separam a sequencia
+        # ("B-C-D-A-E", "B.C.D.A.E"), como virgula/barra ja
+        # separavam; maiuscula e arquivo inteiro seguem exigidos.
+        tokens = [t for t in re.split(r"[\s,;|/\-.]+", " ".join(corpo)) if t]
         if len(tokens) >= 3 and all(
                 re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?|ANULADA|NULA", t)
                 for t in tokens):

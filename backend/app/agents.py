@@ -75,6 +75,19 @@ def _inteiro_legado(valor) -> int:
     return 0
 
 
+def _status_legado(valor) -> str:
+    """S-605: status gravado com caixa/espaco (" Pending ")
+    normaliza, igual ao simulado (S-580); nao-texto vale vazio.
+    Sem isto a tarefa sumia da lista, claim dava 409 eterno e
+    lease vencido nunca expirava. S-283 so normalizou a consulta."""
+    return valor.strip().lower() if isinstance(valor, str) else ""
+
+
+def _status_e(status: str):
+    """Filtro SQL do status normalizado (caixa/espaco das pontas)."""
+    return func.lower(func.trim(AgentTask.status)) == status
+
+
 def _sem_tz(valor: datetime | None) -> datetime | None:
     # S-448: Postgres timestamptz volta aware; o relogio interno e
     # naive UTC (classe S-387/S-428/S-431).
@@ -297,7 +310,7 @@ def _expirar(db: Session):
     # S-265: claimed com lease NULL tambem e vencido (sem lease nao ha
     # dono vivo provavel); filtrar IS NOT NULL deixava preso p/ sempre.
     vencidas = (db.query(AgentTask)
-                .filter(AgentTask.status == "claimed",
+                .filter(_status_e("claimed"),  # S-605
                         or_(AgentTask.lease_expires_at.is_(None),
                             AgentTask.lease_expires_at < agora)).all())
     for t in vencidas:
@@ -352,7 +365,7 @@ def _task_out(t: AgentTask) -> dict:
             "idempotency_key": _texto(t.idempotency_key),
             "type": _texto(t.type), "title": _texto(t.title),
             "body": _texto(t.body),
-            "priority": _texto(t.priority), "status": _texto(t.status),
+            "priority": _texto(t.priority), "status": _status_legado(t.status),  # S-605
             "claimed_by": _texto(t.claimed_by),
             "attempts": _inteiro_legado(t.attempts),  # S-509
             "schema_version": _inteiro_legado(t.schema_version) or SCHEMA_VERSION,
@@ -475,7 +488,7 @@ def listar(request: Request,
         raise HTTPException(
             422, "status must be pending|claimed|done|blocked|failed")
     if status:
-        q = q.filter(AgentTask.status == status)
+        q = q.filter(_status_e(status))  # S-605
     tarefas = q.order_by(AgentTask.id).limit(50).all()
     return {"tasks": [_task_out(t) for t in tarefas],
             "cursor": tarefas[-1].id if tarefas else since}
@@ -522,7 +535,7 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
     # negativo/NULL legado normaliza para a 1a tentativa.
     stmt = (update(AgentTask)
             .where(AgentTask.id == task_id,
-                   AgentTask.status == "pending",
+                   _status_e("pending"),  # S-605
                    func.coalesce(AgentTask.attempts, 0) < MAX_ATTEMPTS)
             .values(status="claimed",
                     attempts=case(
@@ -537,7 +550,7 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
         t = db.get(AgentTask, task_id)
         if not t:
             raise HTTPException(404, "not found")
-        if t.status == "pending" and _inteiro_legado(t.attempts) >= MAX_ATTEMPTS:
+        if _status_legado(t.status) == "pending" and _inteiro_legado(t.attempts) >= MAX_ATTEMPTS:  # S-605
             t.status = "blocked"
             t.claimed_by = ""
             t.lease_expires_at = None
@@ -548,10 +561,10 @@ def claim(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
         # S-509: pending com attempts texto nao casa o UPDATE
         # atomico (comparacao de tipo no SQL) e ficava em 409
         # eterno; claim manual ainda atomico pelo status pending.
-        if t.status == "pending" and not isinstance(t.attempts, int):
+        if _status_legado(t.status) == "pending" and not isinstance(t.attempts, int):  # S-605
             stmt_legado = (update(AgentTask)
                            .where(AgentTask.id == task_id,
-                                  AgentTask.status == "pending")
+                                  _status_e("pending"))  # S-605
                            .values(status="claimed",
                                    attempts=_inteiro_legado(t.attempts) + 1,
                                    claimed_by=k.agent,
@@ -583,7 +596,7 @@ def heartbeat(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
-    if t.status != "claimed" or t.claimed_by != k.agent:
+    if _status_legado(t.status) != "claimed" or t.claimed_by != k.agent:  # S-605
         raise HTTPException(409, "not claimed by you")
     t.lease_expires_at = datetime.utcnow() + timedelta(minutes=LEASE_MIN)
     db.commit()
@@ -600,7 +613,8 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
-    if (t.status != "claimed" or t.claimed_by != k.agent
+    if (_status_legado(t.status) != "claimed"  # S-605
+            or t.claimed_by != k.agent
             or not t.lease_expires_at
             # S-448: lease aware (timestamptz) normaliza p/ UTC naive
             or _sem_tz(t.lease_expires_at) < datetime.utcnow()):
@@ -637,7 +651,7 @@ async def auditar(task_id: _IdPath, request: Request, db: Session = Depends(get_
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
-    if t.status != "done":
+    if _status_legado(t.status) != "done":  # S-605
         _audit(db, k, "tasks:audit", task_id, "conflict", request)
         db.commit()
         raise HTTPException(409, "task not awaiting audit")
