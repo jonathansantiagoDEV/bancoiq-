@@ -91,12 +91,14 @@ _INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*[\)\]\}.:]\s+(?=\S)|\s+([B-E
 # S-493: "Questao 1 de 60" idem, mas so com separador/fim apos
 # o total -- "Questao 1 de 2024, assinale..." e referencia no
 # enunciado, nao posicao na prova.
+# S-638: "Item 1." (prova de itens) tambem e cabeca; sem ela as
+# questoes fundiam numa so. "Item correto: C" segue gabarito.
 # S-589: "Q. 1" (ponto e espaco) e "Pergunta 1:" tambem sao
 # cabeca, como "Q.1"/"Questao 1" ja eram; sem elas a prova
 # voltava sem as questoes numeradas. A matriz "Q. 1: B" segue
 # sendo gabarito (guarda _MATRIX_LINE abaixo).
 _Q_FORMS = re.compile(
-    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o|(?i:pergunta))\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q(?:\.\s*|\s)?)(\d{1,4})\b(?:\s*/\s*\d{1,4}|\s+de\s+\d{1,4}(?=\s*(?:[\.\-–—:\)\]]|$)))?(?:\s*\])?"
+    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o|(?i:pergunta|item))\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q(?:\.\s*|\s)?)(\d{1,4})\b(?:\s*/\s*\d{1,4}|\s+de\s+\d{1,4}(?=\s*(?:[\.\-–—:\)\]]|$)))?(?:\s*\])?"
 )
 _MATRIX_LINE = re.compile(r"^\s*Q(?:\.\s*|\s)?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447; S-589
 

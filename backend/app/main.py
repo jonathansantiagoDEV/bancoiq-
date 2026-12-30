@@ -68,6 +68,24 @@ def _texto_legado(valor) -> str:
     # da lista/sessao estourava antes de chegar no schema.
     return valor if isinstance(valor, str) else ""
 
+_AFIRMATIVOS_LEGADO = ("true", "1", "sim")
+
+def _flag_afirmativa(coluna):
+    # S-641..S-644: flag legada em texto ("true"/"sim" de coluna
+    # antiga sem tipo forte) nao casa is_(True)/isnot(True) no
+    # SQL ('true' IS NOT 1): curadoria/arquivada ressuscitava na
+    # lista/sessao/stats/erros/disciplinas/imports/catalogo e
+    # sumia da fila de curadoria. Leitura pelo CAST p/ texto +
+    # afirmativo explicito (padrao S-629/S-631); negativa/NULL/
+    # lixo segue como o isnot(True) de hoje.
+    return func.lower(func.trim(cast(coluna, String))).in_(
+        _AFIRMATIVOS_LEGADO)
+
+def _flag_nao_afirmativa(coluna):
+    return func.coalesce(
+        func.lower(func.trim(cast(coluna, String))), ""
+    ).notin_(_AFIRMATIVOS_LEGADO)
+
 def _data_ou_minima(valor):
     # S-472: comparar aware x naive (ou NULL x datetime) estoura
     # com TypeError; normaliza p/ UTC ingenuo e NULL vale a data
@@ -2029,9 +2047,9 @@ def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session =
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "imports_lista")
     owners = _owners(db, aluno)
-    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
-    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
-    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _sem_gabarito_valido(), Question.arquivada.isnot(True)).group_by(Question.source_file_id).all())
+    counts = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).group_by(Question.source_file_id).all())
+    probs = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _flag_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).group_by(Question.source_file_id).all())
+    no_ans = dict(db.query(Question.source_file_id, func.count(Question.id)).filter(Question.owner_id.in_(owners), _sem_gabarito_valido(), _flag_nao_afirmativa(Question.arquivada)).group_by(Question.source_file_id).all())
     # Só as colunas da listagem + tamanho do texto calculado no banco:
     # carregar extracted_text de todos os arquivos era pico de RAM à toa.
     # S-487: status como texto cru (cast) — linha legada com NULL
@@ -2095,13 +2113,13 @@ def _prova_no_acervo(db: Session, prova: dict, dono: str = OWNER) -> int:
     # parcial por arquivo nao pode esconder as ja etiquetadas.
     por_nome = (db.query(func.count(Question.id))
                 .join(SourceFile, Question.source_file_id == SourceFile.id)
-                .filter(Question.owner_id.in_(_owners(db, dono)), Question.arquivada.isnot(True),
-                        Question.needs_review.isnot(True),
+                .filter(Question.owner_id.in_(_owners(db, dono)), _flag_nao_afirmativa(Question.arquivada),
+                        _flag_nao_afirmativa(Question.needs_review),
                         SourceFile.original_name == prova.get("arquivo_preparado", ""))
                 .scalar() or 0)
     por_orgao = (db.query(func.count(Question.id))
-                 .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
-                         Question.needs_review.isnot(True),
+                 .filter(Question.owner_id.in_(_owners(db, dono)), Question.fonte == "oficial_fcc", _flag_nao_afirmativa(Question.arquivada),
+                         _flag_nao_afirmativa(Question.needs_review),
                          Question.orgao == prova.get("orgao", ""),
                          Question.cargo == prova.get("cargo", ""),
                          Question.year == prova.get("ano"))
@@ -2134,8 +2152,8 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
     por_arquivo = dict(
         db.query(SourceFile.original_name, func.count(Question.id))
         .join(Question, Question.source_file_id == SourceFile.id)
-        .filter(Question.owner_id.in_(donos), Question.arquivada.isnot(True),
-                Question.needs_review.isnot(True))
+        .filter(Question.owner_id.in_(donos), _flag_nao_afirmativa(Question.arquivada),
+                _flag_nao_afirmativa(Question.needs_review))
         .group_by(SourceFile.original_name).all())
     por_orgao = {
         (orgao or "", cargo or "", ano_q): n
@@ -2143,8 +2161,8 @@ def provas_catalogo(request: Request, q: str = Query("", max_length=120),
         db.query(Question.orgao, Question.cargo, Question.year,
                  func.count(Question.id))
         .filter(Question.owner_id.in_(donos),
-                Question.fonte == "oficial_fcc", Question.arquivada.isnot(True),
-                Question.needs_review.isnot(True))
+                Question.fonte == "oficial_fcc", _flag_nao_afirmativa(Question.arquivada),
+                _flag_nao_afirmativa(Question.needs_review))
         .group_by(Question.orgao, Question.cargo, Question.year).all()}
     itens = []
     for p in provas:
@@ -3119,7 +3137,7 @@ def stats(request: Request, preset: str = Query("", max_length=20),
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "estatisticas")
     donos = _owners(db, aluno)
-    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0
+    total_q = db.query(func.count(Question.id)).filter(Question.owner_id.in_(donos), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).scalar() or 0
     # só conta tentativas corrigíveis (is_correct não nulo), pela
     # disciplina efetiva (prefixo explícito do enunciado manda sobre o
     # subject gravado), igual à lista de Questões e a Disciplinas —
@@ -3130,7 +3148,7 @@ def stats(request: Request, preset: str = Query("", max_length=20),
             # S-324: escopo de dono tambem na questao — attempt
             # cruzado (legado/sync) nao contamina a estatistica
             # com questao privada de outra conta (residual S-277).
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(donos), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada))
             .all())
     # apelidos antigos da mesma disciplina somam juntos ("Português" +
     # "Língua Portuguesa"), como nas outras telas
@@ -3157,7 +3175,7 @@ def stats(request: Request, preset: str = Query("", max_length=20),
            .filter(Attempt.owner_id == aluno,
                    func.lower(func.trim(cast(Attempt.is_correct, String))).in_(
                        ("true", "1", "sim", "false", "0", "nao", "não")),
-                   Question.owner_id.in_(donos), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).scalar() or 0)
+                   Question.owner_id.in_(donos), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).scalar() or 0)
     attempts = sum(v[0] for v in agrupado.values()); correct = sum(v[1] for v in agrupado.values())
     return StatsOut(total_questions=total_q, attempts=attempts, correct=correct, wrong=attempts - correct, avg_seconds=int(avg), by_subject=by)
 
@@ -3182,7 +3200,7 @@ def errors(request: Request, preset: str = Query("", max_length=20),
     # nao expoe enunciado privado de outra conta no quadro.
     rows = (db.query(Attempt.question_id, cast(Attempt.is_correct, String), Attempt.id, Question.subject, Question.topic, Question.statement, Question.source_question_number, Question.exam_board, Question.year, Question.orgao, Question.nivel, Question.fonte)  # S-604
             .join(Question, Question.id == Attempt.question_id)
-            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+            .filter(Attempt.owner_id == aluno, Attempt.is_correct.isnot(None), Question.owner_id.in_(_owners(db, aluno)), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada))
             .order_by(Attempt.created_at.asc(), Attempt.id.asc()).all())  # S-337: ultima pela data, nao pela chegada
     topics: dict[tuple, list[int]] = {}
     qs: dict[int, dict] = {}
@@ -3248,7 +3266,7 @@ def list_questions(request: Request, filtros: dict = Depends(filtros_prova), pre
     # 400 na dependencia, sem queimar cota.
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "questoes_lista")
-    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+    q = db.query(Question).filter(Question.owner_id.in_(_owners(db, aluno)), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada))
     # disciplina filtra pela efetiva (prefixo explícito), não pelo subject
     # gravado: tira do SQL e aplica depois da correção abaixo
     _filtros_sql = {k: v for k, v in (filtros or {}).items() if k != "disciplina"}
@@ -3366,7 +3384,7 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
     _limitar_uso_dono(dono_cota, "questoes_sessao")
     q = db.query(Question.id, Question.statement, Question.subject,
                  Question.correct_option, Question.option_a, Question.option_b,
-                 Question.option_c, Question.option_d, Question.option_e).filter(Question.owner_id.in_(_owners(db, dono_sessao)), Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+                 Question.option_c, Question.option_d, Question.option_e).filter(Question.owner_id.in_(_owners(db, dono_sessao)), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada))
     # Dedupe por enunciado normalizado ANTES de fatiar: a mesma questão na
     # cópia pessoal e na base não entra duas vezes na sessão.
     _vistos: set = set(); ids = []
@@ -3496,7 +3514,7 @@ def acervo_problemas(request: Request, aluno: str = Depends(aluno_id), db: Sessi
     dono_cota = aluno if aluno.startswith("user:") else f"ip:{_ip_real(request)}"
     _limitar_uso_dono(dono_cota, "acervo_problemas")
     owners = _owners(db, aluno)
-    qs = db.query(Question).filter(Question.owner_id.in_(owners), Question.needs_review.is_(True), Question.arquivada.isnot(True)).order_by(Question.id).all()
+    qs = db.query(Question).filter(Question.owner_id.in_(owners), _flag_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).order_by(Question.id).all()
     nomes = dict(db.query(SourceFile.id, SourceFile.original_name).filter(SourceFile.owner_id.in_(owners)).all())
     # S-189: sem_gabarito so e falso com gabarito valido (A-E,
     # minuscula normaliza, alternativa do gabarito com texto).
@@ -3504,17 +3522,31 @@ def acervo_problemas(request: Request, aluno: str = Depends(aluno_id), db: Sessi
     # se tivesse gabarito e a curadoria de 1 clique nao era
     # oferecida; o dado gravado nao muda.
     def _linha(q):
-        alternativas = curadoria.opcoes_de(q)
-        letra = (q.correct_option or "").strip().upper()
+        # S-643: nao-texto legado (BLOB/int) degrada so o campo
+        # p/ vazio (padrao S-630); o .strip() cru e o JSON
+        # derrubavam a fila inteira por uma linha suja.
+        alternativas = {letra_alt: _texto_legado(texto_alt)
+                        for letra_alt, texto_alt
+                        in curadoria.opcoes_de(q).items()}
+        letra = _texto_legado(q.correct_option).strip().upper()
         gabarito = letra if letra in tuple("ABCDE") and \
-            (alternativas.get(letra) or "").strip() else None
-        return dict(id=q.id, source_file_id=q.source_file_id,
-                    arquivo=nomes.get(q.source_file_id, ""),
-                    numero=q.source_question_number, disciplina=q.subject,
-                    motivos=q.review_reasons, enunciado=q.statement,
+            alternativas.get(letra, "").strip() else None
+        numero = q.source_question_number
+        return dict(id=q.id,
+                    source_file_id=q.source_file_id
+                    if isinstance(q.source_file_id, int)
+                    and not isinstance(q.source_file_id, bool) else None,
+                    arquivo=_texto_legado(
+                        nomes.get(q.source_file_id, "")),
+                    numero=numero if isinstance(numero, str)
+                    else str(numero) if isinstance(numero, int)
+                    and not isinstance(numero, bool) else None,
+                    disciplina=_texto_legado(q.subject),
+                    motivos=_texto_legado(q.review_reasons),
+                    enunciado=_texto_legado(q.statement),
                     alternativas=alternativas, gabarito=gabarito,
                     sem_gabarito=gabarito is None,
-                    comentario=q.explanation)
+                    comentario=_texto_legado(q.explanation))
     return [_linha(q) for q in qs]
 
 
@@ -3556,7 +3588,7 @@ def disciplinas(request: Request, aluno: str = Depends(aluno_id), db: Session = 
     # contar pelo subject gravado divergia das outras telas
     cont: dict[str, int] = {}
     for _subj, _st in db.query(Question.subject, Question.statement).filter(
-            Question.owner_id.in_(_owners(db, aluno)), Question.needs_review.isnot(True), Question.arquivada.isnot(True)).all():
+            Question.owner_id.in_(_owners(db, aluno)), _flag_nao_afirmativa(Question.needs_review), _flag_nao_afirmativa(Question.arquivada)).all():
         _efetiva, _ = curadoria.corrigir_disciplina(_subj, "", _st)
         _chave = curadoria.disciplina_canonica(_efetiva)
         cont[_chave] = cont.get(_chave, 0) + 1

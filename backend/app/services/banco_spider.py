@@ -68,7 +68,13 @@ _CITA_LETRA_RE = re.compile(
     r"|(?-i:\(?[A-E]\))\s+(?:está|esta|é)\s+(?:a\s+)?"
     r"(?:correta|certa|errada|incorreta)\b"
     r"|\b(?:a\s+)?(?:certa|correta)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
-    r"|\b(?:erradas|incorretas)\s*[:=]\s*(?-i:[A-E])\b",
+    r"|\b(?:erradas|incorretas)\s*[:=]\s*(?-i:[A-E])\b"
+    # S-648: "D e a resposta"/"D e o gabarito" e "D, portanto,
+    # e a correta" tambem citam a letra; maiuscula exigida p/
+    # "A resposta e a igualdade..." seguir prosa balanceada.
+    r"|(?-i:\b[A-E])\s+é\s+(?:a\s+resposta|o\s+gabarito)\b"
+    r"|(?-i:\b[A-E])\s*,\s*(?:portanto|logo|assim)\s*,\s*é\s+"
+    r"(?:a\s+)?(?:correta|certa)\b",
     re.I)
 
 

@@ -152,9 +152,18 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(
                 r"<(?:[a-z_][\w.-]*:)?(?:meta|embed|img|form|input|"
                 r"button|base|link|iframe|object|audio|video|source|"
-                r"track|frame|frameset|applet|select|textarea)"
+                # S-646: fencedframe incorpora documento externo
+                # igual ao iframe e estava fora da lista.
+                r"track|frame|frameset|applet|select|textarea|"
+                r"fencedframe)"
                 r"(?=[\s/>])",
                 baixo_atributos)
+            # S-646: src tambem carrega recurso fora do arquivo
+            # ("<image src='https://...'>", "<use src='outro.svg
+            # #a'>", "<bgsound src=...>"); so href/ping/url eram
+            # conferidos. So fragmento interno vale, igual href.
+            or _re.search(r"[\s/]src\s*=\s*[\"']?\s*(?![#\"'>\s])",
+                          baixo_atributos)
             # S-500: "\\" tambem e separador de URL no navegador:
             # href="\\host", "\/host" e "/\host" sao protocol-
             # relative igual a "//host".

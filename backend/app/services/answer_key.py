@@ -134,10 +134,11 @@ def extract_key(text: str) -> dict[int, str]:
             r"extraoficia(?:l|is)|da\s+banca|da\s+prova|"
             r"da\s+quest[ãa]o|das\s+quest[õo]es))*\s*[:\-–—]\s*",
             "", l, flags=re.IGNORECASE) for l in corpo]
+        # S-640: travessao (en/em dash) idem ao hifen do S-601.
         # S-601: hifen/ponto tambem separam a sequencia
         # ("B-C-D-A-E", "B.C.D.A.E"), como virgula/barra ja
         # separavam; maiuscula e arquivo inteiro seguem exigidos.
-        tokens = [t for t in re.split(r"[\s,;|/\-.]+", " ".join(corpo)) if t]
+        tokens = [t for t in re.split(r"[\s,;|/\-.–—]+", " ".join(corpo)) if t]
         if len(tokens) >= 3 and all(
                 re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?|ANULADA|NULA", t)
                 for t in tokens):

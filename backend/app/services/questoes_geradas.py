@@ -503,11 +503,15 @@ def _citacoes(texto: str) -> list[dict]:
         # art. 5", "§§ 1-3 do...") tambem e parte da citacao.
         # S-572: intervalo com "ate" ("incisos I ate III do
         # art. 5") idem; separador ate/a/ao em toda a funcao.
+        # S-645: parte invertida com virgula no lugar do "do"
+        # ("§ 6o, art. 37", "inciso XXIII, art. 5o", "caput,
+        # art. 37") tambem e parte desta citacao; so a forma
+        # com "do" casava e a parte escapava do escopo.
         antes_parte = antes if re.search(
             r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
+            r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)(?:\s*,\s*|\s*,?\s+do\s*)$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None

@@ -453,10 +453,14 @@ def _classes_css_ocultas_tachadas(soup):
     invisivel na pagina, igual a display/visibility.
     S-622: visibility:collapse idem -- fora de linha/coluna
     de tabela o navegador trata como hidden.
+    S-647: font-size:0 e color:transparent (classe/id) tambem
+    sao trecho invisivel na pagina, igual a opacity:0.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
     transparentes, ids_transparentes = set(), set()
+    fonte_zero, ids_fonte_zero = set(), set()
+    cor_transparente, ids_cor_transparente = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -503,16 +507,40 @@ def _classes_css_ocultas_tachadas(soup):
                 if _OPACIDADE_ZERO_RE.search(declaracoes):
                     (transparentes if m else ids_transparentes).add(
                         (m or mid).group(1))
+                if _FONTE_ZERO_RE.search(declaracoes):
+                    (fonte_zero if m else ids_fonte_zero).add(
+                        (m or mid).group(1))
+                if _COR_TRANSPARENTE_RE.search(declaracoes):
+                    (cor_transparente if m
+                     else ids_cor_transparente).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
-            (transparentes, ids_transparentes))
+            (transparentes, ids_transparentes),
+            (fonte_zero, ids_fonte_zero),
+            (cor_transparente, ids_cor_transparente))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
 # declaracao sem espacos; opacity:0.5 e parcial e fica.
 _OPACIDADE_ZERO_RE = re.compile(
     r"opacity:(?:0+(?:\.0*)?|\.0+)%?(?:!important)?(?:;|$)")
+
+# S-647: font-size:0/0px/0.0em (com ou sem !important) sobre
+# declaracao sem espacos; font-size:0.5em e parcial e fica.
+_FONTE_ZERO_RE = re.compile(
+    r"font-size:(?:0+(?:\.0*)?|\.0+)"
+    r"(?:px|em|rem|pt|pc|in|cm|mm|%|vw|vh|vmin|vmax|ex|ch)?"
+    r"(?:!important)?(?:;|$)")
+
+# S-647: color:transparent ou rgba com alfa zero sobre
+# declaracao sem espacos; background-color nao casa (o
+# lookbehind exige inicio ou separador antes de "color").
+_COR_TRANSPARENTE_RE = re.compile(
+    r"(?<![-\w])color:(?:transparent"
+    r"|rgba\(\d+,\d+,\d+,0+(?:\.0*)?%?\))"
+    r"(?:!important)?(?:;|$)")
 
 
 def _estilo_inline(tag) -> str:
@@ -613,7 +641,9 @@ def html_to_text(html: str) -> str:
     # antes de descarta-la; so o inline era aplicado.
     (classes_sem_display, ids_sem_display), \
         (classes_invisiveis, ids_invisiveis), classes_tachadas, \
-        (classes_transparentes, ids_transparentes) = \
+        (classes_transparentes, ids_transparentes), \
+        (classes_fonte_zero, ids_fonte_zero), \
+        (classes_cor_transparente, ids_cor_transparente) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -640,11 +670,24 @@ def html_to_text(html: str) -> str:
             bool(classes & classes_transparentes
                  or tag.get("id") in ids_transparentes)
             and not ("opacity:" in estilo
-                     and not _OPACIDADE_ZERO_RE.search(estilo)))
+                     and not _OPACIDADE_ZERO_RE.search(estilo))) or (
+            # S-647: font-size:0/color:transparent por classe/id;
+            # inline com fonte/cor normais reexibe e vence
+            bool(classes & classes_fonte_zero
+                 or tag.get("id") in ids_fonte_zero)
+            and not ("font-size:" in estilo
+                     and not _FONTE_ZERO_RE.search(estilo))) or (
+            bool(classes & classes_cor_transparente
+                 or tag.get("id") in ids_cor_transparente)
+            and not (re.search(r"(?<![-\w])color:", estilo)
+                     and not _COR_TRANSPARENTE_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
-                or _OPACIDADE_ZERO_RE.search(estilo) or oculta_classe:
+                or _OPACIDADE_ZERO_RE.search(estilo) \
+                or _FONTE_ZERO_RE.search(estilo) \
+                or _COR_TRANSPARENTE_RE.search(estilo) \
+                or oculta_classe:
             tag.decompose()
     # S-634: estado tambem oculta -- <details> sem open so
     # exibe o primeiro <summary> e <dialog> sem open nao exibe
