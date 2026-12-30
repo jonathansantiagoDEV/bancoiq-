@@ -7,7 +7,7 @@ const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
 // modos estritos: leitura/selecao mini-toolbar 40px semantica nota/copiar/remover-existente
 assert.match(d, /data-mini-toolbar/);
-assert.match(d, /height: 40/);
+assert.match(d, /minHeight: 40/);
 assert.match(d, /PALETA_SEMANTICA = \["amarelo", "verde", "azul", "vermelho", "roxo", "laranja"\]/);
 for (const nome of ["Amarelo · geral", "Verde · prazo/requisito", "Azul · conceito",
   "Vermelho · exceção/atenção", "Roxo · jurisprudência"])
@@ -65,5 +65,5 @@ assert.match(d, /desenharRascunho\(\); \/\/ sincrono/);
 assert.match(d, /data-grupo-marcador opacity=\{0\.38\}/);
 assert.match(d, /apagarDoTracoCaminho/);
 assert.match(d, /identidadeAtual/);
-assert.match(sw, /bancoiq-app-v101/);
+assert.match(sw, /bancoiq-app-v102/);
 console.log("ciclo47 anotacoes minimalista ok");

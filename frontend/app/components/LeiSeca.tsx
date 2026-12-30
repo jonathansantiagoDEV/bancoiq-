@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mensagemErro } from "../lib/erroApi";
-import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, type Hl } from "./Destaque";
+import TextoDestaque, { PainelDestaques, BarraComentarios, CamadaAnotacoes, usarCoresPorLinha, usarContagemLinhasAnotadas, type Hl } from "./Destaque";
 import { parseSelection, parseTrechos, articleLineIndexes, saveLawPdf, isAdctHeading, reflow } from "../lib/leiPdf";
 import { salvarFlashcardsIa, registrarSessaoIa, registrarRespostaIa } from "../lib/flashcardsIa";
 import { AlternativasQuestao, BotaoConfirmar } from "./Alternativas";
@@ -890,6 +890,21 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
     setFiltroAtivo(""); setBusca(""); setTimeout(() => document.getElementById(`ln-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const coresLinha = usarCoresPorLinha(law ? `lei:${law.key}:` : "");
+  const contagemLinhas = usarContagemLinhasAnotadas(law ? `lei:${law.key}:` : "");
+  /* Ciclo 48 (referencia visual Jon): chips no topo so dos artigos
+     COM anotacao, contagem real por artigo; sem anotacao, sem linha. */
+  const chipsAnotados = useMemo(() => {
+    const artsOrdenados = [...artLabel.entries()].sort((a, b) => a[0] - b[0]);
+    const porArtigo = new Map<string, { label: string; linha: number; total: number }>();
+    for (const [linha, total] of contagemLinhas.entries()) {
+      let atual: [number, { label: string; id: string }] | undefined;
+      for (const entrada of artsOrdenados) { if (entrada[0] <= linha) atual = entrada; else break; }
+      if (!atual) continue;
+      const chip = porArtigo.get(atual[1].id) || { label: atual[1].label, linha: atual[0], total: 0 };
+      chip.total += total; porArtigo.set(atual[1].id, chip);
+    }
+    return [...porArtigo.values()].sort((a, b) => a.linha - b.linha);
+  }, [artLabel, contagemLinhas]);
   const current = (catalog ?? []).flatMap(g => g.topics).find(t => t.key === (law?.key || err?.key));
   const card = "acervo-lei-card min-w-0 max-w-full overflow-x-clip rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4";
 
@@ -936,7 +951,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           </span>))}
       </div>}
     {law && <div className="order-3 ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
-      <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
+      <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações da Lei" onIr={irAoDestaque}/>
       {/* ciclo 47: sem painel concorrente na lei — dock/drawer/caneta do PainelDestaques */}
       <button type="button" onClick={() => { cancelouRetomadaRef.current = true; setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
         className="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-900 ring-1 ring-violet-200 transition hover:bg-violet-100" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={14} strokeWidth={1.75} /></button>
@@ -1003,6 +1018,19 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
           </>}
         </div>
       </form>
+      {chipsAnotados.length > 0 && <div data-chips-artigos-anotados className="chips-artigos-anotados mt-2 flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Artigos com anotações">
+        {chipsAnotados.map(chip => <button key={chip.linha} type="button"
+          title={`Ir ao ${chip.label.startsWith("ADCT") ? chip.label : `Art. ${chip.label}`} (${chip.total} ${chip.total === 1 ? "anotação" : "anotações"})`}
+          aria-label={`Ir ao ${chip.label.startsWith("ADCT") ? chip.label : `Art. ${chip.label}`}, ${chip.total} ${chip.total === 1 ? "anotação" : "anotações"}`}
+          onClick={() => { cancelouRetomadaRef.current = true; setFiltroAtivo(""); setBusca("");
+            setTimeout(() => { const el = document.getElementById(`ln-${chip.linha}`); const caixa = textRef.current;
+              if (el && caixa) caixa.scrollTo({ top: (el as HTMLElement).offsetTop - 12, behavior: "smooth" });
+              else el?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); }}
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-[12px] font-bold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700">
+          {chip.label.startsWith("ADCT") ? chip.label : `Art. ${chip.label}`}
+          <span aria-hidden className="grid h-4 min-w-4 place-items-center rounded-full bg-violet-600 px-1 text-[10px] font-extrabold leading-none text-white">{chip.total}</span>
+        </button>)}
+      </div>}
       {gerando && <p className="mt-3 text-[13px] font-semibold leading-5 text-violet-700" role="status">Criando questões no padrão da banca só dos artigos selecionados, em paralelo — cada uma aparece assim que fica pronta: {geradasChegaram} de {qtdGeradas} · {gerandoSeg}s</p>}
       {gerarMsg && !sessao && <p role="status" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold leading-5 text-amber-700">
         <span className="min-w-0 break-words">{limpaCopy(gerarMsg)}</span>

@@ -44,7 +44,7 @@ assert.match(d, /apagarDoTracoCaminho\(ajustados, caminho, 12, largura\)/);
 // rejeicao rapida na borracha sem mudar o corte
 assert.match(b, /rejeicao rapida/);
 assert.match(b, /distanciaPontoSegmento\(px, py,/);
-assert.match(sw, /bancoiq-app-v101/);
+assert.match(sw, /bancoiq-app-v102/);
 
 // simulacao gesto longo: 600 eventos de caneta viram no maximo
 // 1 pintura por frame (60fps -> ~10s de gesto = 600 frames no pior

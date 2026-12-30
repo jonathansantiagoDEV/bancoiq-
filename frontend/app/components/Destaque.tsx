@@ -963,7 +963,7 @@ export function FerramentaDestaque() {
       left: (() => { const meia = Math.min(264, Math.max(120, larguraTela / 2 - 4));
         return Math.max(meia, Math.min(b.left + desloc.x, larguraTela - meia)); })(), zIndex: 120,
       transform: `translate(-50%, ${b.abaixo ? "0" : "-100%"})`,
-      width: "fit-content", maxWidth: "calc(100vw - 16px)", borderRadius: 10, height: 40,
+      width: "fit-content", maxWidth: "calc(100vw - 16px)", borderRadius: 999, minHeight: 40,
       background: "#1E1B2E", border: "1px solid #3B3556", padding: "0 6px" }}
     className="relative flex max-w-[calc(100vw-16px)] cursor-grab touch-none flex-wrap items-center justify-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing">
     {CORES_RAPIDAS.map(c => <button key={c.id} type="button" title={`Destacar em ${c.nome.toLowerCase()}`}
@@ -1044,6 +1044,23 @@ export function usarCoresPorLinha(prefixo: string): Map<number, string> {
 /* A barra de seleção nova grava a cor em hex (#FACC15…) e o painel filtra
    pelas cores nomeadas: sem canonizar, filtrar esvaziava a lista mesmo com
    anotações existentes (título contava 1, lista dizia "nenhum com filtro"). */
+/* Ciclo 48: contagem real de anotacoes por linha (grupos), p/ chips
+   de artigos anotados no topo da lei — sem numero inventado. */
+export function usarContagemLinhasAnotadas(prefixo: string): Map<number, number> {
+  usarVersao(prefixo);
+  const gruposPorLinha = new Map<number, Set<string>>();
+  if (!prefixo) return new Map();
+  for (const h of itens.values()) {
+    if (!h.scope.startsWith(prefixo)) continue;
+    const resto = h.scope.slice(prefixo.length);
+    if (!/^\d+$/.test(resto)) continue;
+    const linha = Number(resto);
+    const g = gruposPorLinha.get(linha) || new Set<string>();
+    g.add(h.grupo); gruposPorLinha.set(linha, g);
+  }
+  return new Map([...gruposPorLinha.entries()].map(([l, g]) => [l, g.size]));
+}
+
 const HEX_PARA_COR: Record<string, string> = {
   "#facc15": "amarelo", "#eab308": "amarelo", "#4ade80": "verde", "#22c55e": "verde",
   "#f472b6": "rosa", "#ec4899": "rosa", "#60a5fa": "azul", "#3b82f6": "azul",
@@ -1114,11 +1131,12 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     && superficieAtiva === `${prefixo}superficie`;
   useEffect(() => {
     if (!marcandoAtivo) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") sairDoMarcar(); };
+    const esc = (e: KeyboardEvent) => { if (e.key !== "Escape") return;
+      if (corAberta) setCorAberta(false); else sairDoMarcar(); };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marcandoAtivo]);
+  }, [marcandoAtivo, corAberta]);
   const grupos = new Map<string, Hl[]>();
   [...itens.values()].filter(h => h.scope.startsWith(prefixo))
     .sort((a, b) => a.scope.localeCompare(b.scope) || a.inicio - b.inicio)
@@ -1157,6 +1175,21 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         <span aria-hidden className="h-4 w-4 rounded-full border border-white/30" style={{ background: c }} /></button>)}
     </div></div>;
   const painelRef = useRef<HTMLDivElement>(null);
+  /* Ciclo 48 (Jon 10:29): dock LIVRE igual a bolinha do cronometro —
+     arrasta p/ qualquer lugar (mouse/dedo), posicao salva no aparelho,
+     clique continua clique (limiar de 6px; arrastar NAO ativa caneta
+     nem abre a lista). */
+  const [dockPos, setDockPos] = useState<{ x: number; y: number } | null>(null);
+  const dockArrasto = useRef<{ x: number; y: number; dx: number; dy: number; moveu: boolean } | null>(null);
+  const dockArrastou = useRef(false);
+  useEffect(() => {
+    try { const bruto = localStorage.getItem("editalize_dock_anotacoes_pos");
+      if (bruto) { const pos = JSON.parse(bruto);
+        if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) setDockPos(pos); } } catch {}
+  }, []);
+  const limitarDock = (x: number, y: number) => ({
+    x: Math.max(4, Math.min(x, window.innerWidth - 60)),
+    y: Math.max(4, Math.min(y, window.innerHeight - 104)) });
   /* Ciclo 47: dock lateral discreto + drawer; fullscreen porta
      dock/drawer/barra p/ dentro do elemento em tela inteira. */
   const [elementoTelaInteira, setElementoTelaInteira] = useState<Element | null>(null);
@@ -1209,14 +1242,16 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
           className="mt-1 grid h-11 w-11 place-items-center rounded-xl text-violet-700 transition hover:bg-violet-50">
           <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
       </div> :
-        <ul className={`mt-2 divide-y divide-slate-100 ${modoIcone ? "" : "max-h-[380px] overflow-y-auto"}`}>
-          {lista.map(x => <li key={x.grupo} className="py-3">
+        <ul className={`mt-2 ${modoIcone ? "space-y-2" : "max-h-[380px] divide-y divide-slate-100 overflow-y-auto"}`}>
+          {lista.map(x => <li key={x.grupo} data-card-anotacao className={modoIcone ? "rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" : "py-3"}>
             <div className="flex items-start gap-2">
               <span aria-hidden className="mt-1.5 h-4 w-4 shrink-0 rounded"
                 style={{ background: infoCor(x.cor).fundo, borderBottom: `2px solid ${infoCor(x.cor).borda}` }} />
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-violet-600">
-                  {ROTULO_TIPO[x.tipo] || "Destaque"}{x.rotulo ? ` · ${x.rotulo}` : ""}</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span data-tag-artigo className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 ring-1 ring-violet-200">{x.rotulo || ROTULO_TIPO[x.tipo] || "Destaque"}</span>
+                  {x.rotulo && <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{ROTULO_TIPO[x.tipo] || "Destaque"}</span>}
+                </div>
                 <div className="mt-1 text-justify text-[15px] leading-[1.65] text-slate-800">{x.texto}</div>
                 {x.nota && editandoNota !== x.grupo && <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-justify text-[13px] leading-5 text-amber-900">{x.nota}</div>}
                 {editandoNota === x.grupo && <div className="mt-1">
@@ -1258,19 +1293,35 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     const btnBarra = "grid h-10 w-10 shrink-0 place-items-center rounded-full transition";
     const conteudo = <div ref={painelRef} data-marcador-ui>
     {/* dock lateral recolhido: anotacoes (badge) + caneta */}
-    <div data-dock-anotacoes role="toolbar" aria-label="Anotações da lei"
-      className="fixed right-3 top-1/2 z-40 flex -translate-y-1/2 flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+    <div data-dock-anotacoes data-dock-livre role="toolbar" aria-label="Anotações da lei (arraste para mover)"
+      title="Arraste para mover"
+      onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect();
+        dockArrasto.current = { x: e.clientX, y: e.clientY, dx: r.left, dy: r.top, moveu: false };
+        dockArrastou.current = false;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }}
+      onPointerMove={e => { const a = dockArrasto.current; if (!a) return;
+        if (!a.moveu && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 6) return;
+        a.moveu = true; dockArrastou.current = true;
+        setDockPos(limitarDock(a.dx + e.clientX - a.x, a.dy + e.clientY - a.y)); }}
+      onPointerUp={() => { const a = dockArrasto.current; dockArrasto.current = null;
+        if (a?.moveu) { setDockPos(pos => { if (pos) { try {
+          localStorage.setItem("editalize_dock_anotacoes_pos", JSON.stringify(pos)); } catch {} } return pos; });
+          setTimeout(() => { dockArrastou.current = false; }, 0); } }}
+      onPointerCancel={() => { dockArrasto.current = null; dockArrastou.current = false; }}
+      style={dockPos ? { left: dockPos.x, top: dockPos.y } : undefined}
+      className={`fixed z-40 flex touch-none select-none flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur ${dockPos ? "" : "right-3 top-1/2 -translate-y-1/2"}`}>
       <button type="button" data-dock-lista aria-expanded={aberto}
         title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"}`}
-        onClick={() => { setAberto(v => !v); setListaAberta(true); }}
-        className={`${btnDock} ${aberto ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        onClick={() => { if (dockArrastou.current) return; setAberto(v => !v); setListaAberta(true); }}
+        className={`${btnDock} ${aberto ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <ListChecks size={18} strokeWidth={1.75} aria-hidden />
         {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
       </button>
       <button type="button" data-dock-caneta aria-pressed={marcandoAtivo}
         title="Caneta" aria-label="Caneta: desenho livre sobre a lei"
-        onClick={() => marcandoAtivo ? sairDoMarcar() : ativarMarcarNaLei(corAtiva, "desenho")}
-        className={`${btnDock} ${marcandoAtivo ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        onClick={() => { if (dockArrastou.current) return;
+          marcandoAtivo ? sairDoMarcar() : ativarMarcarNaLei(corAtiva, "desenho"); }}
+        className={`${btnDock} ${marcandoAtivo ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Pencil size={18} strokeWidth={1.75} aria-hidden />
       </button>
     </div>
@@ -1294,28 +1345,28 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
     {/* barra fina do modo caneta: sem banner, so icones + Concluir */}
     {marcandoAtivo && marcando && <div data-barra-caneta role="toolbar"
       aria-label="Ferramentas de desenho"
-      className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200 bg-white/97 px-1.5 py-1 shadow-lg backdrop-blur">
+      className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-16px)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#3B3556] bg-[#1E1B2E]/97 px-1.5 py-1 shadow-lg backdrop-blur">
       <button type="button" data-barra-caneta-btn aria-pressed={marcando.instrumento === "desenho"}
         title="Caneta" aria-label="Caneta"
         onClick={() => ativarMarcarNaLei(corAtiva, "desenho")}
-        className={`${btnBarra} ${marcando.instrumento === "desenho" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        className={`${btnBarra} ${marcando.instrumento === "desenho" ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Pencil size={17} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-barra-marcador aria-pressed={marcando.instrumento === "marcador"}
         title="Marca-texto livre" aria-label="Marca-texto livre"
         onClick={() => ativarMarcarNaLei(corAtiva, "marcador")}
-        className={`${btnBarra} ${marcando.instrumento === "marcador" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        className={`${btnBarra} ${marcando.instrumento === "marcador" ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Paintbrush size={17} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-barra-sublinhar aria-pressed={marcando.instrumento === "sublinhar"}
         title="Sublinhar livre" aria-label="Sublinhar livre"
         onClick={() => ativarMarcarNaLei(corAtiva, "sublinhar")}
-        className={`${btnBarra} ${marcando.instrumento === "sublinhar" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        className={`${btnBarra} ${marcando.instrumento === "sublinhar" ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Underline size={17} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-borracha-na-lei aria-pressed={marcando.instrumento === "apagador"}
         title="Borracha" aria-label="Borracha: apagar qualquer marcação onde passar"
         onClick={ativarBorrachaNaLei}
-        className={`${btnBarra} ${marcando.instrumento === "apagador" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        className={`${btnBarra} ${marcando.instrumento === "apagador" ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
         <Eraser size={17} strokeWidth={1.75} aria-hidden /></button>
-      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" />
+      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
       <span className="flex shrink-0 items-center" role="group" aria-label="Cores">
       {PALETA_SEMANTICA.map(cor => <button key={cor} type="button"
         title={CORES[cor].nome} aria-label={`Escrever de ${CORES[cor].nome}`}
@@ -1329,32 +1380,42 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       <button type="button" data-botao-cor aria-expanded={corAberta}
         title="Cor personalizada" aria-label="Cor personalizada"
         onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
-        className={`${btnBarra} w-8 text-slate-500 hover:bg-slate-100 ${corAberta ? "bg-slate-100" : ""}`}>
+        className={`${btnBarra} w-8 text-slate-300 hover:bg-white/10 ${corAberta ? "bg-violet-600 text-white" : ""}`}>
         <Plus size={15} strokeWidth={2.25} aria-hidden /></button>
       {corAberta && <div data-painel-cor role="dialog" aria-label="Cor personalizada"
-        className="absolute bottom-full left-1/2 z-[70] mb-2 w-[168px] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-2 shadow-2xl ring-1 ring-white/10">
-        <RodaCor tamanho={88} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
+        className="fixed bottom-[84px] left-1/2 z-[70] w-[190px] max-w-[calc(100vw-16px)] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-3 shadow-2xl ring-1 ring-white/10">
+        <RodaCor tamanho={100} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
           onCor={setCorHex}
           onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c, marcando.instrumento === "apagador" ? instrumento : marcando.instrumento); }} />
+        <div className="mt-2 flex items-center gap-1.5">
+          <span aria-hidden className="h-5 w-5 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: corHex }} />
+          <input value={corHex} onChange={e => setCorHex(e.target.value)} aria-label="Código hex da cor" spellCheck={false} autoComplete="off" autoCapitalize="characters"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-[#3B3556] bg-transparent px-2 text-xs font-bold uppercase text-[#e7e5f4] outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
+          <button type="button" data-aplicar-cor-custom disabled={!/^#[0-9a-f]{6}$/i.test(corHex)}
+            onClick={() => { setCorAberta(false); ativarMarcarNaLei(corHex.toLowerCase(), marcando.instrumento === "apagador" ? instrumento : marcando.instrumento); }}
+            aria-label="Aplicar cor" title="Aplicar cor"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:opacity-40">
+            <Check size={17} strokeWidth={2.5} aria-hidden /></button>
+        </div>
       </div>}
       </span>
-      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" />
+      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
       <span className="flex shrink-0 items-center" role="group" aria-label="Espessura da caneta">
       {([["P", 2], ["M", 3.5], ["G", 6]] as const).map(([rotuloE, e]) =>
         <button key={rotuloE} type="button" data-chip-espessura aria-pressed={espessura === e}
           aria-label={`Espessura ${rotuloE === "P" ? "fina" : rotuloE === "M" ? "média" : "grossa"}`}
           title={`Espessura ${rotuloE}`}
           onClick={() => { espessura = e; avisar(); }}
-          className={`grid h-10 w-8 shrink-0 place-items-center rounded-full text-[12px] font-extrabold transition ${espessura === e ? "bg-violet-600 text-white" : "text-slate-500 hover:bg-slate-100"}`}>
+          className={`grid h-10 w-8 shrink-0 place-items-center rounded-full text-[12px] font-extrabold transition ${espessura === e ? "bg-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
           {rotuloE}</button>)}
       </span>
       <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
         aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)"
-        className={`${btnBarra} text-slate-600 hover:bg-slate-100`}>
+        className={`${btnBarra} text-slate-300 hover:bg-white/10`}>
         <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-chip-refazer onClick={() => refazer()}
         aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)"
-        className={`${btnBarra} text-slate-600 hover:bg-slate-100`}>
+        className={`${btnBarra} text-slate-300 hover:bg-white/10`}>
         <Redo2 size={16} strokeWidth={1.75} aria-hidden /></button>
       <button type="button" data-barra-concluir onClick={sairDoMarcar}
         aria-label="Concluir (Esc)" title="Concluir (Esc)"

@@ -22,7 +22,7 @@ assert.match(d, /escopoCasa/);
 // precisao/ferramentas intactas
 assert.match(d, /apagarDoTracoCaminho\(ajustados, caminho, 12, largura\)/);
 assert.match(d, /getCoalescedEvents/);
-assert.match(sw, /bancoiq-app-v101/);
+assert.match(sw, /bancoiq-app-v102/);
 
 // modelo de custo: canvas incremental desenha cada segmento 1x;
 // path SVG antigo reescrevia/parseava o d inteiro a cada frame
