@@ -2552,9 +2552,21 @@ export default function Home() {
     {claimMsg && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span>{claimMsg}</span><button aria-label="Fechar aviso" onClick={()=>setClaimMsg("")} className="grid h-11 w-11 shrink-0 place-items-center"><X size={16}/></button></div>}
     {(()=>{ const h=new Date().getHours(); const saud=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
       const nomeBruto=(usuario?.nome||"").trim().split(/\s+/)[0]; const nome=nomeBruto?nomeBruto.charAt(0).toUpperCase()+nomeBruto.slice(1):"";
-      return <div className="saudacao-hoje flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-       <h1 className="break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[24px]">{saud}{nome?`, ${nome}`:""}</h1>
-       <span className="text-xs font-medium text-slate-500">{dataCompleta(isoLocal())}{concurso?.dataProva ? <> · <b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> (previsão)</> : ""}</span>
+      const atalho="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-800";
+      const selo="rounded-full bg-violet-600 px-1.5 py-px text-[11px] font-extrabold leading-tight text-white";
+      return <div className="cabecalho-hoje rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sm:p-4">
+       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <h1 className="min-w-0 break-words text-[20px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[22px]">{saud}{nome?`, ${nome}`:""}</h1>
+        <span className="text-xs font-medium leading-5 text-slate-500">{dataCompleta(isoLocal())}</span>
+       </div>
+       {concurso?.dataProva && <p className="mt-0.5 text-[13px] leading-5 text-slate-600"><b className="text-violet-700">{diasAteProva(concurso)<0?"Data prevista já passou — confira o edital oficial":diasAteProva(concurso)===0?"Prova prevista para hoje":diasAteProva(concurso)===1?"Falta 1 dia para a prova prevista":`Faltam ${diasAteProva(concurso)} dias para a prova prevista`}</b> <span className="text-slate-500">(previsão)</span>{concurso?.horasDia && concurso.horasDia>0 ? <span> · meta de {String(concurso.horasDia).replace(".",",")}h por dia</span> : null}</p>}
+       {!contaSemEdital && <nav aria-label="Atalhos do dia" className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
+        <button onClick={()=>setView("revisoes")} className={atalho}><Repeat size={15}/> Revisões{revisoesVencidas!==null && revisoesVencidas>0 && <span className={selo}>{revisoesVencidas}</span>}</button>
+        <button onClick={()=>setView("flashcards")} className={atalho}><NotebookTabs size={15}/> Flashcards{flashcardsVencidos>0 && <span className={selo}>{flashcardsVencidos}</span>}</button>
+        <button onClick={()=>setView("resolver")} className={atalho}><ListChecks size={15}/> Questões</button>
+        <button onClick={()=>setView("offline")} className={atalho}><CloudOff size={15}/> Offline{pendentesOffline+recusadasOffline>0 && <span className={selo}>{pendentesOffline+recusadasOffline}</span>}</button>
+        <button onClick={()=>setView("planejamento")} className={atalho}><CalendarRange size={15}/> Planejamento</button>
+       </nav>}
       </div>; })()}
     {contaSemEdital || (!concurso && bancoZerado)
       ? <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5">
@@ -2613,16 +2625,16 @@ export default function Home() {
          {(rodando||pausado) && <button onClick={()=>pedir("bancoiq:encerrar-timer","encerrar")} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 py-2.5 text-sm font-semibold text-slate-500 underline-offset-4 hover:bg-slate-50 hover:underline">Encerrar e gravar</button>}
         </div>
        </div>
-       <details className="mt-3 border-t border-slate-200/80 px-1 py-1">
+       <details className="mt-3 border-t border-slate-200/80 py-1">
          <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-slate-800">Como ler os números</summary>
-         <p className="pb-1 pt-1 text-xs leading-5 text-slate-700"><b>Cronômetro</b> é só a sessão encerrada neste aparelho. <b>Tempo em questões</b> (cartão abaixo) vem das questões/sessões registradas — são fontes diferentes, <b>não somam</b>. <b>Blocos do dia</b> é o cronograma; <b>Fila do dia</b> é o plano de revisões e pontos fracos dentro da sua meta. Sessão em ciclos de 50 min + 10 de descanso.</p>
+         <p className="max-w-3xl pb-1.5 text-[13px] leading-6 text-slate-600"><b>Cronômetro</b> é só a sessão encerrada neste aparelho. <b>Tempo em questões</b> (cartão abaixo) vem das questões/sessões registradas — são fontes diferentes, <b>não somam</b>. <b>Blocos do dia</b> é o cronograma; <b>Fila do dia</b> é o plano de revisões e pontos fracos dentro da sua meta. Sessão em ciclos de 50 min + 10 de descanso.</p>
         </details>
-       {concurso?.preset==="dpe-pb" && proximoBloco.reagendado && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">Bloco reagendado para {proximoBloco.reagendado.para.slice(8)}/{proximoBloco.reagendado.para.slice(5,7)}: <b>{proximoBloco.reagendado.bloco.principal.split(" — ")[0]}</b> (de {proximoBloco.reagendado.dataOrigem.slice(8)}/{proximoBloco.reagendado.dataOrigem.slice(5,7)}, {proximoBloco.reagendado.tipo==="parcial"?"parcial":"não estudado"}) — sem perguntar de novo daquele dia.</p>}
+       {concurso?.preset==="dpe-pb" && proximoBloco.reagendado && <p className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] font-medium leading-6 text-slate-600">Bloco reagendado para {proximoBloco.reagendado.para.slice(8)}/{proximoBloco.reagendado.para.slice(5,7)}: <b>{proximoBloco.reagendado.bloco.principal.split(" — ")[0]}</b> (de {proximoBloco.reagendado.dataOrigem.slice(8)}/{proximoBloco.reagendado.dataOrigem.slice(5,7)}, {proximoBloco.reagendado.tipo==="parcial"?"parcial":"não estudado"}) — sem perguntar de novo daquele dia.</p>}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && [proximoBloco.pendencia, proximoBloco.cronograma.data===isoLocal()?proximoBloco.cronograma:null].filter(Boolean).map((cron:any)=>{ const atrasado = cron.data < isoLocal();
          const disciplinaHoje = proximoBloco.hojeCronograma
            ? (proximoBloco.hojeCronograma.disciplinaPrincipal || proximoBloco.hojeCronograma.principal.split(" — ")[0]) : "";
          return <div key={cron.data} className={`mt-3 rounded-xl border p-3 ${atrasado?"border-amber-300 bg-amber-50":"border-slate-200 bg-slate-50"}`}>
-          <p className="text-sm leading-6 text-slate-700">{atrasado
+          <p className="max-w-3xl text-sm leading-6 text-slate-700">{atrasado
             ? <><b>Pendência do cronograma — {cron.dia} {cron.data.slice(8)}/{cron.data.slice(5,7)} · {cron.principal.split(" — ")[0]}.</b> Este dia ficou para trás sem resposta e não é o bloco de hoje. {proximoBloco.atrasados>1?`(${proximoBloco.atrasados} dias sem resposta, um por vez.) `:""}Você estudou este dia?</>
             : <>Você estudou hoje? <b>{cron.principal.split(" — ")[0]}</b></>}</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -2639,11 +2651,11 @@ export default function Home() {
           </div>
          </div>; })}
        {concurso?.preset==="dpe-pb" && proximoBloco.cronograma && <><h3 className="mt-4 text-sm font-extrabold text-slate-900">Blocos do dia</h3>
-       <div className="mt-2 grid grid-cols-2 gap-2 text-[13px] leading-5 sm:text-sm sm:leading-6">
-        <div className="col-span-2 rounded-xl border border-slate-200/80 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
-        <div className="rounded-xl border border-slate-200/80 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
-        <div className="rounded-xl border border-slate-200/80 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
-        <div className="rounded-xl border border-slate-200/80 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
+       <div className="mt-2 grid auto-rows-fr grid-cols-2 gap-2 text-[13px] leading-5 sm:grid-cols-4 sm:text-sm sm:leading-6">
+        <div className="col-span-2 h-full rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 sm:col-span-1"><b>75 min · Principal</b><span className="block text-slate-600">{proximoBloco.cronograma.principal}</span></div>
+        <div className="h-full rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"><b>60 min · Manutenção</b><span className="block text-slate-600">{proximoBloco.cronograma.manutencao}</span></div>
+        <div className="h-full rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"><b>30 min · Português</b><span className="block text-slate-600">{proximoBloco.cronograma.portugues}</span></div>
+        <div className="h-full rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"><b>15 min · Fechamento</b><span className="block text-slate-600">Lista de erros com lei e artigo. Execução: {proximoBloco.cronograma.execucao}</span>
         </div>
        </div></>}
        {sessaoMsg && <p role="status" className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-slate-600">{sessaoMsg}</p>}

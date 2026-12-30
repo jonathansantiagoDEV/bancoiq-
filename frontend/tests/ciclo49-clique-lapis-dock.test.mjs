@@ -27,5 +27,5 @@ assert.deepEqual(gesto({ acao: "lista" }), ["lista"]);       // lista idem
 assert.deepEqual(gesto({ dx: 40 }), ["arrastou"]);          // arrasto move, nao ativa
 assert.deepEqual(gesto({ dy: -60 }), ["arrastou"]);
 assert.deepEqual(gesto({ detail: 0, suprimidoAte: 1000 }), ["caneta", "caneta"]); // teclado nao e suprimido (sem pointerup previo na pratica)
-assert.match(sw, /bancoiq-app-v103/);
+assert.match(sw, /bancoiq-app-v104/);
 console.log("ciclo49 ok");

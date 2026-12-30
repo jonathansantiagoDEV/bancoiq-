@@ -2860,3 +2860,12 @@ html.modo-caneta-lei .lei-leitura { user-select: none; -webkit-user-select: none
 .chips-artigos-anotados::-webkit-scrollbar { display: none; }
 [data-dock-livre] { cursor: grab; }
 [data-dock-livre]:active { cursor: grabbing; }
+
+/* ciclo 50: cabecalho Hoje compacto, sem vazio central */
+.barra-hoje .titulo-topo{font-size:18px}
+.barra-hoje [data-tour="busca-topo"]{margin-inline:0!important;max-width:520px}
+@media (max-width:639px){.barra-hoje [data-tour="busca-topo"]{margin-left:auto!important}}
+.cabecalho-hoje h1{text-wrap:balance}
+html.dark .cabecalho-hoje{background:#17122b;border-color:#2e2752}
+html.dark .cabecalho-hoje nav{border-color:#2e2752}
+html.dark .cabecalho-hoje nav button{background:#1f1940;border-color:#3a3170;color:#e7e2ff}
