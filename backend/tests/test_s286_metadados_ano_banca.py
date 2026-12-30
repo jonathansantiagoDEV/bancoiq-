@@ -22,7 +22,7 @@ def test_banca_por_extenso_vira_oficial():
     m = metadados.montar_metadados(banca="Fundação Carlos Chagas", prova_oficial=True)
     assert m["fonte"] == "oficial_fcc", m
     m2 = metadados.montar_metadados(banca="Cebraspe", prova_oficial=True)
-    assert m2["fonte"] == "", m2
+    assert m2["fonte"] == "oficial", m2
 
 def test_backfill_limpa_banca_caixa_espaco():
     engine = create_engine("sqlite://")

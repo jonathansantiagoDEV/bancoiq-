@@ -14,7 +14,7 @@ def test_texto_falso_nao_e_oficial():
 def test_texto_verdadeiro_e_oficial():
     for v in ("true", "sim", "1", True):
         m = montar_metadados(prova_oficial=v)
-        assert m["prova_oficial"] is True and m["fonte"] == "oficial_fcc", (v, m)
+        assert m["prova_oficial"] is True and m["fonte"] == "oficial", (v, m)
 
 def test_fonte_nao_oficial_manda():
     for fonte in ("inedita", "material"):

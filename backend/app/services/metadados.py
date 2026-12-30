@@ -29,7 +29,9 @@ from ..models import Question, SourceFile
 from . import curadoria
 
 NIVEIS = ("medio", "superior")
-FONTES = ("oficial_fcc", "inedita", "material_john")
+FONTES = ("oficial", "oficial_fcc", "inedita", "material", "material_john")
+FONTES_OFICIAIS = ("oficial", "oficial_fcc")
+FONTES_MATERIAL = ("material", "material_john")
 
 # Nome do arquivo-marcador do seed (mesmo de services/seed.py).
 SEED_NAME = "banco-questoes-deduplicado.json (acervo auditado)"
@@ -95,15 +97,15 @@ def normalizar_fonte(valor: str | None) -> str:
     if not v:
         return ""
     apelidos = {
-        "oficial_fcc": "oficial_fcc", "oficial": "oficial_fcc",
-        "prova_oficial": "oficial_fcc", "fcc_oficial": "oficial_fcc",
+        "oficial_fcc": "oficial_fcc", "oficial": "oficial",
+        "prova_oficial": "oficial", "fcc_oficial": "oficial_fcc",
         "inedita": "inedita", "ineditas": "inedita", "simulado": "inedita",
-        "material_john": "material_john", "material": "material_john",
-        "meu_material": "material_john",
+        "material_john": "material_john", "material": "material",
+        "meu_material": "material",
     }
     if v in apelidos:
         return apelidos[v]
-    raise ValueError("Fonte inválida: use oficial_fcc, inedita ou material_john.")
+    raise ValueError("Fonte inválida: use oficial, inedita ou material.")
 
 
 def limpar_texto(valor: str | None, limite: int) -> str:
@@ -144,9 +146,11 @@ def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = ""
     # S-286: banca por extenso ("Fundação Carlos Chagas") nao virava
     # oficial_fcc, so a sigla.
     _banca_norm = _sem_acento(banca_limpa)
-    if not fonte_norm and prova_oficial and _banca_norm in (
-            "", "fcc", "fundacao carlos chagas"):
+    if fonte_norm == "oficial" and _banca_norm in ("fcc", "fundacao carlos chagas"):
         fonte_norm = "oficial_fcc"
+    if not fonte_norm and prova_oficial:
+        fonte_norm = "oficial_fcc" if _banca_norm in (
+            "fcc", "fundacao carlos chagas") else "oficial"
     return {
         "banca": banca_limpa,
         "ano": ano_int,
@@ -155,8 +159,8 @@ def montar_metadados(banca: str = "", ano=None, orgao: str = "", cargo: str = ""
         "nivel": normalizar_nivel(nivel),
         "fonte": fonte_norm,
         # S-408: fonte inedita/material manda sobre a marcacao
-        "prova_oficial": fonte_norm == "oficial_fcc"
-        or (prova_oficial and fonte_norm in ("", "oficial_fcc")),
+        "prova_oficial": fonte_norm in FONTES_OFICIAIS
+        or (prova_oficial and fonte_norm in ("",) + FONTES_OFICIAIS),
     }
 
 
@@ -335,11 +339,15 @@ def aplicar_filtros(query, filtros: dict, ignorar: str | None = None):
     # não uma atribuição errada à banca.
     if any(nome in filtros and nome != ignorar
            for nome in _DIMENSOES_OFICIAIS):
-        query = query.filter(Question.fonte == "oficial_fcc")
+        query = query.filter(Question.fonte.in_(FONTES_OFICIAIS))
     for nome, valor in filtros.items():
         if nome == ignorar:
             continue
         coluna = DIMENSOES[nome]
+        if nome == "fonte" and valor in FONTES_OFICIAIS:
+            query = query.filter(Question.fonte.in_(FONTES_OFICIAIS)); continue
+        if nome == "fonte" and valor in FONTES_MATERIAL:
+            query = query.filter(Question.fonte.in_(FONTES_MATERIAL)); continue
         if nome == "ano":
             query = query.filter(coluna == valor)
         elif nome == "disciplina":
@@ -500,7 +508,7 @@ def _contagens(db: Session, owner: str, filtros: dict, dimensao: str,
                      _flag_nao_afirmativa(Question.arquivada)))
     if dimensao in _DIMENSOES_OFICIAIS:
         # contador de banca/ano/órgão/cargo só soma oficial FCC
-        q = q.filter(Question.fonte == "oficial_fcc")
+        q = q.filter(Question.fonte.in_(FONTES_OFICIAIS))
     if ids_disciplina is not None:
         # S-006: filtro de disciplina vale pela EFETIVA (prefixo), igual
         # à lista/total — filtrar pelo subject gravado fazia assunto/
@@ -616,7 +624,7 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
     anos = _contagens(db, owner, filtros, "ano", preset=preset,
                       ids_disciplina=ids_disciplina)
     por_fonte = {str(i["valor"]): i["questoes"] for i in fontes}
-    oficiais = por_fonte.get("oficial_fcc", 0)
+    oficiais = por_fonte.get("oficial_fcc", 0) + por_fonte.get("oficial", 0)
     oficiais_com_ano = sum(i["questoes"] for i in anos
                            if str(i["valor"]) not in ("", "None"))
     # S-173 (L9): corte de assuntos avisado (campos aditivos), nao
@@ -633,12 +641,11 @@ def facetas(db: Session, owner: str, filtros: dict, preset: str | None = None) -
         "por_fonte": {
             "oficial_fcc": oficiais,
             "inedita": por_fonte.get("inedita", 0),
-            "material_john": por_fonte.get("material_john", 0),
+            "material_john": por_fonte.get("material_john", 0) + por_fonte.get("material", 0),
             # S-173 (L9): fonte legada/desconhecida conta em sem_fonte,
             # senao por_fonte nao soma o total e a questao some da conta
             "sem_fonte": sum(n for v, n in por_fonte.items()
-                             if v not in ("oficial_fcc", "inedita",
-                                          "material_john")),
+                             if v not in FONTES),
         },
         "oficiais_fcc": oficiais,
         "oficiais_sem_ano": max(0, oficiais - oficiais_com_ano),

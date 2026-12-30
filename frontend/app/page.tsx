@@ -77,7 +77,7 @@ const corrigirDisciplina = (q0:Question):Question => {
   }
   return q;
 };
-const ehOficial = (q:Question) => q.fonte==="oficial_fcc" || !!(q.exam_board||"").trim();
+const ehOficial = (q:Question) => (q.fonte==="oficial"||q.fonte==="oficial_fcc") || !!(q.exam_board||"").trim();
 const letters = ["A","B","C","D","E"] as const;
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 // Supabase Auth (login com Google): só aparece quando configurado na Vercel.
@@ -553,7 +553,7 @@ export default function Home() {
  // Rascunho da etiqueta de Importar é POR DONO: órgão/cargo/banca de
  // uma conta não pré-preenchem a importação de outra no mesmo aparelho
  // (a chave antiga sem dono não é mais lida nem apagada).
- const [impTipo,setImpTipo] = useState<""|"oficial_fcc"|"inedita"|"material_john">("");
+ const [impTipo,setImpTipo] = useState<""|"oficial"|"inedita"|"material">("");
  const [impNivel,setImpNivel] = useState<""|"medio"|"superior">("");
  const [impBanca,setImpBanca] = useState("");
  const [impAno,setImpAno] = useState("");
@@ -565,7 +565,7 @@ export default function Home() {
    const bruto = localStorage.getItem(`bancoiq_importar_etiqueta_rascunho_${donoOffline}`);
    const r = bruto ? JSON.parse(bruto) : null;
    const tem = !!(r && (r.tipo||r.nivel||r.banca||r.ano||r.orgao||r.cargo));
-   setImpTipo(tem && ["oficial_fcc","inedita","material_john"].includes(r.tipo) ? r.tipo : "");
+   setImpTipo(tem && ["oficial","inedita","material"].includes(r.tipo) ? r.tipo : "");
    setImpNivel(tem && ["medio","superior"].includes(r.nivel) ? r.nivel : "");
    setImpBanca(tem && typeof r.banca==="string" ? r.banca : "");
    setImpAno(tem && typeof r.ano==="string" ? r.ano : "");
@@ -772,8 +772,8 @@ export default function Home() {
  };
  const contaDisciplina = (s:string) => s==="A classificar" ? byFile.filter(semAssunto).length : byFile.filter(x=>x.subject===s).length;
  const poolSemNivel = useMemo(()=>poolIds ? base.filter(x=>poolIds.includes(x.id)) : subjectFilter==="all" ? byFile : subjectFilter==="A classificar" ? byFile.filter(semAssunto) : byFile.filter(x=>x.subject===subjectFilter),[base,byFile,subjectFilter,poolIds]); // eslint-disable-line
- const poolOrigem = useMemo(()=>origemFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>origemFilter==="oficial" ? ehOficial(x) : origemFilter==="inedita" ? x.fonte==="inedita" : x.fonte==="material_john"),[poolSemNivel,origemFilter,poolIds]);
- const origemCounts = useMemo(()=>({all:poolSemNivel.length,oficial:poolSemNivel.filter(ehOficial).length,inedita:poolSemNivel.filter(x=>x.fonte==="inedita").length,material:poolSemNivel.filter(x=>x.fonte==="material_john").length}),[poolSemNivel]);
+ const poolOrigem = useMemo(()=>origemFilter==="all" ? poolSemNivel : poolSemNivel.filter(x=>origemFilter==="oficial" ? ehOficial(x) : origemFilter==="inedita" ? x.fonte==="inedita" : (x.fonte==="material"||x.fonte==="material_john")),[poolSemNivel,origemFilter,poolIds]);
+ const origemCounts = useMemo(()=>({all:poolSemNivel.length,oficial:poolSemNivel.filter(ehOficial).length,inedita:poolSemNivel.filter(x=>x.fonte==="inedita").length,material:poolSemNivel.filter(x=>(x.fonte==="material"||x.fonte==="material_john")).length}),[poolSemNivel]);
  const pool = useMemo(()=>nivelFilter==="all" ? poolOrigem : poolOrigem.filter(x=>x.nivel===nivelFilter),[poolOrigem,nivelFilter]);
  const nivelCounts = useMemo(()=>({all:poolOrigem.length,medio:poolOrigem.filter(x=>x.nivel==="medio").length,superior:poolOrigem.filter(x=>x.nivel==="superior").length}),[poolOrigem]);
  const filesWithQuestions = useMemo(()=>sources.map(s=>({...s, n: base.filter(x=>x.source_file_id===s.id).length})).filter(s=>s.n>0),[sources,base]);
@@ -1875,7 +1875,7 @@ export default function Home() {
          if(impOrgao.trim()) data.append("orgao",impOrgao.trim());
          if(impCargo.trim()) data.append("cargo",impCargo.trim());
          if(impNivel) data.append("nivel",impNivel);
-         if(impTipo){ data.append("fonte",impTipo); data.append("prova_oficial",impTipo==="oficial_fcc"?"true":"false"); }
+         if(impTipo){ data.append("fonte",impTipo); data.append("prova_oficial",impTipo==="oficial"?"true":"false"); }
        }
        const r = await fetch(comAluno(`${API}/imports`),{method:"POST",body:data,headers:authHeaders()});
        const result = await r.json();
@@ -1969,7 +1969,7 @@ export default function Home() {
   <details open={rascunhoImportar||undefined} className="mt-4 border-t border-slate-200 pt-2">
    <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-bold text-slate-800">Etiqueta do material <span className="ml-1 font-normal text-slate-500">(opcional)</span></summary>
    <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Tipo de material">
-    {([["","Não informar"],["oficial_fcc","Prova oficial"],["inedita","Questões inéditas"],["material_john","Meu material"]] as const).map(([v,label])=>
+    {([["","Não informar"],["oficial","Prova oficial"],["inedita","Questões inéditas"],["material","Meu material"]] as const).map(([v,label])=>
      <button key={v||"nao"} type="button" onClick={()=>setImpTipo(v)} aria-pressed={impTipo===v} className={`min-h-[44px] rounded-xl border px-2 py-2 text-sm font-semibold ${impTipo===v?"border-blue-600 bg-blue-600 text-white":"border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}
    </div>
    <div className="mt-3 text-sm font-medium text-slate-700">Nível das questões</div>
@@ -2006,7 +2006,7 @@ export default function Home() {
          <span className="break-words font-semibold" title={r.sent_name||r.original_name}>{nomeAmigavel(r.sent_name||r.original_name)}</span>
          {r.duplicado
            ? <span className="block text-amber-900">{r.message}</span>
-           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no seu banco","novas no seu banco")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[r.fonte==="oficial_fcc"?"Prova oficial":r.fonte==="inedita"?"Inéditas":r.fonte==="material_john"?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
+           : <span className="block">{plural(r.questions_read??0,"questão lida","questões lidas")} · {plural(r.questions_created??0,"nova no seu banco","novas no seu banco")} · {plural(r.duplicates_ignored??0,"repetida ignorada","repetidas ignoradas")} · {plural(r.pending_answer??0,"aguardando gabarito","aguardando gabarito")}{(r.fonte||r.nivel)&&<span className="block font-semibold text-blue-900">Etiqueta: {[(r.fonte==="oficial"||r.fonte==="oficial_fcc")?"Prova oficial":r.fonte==="inedita"?"Inéditas":(r.fonte==="material"||r.fonte==="material_john")?"Meu material":"", nivelLabel(r.nivel), r.orgao||"", r.ano?String(r.ano):""].filter(Boolean).join(" · ")}</span>}</span>}
         </div>)}
        </div>
        {someDup && !allDup && <p className="mt-1 text-xs text-amber-800">Arquivo igual ao que já estava no seu banco foi recusado, sem duplicar questões.</p>}

@@ -306,7 +306,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
   // nome exato apagava o bloco da tela (8 cartões em vez de 9).
   const disciplinasEdital = materiasEdital.flatMap((materia) => {
     const partes = disciplinas.filter((d) => d.disciplina === materia
-      || (blocoEdital(materia) === "Grupos vulneráveis" && blocoEdital(d.disciplina) === "Grupos vulneráveis"));
+      || (presetDpe && blocoEdital(materia) === "Grupos vulneráveis" && blocoEdital(d.disciplina) === "Grupos vulneráveis"));
     if (!partes.length) return [];
     const notas = partes.map((d) => d.score_medio).filter((v) => v !== null && v !== undefined);
     return [{ disciplina: materia,
@@ -342,7 +342,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
     {disciplinasEdital.length > 0 && (
       <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{contarBlocos(disciplinasEdital.map((d) => d.disciplina))}</span></h2>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">Matérias do edital <span className="text-sm font-semibold text-slate-600">{presetDpe ? contarBlocos(disciplinasEdital.map((d) => d.disciplina)) : disciplinasEdital.length}</span></h2>
           <span className="hidden text-xs text-slate-500 sm:inline">toque para abrir</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -351,7 +351,7 @@ export function TelaHoje({ api, authToken, acoes, presetDpe = false, disciplinaG
               title={rotuloDisciplina(d.disciplina)}
               className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left transition hover:border-violet-300 hover:bg-violet-50">
               <span className="sigla-disciplina shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">{sigla(d.disciplina)}</span>
-              <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{blocoEdital(d.disciplina) === "Grupos vulneráveis" ? "Grupos vulneráveis" : rotuloDisciplina(d.disciplina)}</span>
+              <span className="min-w-0 break-words text-[13px] font-semibold leading-snug text-slate-800">{presetDpe && blocoEdital(d.disciplina) === "Grupos vulneráveis" ? "Grupos vulneráveis" : rotuloDisciplina(d.disciplina)}</span>
               <b className="shrink-0 font-mono text-sm text-slate-900">{d.score_medio === null || d.score_medio === undefined ? "—" : d.score_medio}</b>
               {d.revisao_vencidas > 0 && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">{d.revisao_vencidas} vencida{d.revisao_vencidas>1?"s":""}</span>}
             </button>
@@ -614,7 +614,7 @@ export function TelaTopicos({ api, authToken, acoes, abrir, disciplinaInicial, o
       status: "sem_dados", componentes: [], motivo: "" } as TopicoScore))],
     [lista, custom]);
   const visiveis = useMemo(() => listaEfetiva.filter((t) =>
-    (filtroDisciplina === "todas" || disciplinaBloco(t.disciplina) === filtroDisciplina || (!ehDpe && blocoEdital(filtroDisciplina) === "Grupos vulneráveis" && blocoEdital(t.disciplina) === "Grupos vulneráveis")) &&
+    (filtroDisciplina === "todas" || disciplinaBloco(t.disciplina) === filtroDisciplina) &&
     (filtroStatus === "todos" || t.status === filtroStatus) &&
     (!busca.trim() || `${t.disciplina} ${t.topico} ${rotuloTopico(t)}`.toLowerCase()
       .includes(busca.trim().toLowerCase()))), [listaEfetiva, filtroDisciplina, filtroStatus, busca]);

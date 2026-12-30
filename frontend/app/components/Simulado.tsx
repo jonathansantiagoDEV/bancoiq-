@@ -71,8 +71,8 @@ const hms = (s: number) => {
 const tempoLegivel = (s: number | null) => s === null ? "—"
   : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min`
   : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}s`;
-const fonteLabel = (f: string) => f === "oficial_fcc" ? "oficiais da banca"
-  : f === "inedita" ? "inéditas" : f === "material_john" ? "do seu material" : "sem etiqueta";
+const fonteLabel = (f: string) => (f === "oficial" || f === "oficial_fcc") ? "oficiais da banca"
+  : f === "inedita" ? "inéditas" : (f === "material" || f === "material_john") ? "do seu material" : "sem etiqueta";
 
 // Contexto órfão: questão importada de prova em bloco ("considere o texto
 // para as questões 12 a 15") sem o texto-base no cadastro. Sem contexto,

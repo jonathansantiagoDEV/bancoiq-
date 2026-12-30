@@ -1755,7 +1755,7 @@ def build_questions(db: Session, record: SourceFile, permitir_ia: bool = True) -
     destino_por_chave: dict[str, int | Question] = {}
     duplicadas = problemas = 0
     for q in parsed["questions"]:
-        saneamento.curar(q, record.extracted_text or "")
+        saneamento.curar(q, record.extracted_text or "", generico=saneamento._generico(db, record.owner_id))
         k = curadoria.chave(q["statement"], q["options"])
         if k in existentes or any(k == kk for kk, _ in novas):
             duplicadas += 1
@@ -2838,8 +2838,8 @@ def stats_assuntos(request: Request, fonte: str = Query("", max_length=40),
     fonte=oficial_fcc|inedita|material_john e nivel=medio|superior."""
     fonte = (fonte or "").strip().lower()
     nivel = (nivel or "").strip().lower()
-    if fonte and fonte not in ("oficial_fcc", "inedita", "material_john"):
-        raise HTTPException(400, "Fonte inválida: use oficial_fcc, inedita ou material_john.")
+    if fonte and fonte not in ("oficial", "oficial_fcc", "inedita", "material", "material_john"):
+        raise HTTPException(400, "Fonte inválida: use oficial, inedita ou material.")
     if nivel and nivel not in ("medio", "superior"):
         raise HTTPException(400, "Nível inválido: use medio ou superior.")
     # S-046: agrega tentativas do dono por disciplina/assunto sem
@@ -3663,6 +3663,10 @@ def disciplinas(request: Request, aluno: str = Depends(aluno_id), db: Session = 
         _efetiva, _ = curadoria.corrigir_disciplina(_subj, "", _st)
         _chave = curadoria.disciplina_canonica(_efetiva)
         cont[_chave] = cont.get(_chave, 0) + 1
+    if cockpit_svc.preset_efetivo(db, aluno) != "dpe-pb" and not banco_svc.acervo_visivel(db, aluno):
+        # Ciclo 53: generica ve as disciplinas do proprio banco.
+        return [dict(disciplina=d, questoes=n, grupo_vulneravel=False, bloco="")
+                for d, n in sorted(cont.items())]
     return [dict(disciplina=d, questoes=cont.get(d, 0), grupo_vulneravel=d in curadoria.GRUPOS_VULNERAVEIS,
                  bloco="Conhecimentos Gerais" if i < 3 else "Conhecimentos Específicos" if i < 13 else "")
             for i, d in enumerate(curadoria.TODAS)]

@@ -31,7 +31,7 @@ const nivelLabel = (n?: string | null) =>
   n === "medio" ? "nível médio" : n === "superior" ? "nível superior" : "";
 
 export function textoSeloOrigem(x: OrigemQuestao): string {
-  if (x.fonte === "oficial_fcc") {
+  if ((x.fonte === "oficial" || x.fonte === "oficial_fcc")) {
     const ano = x.year ?? x.ano;
     return ["OFICIAL" + ((x.exam_board || x.banca) ? " " + (x.exam_board || x.banca) : ""),
       ano ? String(ano) : "", x.orgao || "", nivelLabel(x.nivel)]
@@ -40,23 +40,25 @@ export function textoSeloOrigem(x: OrigemQuestao): string {
   if (x.fonte === "gerada_ia") return "GERADA POR IA";
   if (x.fonte === "gerada_spider") return "GERADA PELO SPIDER";
   if (x.fonte === "inedita") return "INÉDITA";
-  if (x.fonte === "material_john") return "MEU MATERIAL";
+  if ((x.fonte === "material" || x.fonte === "material_john")) return "MEU MATERIAL";
   return "ORIGEM NÃO CLASSIFICADA";
 }
 
 export function classeSeloOrigem(x: OrigemQuestao): string {
-  if (x.fonte === "oficial_fcc") return "selo-origem selo-origem-oficial";
+  if ((x.fonte === "oficial" || x.fonte === "oficial_fcc")) return "selo-origem selo-origem-oficial";
   if (x.fonte === "gerada_ia" || x.fonte === "gerada_spider") return "selo-origem selo-origem-inedita";
   if (x.fonte === "inedita") return "selo-origem selo-origem-inedita";
-  if (x.fonte === "material_john") return "selo-origem selo-origem-material";
+  if ((x.fonte === "material" || x.fonte === "material_john")) return "selo-origem selo-origem-material";
   return "selo-origem selo-origem-nao-classificada";
 }
 
 const TITULO: Record<string, string> = {
+  oficial: "Questão de prova oficial — já caiu em concurso",
   oficial_fcc: "Questão de prova oficial — já caiu em concurso",
   inedita: "Questão inédita, criada para treino — não caiu em prova",
   gerada_ia: "Questão gerada por IA dos artigos selecionados — não é oficial, não caiu em prova",
   gerada_spider: "Questão gerada pelo Spider dos artigos selecionados — não é oficial, não caiu em prova",
+  material: "Questão do seu material importado",
   material_john: "Questão do seu material importado",
 };
 

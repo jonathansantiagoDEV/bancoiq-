@@ -393,7 +393,11 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
          .join(Question, Question.id == Attempt.question_id)
          .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None)))
     if fonte:
-        q = q.filter(Question.fonte == fonte)
+        _grupo = {"oficial": ("oficial", "oficial_fcc"),
+                  "oficial_fcc": ("oficial", "oficial_fcc"),
+                  "material": ("material", "material_john"),
+                  "material_john": ("material", "material_john")}.get(fonte, (fonte,))
+        q = q.filter(Question.fonte.in_(_grupo))
     if nivel:
         q = q.filter(Question.nivel == nivel)
     assuntos: dict[tuple[str, str], dict] = {}

@@ -106,7 +106,7 @@ def garantir_colunas(engine) -> None:
         con.execute(text("UPDATE questions SET arquivada = FALSE WHERE arquivada IS NULL"))
 
 
-def curar(q: dict, fonte: str | None = None) -> dict:
+def curar(q: dict, fonte: str | None = None, generico: bool = False) -> dict:
     """Limpeza + disciplina do edital + validação num dicionário de questão (formato do parser).
     'problems' = o que impede resolver (vai para Questões com problema).
     'warnings' = comentário a revisar (a questão continua no banco)."""
@@ -136,7 +136,7 @@ def curar(q: dict, fonte: str | None = None) -> dict:
         if novo:
             q["explanation"], q["recovered_comment"] = C.limpar_campo(novo, comentario=True), True
     q["original_subject"] = q.get("original_subject") or q.get("subject") or ""
-    q["subject"] = C.classificar(q["original_subject"], q.get("topic"), q["statement"])
+    q["subject"] = C.classificar(q["original_subject"], q.get("topic"), q["statement"], generico=generico)
     topico = C.limpar_rotulo(q.get("topic"))
     q["topic"] = topico if topico and not C.is_label_lixo(topico) else q["subject"]
     q["problems"] = C.problemas(q)
@@ -327,6 +327,25 @@ def _grupos_duplicadas(qs: list[Question]) -> list[list[Question]]:
     return [g for g in grupos.values() if len(g) > 1]
 
 
+def _generico(db: Session, owner: str) -> bool:
+    if owner == "local-dev":
+        return False
+    from . import banco as _banco
+    if _banco.acervo_visivel(db, owner):
+        return False
+    if owner.startswith("user:"):
+        from ..models import User
+        import json as _json
+        try:
+            u = db.get(User, int(owner.split(":", 1)[1]))
+            c = _json.loads(getattr(u, "concurso_json", "") or "") if u else None
+            if isinstance(c, dict) and str(c.get("preset") or "").strip().lower() == "dpe-pb":
+                return False
+        except Exception:
+            pass
+    return True
+
+
 def sanear(db: Session, owner: str, aplicar: bool) -> dict:
     todas = (db.query(Question).filter_by(owner_id=owner)
              .filter(_flag_nao_afirmativa(Question.arquivada))
@@ -352,7 +371,7 @@ def sanear(db: Session, owner: str, aplicar: bool) -> dict:
         d = {"statement": q.statement, "options": C.opcoes_de(q), "correct": q.correct_option,
              "explanation": q.explanation, "subject": q.subject, "topic": q.topic,
              "original_subject": q.original_subject or q.subject}
-        curar(d, fontes.get(q.source_file_id))
+        curar(d, fontes.get(q.source_file_id), generico=_generico(db, owner))
         mudou = (d["statement"] != q.statement or any(d["options"][L] != (C.opcoes_de(q)[L] or "") for L in "ABCDE"))
         limpezas += 1 if mudou else 0
         recuperados += 1 if d["recovered_comment"] else 0

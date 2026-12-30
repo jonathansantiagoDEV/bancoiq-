@@ -288,10 +288,19 @@ def corrigir_disciplina(subject, topic, statement):
     return explicita, (topico if topico and len(topico) <= 90 else topic)
 
 
-def classificar(subject: str | None, topic: str | None, statement: str | None) -> str:
+def classificar(subject: str | None, topic: str | None, statement: str | None,
+                generico: bool = False) -> str:
     """Disciplina do edital para a questão; 'A classificar' se nada se encaixa.
     Ordem: grupo vulnerável no rótulo > lei de grupo vulnerável no enunciado >
     demais matérias pelo rótulo > demais matérias pelo enunciado."""
+    if generico:
+        # Ciclo 53: conta generica preserva a disciplina que o usuario
+        # cadastrou/importou -- taxonomia DPE nao renomeia nem descarta
+        # materia de outro concurso (Matematica, Penal, Historia...).
+        rotulo = limpar_rotulo(subject)
+        if rotulo and not eh_sem_classificacao(rotulo) and not is_label_lixo(rotulo):
+            return rotulo[:160]
+        return A_CLASSIFICAR
     explicita = disciplina_explicita(statement)
     if explicita:
         return explicita
