@@ -447,6 +447,9 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # S-675: os demais qualificadores ja aceitos no texto/nome de
 # arquivo ("gabarito_comentado"/"gabarito_revisado"/
 # "resposta_final"/"gabarito_da_banca"...) idem.
+# S-700: "gabarito_da_organizadora"/"resposta_da_organizadora"
+# (idem banca/comissao organizadora) idem; importava sem
+# gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
@@ -470,6 +473,14 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "resposta_final", "resposta_preliminar",
                  "resposta_provisoria",
                  "resposta_extraoficial", "resposta_da_banca",
+                 "gabarito_da_organizadora",
+                 "gabarito_da_banca_organizadora",
+                 "gabarito_da_comissao_organizadora",
+                 "gabarito_da_comissao_examinadora",
+                 "resposta_da_organizadora",
+                 "resposta_da_banca_organizadora",
+                 "resposta_da_comissao_organizadora",
+                 "resposta_da_comissao_examinadora",
                  "alternativa_correta", "letra_correta"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}

@@ -166,10 +166,14 @@ def detectar_tipo(dados: bytes) -> str | None:
             # (src/srcset/ping/attributionsrc/poster/background):
             # a animacao SMIL instala o endereco externo sem
             # atributo literal, mesmo com o href interno.
+            # S-707: idem dynsrc/lowsrc/longdesc/data/code/
+            # codebase/archive/classid/action/formaction/manifest.
             or _re.search(
                 r"attributename\s*=\s*[\"']?\s*(?:on[a-z]+|href|xlink:href"
                 r"|srcset|imagesrcset|attributionsrc|src|ping|poster"
-                r"|background)\b",
+                r"|background|dynsrc|lowsrc|longdesc|data|code"
+                r"|codebase|archive|classid|action|formaction"
+                r"|manifest)\b",
                 baixo_todo)
             # S-526: elemento HTML ativo dentro do <svg> nao e SVG:
             # <meta refresh> redireciona, <embed>/<img> carregam
@@ -198,6 +202,16 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(
                 r"[\s/](?:background|poster)\s*=\s*[\"']?\s*"
                 r"(?![#\"'>\s])",
+                baixo_atributos)
+            # S-707: os outros atributos de URL tambem apontam
+            # para fora do arquivo (dynsrc/lowsrc/longdesc,
+            # data/code/codebase/archive/classid de objeto/
+            # applet, action/formaction de envio, manifest de
+            # cache); so fragmento interno vale, igual src.
+            or _re.search(
+                r"[\s/](?:dynsrc|lowsrc|longdesc|data|code|codebase"
+                r"|archive|classid|action|formaction|manifest)"
+                r"\s*=\s*[\"']?\s*(?![#\"'>\s])",
                 baixo_atributos)
             or _srcset_externo
             # S-500: "\\" tambem e separador de URL no navegador:

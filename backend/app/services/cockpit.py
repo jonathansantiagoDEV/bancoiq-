@@ -757,16 +757,23 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     ultima: dict[int, bool] = {}
     _chave_ultima: dict[int, tuple] = {}
     for qid, ok, quando, attempt_id in (
-            db.query(Attempt.question_id, Attempt.is_correct,
+            # S-702: is_correct pelo CAST -- "false" lia True no
+            # ORM e o erro sumia do detalhe; lixo nao prova nada
+            # (questao segue nova), padrao S-692.
+            db.query(Attempt.question_id,
+                     cast(Attempt.is_correct, String),
                      Attempt.created_at, Attempt.id)
             .filter(Attempt.owner_id == dono,
                     Attempt.question_id.in_(todos_ids),
                     Attempt.is_correct.isnot(None)).all()):
+        ok = revisao_svc._bool_legado(ok)
+        if ok is None:
+            continue
         qid = alias.get(qid, qid)
         chave = (_sem_tz(quando) or datetime.min, attempt_id or 0)
         if qid not in _chave_ultima or chave > _chave_ultima[qid]:
             _chave_ultima[qid] = chave
-            ultima[qid] = bool(ok)
+            ultima[qid] = ok
     erros_ids = [i for i in ids if ultima.get(i) is False]
     novas_ids = [i for i in ids if i not in ultima]
     resto = [i for i in ids if ultima.get(i) is True]
@@ -777,7 +784,11 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     for tentativa, questao in (db.query(Attempt, Question)
                                .join(Question, Question.id == Attempt.question_id)
                                .filter(Attempt.owner_id == dono,
-                                       Attempt.is_correct.is_(False),
+                                       # S-702: negativo explicito pelo
+                                       # CAST; is_(False) cru nao casava
+                                       # "false" em texto.
+                                       _flag_texto(Attempt.is_correct).in_(
+                                           ("false", "0", "nao", "não")),
                                        Question.id.in_(todos_ids))
                                .order_by(case((Attempt.created_at.is_(None), 1),
                                               else_=0).asc(),
@@ -1216,13 +1227,20 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     semana = agora - timedelta(days=7)
     # S-253: mesmo recorte de /stats (S-173) — tentativa de questao
     # arquivada ou em curadoria nao entra nos indicadores do Hoje.
-    tentativas = (db.query(Attempt.elapsed_seconds, Attempt.is_correct,
+    # S-703: flags pelo CAST -- needs_review/arquivada="true" em
+    # texto nao casavam o isnot(True) e curadoria entrava nos
+    # indicadores; is_correct="false" contava acerto e lixo
+    # entrava no total (padrao S-641/S-692).
+    tentativas = (db.query(Attempt.elapsed_seconds,
+                           cast(Attempt.is_correct, String),
                            Attempt.created_at)
                   .join(Question, Question.id == Attempt.question_id)
                   .filter(Attempt.owner_id == dono,
-                          Attempt.is_correct.isnot(None),
-                          Question.needs_review.isnot(True),
-                          Question.arquivada.isnot(True)).all())
+                          _flag_texto(Attempt.is_correct).in_(
+                              ("true", "1", "sim", "false", "0",
+                               "nao", "não")),
+                          _flag_nao_afirmativa(Question.needs_review),
+                          _flag_nao_afirmativa(Question.arquivada)).all())
     segundos_semana = sum(min(max(_segundos_legado(t[0]), 0), 600)
                           for t in tentativas  # S-523
                           if t[2] and _sem_tz(t[2]) >= semana)  # S-387
@@ -1236,7 +1254,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     hoje_data = agora_local.date()
     questoes_hoje = sum(1 for t in tentativas
                         if t[2] and (_sem_tz(t[2]) + offset).date() == hoje_data)
-    acertos = sum(1 for t in tentativas if t[1])
+    acertos = sum(1 for t in tentativas
+                  if revisao_svc._bool_legado(t[1]) is True)  # S-703
     # S-264: contagem da mesma lista filtrada do item (passo 2),
     # total vencido do edital — não o teto de 10 exibido.
     grifos_vencidos = len(grifos_todos)

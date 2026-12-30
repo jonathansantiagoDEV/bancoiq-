@@ -455,12 +455,14 @@ def _classes_css_ocultas_tachadas(soup):
     de tabela o navegador trata como hidden.
     S-647: font-size:0 e color:transparent (classe/id) tambem
     sao trecho invisivel na pagina, igual a opacity:0.
+    S-708: escala zero (classe/id) idem -- tamanho zero.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
     transparentes, ids_transparentes = set(), set()
     fonte_zero, ids_fonte_zero = set(), set()
     cor_transparente, ids_cor_transparente = set(), set()
+    escala_zero, ids_escala_zero = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -514,12 +516,17 @@ def _classes_css_ocultas_tachadas(soup):
                     (cor_transparente if m
                      else ids_cor_transparente).add(
                         (m or mid).group(1))
+                if _ESCALA_ZERO_RE.search(declaracoes):
+                    (escala_zero if m
+                     else ids_escala_zero).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
             (transparentes, ids_transparentes),
             (fonte_zero, ids_fonte_zero),
-            (cor_transparente, ids_cor_transparente))
+            (cor_transparente, ids_cor_transparente),
+            (escala_zero, ids_escala_zero))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -553,6 +560,16 @@ _COR_TRANSPARENTE_RE = re.compile(
     r"|(?:rgb|hsl)a?\([^)]*/(?:0+(?:\.0*)?|\.0+)%?\)"
     r"|#(?:[0-9a-f]{3}0|[0-9a-f]{6}00))"
     r"(?:!important)?(?:;|$)")
+
+# S-708: escala zero sobre declaracao sem espacos --
+# transform:scale(0)/scaleX(0)/scaleY(0.0) e a propriedade
+# scale:0 renderizam com tamanho zero; escala parcial
+# (scale(0.5)) segue visivel e fica.
+_ESCALA_ZERO_RE = re.compile(
+    r"(?:transform:[^;]*?scale(?:x|y|3d)?\("
+    r"(?:0+(?:\.0*)?|\.0+)%?(?:,|\)|$)"
+    r"|(?<![-\w])scale:(?:0+(?:\.0*)?|\.0+)%?"
+    r"(?:!important)?(?:;|$))")
 
 
 def _estilo_inline(tag) -> str:
@@ -655,7 +672,8 @@ def html_to_text(html: str) -> str:
         (classes_invisiveis, ids_invisiveis), classes_tachadas, \
         (classes_transparentes, ids_transparentes), \
         (classes_fonte_zero, ids_fonte_zero), \
-        (classes_cor_transparente, ids_cor_transparente) = \
+        (classes_cor_transparente, ids_cor_transparente), \
+        (classes_escala_zero, ids_escala_zero) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -694,13 +712,21 @@ def html_to_text(html: str) -> str:
             and not (re.search(
                 r"(?<![-\w])(?:color|-webkit-text-fill-color|"
                 r"text-fill-color):", estilo)
-                     and not _COR_TRANSPARENTE_RE.search(estilo)))
+                     and not _COR_TRANSPARENTE_RE.search(estilo))) or (
+            # S-708: escala zero por classe/id; inline com
+            # escala normal reexibe e vence, igual fonte
+            bool(classes & classes_escala_zero
+                 or tag.get("id") in ids_escala_zero)
+            and not (("transform:" in estilo
+                      or re.search(r"(?<![-\w])scale:", estilo))
+                     and not _ESCALA_ZERO_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
                 or _OPACIDADE_ZERO_RE.search(estilo) \
                 or _FONTE_ZERO_RE.search(estilo) \
                 or _COR_TRANSPARENTE_RE.search(estilo) \
+                or _ESCALA_ZERO_RE.search(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

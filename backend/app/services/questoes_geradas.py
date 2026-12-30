@@ -885,6 +885,9 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
 # S-694: idem falsa/verdadeira e rotulo singular com dois-pontos
 # do S-685: "B e falsa", "A e C sao falsas", "Falsas: A e C",
 # "Errada: A", "Certa: B", "Alternativa: B", "Letra: B".
+# S-706: idem parenteses com falsa/verdadeira e rotulo sem
+# dois-pontos do S-697: "(B) e falsa", "B) e a verdadeira",
+# "Errada e A", "Erradas sao A e C".
 _LETRA_EXPLICACAO_RE = re.compile(
     r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
     r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
@@ -914,9 +917,12 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"(?:(?:(?i:alternativa|op[cç][aã]o|letra)\s+)?))"
     r"(?i:correta|certa)\b"
     r"|\(?([A-E])\)\s+(?i:está|esta|é|eh)\s+(?:(?i:a)\s+)?"
-    r"(?i:correta|certa|errada|incorreta)\b"
+    r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
     r"|\b([A-E])\s+(?i:é|eh)\s+"
-    r"(?:(?i:a)\s+(?i:resposta)|(?i:o)\s+(?i:gabarito))\b")
+    r"(?:(?i:a)\s+(?i:resposta)|(?i:o)\s+(?i:gabarito))\b"
+    r"|\b(?i:errada|incorreta|falsa)\s+(?i:é|eh)\s+"
+    r"(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?i:erradas|incorretas|falsas)\s+(?i:são|sao)\s+([A-E])\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

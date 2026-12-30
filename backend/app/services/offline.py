@@ -274,21 +274,33 @@ def registrar_resposta(db: Session, dono: str, item: dict,
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Identificador da resposta inválido."}
     if client_id:
-        existente = (db.query(Attempt)
-                     .filter_by(owner_id=dono, client_id=client_id).first())
+        # S-705: is_correct pelo CAST -- "false" em texto lia True
+        # no ORM e o retry inventava acerto (padrao S-595).
+        linha_tent = (db.query(Attempt,
+                               cast(Attempt.is_correct, String))
+                      .filter_by(owner_id=dono, client_id=client_id)
+                      .first())
+        existente, correto_ex = linha_tent if linha_tent else (None, None)
         if existente is not None:
             # S-299: retry apos a resposta da 1a chamada se perder na
             # rede devolvia so duplicada, sem gabarito: a tela nao
             # mostrava a correcao justamente no reenvio.
+            # S-705: questao que entrou em Curadoria/arquivada
+            # depois da tentativa nao revela gabarito no retry.
             linha_ex = db.query(
-                Question, cast(Question.answer_verified, String)).filter(
+                Question, cast(Question.answer_verified, String),
+                cast(Question.needs_review, String),
+                cast(Question.arquivada, String)).filter(
                 Question.id == existente.question_id).first()
-            q_ex, verificada_ex = linha_ex if linha_ex else (None, None)
+            q_ex, verificada_ex, curadoria_ex, arquivada_ex = \
+                linha_ex if linha_ex else (None, None, None, None)
             gab_ex = _gabarito_respondivel(q_ex) if q_ex else None
-            verif = bool(q_ex and _flag_legado(verificada_ex) and gab_ex)
+            verif = bool(q_ex and _flag_legado(verificada_ex) and gab_ex
+                         and not _flag_legado(curadoria_ex)
+                         and not _flag_legado(arquivada_ex))
             return {"client_id": client_id, "status": "duplicada",
                     "attempt_id": existente.id,
-                    "is_correct": existente.is_correct,
+                    "is_correct": revisao_svc._bool_legado(correto_ex),
                     "answer_verified": verif,
                     "correct_option": gab_ex if verif else None}
     bruto_letra = item.get("selected_option")

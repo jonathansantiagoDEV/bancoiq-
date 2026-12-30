@@ -100,7 +100,17 @@ _CITA_LETRA_RE = re.compile(
     r"|(?-i:\(?[A-E]\))\s+(?:está|esta|é)\s+(?:a\s+)?"
     r"(?:falsa|verdadeira)\b"
     r"|\b(?:errada|incorreta|falsa)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
-    r"|\b(?:erradas|incorretas|falsas)\s+(?:são|sao)\s+(?-i:[A-E])\b",
+    r"|\b(?:erradas|incorretas|falsas)\s+(?:são|sao)\s+(?-i:[A-E])\b"
+    # S-709: parenteses com resposta/gabarito ("(D) e a
+    # resposta", "D) e o gabarito"), palavra interposta com
+    # falsa/verdadeira ("A, portanto, e falsa") e rotulo
+    # invertido ("Verdadeira e D", "Certo e D") tambem citam
+    # a letra; maiuscula exigida p/ "Verdadeira e a
+    # igualdade..." seguir prosa balanceada.
+    r"|(?-i:\(?[A-E]\))\s+é\s+(?:a\s+resposta|o\s+gabarito)\b"
+    r"|(?-i:\b[A-E])\s*,\s*(?:portanto|logo|assim)\s*,\s*é\s+"
+    r"(?:a\s+)?(?:falsa|verdadeira|errada|incorreta)\b"
+    r"|\b(?:verdadeira|certo)\s+é\s+(?:a\s+)?(?-i:[A-E])\b",
     re.I)
 
 

@@ -1636,7 +1636,14 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
                 outra.etapa, outra.vencimento = rev.etapa, rev.vencimento
                 outra.acertos_seguidos = rev.acertos_seguidos
             outra.erros = (outra.erros or 0) + (rev.erros or 0)
-            outra.concluida = bool(outra.concluida and rev.concluida)
+            # S-704: concluida pelo CAST -- "false" em texto lia
+            # True no ORM e a mescla nascia concluida com um lado
+            # aberto (padrao S-678).
+            outra.concluida = (
+                _flag_linha(db, RevisaoEspacada,
+                            RevisaoEspacada.concluida, outra.id)
+                and _flag_linha(db, RevisaoEspacada,
+                                RevisaoEspacada.concluida, rev.id))
             db.delete(rev)
     for sq in db.query(SimuladoQuestao).filter(
             SimuladoQuestao.question_id == origem_id).all():
@@ -1646,11 +1653,21 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
         if outra_sq is None:
             sq.question_id = destino_id
         else:
+            # S-704: acertou/marcada pelo CAST -- "false"/"nao" em
+            # texto liam True no ORM e a mescla inventava acerto/
+            # marcacao (padrao S-678).
+            _acertou = _bool_legado(
+                db.query(cast(SimuladoQuestao.acertou, String))
+                .filter(SimuladoQuestao.id == sq.id).scalar())
+            _marcada = (
+                _flag_linha(db, SimuladoQuestao,
+                            SimuladoQuestao.marcada_revisar, outra_sq.id)
+                or _flag_linha(db, SimuladoQuestao,
+                               SimuladoQuestao.marcada_revisar, sq.id))
             if not outra_sq.resposta and sq.resposta:
-                outra_sq.resposta, outra_sq.acertou = sq.resposta, sq.acertou
+                outra_sq.resposta, outra_sq.acertou = sq.resposta, _acertou
                 outra_sq.attempt_id = sq.attempt_id
-            outra_sq.marcada_revisar = bool(outra_sq.marcada_revisar
-                                            or sq.marcada_revisar)
+            outra_sq.marcada_revisar = _marcada
             db.delete(sq)
     for item in db.query(ItemRevisao).filter(
             ItemRevisao.tipo == "erro", ItemRevisao.ref == str(origem_id)).all():
@@ -1662,7 +1679,12 @@ def _migrar_historico_questao(db: Session, origem_id: int, destino_id: int) -> N
         else:
             if (item.etapa or 0) > (outro.etapa or 0):
                 outro.etapa, outro.vencimento = item.etapa, item.vencimento
-            outro.concluido = bool(outro.concluido and item.concluido)
+            # S-704: concluido pelo CAST, igual a revisao acima.
+            outro.concluido = (
+                _flag_linha(db, ItemRevisao, ItemRevisao.concluido,
+                            outro.id)
+                and _flag_linha(db, ItemRevisao, ItemRevisao.concluido,
+                                item.id))
             db.delete(item)
     # S-422: scope com zero a esquerda/sem sufixo migra junto,
     # preservando o sufixo (enunciado/alt:<letra>) como estava.
