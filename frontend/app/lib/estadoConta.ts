@@ -155,6 +155,33 @@ function coletar(dono: string): Record<string, string> {
   return saida;
 }
 
+/* S-636: respostas do cronograma (Sim/Nao/Parcial) unem por dia
+   entre aparelhos — a mais recente por data vence, removido
+   (Desfazer) e registro como outro. Uniao nunca perde resposta:
+   responder num aparelho nao some porque o outro sincronizou
+   uma lista antiga por cima (pergunta voltando). */
+export function mesclarRespostasCronograma(a: unknown, b: unknown): any[] {
+  const porData = new Map<string, any>();
+  for (const lista of [a, b]) {
+    if (!Array.isArray(lista)) continue;
+    for (const x of lista) {
+      if (!x || typeof x.data !== "string") continue;
+      const atual = porData.get(x.data);
+      const em = typeof x.registradoEm === "number" ? x.registradoEm : 0;
+      const emAtual = atual && typeof atual.registradoEm === "number" ? atual.registradoEm : 0;
+      if (!atual || em >= emAtual) porData.set(x.data, x);
+    }
+  }
+  return [...porData.values()].sort((x, y) =>
+    String(x.data).localeCompare(String(y.data)));
+}
+function mesclarFeitosCronograma(a: unknown, b: unknown): string[] {
+  const datas = new Set<string>();
+  for (const lista of [a, b]) if (Array.isArray(lista))
+    for (const d of lista) if (typeof d === "string") datas.add(d);
+  return [...datas].sort();
+}
+
 let sincronizando = false;
 /* Copia divergente que perdeu o conflito nao some: fica guardada
    neste aparelho (prefixo residuo nunca sincroniza). */
@@ -184,6 +211,26 @@ export async function sincronizarEstadoConta(
     const meta = lerMeta(dono);
     const falhouAplicar = new Set<string>();
     const locais = coletar(dono);
+    /* S-636: cronograma une em vez de vencedor-leva-tudo. */
+    const forcados = new Set<string>();
+    for (const base of ["bancoiq_cronograma_parciais", "bancoiq_cronograma_feitos"]) {
+      const item = servidor[base];
+      if (!item || item.valor === null) continue;
+      const mesclado = base.endsWith("parciais")
+        ? mesclarRespostasCronograma(parse(locais[base] || "[]"), item.valor)
+        : mesclarFeitosCronograma(parse(locais[base] || "[]"), item.valor);
+      const brutoMesclado = JSON.stringify(mesclado);
+      if (brutoMesclado !== locais[base]) {
+        try { localStorage.setItem(local(base, dono), brutoMesclado); } catch {}
+        locais[base] = brutoMesclado;
+        if (!aplicadas.includes(base)) aplicadas.push(base);
+      }
+      if (brutoMesclado !== serializar(item.valor)) {
+        forcados.add(base);
+        if (meta[base]) meta[base] = { ...meta[base], hash: "mesclado-s636" };
+      }
+      (servidor as any)[base + "__carimbo"] = item.atualizadoEm || 0; delete servidor[base];
+    }
     /* Idade local: mudanca detectada agora ganha localEm de agora
        (relogio do servidor); sem mudanca, mantem a idade guardada. */
     for (const [base, bruto] of Object.entries(locais)) {
@@ -246,8 +293,8 @@ export async function sincronizarEstadoConta(
     for (const [base, bruto] of Object.entries(locais)) {
       const m = meta[base];
       if (m && m.hash === hash(bruto)) continue;
-      if (aplicadas.includes(base) || falhouAplicar.has(base)) continue;
-      const quando = Math.max(m?.localEm || agora, (servidor[base]?.atualizadoEm || 0) + (m ? 0 : 1));
+      if ((aplicadas.includes(base) && !forcados.has(base)) || falhouAplicar.has(base)) continue;
+      const quando = forcados.has(base) ? Math.max(agora, ((servidor as any)[base + "__carimbo"] || 0) + 1) : Math.max(m?.localEm || agora, (servidor[base]?.atualizadoEm || 0) + (m ? 0 : 1));
       subir[base] = { valor: parse(bruto), atualizadoEm: quando };
       metaSubida[base] = { hash: hash(bruto), atualizadoEm: quando, vistoEm: agora };
     }

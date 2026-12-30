@@ -928,88 +928,101 @@ export function numeroDiaCronograma(data:string):number{
  return CRONOGRAMA.findIndex(r=>r.data===data)+1;
 }
 export type RegistroNaoEstudou={data:string;registradoEm:number;voltaApos:string|null};
-/** Depois de qual bloco o pulado volta: o próximo bloco ainda sem
- *  resposta (ordem do Jon 2026-12-23 09:31: matéria pulada volta em
- *  outro dia, não some). Null se não há bloco livre depois. */
-export function voltaAposNaoEstudou(dataDia:string,concluidos:string[]=[],naoEstudou:string[]=[]):string|null{
- const respondidos=new Set([...concluidos,...naoEstudou]);
- // Volta depois do próximo bloco AINDA POR VIR (nunca ancorado num
- // dia passado pendente, que já tem a própria fila um por vez).
- return CRONOGRAMA.find(r=>r.data>dataDia&&!respondidos.has(r.data))?.data
-   ?? CRONOGRAMA.find(r=>r.data!==dataDia&&!respondidos.has(r.data))?.data ?? null;
+/* S-636 (John 2026-12-30): responder Estudei/Nao/Parcial conclui a
+   pergunta DAQUELE dia para sempre — ela nunca reaparece como
+   pendencia/mensagem, nem apos recarregar ou trocar de aparelho.
+   Sim soma no progresso; Nao/Parcial nao somam e reagendam a
+   materia para outro dia (bloco futuro, sem pergunta antiga). */
+export type RegistroRespostaCronograma={data:string;tipo:"sim"|"nao"|"parcial";
+ registradoEm:number;voltaApos:string|null};
+/** Depois de qual dia a materia reagendada volta: primeiro bloco
+ *  futuro ainda sem resposta (nunca o dia respondido de novo). */
+export function voltaAposNaoEstudou(dataDia:string,concluidos:string[]=[],respondidos:string[]=[],hoje=isoLocal()):string|null{
+ const feitos=new Set([...concluidos,...respondidos]);
+ const piso=dataDia>hoje?dataDia:hoje;
+ return CRONOGRAMA.find(r=>r.data>piso&&!feitos.has(r.data))?.data
+   ?? CRONOGRAMA.find(r=>r.data>hoje&&r.data!==dataDia)?.data ?? null;
 }
-/** Pendência do cronograma: dia passado sem resposta, ou matéria
- *  pulada que já voltou (depois do próximo bloco, outro dia, uma
- *  por vez — regra do Jon 2026-12-23 09:31). Ela NÃO é o bloco
- *  de hoje: aparece em cartão próprio rotulado, com Sim/Não.
- *  Antes ela substituía o Hoje (S-128: 21/12 Direito
- *  Administrativo II aparecia como bloco de 23/12, escondendo
- *  Adm. Pública aplicada/LAI, em que Administrativo é só
- *  manutenção). */
-export function pendenciaCronograma(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
+/** Pendencia do cronograma: SO dia passado ainda SEM resposta,
+ *  uma por vez. Dia ja respondido (Sim/Nao/Parcial) nunca volta
+ *  aqui (S-636; antes o Nao retornava como pendencia). */
+export function pendenciaCronograma(hoje=isoLocal(),concluidos:string[]=[],respondidos:string[]=[]):DiaCronograma|null{
+ const feitos=new Set([...concluidos,...respondidos]);
+ return CRONOGRAMA.find(r=>r.data<hoje&&!feitos.has(r.data)) ?? null;
+}
+/** Dia vigente = bloco do CALENDARIO de hoje (ou o proximo, se
+ *  hoje ja foi respondido — responder sempre avanca, sem dobrar).
+ *  Pendencia passada sem resposta nao rouba o Hoje (S-128). */
+export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],respondidos:string[]=[]):DiaCronograma|null{
+ const feitos=new Set([...concluidos,...respondidos]);
+ return CRONOGRAMA.find(r=>r.data>=hoje&&!feitos.has(r.data))
+   || pendenciaCronograma(hoje,concluidos,respondidos)
+   || CRONOGRAMA.find(r=>!feitos.has(r.data)) || null;
+}
+/** Bloco reagendado mais antigo (Nao/Parcial): aparece como bloco
+ *  FUTURO (para voltaApos), sem pergunta do dia de origem. Some
+ *  quando o dia reagendado ja foi respondido/concluido. */
+export function reagendamentoCronograma(hoje=isoLocal(),concluidos:string[]=[],registros:RegistroRespostaCronograma[]=[]){
  const feitos=new Set(concluidos);
- const pulados=new Set(naoEstudou.filter(d=>!feitos.has(d)));
- const semResposta=CRONOGRAMA.filter(r=>!feitos.has(r.data)&&!pulados.has(r.data));
- const passada=semResposta.find(r=>r.data<hoje);
- if(passada) return passada;
- const porData=new Map<string,RegistroNaoEstudou>();
- const fonte=registros.length?registros:[...pulados].map(data=>({data,registradoEm:0,voltaApos:null}));
- for(const r of fonte) if(pulados.has(r.data)&&r.data<hoje) porData.set(r.data,r);
- const retornos=[...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
- for(const r of retornos){
-  const idx=CRONOGRAMA.findIndex(x=>x.data===r.data);
-  const voltaApos=r.voltaApos ?? CRONOGRAMA[idx+1]?.data ?? null;
-  const bloqueador=voltaApos?semResposta.find(x=>x.data<=voltaApos):undefined;
-  const registradoDia=r.registradoEm?isoLocal(new Date(r.registradoEm)):null;
-  const outroDia=!registradoDia||hoje>registradoDia;
-  if(!bloqueador&&outroDia&&idx>=0) return CRONOGRAMA[idx];
+ const respondidos=new Set(registros.map(r=>r.data));
+ for(const r of [...registros].sort((a,b)=>a.registradoEm-b.registradoEm)){
+  if(r.tipo==="sim"||feitos.has(r.data)||!r.voltaApos) continue;
+  const para=r.voltaApos>=hoje?r.voltaApos:(feitos.has(r.voltaApos)||respondidos.has(r.voltaApos)?null:hoje);
+  if(!para) continue;
+  const bloco=CRONOGRAMA.find(x=>x.data===r.data);
+  if(bloco) return {bloco,dataOrigem:r.data,tipo:r.tipo,para};
  }
  return null;
 }
-/** Dia vigente = bloco do CALENDÁRIO de hoje (ou o próximo, se
- *  hoje já foi respondido Sim/Não — responder sempre avança, sem
- *  dobrar). Pendência passada nunca rouba o Hoje (S-128); ela
- *  vive em pendenciaCronograma, rotulada. "Sim" conclui e entra
- *  na evolução; "Não" não conclui nem entra, e a matéria volta
- *  outro dia como pendência. */
-export function diaVigente(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):DiaCronograma|null{
- const feitos=new Set(concluidos);
- const pulados=new Set(naoEstudou.filter(d=>!feitos.has(d)));
- const semResposta=CRONOGRAMA.filter(r=>!feitos.has(r.data)&&!pulados.has(r.data));
- return semResposta.find(r=>r.data>=hoje)
-   || pendenciaCronograma(hoje,concluidos,naoEstudou,registros)
-   || semResposta[0] || null;
-}
-/** Registros "Não estudei" (parciais com naoEstudou), na ordem em
- *  que foram pulados: avançam o bloco sem contar como concluídos/
- *  evolução e reagendam o retorno (voltaApos). Registro antigo sem
- *  voltaApos volta depois do dia seguinte do cronograma. */
-/* Visitante DESTE aparelho (id atual): migração visitante->conta só
+/* Visitante DESTE aparelho (id atual): migracao visitante->conta so
    une o progresso dele, nunca o de qualquer aluno:* guardado aqui
    (outra pessoa/conta que usou o aparelho) — F-G15. */
 const _alunoAtual=():string=>{try{return localStorage.getItem("bancoiq_aluno")||"";}catch{return "";}};
-export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
- const porData=new Map<string,RegistroNaoEstudou>();
- const ler=(k:string)=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");
-  if(Array.isArray(v)) v.forEach((x:any)=>{ if(x?.naoEstudou&&typeof x?.data==="string")
-   porData.set(x.data,{data:x.data,
-    registradoEm:typeof x.registradoEm==="number"?x.registradoEm:0,
-    voltaApos:typeof x.voltaApos==="string"?x.voltaApos:null}); });}catch{}};
- ler(`bancoiq_cronograma_parciais_${dono}`);
- return [...porData.values()].sort((a,b)=>a.registradoEm-b.registradoEm);
+/** Respostas Sim/Nao/Parcial guardadas (chave parciais), a mais
+ *  recente por dia vence; registro removido (Desfazer) apaga a
+ *  resposta daquele dia sem apagar historico de outros dias. */
+export function registrosRespostaCronograma(dono:string):RegistroRespostaCronograma[]{
+ const porData=new Map<string,{reg:RegistroRespostaCronograma|null;em:number}>();
+ try{const v=JSON.parse(localStorage.getItem(`bancoiq_cronograma_parciais_${dono}`)||"[]");
+  if(Array.isArray(v)) v.forEach((x:any)=>{
+   if(typeof x?.data!=="string") return;
+   const em=typeof x.registradoEm==="number"?x.registradoEm:0;
+   const atual=porData.get(x.data);
+   if(atual&&atual.em>em) return;
+   if(x.removido){ porData.set(x.data,{reg:null,em}); return; }
+   const tipo=x.estudou?"sim":x.naoEstudou?"nao":x.parcial?"parcial":null;
+   if(tipo) porData.set(x.data,{em,reg:{data:x.data,tipo,registradoEm:em,
+    voltaApos:typeof x.voltaApos==="string"?x.voltaApos:null}});
+  });}catch{}
+ return [...porData.values()].map(v=>v.reg).filter((r):r is RegistroRespostaCronograma=>!!r)
+   .sort((a,b)=>a.registradoEm-b.registradoEm);
 }
-/** Dias respondidos "Não estudei": avançam o bloco sem contar como
- *  concluídos/evolução (o retorno é calculado dos registros). */
+export function registrosNaoEstudouCronograma(dono:string):RegistroNaoEstudou[]{
+ return registrosRespostaCronograma(dono).filter(r=>r.tipo==="nao")
+   .map(r=>({data:r.data,registradoEm:r.registradoEm,voltaApos:r.voltaApos}));
+}
+/** Dias cuja pergunta ja foi respondida (Sim/Nao/Parcial). */
+export function respondidosCronograma(dono:string):string[]{
+ return registrosRespostaCronograma(dono).map(r=>r.data).sort();
+}
+/** Dias respondidos "Nao estudei": nao contam como concluidos. */
 export function naoEstudouCronograma(dono:string):string[]{
- return registrosNaoEstudouCronograma(dono).map(r=>r.data).sort();
+ return registrosRespostaCronograma(dono).filter(r=>r.tipo==="nao").map(r=>r.data).sort();
 }
 const _lerChave=(k:string):string[]=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v.filter((x:any)=>typeof x==="string"):[];}catch{return[];}};
 export function concluidosCronograma(dono:string):string[]{
  // SO a chave do proprio dono (ciclo 36, Jon 28/12): unir o visitante
  // aluno:<id> deste aparelho a qualquer user:<id> que logasse fazia o
  // cronograma de uma conta aparecer/subir na outra no mesmo aparelho.
- // Visitante le a propria chave; conta recupera o dela pelo servidor.
  return _lerChave(`bancoiq_cronograma_feitos_${dono}`).sort();
+}
+/** Progresso/evolucao de verdade: Sim conta; Parcial legado (que
+ *  marcava feito) NAO conta como estudado; Nao nunca conta. */
+export function concluidosEfetivosCronograma(dono:string):string[]{
+ const registros=registrosRespostaCronograma(dono);
+ const parcial=new Set(registros.filter(r=>r.tipo==="parcial").map(r=>r.data));
+ const sim=registros.filter(r=>r.tipo==="sim").map(r=>r.data);
+ return [...new Set([...concluidosCronograma(dono).filter(d=>!parcial.has(d)),...sim])].sort();
 }
 /** Este dono tem cronograma pessoal de verdade? (registro proprio:
     feitos ou parciais/nao-estudou na chave dele). Sem registro, o
@@ -1033,12 +1046,12 @@ export function marcarDiaCronograma(dono:string,data:string,feito=true){
  salvarConcluidosCronograma(dono,[...atual]);
  return concluidosCronograma(dono);
 }
-/** Dias do cronograma anteriores a hoje ainda não marcados. */
-export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[]):DiaCronograma[]{
- const respondidos=new Set([...concluidos,...naoEstudou]);
- return CRONOGRAMA.filter(r=>r.data<hoje&&!respondidos.has(r.data));
+/** Dias anteriores a hoje ainda SEM resposta (respondido nao e pendente). */
+export function diasAnterioresPendentes(hoje=isoLocal(),concluidos:string[]=[],respondidos:string[]=[]):DiaCronograma[]{
+ const feitos=new Set([...concluidos,...respondidos]);
+ return CRONOGRAMA.filter(r=>r.data<hoje&&!feitos.has(r.data));
 }
-/** Pular para hoje: marca todos os dias anteriores como concluídos/
+/** Pular para hoje: marca todos os dias anteriores como concluidos/
  *  pulados de uma vez, sem dobrar carga. O dia de hoje continua aberto. */
 export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  const atual=new Set(concluidosCronograma(dono));
@@ -1050,10 +1063,10 @@ export function pularParaHojeCronograma(dono:string,hoje=isoLocal()){
  *  (concluído/pulado/parcial antes da correção que zerava ao pular):
  *  o dia vigente já passou dela e ela não é de hoje. Dia empurrado
  *  ainda vigente NÃO encerra: a sessão pausada continua valendo. */
-export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[],naoEstudou:string[]=[],registros:RegistroNaoEstudou[]=[]):boolean{
+export function sessaoDeDiaEncerrado(iniciadoEm:number,hoje=isoLocal(),concluidos:string[]=[],respondidos:string[]=[]):boolean{
  if(!iniciadoEm) return false;
  const inicio=isoLocal(new Date(iniciadoEm));
  if(inicio>=hoje) return false;
- const vigente=diaVigente(hoje,concluidos,naoEstudou,registros);
+ const vigente=diaVigente(hoje,concluidos,respondidos);
  return !vigente || vigente.data>inicio;
 }

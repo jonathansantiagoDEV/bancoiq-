@@ -19,7 +19,7 @@ import {
   resgatarPosicao, velocidadeDoArrasto,
   type Limites, type Ponto,
 } from "../lib/bolinhaFisica";
-import { concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
+import { concluidosEfetivosCronograma, respondidosCronograma, sessaoDeDiaEncerrado } from "../lib/cronograma";
 import { lerPrefDono, gravarPrefDono } from "../lib/estadoConta";
 
 const CHAVE = "bancoiq_cronometro_estudos";
@@ -666,11 +666,11 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
           // zerava ao pular (ou pulou em outro aparelho): sessão pausada
           // de dia já encerrado não ressuscita — encerra e sobe o
           // túmulo p/ limpar PC e celular. Histórico já creditado fica.
-          const concluidos = concluidosCronograma(dono);
+          const concluidos = concluidosEfetivosCronograma(dono);
           const remotoVelho = estadoValido(d.estado)
-            && sessaoDeDiaEncerrado(d.estado.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono));
+            && sessaoDeDiaEncerrado(d.estado.iniciadoEm, undefined, concluidos, respondidosCronograma(dono));
           const localVelho = !!local
-            && sessaoDeDiaEncerrado(local.iniciadoEm, undefined, concluidos, naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono));
+            && sessaoDeDiaEncerrado(local.iniciadoEm, undefined, concluidos, respondidosCronograma(dono));
           if (remotoVelho || localVelho) {
             if (local) creditarEstudo(local, Date.now());
             salvar(null);
@@ -740,7 +740,7 @@ export default function CronometroEstudos({ silencioso = false, disciplinaAtual 
         }
       }
       if (estadoValido(bruto)
-          && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosCronograma(dono), naoEstudouCronograma(dono), registrosNaoEstudouCronograma(dono))) {
+          && sessaoDeDiaEncerrado(bruto.iniciadoEm, undefined, concluidosEfetivosCronograma(dono), respondidosCronograma(dono))) {
         // Pulou/concluiu antes da correção: não restaura a pausa de
         // ontem; encerra (túmulo sincroniza) e o dia novo nasce zerado.
         salvar(null);

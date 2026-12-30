@@ -4,7 +4,7 @@ import { mensagemErro } from "../lib/erroApi";
 import { rolarParaTopo } from "../lib/rolagem";
 import { salvarFlashcardsIa, lerMetricasIa, converterHistoricoIa } from "../lib/flashcardsIa";
 import Pie, { OK_COLOR, ERR_COLOR } from "./Pie";
-import { CRONOGRAMA, diaVigente, concluidosCronograma, naoEstudouCronograma, registrosNaoEstudouCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
+import { CRONOGRAMA, diaVigente, concluidosEfetivosCronograma, respondidosCronograma, isoLocal, dataCompleta, numeroDiaCronograma } from "../lib/cronograma";
 import { dataProvaBR, diasAteProva as diasDoConcurso, rotuloConcurso, materiasDoConcurso, gradeSemanaConta, concursoValido, disciplinaEditalDpe, type Concurso } from "../lib/concurso";
 import { frenteCurtaErro, versoCurtoErro } from "../lib/cartaoErro";
 import { Target, CalendarDays, Clock3, ListChecks, Play, Plus, Search, BookOpen, Layers, RotateCcw, Check, Sparkles, Trash2, Flag, Flame, FileText, Upload, ChevronLeft, ChevronRight, X, ArrowUpDown } from "lucide-react";
@@ -536,7 +536,7 @@ function Planejamento(p:Props & {dias:number;disciplinasCockpit:any[]|null;topic
   ] as const;
   const barra = (valor:number,meta:number)=>meta>0?Math.min(100,valor/meta*100):0;
   const barraTxt = (valor:number,meta:number)=>fmtPct(barra(valor,meta));
-  const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosCronograma(p.dono), naoEstudouCronograma(p.dono), registrosNaoEstudouCronograma(p.dono)) : null;
+  const _vigente = ehDpe ? diaVigente(isoLocal(), concluidosEfetivosCronograma(p.dono), respondidosCronograma(p.dono)) : null;
   const disciplinaHoje = _vigente?.disciplinaPrincipal || grade[hojeIdx] || "";
   // S-095 (M-006): no preset DPE-PB a grade do cronograma traz o
   // subtema vulneravel do dia (ex.: Direito da Crianca) e blocos
