@@ -10,12 +10,10 @@ assert.doesNotMatch(d, /setIndicador/);
 assert.doesNotMatch(d, /setRascunho\(\{[^}]*pontos/);
 assert.doesNotMatch(d, /apagarNoPonto/);
 // rascunho DOM direto, append incremental, flush por frame
-assert.match(d, /rascunhoCanetaRef/);
-assert.match(d, /rascunhoMarcadorRef/);
+assert.match(d, /rascunhoCanvasRef/);
 assert.match(d, /requestAnimationFrame/);
 assert.match(d, /desenhadosAte/);
-assert.match(d, /data-rascunho-marcador/);
-assert.match(d, /data-rascunho-caneta/);
+assert.match(d, /data-rascunho-canvas/);
 // indicador via ref/transform
 assert.match(d, /indicadorRef/);
 assert.match(d, /will-change-transform/);
@@ -46,7 +44,7 @@ assert.match(d, /apagarDoTracoCaminho\(ajustados, caminho, 12, largura\)/);
 // rejeicao rapida na borracha sem mudar o corte
 assert.match(b, /rejeicao rapida/);
 assert.match(b, /distanciaPontoSegmento\(px, py,/);
-assert.match(sw, /bancoiq-app-v99/);
+assert.match(sw, /bancoiq-app-v100/);
 
 // simulacao gesto longo: 600 eventos de caneta viram no maximo
 // 1 pintura por frame (60fps -> ~10s de gesto = 600 frames no pior

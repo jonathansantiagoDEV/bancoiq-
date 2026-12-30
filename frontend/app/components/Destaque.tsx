@@ -91,11 +91,27 @@ let identidadeAtual = "";
 let carregado = false;
 let sincronizando = false;
 let timerSync: ReturnType<typeof setTimeout> | null = null;
-const ouvintes = new Set<() => void>();
-const avisar = () => ouvintes.forEach(f => f());
-function usarVersao() {
+/* Ciclo 46 fluidez: ouvintes com filtro de escopo — mudanca da
+   borracha avisa so quem mostra aquele escopo/base (lei), nao
+   todos os TextoDestaque da pagina a cada flush */
+const ouvintes = new Set<{ f: () => void; filtro?: string }>();
+const avisar = () => ouvintes.forEach(o => o.f());
+const escopoCasa = (filtro: string, escopo: string) => {
+  if (filtro === escopo || escopo.startsWith(filtro) || filtro.startsWith(escopo)) return true;
+  const base = (x: string) => x.split(":").slice(0, -1).join(":");
+  const bf = base(filtro), be = base(escopo);
+  return !!bf && bf === be;
+};
+const avisarEscopos = (escopos: string[]) => {
+  if (!escopos.length) { avisar(); return; }
+  ouvintes.forEach(o => {
+    if (!o.filtro || escopos.some(e => escopoCasa(o.filtro!, e))) o.f();
+  });
+};
+function usarVersao(filtro?: string) {
   const [v, setV] = useState(0);
-  useEffect(() => { const f = () => setV(v => v + 1); ouvintes.add(f); garantirCarga(); return () => { ouvintes.delete(f); }; }, []);
+  useEffect(() => { const o = { f: () => setV(v => v + 1), filtro };
+    ouvintes.add(o); garantirCarga(); return () => { ouvintes.delete(o); }; }, [filtro]);
   return v;
 }
 function salvarLocal() {
@@ -246,12 +262,15 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
     if (historico.length > 30) historico.shift();
   }
   if (coalescer) ultimoSnapshotBorracha = agoraMs;
-  for (const id of idsRemover) { if (itens.delete(id)) { sujos.delete(id); removidos.add(id); } }
+  const escopos = new Set<string>(novos.map(h => h.scope));
+  for (const id of idsRemover) { const antes = itens.get(id);
+    if (antes) escopos.add(antes.scope);
+    if (itens.delete(id)) { sujos.delete(id); removidos.add(id); } }
   for (const h of novos) { itens.set(h.id, h); sujos.add(h.id); removidos.delete(h.id); }
   /* ciclo 44: borracha em lote adia salvarLocal (JSON de tudo) p/ o
      fim do gesto/intervalo — avisar continua imediato p/ sumir na tela */
   if (!opts?.adiarPersistencia) { salvarLocal(); agendarSync(); }
-  avisar();
+  avisarEscopos([...escopos]);
 }
 function desfazer(prefixo = "") {
   conferirIdentidade();
@@ -721,7 +740,7 @@ function coletarApagarDestaqueLote(pontos: { clientX: number; clientY: number }[
 /** Texto com marcador. Selecione um trecho e escolha a cor. */
 export default function TextoDestaque({ scope, text, rotulo = "" }: { scope: string; text: string; rotulo?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  usarVersao();
+  usarVersao(scope);
   useEffect(() => {
     instalarListeners(); garantirCarga();
     const el = ref.current; if (!el) return;
@@ -995,7 +1014,7 @@ export function FerramentaDestaque() {
 /** Cor da marcação por linha de uma superfície (ex.: lei:<key>:<linha>),
     para a borda lateral dos trechos anotados na leitura da lei seca. */
 export function usarCoresPorLinha(prefixo: string): Map<number, string> {
-  usarVersao();
+  usarVersao(prefixo);
   const mapa = new Map<number, string>();
   if (!prefixo) return mapa;
   for (const h of itens.values()) {
@@ -1053,7 +1072,7 @@ const LEGENDA_MARCACAO: { Icone: any; nome: string; breve: string }[] = [
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
 export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
   { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
-  usarVersao();
+  usarVersao(prefixo || undefined);
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   const [corFiltro, setCorFiltro] = useState("");
@@ -1524,7 +1543,7 @@ const DICAS: Record<string, string> = {
 
 export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaixa = false }:
   { superficie: string; rotulo?: string; prefixoBusca: string; emFaixa?: boolean }) {
-  usarVersao();
+  usarVersao(superficie);
   const [aberto, setAberto] = useState(false);
   const [grupoAtivo, setGrupoAtivo] = useState("Marcar");
   const [termo, setTermo] = useState("");
@@ -1662,7 +1681,7 @@ export function BarraComentarios({ superficie, rotulo = "", prefixoBusca, emFaix
 /** Camada espacial sobre o conteúdo. O pai deve ser position:relative. */
 export function CamadaAnotacoes({ superficie, rotulo = "" }:
   { superficie: string; rotulo?: string }) {
-  const versao = usarVersao();
+  const versao = usarVersao(superficie);
   const camadaRef = useRef<HTMLDivElement>(null);
   const [altura, setAltura] = useState(0);
   const [topos, setTopos] = useState<Record<string, number>>({});
@@ -1672,15 +1691,14 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const arrasto = useRef<{ x: number; y: number; pontos: [number, number][];
     rolagem: HTMLElement | null; ultimoX: number; ultimoY: number;
     largura?: number; ret?: { left: number; top: number; width: number };
-    desenhadosAte?: number; dRascunho?: string } | null>(null);
+    desenhadosAte?: number } | null>(null);
   /* Ciclo 44 (Jon 20:26 travando muito caneta/borracha): gesto NAO
      passa por estado React. Rascunho e indicador sao DOM direto via
      ref (append incremental + flush em requestAnimationFrame, no
      maximo 1 pintura por frame); borracha acumula o caminho e apaga
      em lote 1x por frame. Antes cada pointermove rerenderizava a
      camada inteira, remedindo ancoras e recalculando todos os tracos. */
-  const rascunhoCanetaRef = useRef<SVGPathElement>(null);
-  const rascunhoMarcadorRef = useRef<SVGPathElement>(null);
+  const rascunhoCanvasRef = useRef<HTMLCanvasElement>(null);
   const indicadorRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
   const filaBorrachaRef = useRef<{ x: number; y: number; clientX: number; clientY: number }[]>([]);
@@ -1922,29 +1940,52 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     trabalhoBorrachaRef.current = null; // proximo gesto remonta
     persistirAgora(); // salvarLocal+sync 1x, no fim do gesto
   };
-  /* rascunho caneta/marcador: append incremental no path DOM,
-     flush 1x por frame — custo por frame = pontos novos, nao o
-     traco inteiro nem a camada (ciclo 44) */
+  /* Ciclo 46 fluidez de referencia (Jon 21:02 video): rascunho
+     em CANVAS, desenhando SO o segmento novo, SINCRONO no
+     pointermove — tinta sob o dedo, sem esperar frame e sem
+     reescrever/parsear o path SVG inteiro a cada frame.
+     Opacidade no elemento canvas (marcador 0.38, caneta 0.92):
+     passadas opacas dentro nao acumulam, igual ao grupo SVG. */
+  const prepararCanvas = () => {
+    const canvas = rascunhoCanvasRef.current; const a = arrasto.current;
+    if (!canvas || !a?.ret) return null;
+    const pai = camadaRef.current?.parentElement;
+    const alturaPx = Math.max(alturaRef.current || pai?.getBoundingClientRect().height || 1, 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(a.ret.width * dpr);
+    canvas.height = Math.round(alturaPx * dpr);
+    canvas.style.display = "block";
+    canvas.style.opacity = ferramenta === "marcador" ? "0.38" : "0.92";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = infoCor(corAtiva).solido;
+    ctx.lineWidth = ferramenta === "marcador" ? 18 : espessura;
+    ctx.lineCap = ferramenta === "marcador" ? "butt" : "round";
+    ctx.lineJoin = "round";
+    return ctx;
+  };
   const desenharRascunho = () => {
-    const a = arrasto.current; if (!a) return;
-    const el = ferramenta === "marcador" ? rascunhoMarcadorRef.current : rascunhoCanetaRef.current;
-    if (!el) return;
+    const a = arrasto.current; if (!a?.ret) return;
+    const canvas = rascunhoCanvasRef.current;
+    const ctx = canvas?.getContext("2d"); if (!ctx) return;
     const de = a.desenhadosAte || 0;
     if (de >= a.pontos.length) return;
-    let d = a.dRascunho || "";
-    for (let i = de; i < a.pontos.length; i++)
-      d += `${i === 0 ? "M" : "L"}${a.pontos[i][0]},${a.pontos[i][1]}`;
-    a.dRascunho = d; a.desenhadosAte = a.pontos.length;
-    el.setAttribute("d", d);
-  };
-  const agendarRascunho = () => {
-    if (rafRef.current) return;
-    rafRef.current = requestAnimationFrame(() => { rafRef.current = 0; desenharRascunho(); });
+    const largura = a.ret.width;
+    ctx.beginPath();
+    const inicio = Math.max(0, de - 1);
+    ctx.moveTo((a.pontos[inicio][0] / 100) * largura, a.pontos[inicio][1]);
+    for (let i = inicio + 1; i < a.pontos.length; i++)
+      ctx.lineTo((a.pontos[i][0] / 100) * largura, a.pontos[i][1]);
+    if (a.pontos.length === 1)
+      ctx.lineTo((a.pontos[0][0] / 100) * largura + 0.4, a.pontos[0][1]);
+    ctx.stroke();
+    a.desenhadosAte = a.pontos.length;
   };
   const limparRascunhoDom = () => {
-    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
-    rascunhoCanetaRef.current?.setAttribute("d", "");
-    rascunhoMarcadorRef.current?.setAttribute("d", "");
+    const canvas = rascunhoCanvasRef.current; if (!canvas) return;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.style.display = "none";
   };
   const aoDescer = (e: React.PointerEvent) => {
     if (!captura) return;
@@ -1980,12 +2021,10 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const y0 = ferramenta === "marcador" ? snapLinha(p.y, linhasRef.current) : p.y;
     arrasto.current.x = p.x; arrasto.current.y = y0;
     arrasto.current.pontos = [[p.x, y0]];
-    arrasto.current.desenhadosAte = 0; arrasto.current.dRascunho = "";
+    arrasto.current.desenhadosAte = 0;
     if (ferramenta === "desenho" || ferramenta === "marcador") {
-      const el = ferramenta === "marcador" ? rascunhoMarcadorRef.current : rascunhoCanetaRef.current;
-      el?.setAttribute("stroke", infoCor(corAtiva).solido);
-      el?.setAttribute("stroke-width", String(ferramenta === "marcador" ? 18 : espessura));
-      desenharRascunho();
+      prepararCanvas();
+      desenharRascunho(); // sincrono: tinta ja no toque
     } else setRascunho({ x: p.x, y: p.y, w: 0, h: 0 });
   };
   const aoMover = (e: React.PointerEvent) => {
@@ -2044,7 +2083,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
               Math.round((ult[1] + ((y - ult[1]) * k) / passos) * 10) / 10]);
         }
       }
-      agendarRascunho();
+      desenharRascunho(); // sincrono no pointermove, sem atraso de frame
     } else if (ferramenta === "area") {
       const p = ponto(e);
       setRascunho({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y),
@@ -2130,11 +2169,6 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
             style={{ pointerEvents: clicavel ? "stroke" : "none",
               cursor: ferramenta === "apagador" ? cursorAtual : undefined }}
             onClick={clicarEspacial(h)} />)}
-        {/* rascunho marcador no mesmo grupo (nao acumula desenhando);
-            d escrito direto no DOM por frame, sem estado (ciclo 44) */}
-        <path ref={rascunhoMarcadorRef} data-rascunho-marcador d="" fill="none"
-          stroke={infoCor(corAtiva).solido} strokeWidth={18}
-          strokeLinecap="butt" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
       <g data-grupo-caneta opacity={0.92}>
         {desenhos.filter(r => !r.g.marcador).map(({ h, g, d }) =>
@@ -2145,11 +2179,13 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
             style={{ pointerEvents: clicavel ? "stroke" : "none",
               cursor: ferramenta === "apagador" ? cursorAtual : undefined }}
             onClick={clicarEspacial(h)} />)}
-        <path ref={rascunhoCanetaRef} data-rascunho-caneta d="" fill="none"
-          stroke={infoCor(corAtiva).solido} strokeWidth={espessura}
-          strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
     </svg>
+    {/* rascunho caneta/marca-texto/sublinhar em canvas (ciclo 46):
+        segmento novo sincrono, opacidade no elemento */}
+    <canvas ref={rascunhoCanvasRef} data-rascunho-canvas aria-hidden
+      className="absolute inset-0 h-full w-full"
+      style={{ display: "none", pointerEvents: "none" }} />
     {/* áreas, notas, caixas e balões */}
     {renderizaveis.filter(r => r.h.tipo !== "desenho").map(({ h, g, topo }) => {
       if (topo === null) return null;

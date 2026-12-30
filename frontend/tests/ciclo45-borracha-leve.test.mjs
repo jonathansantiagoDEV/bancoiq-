@@ -21,7 +21,7 @@ assert.doesNotMatch(d, /ultimoPersistirRef/);
 assert.doesNotMatch(d, /agoraMs - ultimoSnapshotBorracha > 900/);
 assert.match(b, /export function apagarDoTracoCaminho/);
 assert.match(b, /interpolacao fina[\s\S]{0,80}janela/);
-assert.match(sw, /bancoiq-app-v99/);
+assert.match(sw, /bancoiq-app-v100/);
 
 // logica real: traco longo horizontal 1200 pontos (x 0..100%, y=100),
 // largura 360px. Borracha cruza o meio: corte exato, 2 trechos,
