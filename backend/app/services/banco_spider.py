@@ -60,7 +60,15 @@ _CITA_LETRA_RE = re.compile(
     r"certa|certas)\b"
     r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
     r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
-    r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b",
+    r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b"
+    # S-635: letra entre/fechando parenteses ("(D) esta
+    # correta", "D) esta correta"), "A certa e a D" e a lista
+    # "Erradas: A, B e C" tambem citam a letra; maiuscula
+    # exigida p/ "A certa e a igualdade..." seguir prosa.
+    r"|(?-i:\(?[A-E]\))\s+(?:está|esta|é)\s+(?:a\s+)?"
+    r"(?:correta|certa|errada|incorreta)\b"
+    r"|\b(?:a\s+)?(?:certa|correta)\s+é\s+(?:a\s+)?(?-i:[A-E])\b"
+    r"|\b(?:erradas|incorretas)\s*[:=]\s*(?-i:[A-E])\b",
     re.I)
 
 

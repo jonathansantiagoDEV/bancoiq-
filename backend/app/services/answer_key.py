@@ -39,8 +39,12 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # ("prova_gabarito_da_prova", pelado "gabarito_da_prova"), como o
 # titulo "GABARITO DA PROVA" no texto; sem gabarito/respostas
 # ("prova_da_prova") continua nao pareando.
+# S-627: "_revisado"/"_retificado"/"_corrigido" idem (gabarito
+# republicado apos revisao/retificacao); sem eles nao pareava e
+# o pelado pareava com base errada ("revisado"). Sem
+# gabarito/respostas ("prova_revisado") continua nao pareando.
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|da_banca|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|da_banca|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -118,12 +122,17 @@ def extract_key(text: str) -> dict[int, str]:
         # tirar o titulo, a sequencia inteira devolvia {}.
         # Prosa/minuscula apos o titulo seguem barradas pelo
         # arquivo-inteiro abaixo.
+        # S-626: "Chave de respostas:"/"Gab.:"/"Gabarito da
+        # questao:" na mesma linha idem (titulos ja reconhecidos
+        # no nome do arquivo S-518, na cabeca S-481 e no
+        # qualificador inline S-565); sem tirar, devolvia {}.
         corpo = [re.sub(
-            r"^(?:gabaritos?|respostas?)(?:\s+(?:oficia(?:l|is)|"
+            r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
+            r"(?:\s+(?:oficia(?:l|is)|"
             r"definitiv[oa]s?|preliminar(?:es)?|fina(?:l|is)|"
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|"
             r"extraoficia(?:l|is)|da\s+banca|da\s+prova|"
-            r"das\s+quest[õo]es))*\s*[:\-–—]\s*",
+            r"da\s+quest[ãa]o|das\s+quest[õo]es))*\s*[:\-–—]\s*",
             "", l, flags=re.IGNORECASE) for l in corpo]
         # S-601: hifen/ponto tambem separam a sequencia
         # ("B-C-D-A-E", "B.C.D.A.E"), como virgula/barra ja

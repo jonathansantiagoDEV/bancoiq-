@@ -92,7 +92,14 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
     # S-448: Postgres timestamptz volta aware; o relogio interno e
     # naive UTC (classe S-387/S-428/S-431).
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-628: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite (max/min), igual ao
+            # S-568 nos servicos, nunca 500 no responder.
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 

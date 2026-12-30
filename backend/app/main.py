@@ -33,7 +33,14 @@ def _sem_tz(valor):
     # S-449/S-450/S-451: Postgres timestamptz volta aware; o
     # relogio interno e naive UTC (classe S-387/S-428/S-431).
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-628: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite (max/min), igual ao
+            # S-568 nos servicos, nunca 500 no login/destaque/lei.
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 def _bool_legado(valor):
@@ -54,6 +61,12 @@ def _bool_legado(valor):
         if texto in ("false", "0", "nao", "não"):
             return False
     return None
+
+def _texto_legado(valor) -> str:
+    # S-630: campo nao-texto legado (BLOB/int) vale vazio na
+    # leitura, igual ao QuestionOut (S-592); o pre-processamento
+    # da lista/sessao estourava antes de chegar no schema.
+    return valor if isinstance(valor, str) else ""
 
 def _data_ou_minima(valor):
     # S-472: comparar aware x naive (ou NULL x datetime) estoura
@@ -3243,18 +3256,23 @@ def list_questions(request: Request, filtros: dict = Depends(filtros_prova), pre
     # Prefixo explícito do enunciado manda na disciplina (correção na
     # leitura, sem reescrever o banco): filtro por disciplina fica puro.
     for x in linhas:
-        x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
+        # S-630: nao-texto legado degrada p/ vazio antes do
+        # pre-processamento (S-592 so cobria o schema).
+        x.statement = curadoria.descontaminar_enunciado(
+            _texto_legado(x.statement), _texto_legado(x.topic))
         for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
-            setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
+            setattr(x, _opt, curadoria.limpar_alternativa(
+                _texto_legado(getattr(x, _opt))))
         # S-197: gabarito cru na lista — minuscula ("a") nunca
         # igualava a letra marcada e invalido ("F"/" "/alternativa
         # do gabarito vazia) saia como verdade, mesma classe do
         # S-182..S-196. So leitura: valida normaliza, invalida
         # sai None; questao continua na lista, dado nao muda.
-        _letra = (x.correct_option or "").strip().upper()
+        _letra = _texto_legado(x.correct_option).strip().upper()
         x.correct_option = _letra if _letra in tuple("ABCDE") and \
-            (getattr(x, f"option_{_letra.lower()}") or "").strip() else None
-        x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
+            _texto_legado(getattr(x, f"option_{_letra.lower()}")).strip() else None
+        x.subject, x.topic = curadoria.corrigir_disciplina(
+            _texto_legado(x.subject), _texto_legado(x.topic), x.statement)
     disc = (filtros or {}).get("disciplina") or ""
     if disc:
         alvo = curadoria.disciplina_canonica(disc)
@@ -3361,9 +3379,13 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
         # alternativa do gabarito com texto). Legada nunca
         # revalidada fora disso era impossivel de acertar, mesma
         # classe do S-182/S-183. A lista do acervo nao muda.
-        _letra = (_gab or "").strip().upper()
-        if not (_st or "").strip() or _letra not in tuple("ABCDE") \
-                or not (_opts["ABCDE".index(_letra)] or "").strip():
+        # S-630: nao-texto legado vale vazio (fora da sessao),
+        # sem derrubar a montagem inteira.
+        _st, _subj = _texto_legado(_st), _texto_legado(_subj)
+        _letra = _texto_legado(_gab).strip().upper()
+        if not _st.strip() or _letra not in tuple("ABCDE") \
+                or not _texto_legado(
+                    _opts["ABCDE".index(_letra)]).strip():
             continue
         _subj, _ = curadoria.corrigir_disciplina(_subj, "", _st)
         if _disc_sessao and curadoria.disciplina_canonica(_subj) != curadoria.disciplina_canonica(_disc_sessao):
@@ -3398,11 +3420,16 @@ def questions_sessao(request: Request, filtros: dict = Depends(filtros_prova),
         return []
     por_id = {x.id: x for x in db.query(Question).filter(Question.id.in_(ids)).all()}
     for x in por_id.values():
-        x.statement = curadoria.descontaminar_enunciado(x.statement, x.topic)
+        # S-630: idem lista — nao-texto legado degrada p/ vazio.
+        x.statement = curadoria.descontaminar_enunciado(
+            _texto_legado(x.statement), _texto_legado(x.topic))
         for _opt in ("option_a", "option_b", "option_c", "option_d", "option_e"):
-            setattr(x, _opt, curadoria.limpar_alternativa(getattr(x, _opt)))
-        x.correct_option = (x.correct_option or "").strip().upper()  # S-185
-        x.subject, x.topic = curadoria.corrigir_disciplina(x.subject, x.topic, x.statement)
+            setattr(x, _opt, curadoria.limpar_alternativa(
+                _texto_legado(getattr(x, _opt))))
+        x.correct_option = _texto_legado(
+            x.correct_option).strip().upper()  # S-185
+        x.subject, x.topic = curadoria.corrigir_disciplina(
+            _texto_legado(x.subject), _texto_legado(x.topic), x.statement)
     return [por_id[i] for i in ids if i in por_id]
 
 

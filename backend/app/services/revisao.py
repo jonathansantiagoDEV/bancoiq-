@@ -269,11 +269,15 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # S-595: concluida pelo CAST e filtro no Python — "true" em
     # texto nao casa is_(True) no SQL e a concluida voltava para
     # a fila ativa (e sumia das concluidas).
+    # S-631: needs_review/arquivada em texto ('true') nao casavam
+    # o isnot(True) e questao em curadoria/arquivada entrava na
+    # fila; pelo CAST p/ texto, so afirmativa explicita exclui.
     linhas = (db.query(RevisaoEspacada, Question,
-                       cast(RevisaoEspacada.concluida, String))
+                       cast(RevisaoEspacada.concluida, String),
+                       cast(Question.needs_review, String),
+                       cast(Question.arquivada, String))
               .join(Question, Question.id == RevisaoEspacada.question_id)
-              .filter(RevisaoEspacada.owner_id == dono,
-                      Question.needs_review.isnot(True), Question.arquivada.isnot(True))
+              .filter(RevisaoEspacada.owner_id == dono)
               .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
               .all())
     vencidas, proximas = [], []
@@ -285,9 +289,12 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # entrou: gemea valida de copia invalida/fora do edital entra.
     _vistas: set = set()
     _vistas_invalidas: set = set()
-    for linha, q, concluida_bruta in linhas:
+    for linha, q, concluida_bruta, curadoria_bruta, arquivada_bruta in linhas:
         if _bool_legado(concluida_bruta) is True:
             continue
+        if _bool_legado(curadoria_bruta) is True \
+                or _bool_legado(arquivada_bruta) is True:
+            continue  # S-631: curadoria/arquivada afirmativa fora
         # S-009: disciplina efetiva (prefixo explicito manda), igual as
         # outras telas — subject gravado contaminado nao decide a fila.
         # S-544: nao-texto vale vazio antes de canonizar/normalizar
@@ -327,15 +334,18 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # (arquivada/curadoria/fora-do-edital no preset nao contam) —
     # antes contava toda linha concluida e divergia de total_fila.
     concluidas = 0
-    for _linha, q, concluida_bruta in (
+    for _linha, q, concluida_bruta, curadoria_bruta, arquivada_bruta in (
             db.query(RevisaoEspacada, Question,
-                     cast(RevisaoEspacada.concluida, String))
+                     cast(RevisaoEspacada.concluida, String),
+                     cast(Question.needs_review, String),
+                     cast(Question.arquivada, String))  # S-631
             .join(Question, Question.id == RevisaoEspacada.question_id)
-            .filter(RevisaoEspacada.owner_id == dono,
-                    Question.needs_review.isnot(True),
-                    Question.arquivada.isnot(True)).all()):
+            .filter(RevisaoEspacada.owner_id == dono).all()):
         if _bool_legado(concluida_bruta) is not True:
             continue
+        if _bool_legado(curadoria_bruta) is True \
+                or _bool_legado(arquivada_bruta) is True:
+            continue  # S-631: idem fila ativa
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
                 curadoria.corrigir_disciplina(_texto(q.subject),
                                               _texto(q.topic),
@@ -377,20 +387,24 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     # S-595: is_correct pelo CAST (idem garantir_fila): "false"
     # contava acerto e a estatistica inflava p/ 100%.
     q = (db.query(cast(Attempt.is_correct, String),
-                  Attempt.created_at, Question)
+                  Attempt.created_at, Question,
+                  cast(Question.needs_review, String),
+                  cast(Question.arquivada, String))  # S-631
          .join(Question, Question.id == Attempt.question_id)
-         .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None),
-                 Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
+         .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None)))
     if fonte:
         q = q.filter(Question.fonte == fonte)
     if nivel:
         q = q.filter(Question.nivel == nivel)
     assuntos: dict[tuple[str, str], dict] = {}
     disciplinas: dict[str, dict] = {}
-    for ok_bruto, criada_em, questao in q.all():
+    for ok_bruto, criada_em, questao, curadoria_bruta, arquivada_bruta in q.all():
         ok = _bool_legado(ok_bruto)
         if ok is None:
             continue
+        if _bool_legado(curadoria_bruta) is True \
+                or _bool_legado(arquivada_bruta) is True:
+            continue  # S-631: curadoria/arquivada afirmativa fora
         # S-009: agrupar pela disciplina efetiva (prefixo explicito),
         # senao questao contaminada conta na materia errada.
         subj_ef, top_ef = curadoria.corrigir_disciplina(

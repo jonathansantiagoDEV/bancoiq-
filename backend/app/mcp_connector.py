@@ -30,7 +30,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
+from sqlalchemy import (Boolean, DateTime, Integer, String, Text, cast,
+                        func)
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .database import Base, engine, get_db
@@ -272,6 +273,43 @@ def _float_json_legado(texto):
     return valor if valor == valor and abs(valor) != float("inf") else None
 
 
+_AFIRMATIVOS = ("true", "1", "sim")
+_NEGATIVOS = ("false", "0", "nao", "não")
+
+
+def _bool_legado(valor) -> bool | None:
+    """S-629: booleano legado fora de 0/1 ("false"/"true" em
+    texto, 2 de coluna antiga) lido pelo ORM vira True sempre
+    (bool("false")) e o CAST p/ inteiro le 'true' como 0. A
+    leitura e pelo CAST p/ texto + este helper (padrao S-595):
+    afirmativo/negativo explicito vale, resto vale None."""
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, (int, float)):
+        return True if valor == 1 else False if valor == 0 else None
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in _AFIRMATIVOS:
+            return True
+        if texto in _NEGATIVOS:
+            return False
+    return None
+
+
+def _flag_texto(coluna):
+    """CAST p/ texto normalizado da flag legada (S-629)."""
+    return func.lower(func.trim(cast(coluna, String)))
+
+
+def _flag_afirmativa(coluna):
+    return _flag_texto(coluna).in_(_AFIRMATIVOS)
+
+
+def _flag_nao_afirmativa(coluna):
+    # NULL/lixo nao e afirmativo: coalesce p/ '' fora da lista.
+    return func.coalesce(_flag_texto(coluna), "").notin_(_AFIRMATIVOS)
+
+
 def _concurso(user: User) -> dict | None:
     try:
         # S-619: concurso legado com NaN/1e999 saia cru na
@@ -316,34 +354,59 @@ def _ferramenta_progresso(db: Session, user: User, args: dict) -> dict:
     # tentativa orfa nao entra no denominador.
     # S-385: cast do booleano legado (2/-1 no SQLite) virava
     # 200%/negativo; acertos clampados em [0, respostas] abaixo.
-    _acerto = func.coalesce(
-        func.sum(func.cast(Attempt.is_correct, Integer)), 0)
+    # S-629: is_correct em texto ('true'/'false') pelo CAST p/
+    # texto — CAST p/ inteiro lia 'true' como 0 e o acerto
+    # sumia. Numerico legado fora de 0/1 preserva o clamp do
+    # S-385 (2 = 1 acerto, nunca 200%).
+    def _eh_acerto(bruto) -> bool:
+        ok = _bool_legado(bruto)
+        if ok is not None:
+            return ok
+        texto = bruto.strip() if isinstance(bruto, str) else ""
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        return bool(digitos.isascii() and digitos.isdigit()
+                    and len(digitos) <= 18 and int(texto) > 0)
     # S-466: tentativa sem gabarito (is_correct=None) nao e resposta
     # no denominador, igual ao site (cockpit/revisao isnot(None)).
-    total, certas = db.query(func.count(Attempt.id), _acerto) \
-        .join(Question, Question.id == Attempt.question_id) \
-        .filter(Attempt.owner_id.in_(donos),
-                Attempt.is_correct.isnot(None)).one()
-    certas = max(0, min(total or 0, int(certas or 0)))
+    agrupado: dict = {}
+    total = certas = 0
+    for disciplina, bruto in (
+            db.query(Question.subject, cast(Attempt.is_correct, String))
+            .join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.owner_id.in_(donos),
+                    Attempt.is_correct.isnot(None)).all()):
+        acerto = 1 if _eh_acerto(bruto) else 0
+        total += 1
+        certas += acerto
+        alvo = agrupado.setdefault(disciplina, [0, 0])
+        alvo[0] += 1
+        alvo[1] += acerto
+    certas = max(0, min(total, certas))
     por_disciplina = []
-    linhas = (db.query(Question.subject, func.count(Attempt.id),
-                       _acerto)
-              .join(Question, Question.id == Attempt.question_id)
-              .filter(Attempt.owner_id.in_(donos),
-                      Attempt.is_correct.isnot(None))  # S-466
-              .group_by(Question.subject).all())
+    linhas = [(disciplina, n, ok)
+              for disciplina, (n, ok) in agrupado.items()]
     for disciplina, n, ok in sorted(linhas, key=lambda x: -x[1]):
-        ok = max(0, min(n or 0, int(ok or 0)))  # S-385: clamp
+        ok = max(0, min(n, ok))  # S-385: clamp
         # S-582: disciplina legada fora de texto (BLOB) vale vazia;
         # crua derrubava o JSON da resposta da ferramenta.
         por_disciplina.append({"disciplina": disciplina
                                if isinstance(disciplina, str) else "",
                                "respostas": n, "acertos": ok,
                                "acerto_pct": round(100 * ok / n) if n else None})
-    vencidas = (db.query(func.count(RevisaoEspacada.id))
-                .filter(RevisaoEspacada.owner_id.in_(donos),
-                        RevisaoEspacada.concluida.is_(False),
-                        RevisaoEspacada.vencimento <= datetime.utcnow()).scalar() or 0)
+    # S-629: concluida em texto ('false') nao casava o is_(False)
+    # e a revisao vencida sumia do resumo; pelo CAST p/ texto,
+    # so concluida afirmativa sai da contagem (padrao S-595).
+    from datetime import timezone as _tz
+    vencidas = sum(
+        1 for concluida, vencimento in (
+            db.query(cast(RevisaoEspacada.concluida, String),
+                     RevisaoEspacada.vencimento)
+            .filter(RevisaoEspacada.owner_id.in_(donos)).all())
+        if _bool_legado(concluida) is not True
+        and vencimento is not None
+        and (vencimento.astimezone(_tz.utc).replace(tzinfo=None)
+             if getattr(vencimento, "tzinfo", None) else vencimento)
+        <= datetime.utcnow())
     # S-385: clamp 0..12h por sessao (S-287) e sessao com inicio
     # no futuro fora (S-167); somar a duracao crua contava legado
     # negativo, sessao de 100h e estudo que ainda nao aconteceu.
@@ -472,13 +535,15 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
     donos = list(dict.fromkeys(
         banco_svc.owners_visiveis(db, f"user:{user.id}")
         + _donos_conta(db, user)))
+    # S-629: flags em texto ('false'/'true') pelo CAST p/ texto;
+    # is_(False)/is_(True) cru escondia questao boa legada.
     q = (db.query(Question)
          .filter(Question.owner_id.in_(donos),
-                 Question.needs_review.is_(False),
-                 Question.arquivada.is_(False),
+                 _flag_nao_afirmativa(Question.needs_review),
+                 _flag_nao_afirmativa(Question.arquivada),
                  Question.correct_option.isnot(None)))
     if gabarito:
-        q = q.filter(Question.answer_verified.is_(True))
+        q = q.filter(_flag_afirmativa(Question.answer_verified))
     disciplina = _sem_acento(_texto(args.get("disciplina")))
     assunto = _sem_acento(_texto(args.get("assunto")))
     texto = _sem_acento(_texto(args.get("texto")))
@@ -521,20 +586,35 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
     donos_conta = _donos_conta(db, user)  # S-364
     donos = list(dict.fromkeys(
         banco_svc.owners_visiveis(db, f"user:{user.id}") + donos_conta))
+    # S-629: erro em texto ('false') pelo CAST p/ texto; o
+    # is_(False) cru nao achava o erro legado.
     linhas = (db.query(Attempt, Question)
               .join(Question, Question.id == Attempt.question_id)
               .filter(Attempt.owner_id.in_(donos_conta),
                       Question.owner_id.in_(donos),
-                      Attempt.is_correct.is_(False))
+                      _flag_texto(Attempt.is_correct).in_(_NEGATIVOS))
               .order_by(Attempt.id.desc()).limit(limite).all())
+    # S-629: flags pelo CAST — answer_verified='false' lido pelo
+    # ORM vira True e o gabarito nao verificado vazava.
+    _flags = {qid: (verificada, curadoria, arquivada)
+              for qid, verificada, curadoria, arquivada in (
+                  db.query(Question.id,
+                           cast(Question.answer_verified, String),
+                           cast(Question.needs_review, String),
+                           cast(Question.arquivada, String))
+                  .filter(Question.id.in_(
+                      [q.id for _a, q in linhas] or [0])).all())}
     erros = []
     for a, q in linhas:
         # S-092 (auditoria M4): gabarito/comentário só de questão
         # verificada fora de curadoria, igual à ferramenta de
         # questões; antes gabarito não conferido saía como verdade.
         # S-188: gabarito invalido de legada tambem fica oculto.
-        conferida = bool(q.answer_verified and not q.needs_review
-                         and not q.arquivada
+        _verificada, _curadoria, _arquivada = _flags.get(
+            q.id, (None, None, None))
+        conferida = bool(_bool_legado(_verificada) is True
+                         and _bool_legado(_curadoria) is not True
+                         and _bool_legado(_arquivada) is not True
                          and _gabarito_respondivel(q))
         item = {"quando": a.created_at.isoformat() + "Z"
                 if isinstance(a.created_at, datetime) else None,

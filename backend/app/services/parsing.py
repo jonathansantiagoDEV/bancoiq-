@@ -124,6 +124,15 @@ ANSWER_INLINE = re.compile(
 ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
 HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|DA\s+BANCA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
+# S-625: gabarito entre parenteses/colchetes logo apos o numero
+# ("Questao 1 (Gabarito: B) Assinale...") e cabeca da questao,
+# nao enunciado; sem reconhecer, a letra era perdida e o trecho
+# vazava grudado no enunciado. So no inicio do resto da cabeca:
+# mencao no meio do enunciado e duplo ("(Gabarito: B ou C)", sem
+# fechamento logo apos a letra) nao casam.
+_HEADER_GAB_START = re.compile(
+    r"^\s*[\(\[]\s*(?:gabarito|resposta)\s*[:\-–—]\s*"
+    r"(CERTO|ERRADO|[A-E])\s*[\)\]]\s*[-–—:]?\s*", re.IGNORECASE)
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
 # a linha vazava grudada na alternativa E.
@@ -225,6 +234,11 @@ def _sem_markdown(l: str) -> str:
     l = re.sub(r"^[-*+]\s+(?=(?:QUEST[ÃA]O\b|\(?[A-Ea-e]\s*[\)\.\-–—]|"
                r"gabarito\b|resposta\b))", "", l, flags=re.IGNORECASE)
     l = l.replace("**", "").replace("__", "")
+    # S-624: "✅ B) texto" (emoji de check antes do marcador,
+    # material copiado de chat/site) vira o destaque interno
+    # "B) ✓ texto"; sem isso a alternativa sumia grudada na
+    # anterior e o gabarito era perdido.
+    l = re.sub(r"^✅\s*(\(?[A-Ea-e]\s*[\)\.\-–—]\s*)", r"\1✓ ", l)
     return l.strip()
 
 
@@ -1346,6 +1360,11 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         corte = next((h for h in sorted(base_headers) if idx < h < end), None)
         if corte is not None:
             end = corte
+        header_correct = None  # S-625: "(Gabarito: B)" na cabeca
+        _hm = _HEADER_GAB_START.match(first or "")
+        if _hm:
+            header_correct = _answer_value(_hm.group(1))
+            first = first[_hm.end():]
         raw = ([first] if first else []) + lines[idx + 1:end]
         cabecalho = _cabecalho_disciplina_assunto(sep, first)
         if cabecalho:
@@ -1427,9 +1446,12 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
                 # S-355: destaque em varias alternativas e formatacao
                 # (negrito em todas), nao gabarito: so vale se unico,
                 # e gabarito explicito do arquivo manda sobre ele.
-                if re.match(r"^[✓✔☑]\s*", texto_opt) or re.search(r"[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", texto_opt, re.IGNORECASE):
+                # S-624: emoji ✅ idem ao ✓/✔/☑ ("B) ✅ texto",
+                # "B) texto ✅"); unico vira gabarito, em varias
+                # segue formatacao (S-355).
+                if re.match(r"^[✓✔☑✅]\s*", texto_opt) or re.search(r"[✓✔✅]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", texto_opt, re.IGNORECASE):
                     destaques.append(cur)
-                    texto_opt = re.sub(r"^[✓✔☑]\s*|[✓✔]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", "", texto_opt, flags=re.IGNORECASE).strip()
+                    texto_opt = re.sub(r"^[✓✔☑✅]\s*|[✓✔✅]\s*$|\(\s*correta\s*\)\s*$|\[\s*correta\s*\]\s*$", "", texto_opt, flags=re.IGNORECASE).strip()
                 opts[cur] = [texto_opt.rstrip("*").strip()]
                 want += 1
                 continue
@@ -1464,7 +1486,7 @@ def _parse_with(lines: list[str], pattern: re.Pattern, max_gap: int) -> dict:
         c = comments.get((chain_no, number), {})
         # S-325: gabarito inline explicito da propria questao manda
         # sobre tabela (associacao de colunas nao sobrescreve).
-        correct = c.get("correct") or matrix.get(number) or inline or table.get(number)
+        correct = c.get("correct") or matrix.get(number) or inline or header_correct or table.get(number)  # S-625
         explanation = c.get("explanation") or explanation
 
         options = {L: " ".join(opts.get(L, [])).strip() for L in LETTERS}

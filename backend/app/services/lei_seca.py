@@ -646,6 +646,20 @@ def html_to_text(html: str) -> str:
                 or "visibility:collapse" in estilo \
                 or _OPACIDADE_ZERO_RE.search(estilo) or oculta_classe:
             tag.decompose()
+    # S-634: estado tambem oculta -- <details> sem open so
+    # exibe o primeiro <summary> e <dialog> sem open nao exibe
+    # nada; o conteudo fechado nao e texto vigente (e nao pode
+    # fazer o marcador de lei completa valer). Abertos ficam.
+    for tag in soup.find_all("dialog"):
+        if not tag.has_attr("open"):
+            tag.decompose()
+    for tag in soup.find_all("details"):
+        if tag.has_attr("open"):
+            continue
+        resumo = tag.find("summary", recursive=False)
+        for filho in list(tag.children):
+            if filho is not resumo:
+                filho.extract()
     _remover_revogados(soup, classes_tachadas)
     for br in soup.find_all("br"):
         br.replace_with("\x02")

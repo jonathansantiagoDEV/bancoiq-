@@ -110,6 +110,15 @@ def detectar_tipo(dados: bytes) -> str | None:
     baixo_css = _sem_escapes_css(baixo_todo) \
         if "\\" in baixo_todo else baixo_todo
     import re as _re
+    # S-633: ping e lista de URLs; qualquer item fora de
+    # fragmento interno ("#y https://...") recebe o POST.
+    _ping_externo = any(
+        not url.startswith("#")
+        for m in _re.finditer(
+            r"[\s/]ping\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+            baixo_atributos)
+        for url in (m.group(1) or m.group(2)
+                    or m.group(3) or "").split())
     # S-313: @import e url( com esquema ou // carregam CSS/recurso
     # externo; href com qualquer esquema ("https:evil" sem //,
     # data:, file:...) tambem — a trava do S-288 so pegava
@@ -173,6 +182,10 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
                           r"(?![#\"'>\s])",
                           baixo_todo)
+            # S-633: ping do <a> SVG envia POST ao endereco
+            # externo ao seguir o link, mesmo com href interno
+            # ("#x"); so fragmento interno vale, igual ao href.
+            or _ping_externo
             # S-621: as mesmas checagens de recurso externo
             # sobre o texto com escapes CSS decodificados
             # ("\75rl(https://...)", "@\69mport '...'",

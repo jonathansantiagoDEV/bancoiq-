@@ -450,12 +450,21 @@ def montar(db: Session, dono: str, owner_acervo: str,
     # verificado contava na nota.
     _efetiva = _disciplina_efetiva
 
-    pool_bruto = (db.query(Question)
+    # S-631: flags em texto ('true'/'false') pelo CAST p/ texto:
+    # needs_review/arquivada='true' nao casavam o isnot(True) e
+    # questao em curadoria/arquivada era montada na prova;
+    # answer_verified='true' nao casava o is_(True) e a
+    # verificada sumia. So afirmativa explicita decide.
+    pool_bruto = [q for q, curadoria_bruta, arquivada_bruta, verificada_bruta in (
+            db.query(Question, cast(Question.needs_review, String),
+                     cast(Question.arquivada, String),
+                     cast(Question.answer_verified, String))
             .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
-                    Question.needs_review.isnot(True), Question.arquivada.isnot(True),
-                    Question.correct_option.isnot(None),
-                    Question.answer_verified.is_(True))
+                    Question.correct_option.isnot(None))
             .all())
+            if not _marcada_legado(curadoria_bruta)
+            and not _marcada_legado(arquivada_bruta)
+            and _marcada_legado(verificada_bruta)]
     pool_filtrado = [q for q in pool_bruto
             if _efetiva(q) in disciplinas
             and _questao_respondivel(q)

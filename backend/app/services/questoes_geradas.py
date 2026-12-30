@@ -866,13 +866,28 @@ def _citacao_no_trecho(cit: dict, sel: dict) -> bool:
 
 # S-584: "a alternativa correta e a B", "Correta: B" e "B esta
 # correta" tambem citam a letra (que o balanceamento troca).
+# S-632: idem as formas com errada/certa ("A esta errada",
+# "Alternativa certa: B", "A certa e a B", "B e a certa",
+# "Erradas: A e C"); letra maiuscula exigida p/ "A lei esta
+# errada"/"A certa e a igualdade..." seguirem prosa.
 _LETRA_EXPLICACAO_RE = re.compile(
     r"\b(?i:alternativa|letra|op[cç][aã]o|item)\s+([A-E])\b"
     r"|\b(?i:gabarito)\s*[:=]?\s*(?:(?i:é|eh)\s+)?(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
     r"|\b(?i:resposta)(?:\s+(?i:correta))?\s+(?:(?i:é|eh)\s+)?(?:(?i:a)\s+)?([A-E])\b"
     r"|\b(?i:alternativa)\s+(?i:correta)\s+(?i:é|eh)\s+(?:(?i:a)\s+)?([A-E])\b"
     r"|\b(?i:correta)\s*[:=]\s*(?:(?i:a)\s+)?([A-E])\b"
-    r"|\b([A-E])\s+(?i:está|esta)\s+(?i:correta)\b")
+    r"|\b([A-E])\s+(?i:está|esta)\s+(?i:correta)\b"
+    r"|\b(?i:alternativa|letra|op[cç][aã]o|item|resposta|gabarito)"
+    r"\s+(?i:certa|certo)\s*(?:[:=]|(?i:é|eh))?\s*"
+    r"(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?:(?i:a)\s+)?(?i:certa|correta)\s+(?i:é|eh)\s+"
+    r"(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b([A-E])\s+(?i:é|eh)\s+(?:(?i:a)\s+)?"
+    r"(?i:correta|certa|errada|incorreta)\b"
+    r"|\b([A-E])(?:\s*,\s*[A-E])*(?:\s+(?i:e)\s+[A-E])?\s+"
+    r"(?i:está|esta|estão|estao)\s+"
+    r"(?i:errada|erradas|incorreta|incorretas)\b"
+    r"|\b(?i:erradas|incorretas)\s*[:=]\s*([A-E])\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:
