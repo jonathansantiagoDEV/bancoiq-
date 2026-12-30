@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { snapLinha, apagarDoTraco, caminhoSuave, type TracoCaptura } from "../lib/bussola";
+import { snapLinha, apagarDoTraco, apagarDoTracoCaminho, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
   Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks, Crosshair, Layers, HelpCircle } from "lucide-react";
@@ -238,7 +238,10 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
   // arrasto da borracha gera dezenas de mudancas: um snapshot so,
   // senao o Desfazer volta um pedacinho por clique e parece quebrado
   const agoraMs = Date.now();
-  if (!coalescer || agoraMs - ultimoSnapshotBorracha > 900 || !historico.length) {
+  /* ciclo 45: snapshot 1x por gesto da borracha (reset no
+     pointerdown/clique) — antes a cada 900ms copiava TODOS os
+     itens no meio do arrasto e engasgava */
+  if (!coalescer || !ultimoSnapshotBorracha || !historico.length) {
     historico.push([...itens.values()].map(h => ({ ...h })));
     if (historico.length > 30) historico.shift();
   }
@@ -564,6 +567,8 @@ function posicaoEfetiva(h: Hl, text: string): { inicio: number; fim: number } | 
    os caracteres dentro do raio do dedo (12px), nao o segmento
    inteiro do <mark> — era isso que "apagava tudo" no aparelho:
    destaque longo = um segmento so, ini/fim do mark = tudo. */
+const cacheRectsMark = new WeakMap<HTMLElement, { chave: string;
+  lista: ({ left: number; right: number; top: number; bottom: number } | null)[] }>();
 function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
   clientY: number, raio = 12): { ini: number; fim: number } | null {
   const ini = Number(marca.dataset.destaqueIni);
@@ -576,19 +581,34 @@ function faixaApagadaNoMark(marca: HTMLElement, clientX: number,
   const rm = marca.getBoundingClientRect();
   if (clientX < rm.left - raio || clientX > rm.right + raio
       || clientY < rm.top - raio || clientY > rm.bottom + raio) return null;
+  /* ciclo 45: rects de caractere em cache por mark (chave =
+     posicao/tamanho do mark + faixa) — medir caractere a
+     caractere forcando layout a cada ponto da borracha era
+     custo residual do engasgo; cache invalida se o mark move */
+  const chaveRects = `${ini}:${fim}:${Math.round(rm.left)},${Math.round(rm.top)},${Math.round(rm.width)}x${Math.round(rm.height)}:${no.textContent.length}`;
+  let rects = cacheRectsMark.get(marca);
+  if (!rects || rects.chave !== chaveRects) {
+    const lista: ({ left: number; right: number; top: number; bottom: number } | null)[] = [];
+    const range = document.createRange();
+    for (let i = 0; i < no.textContent.length; i++) {
+      try {
+        range.setStart(no, i); range.setEnd(no, i + 1);
+        const r = range.getBoundingClientRect();
+        lista.push(!r.width && !r.height ? null
+          : { left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+      } catch { lista.push(null); }
+    }
+    rects = { chave: chaveRects, lista };
+    cacheRectsMark.set(marca, rects);
+  }
   let menor = Infinity, maior = -Infinity;
-  const range = document.createRange();
-  for (let i = 0; i < no.textContent.length; i++) {
-    try {
-      range.setStart(no, i); range.setEnd(no, i + 1);
-      const r = range.getBoundingClientRect();
-      if (!r.width && !r.height) continue;
-      const cx = Math.max(r.left, Math.min(clientX, r.right));
-      const cy = Math.max(r.top, Math.min(clientY, r.bottom));
-      if (Math.hypot(clientX - cx, clientY - cy) <= raio) {
-        menor = Math.min(menor, i); maior = Math.max(maior, i);
-      }
-    } catch { /* caractere sem rect: ignora */ }
+  for (let i = 0; i < rects.lista.length; i++) {
+    const r = rects.lista[i]; if (!r) continue;
+    const cx = Math.max(r.left, Math.min(clientX, r.right));
+    const cy = Math.max(r.top, Math.min(clientY, r.bottom));
+    if (Math.hypot(clientX - cx, clientY - cy) <= raio) {
+      menor = Math.min(menor, i); maior = Math.max(maior, i);
+    }
   }
   if (maior < 0) return null; // dedo nao encostou neste trecho
   return { ini: ini + menor, fim: ini + maior + 1 };
@@ -627,6 +647,7 @@ function coletarApagarDestaque(clientX: number, clientY: number,
   return { restos, ids };
 }
 function apagarDestaqueNoPonto(clientX: number, clientY: number) {
+  ultimoSnapshotBorracha = 0; // clique solto = 1 desfazer proprio
   const { restos, ids } = coletarApagarDestaque(clientX, clientY);
   if (ids.length) aplicarMudanca(restos, ids, true);
   return ids.length > 0;
@@ -641,7 +662,15 @@ function coletarApagarDestaqueLote(pontos: { clientX: number; clientY: number }[
   { restos: Hl[]; ids: string[] } {
   const porId = new Map<string, { h: Hl; inicio: number; fim: number;
     textoScope: string; faixas: { ini: number; fim: number }[] }>();
+  /* ciclo 45: amostrar o caminho a cada ~8px p/ achar mark
+     (raio 12 cobre o intervalo) — elementsFromPoint a cada
+     passo de 4px era layout forcado repetido no gesto */
+  let ultimoAmostra: { clientX: number; clientY: number } | null = null;
   for (const p of pontos) {
+    if (ultimoAmostra && Math.hypot(p.clientX - ultimoAmostra.clientX,
+        p.clientY - ultimoAmostra.clientY) < 8
+        && p !== pontos[pontos.length - 1]) continue;
+    ultimoAmostra = p;
     const marcas = (document.elementsFromPoint?.(p.clientX, p.clientY) || [])
       .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
       .filter(Boolean) as HTMLElement[];
@@ -1655,7 +1684,6 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const indicadorRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
   const filaBorrachaRef = useRef<{ x: number; y: number; clientX: number; clientY: number }[]>([]);
-  const ultimoPersistirRef = useRef(0);
   const alturaRef = useRef(0);
 
   const espaciais = useMemo(() => [...itens.values()].filter(h => h.scope === superficie &&
@@ -1702,12 +1730,27 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   };
   /* tracos prontos p/ render: geo parseada + caminho 1x por
      versao/topos, nao a cada render (ciclo 44) */
-  const renderizaveis = useMemo(() => espaciais.map(h => {
-    const g = lerGeo(h); const topo = topoDe(g);
-    return { h, g, topo,
-      d: h.tipo === "desenho" && topo !== null ? caminhoSuave(g.pontos || [], topo - g.y) : "" };
+  /* ciclo 45: caminho memoizado por identidade do item — flush
+     da borracha rerenderiza, mas traco intocado (mesmo objeto)
+     nao recalcula lerGeo/caminhoSuave de novo */
+  const cacheRenderRef = useRef(new Map<string, { h: Hl; topo: number | null;
+    g: Geo; d: string }>());
+  const renderizaveis = useMemo(() => {
+    const cache = cacheRenderRef.current;
+    if (cache.size > espaciais.length * 2 + 50) cache.clear();
+    return espaciais.map(h => {
+      const topoCache = cache.get(h.id);
+      const g = topoCache && topoCache.h === h ? topoCache.g : lerGeo(h);
+      const topo = topoDe(g);
+      if (topoCache && topoCache.h === h && topoCache.topo === topo)
+        return { h, g, topo, d: topoCache.d };
+      const d = h.tipo === "desenho" && topo !== null
+        ? caminhoSuave(g.pontos || [], topo - g.y) : "";
+      cache.set(h.id, { h, topo, g, d });
+      return { h, g, topo, d };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [espaciais, topos]);
+  }, [espaciais, topos]);
   const ponto = (e: { clientX: number; clientY: number }) => {
     const r = arrasto.current?.ret
       || camadaRef.current!.parentElement!.getBoundingClientRect();
@@ -1777,7 +1820,12 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
      trabalho (cortes sequenciais no mesmo gesto valem), bbox
      pre-check por traco e UMA aplicarMudanca por flush. */
   type Trab = { h: Hl; g: Geo; topo: number; origem: string | null;
-    bbox: [number, number, number, number] | null };
+    bbox: [number, number, number, number] | null; aplicado?: boolean };
+  /* ciclo 45: lista de trabalho da borracha montada 1x por gesto
+     e reusada entre flushes (lerGeo/bbox de todos os tracos a
+     cada frame era engasgo); limpa no soltar/cancelar */
+  const trabalhoBorrachaRef = useRef<{ trab: Trab[];
+    removidos: Set<string> } | null>(null);
   const bboxDe = (g: Geo, topo: number): Trab["bbox"] => {
     if (!g.pontos?.length) return null;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -1794,55 +1842,70 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     const pai = camadaRef.current?.parentElement; if (!pai) return;
     const largura = arrasto.current?.ret?.width || pai.getBoundingClientRect().width || 1;
     const raioX = (12 / largura) * 100;
-    let trab: Trab[] = [];
-    for (const h of espaciaisRef.current) {
-      const g = lerGeo(h); const topo = topoDe(g, toposRef.current);
-      if (topo === null) continue;
-      trab.push({ h, g, topo, origem: h.id, bbox: bboxDe(g, topo) });
-    }
-    const removidosOrigem = new Set<string>();
-    let mudou = false;
-    for (const p of pontos) {
-      const proxima: Trab[] = [];
-      for (const t of trab) {
-        const { h, g, topo } = t;
-        if (h.tipo === "desenho" && g.pontos) {
-          if (t.bbox && (p.x < t.bbox[0] - raioX || p.x > t.bbox[2] + raioX
-              || p.y < t.bbox[1] - 12 || p.y > t.bbox[3] + 12)) { proxima.push(t); continue; }
-          const desloc = topo - g.y;
-          const ajustados = g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
-          const trechos = apagarDoTraco(ajustados, p, 12, largura);
-          if (trechos === null) { proxima.push(t); continue; }
-          mudou = true;
-          if (t.origem) removidosOrigem.add(t.origem);
-          for (const trecho of trechos) {
-            const pts = trecho.map(([x, y]) => [x, y - desloc] as [number, number]);
-            const id = novoId();
-            const resto: Hl = { ...h, id, grupo: id, atualizado: agora(),
-              dados: JSON.stringify({ ...g, x: pts[0][0], y: pts[0][1],
-                dy: g.ancora ? (g.dy || 0) + (pts[0][1] - g.y) : g.dy, pontos: pts }) };
-            const gResto: Geo = { ...g, x: pts[0][0], y: pts[0][1], pontos: pts };
-            proxima.push({ h: resto, g: gResto, topo, origem: null, bbox: bboxDe(gResto, topo) });
-          }
-        } else if (h.tipo === "area") {
-          if (p.x >= g.x && p.x <= g.x + (g.w || 0) && p.y >= topo && p.y <= topo + (g.h || 0)) {
-            mudou = true; if (t.origem) removidosOrigem.add(t.origem);
-          } else proxima.push(t);
-        } else if (Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28) {
-          mudou = true; if (t.origem) removidosOrigem.add(t.origem);
-        } else proxima.push(t);
+    /* ciclo 45 incremental: trabalho montado 1x por gesto; cada
+       flush e UMA passada com o caminho inteiro da borracha
+       (apagarDoTracoCaminho), nao ponto x traco inteiro */
+    if (!trabalhoBorrachaRef.current) {
+      const trab: Trab[] = [];
+      for (const h of espaciaisRef.current) {
+        const g = lerGeo(h); const topo = topoDe(g, toposRef.current);
+        if (topo === null) continue;
+        trab.push({ h, g, topo, origem: h.id, bbox: bboxDe(g, topo), aplicado: true });
       }
-      trab = proxima;
+      trabalhoBorrachaRef.current = { trab, removidos: new Set<string>() };
     }
+    const estado = trabalhoBorrachaRef.current;
+    const minPX = Math.min(...pontos.map(p => p.x)), maxPX = Math.max(...pontos.map(p => p.x));
+    const minPY = Math.min(...pontos.map(p => p.y)), maxPY = Math.max(...pontos.map(p => p.y));
+    let mudou = false;
+    const proxima: Trab[] = [];
+    for (const t of estado.trab) {
+      const { h, g, topo } = t;
+      if (h.tipo === "desenho" && g.pontos) {
+        if (t.bbox && (maxPX < t.bbox[0] - raioX || minPX > t.bbox[2] + raioX
+            || maxPY < t.bbox[1] - 12 || minPY > t.bbox[3] + 12)) { proxima.push(t); continue; }
+        const desloc = topo - g.y;
+        const ajustados = desloc === 0 ? g.pontos
+          : g.pontos.map(([x, y]) => [x, y + desloc] as [number, number]);
+        const caminho = desloc === 0 ? pontos
+          : pontos.map(p => ({ x: p.x, y: p.y }));
+        const trechos = apagarDoTracoCaminho(ajustados, caminho, 12, largura);
+        if (trechos === null) { proxima.push(t); continue; }
+        mudou = true;
+        estado.removidos.add(t.origem || h.id);
+        for (const trecho of trechos) {
+          const pts = desloc === 0 ? trecho
+            : trecho.map(([x, y]) => [x, y - desloc] as [number, number]);
+          const id = novoId();
+          const resto: Hl = { ...h, id, grupo: id, atualizado: agora(),
+            dados: JSON.stringify({ ...g, x: pts[0][0], y: pts[0][1],
+              dy: g.ancora ? (g.dy || 0) + (pts[0][1] - g.y) : g.dy, pontos: pts }) };
+          const gResto: Geo = { ...g, x: pts[0][0], y: pts[0][1], pontos: pts };
+          proxima.push({ h: resto, g: gResto, topo, origem: null,
+            bbox: bboxDe(gResto, topo), aplicado: false });
+        }
+      } else if (h.tipo === "area") {
+        const encostou = maxPX >= g.x && minPX <= g.x + (g.w || 0)
+          && maxPY >= topo && minPY <= topo + (g.h || 0)
+          && pontos.some(p => p.x >= g.x && p.x <= g.x + (g.w || 0)
+            && p.y >= topo && p.y <= topo + (g.h || 0));
+        if (encostou) { mudou = true; estado.removidos.add(t.origem || h.id); }
+        else proxima.push(t);
+      } else if (pontos.some(p => Math.abs(p.x - g.x) < 6 && Math.abs(p.y - topo) < 28)) {
+        mudou = true; estado.removidos.add(t.origem || h.id);
+      } else proxima.push(t);
+    }
+    estado.trab = proxima;
     const destaque = typeof document !== "undefined"
       ? coletarApagarDestaqueLote(pontos) : { restos: [] as Hl[], ids: [] as string[] };
-    const restos = [...trab.filter(t => !t.origem).map(t => t.h), ...destaque.restos];
-    const ids = [...removidosOrigem, ...destaque.ids];
     if (!mudou && !destaque.ids.length) return;
-    const agoraMs = Date.now();
-    const persistir = agoraMs - ultimoPersistirRef.current > 1200;
-    if (persistir) ultimoPersistirRef.current = agoraMs;
-    aplicarMudanca(restos, ids, true, { adiarPersistencia: !persistir });
+    const restos = [...estado.trab.filter(t => !t.origem && !t.aplicado).map(t => t.h),
+      ...destaque.restos];
+    const ids = [...estado.removidos, ...destaque.ids];
+    /* ciclo 45: persistencia so no fim do gesto (flushBorrachaAgora)
+       — salvarLocal JSON de tudo no meio do arrasto engasgava */
+    aplicarMudanca(restos, ids, true, { adiarPersistencia: true });
+    estado.trab.forEach(t => { t.aplicado = true; });
   };
   const agendarFlushBorracha = () => {
     if (rafRef.current) return;
@@ -1856,8 +1919,8 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
     const fila = filaBorrachaRef.current; filaBorrachaRef.current = [];
     apagarAoLongo(fila);
-    ultimoPersistirRef.current = Date.now();
-    persistirAgora();
+    trabalhoBorrachaRef.current = null; // proximo gesto remonta
+    persistirAgora(); // salvarLocal+sync 1x, no fim do gesto
   };
   /* rascunho caneta/marcador: append incremental no path DOM,
      flush 1x por frame — custo por frame = pontos novos, nao o
@@ -1901,7 +1964,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     if (ferramenta === "apagador") {
       arrasto.current.x = p.x; arrasto.current.y = p.y;
       ultimoSnapshotBorracha = 0; // cada toque/arrasto = 1 desfazer
-      ultimoPersistirRef.current = Date.now();
+      trabalhoBorrachaRef.current = null; // gesto novo, trabalho novo
       apagarAoLongo([p]); return; // toque apaga na hora, onde encostou
     }
     if (ferramenta === "marcador") coletarLinhas();

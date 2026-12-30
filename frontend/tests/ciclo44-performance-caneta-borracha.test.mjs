@@ -42,11 +42,11 @@ assert.match(d, /apagar onde passar, qualquer marcacao/);
 // precisao mantida: interpolacao ~4px + coalescidos + raio 12
 assert.match(d, /getCoalescedEvents/);
 assert.ok((d.match(/Math\.ceil\(distPx \/ 4\)/g) || []).length >= 2);
-assert.match(d, /apagarDoTraco\(ajustados, p, 12, largura\)/);
+assert.match(d, /apagarDoTracoCaminho\(ajustados, caminho, 12, largura\)/);
 // rejeicao rapida na borracha sem mudar o corte
 assert.match(b, /rejeicao rapida/);
 assert.match(b, /distanciaPontoSegmento\(px, py,/);
-assert.match(sw, /bancoiq-app-v98/);
+assert.match(sw, /bancoiq-app-v99/);
 
 // simulacao gesto longo: 600 eventos de caneta viram no maximo
 // 1 pintura por frame (60fps -> ~10s de gesto = 600 frames no pior

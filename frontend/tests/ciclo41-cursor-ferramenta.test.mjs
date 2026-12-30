@@ -13,7 +13,7 @@ assert.match(d, /const cor = infoCor\(corAtiva\)\.solido;/);
 assert.match(d, /const raio = Math\.max\(1, espessura \/ 2\);/);
 // borracha com circulo do raio real de apagar (12px)
 assert.match(d, /<circle cx='16' cy='16' r='12'/);
-assert.match(d, /apagarDoTraco\(ajustados, p, 12, largura\)/);
+assert.match(d, /apagarDoTracoCaminho\(ajustados, caminho, 12, largura\)/);
 // sublinhar livre tem linha no cursor; modo registrado ao ativar
 assert.match(d, /modoEscrita === "sublinhar"/);
 assert.match(d, /modoEscrita = inst === "sublinhar" \? "sublinhar" : "desenho";/);
@@ -24,5 +24,5 @@ assert.doesNotMatch(d, /ferramenta === "apagador" \? "pointer"/);
 assert.match(d, /data-indicador-ferramenta/);
 assert.match(d, /e\.pointerType !== "mouse"/);
 assert.match(d, /onPointerLeave=\{esconderIndicador\}/);
-assert.match(sw, /bancoiq-app-v98/);
+assert.match(sw, /bancoiq-app-v99/);
 console.log("ciclo41 cursor ferramenta ok");

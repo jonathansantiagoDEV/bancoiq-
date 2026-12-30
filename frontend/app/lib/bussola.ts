@@ -136,10 +136,17 @@ export function apagarDoTraco(
      esparsos, tocar no meio de um segmento longo ou nao apagava
      nada ou derrubava o trecho inteiro. Agora apaga so o pedaco
      dentro do raio do dedo; pontas e vizinhos ficam. */
+  /* Ciclo 45 (Jon 20:37 borracha mais leve): interpolacao fina
+     SO nos segmentos perto do ponto (janela do raio); longe fica
+     a densidade original — reinterpolar o traco inteiro a cada
+     passo era o engasgo residual em traco longo. */
   const fino: [number, number][] = [];
   for (let i = 0; i < pontos.length; i++) {
     if (i === 0) { fino.push(pontos[0]); continue; }
     const [ax, ay] = pontos[i - 1], [bx, by] = pontos[i];
+    const pertoSeg = distanciaPontoSegmento(px, py,
+      (ax / 100) * larguraPx, ay, (bx / 100) * larguraPx, by) <= raio + 4;
+    if (!pertoSeg) { fino.push([bx, by]); continue; }
     const dist = Math.hypot(((bx - ax) / 100) * larguraPx, by - ay);
     const passos = Math.max(1, Math.ceil(dist / 2));
     for (let k = 1; k <= passos; k++)
@@ -172,6 +179,101 @@ export function apagarDoTraco(
           t[i][1] - t[t.length - 1][1]));
       if (distPonta <= 14 || Math.hypot(((t[i][0] - ult[0]) / 100) * larguraPx,
           t[i][1] - ult[1]) >= 9) out.push(t[i]);
+    }
+    out.push(t[t.length - 1]);
+    return out;
+  };
+  return trechos.filter(t => t.length >= 2 ||
+      (t.length === 1 && pontos.length === 1)).map(simplificar);
+}
+
+/* Ciclo 45 (Jon 20:37 borracha mais leve, ainda engasgava):
+   corte pelo CAMINHO inteiro da borracha num flush, em UMA
+   passada sobre o traco — antes era um apagarDoTraco por passo
+   de ~4px, cada um varrendo/reinterpolando o traco todo.
+   Mesma precisao: tocado = a <= raio de qualquer segmento do
+   caminho; interpolacao fina (~2px) so nos segmentos do traco
+   dentro da janela (bbox do caminho + raio), longe fica a
+   densidade original. null = nao encostou; [] = apagou tudo. */
+export function apagarDoTracoCaminho(
+  pontos: [number, number][],
+  caminho: { x: number; y: number }[],
+  raio: number, larguraPx: number,
+): [number, number][][] | null {
+  if (!pontos.length || !caminho.length) return null;
+  const conv = (x: number) => (x / 100) * larguraPx;
+  const segBorracha: [number, number, number, number][] = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < caminho.length; i++) {
+    const cx = conv(caminho[i].x), cy = caminho[i].y;
+    if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+    if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+    if (i > 0) segBorracha.push([conv(caminho[i - 1].x), caminho[i - 1].y, cx, cy]);
+  }
+  if (!segBorracha.length)
+    segBorracha.push([conv(caminho[0].x), caminho[0].y, conv(caminho[0].x), caminho[0].y]);
+  const distCaminho = (px: number, py: number): number => {
+    if (px < minX - raio || px > maxX + raio || py < minY - raio || py > maxY + raio)
+      return Infinity;
+    let d = Infinity;
+    for (const [ax, ay, bx, by] of segBorracha) {
+      if (px < Math.min(ax, bx) - raio || px > Math.max(ax, bx) + raio
+          || py < Math.min(ay, by) - raio || py > Math.max(ay, by) + raio) continue;
+      const dd = distanciaPontoSegmento(px, py, ax, ay, bx, by);
+      if (dd < d) d = dd;
+      if (d <= raio) break;
+    }
+    return d;
+  };
+  // rejeicao rapida: nenhum segmento do traco na janela do caminho
+  let perto = false;
+  for (let i = 0; i < pontos.length && !perto; i++) {
+    const [x, y] = pontos[i];
+    const cx = conv(x);
+    if (cx >= minX - raio - 8 && cx <= maxX + raio + 8
+        && y >= minY - raio - 8 && y <= maxY + raio + 8) perto = true;
+    else if (i > 0) {
+      const [ax, ay] = pontos[i - 1];
+      // segmento longo pode cruzar a janela sem ponto dentro dela
+      if (Math.max(conv(ax), cx) >= minX - raio && Math.min(conv(ax), cx) <= maxX + raio
+          && Math.max(ay, y) >= minY - raio && Math.min(ay, y) <= maxY + raio
+          && distCaminho((conv(ax) + cx) / 2, (ay + y) / 2) <= raio + Math.hypot(cx - conv(ax), y - ay) / 2)
+        perto = true;
+    }
+  }
+  if (!perto) return null;
+  const fino: [number, number][] = [];
+  for (let i = 0; i < pontos.length; i++) {
+    if (i === 0) { fino.push(pontos[0]); continue; }
+    const [ax, ay] = pontos[i - 1], [bx, by] = pontos[i];
+    const naJanela = Math.max(conv(ax), conv(bx)) >= minX - raio - 4
+      && Math.min(conv(ax), conv(bx)) <= maxX + raio + 4
+      && Math.max(ay, by) >= minY - raio - 4 && Math.min(ay, by) <= maxY + raio + 4;
+    if (!naJanela) { fino.push([bx, by]); continue; }
+    const dist = Math.hypot(conv(bx - ax), by - ay);
+    const passos = Math.max(1, Math.ceil(dist / 2));
+    for (let k = 1; k <= passos; k++)
+      fino.push([ax + ((bx - ax) * k) / passos, ay + ((by - ay) * k) / passos]);
+  }
+  const tocado = fino.map(([x, y]) => distCaminho(conv(x), y) <= raio);
+  if (!tocado.some(Boolean)) return null;
+  const trechos: [number, number][][] = [];
+  let atual: [number, number][] = [];
+  fino.forEach((pt, i) => {
+    if (tocado[i]) { if (atual.length) { trechos.push(atual); atual = []; } }
+    else atual.push(pt);
+  });
+  if (atual.length) trechos.push(atual);
+  const simplificar = (t: [number, number][]) => {
+    if (t.length <= 2) return t;
+    const out: [number, number][] = [t[0]];
+    for (let i = 1; i < t.length - 1; i++) {
+      const ult = out[out.length - 1];
+      const distPonta = Math.min(
+        Math.hypot(conv(t[i][0] - t[0][0]), t[i][1] - t[0][1]),
+        Math.hypot(conv(t[i][0] - t[t.length - 1][0]), t[i][1] - t[t.length - 1][1]));
+      if (distPonta <= 14 || Math.hypot(conv(t[i][0] - ult[0]), t[i][1] - ult[1]) >= 9)
+        out.push(t[i]);
     }
     out.push(t[t.length - 1]);
     return out;
