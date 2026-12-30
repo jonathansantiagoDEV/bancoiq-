@@ -456,7 +456,11 @@ def _citacoes(texto: str) -> list[dict]:
     conta os dois. É a base para rejeitar artigo inventado/fora do
     trecho selecionado — a IA só pode citar o que o aluno selecionou."""
     texto = texto or ""
-    norm = _norm(texto)
+    # S-596: o ponto de "inc." nao encerra a frase -- a janela
+    # depois do artigo corta no "." e o inciso abreviado sumia
+    # dela. Troca por espaco (mesmo comprimento, indices do
+    # texto original seguem valendo no norm).
+    norm = re.sub(r"\b(incs?)\.(?=\s)", r"\1 ", _norm(texto))
     citas = []
     for m in _ART_CIT_RE.finditer(texto):
         num = int(m.group(1) or m.group(3))
@@ -488,7 +492,7 @@ def _citacoes(texto: str) -> list[dict]:
         antes_parte = antes if re.search(
             r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|caput|incisos?\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
+            r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
             r"|alineas?\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
@@ -513,7 +517,11 @@ def _citacoes(texto: str) -> list[dict]:
             if suf:
                 paragrafo += f"-{suf.upper()}"
         inciso = None
-        mi = re.search(r"inciso\s+([ivxlc]{1,7})(?:-([a-z]))?\b", janela)
+        # S-596: abreviatura juridica ("art. 5, inc. XXIII", "inc.
+        # XXIII do art. 5", "incs. I e II") e a mesma citacao;
+        # so "inciso" por extenso casava e o inciso fora do
+        # trecho escapava do escopo.
+        mi = re.search(r"(?:inciso|inc\.?)\s+([ivxlc]{1,7})(?:-([a-z]))?\b", janela)
         if mi and ROMAN.match(mi.group(1).upper()):
             inciso = mi.group(1).upper() + (f"-{mi.group(2).upper()}" if mi.group(2) else "")
         else:
@@ -619,7 +627,7 @@ def _citacoes(texto: str) -> list[dict]:
                 if str(_n) != paragrafo:
                     _extra(paragrafo=str(_n))
         _m_inc_int = re.search(
-            r"(?:incisos?\s+|,\s*)([ivxlc]+)"
+            r"(?:(?:incisos?|incs?\.?)\s+|,\s*)([ivxlc]+)"
             r"(?:\s+(?:ate|a|ao)\s+|[-–—])([ivxlc]+)\b",
             janela)
         if _m_inc_int and ROMAN.match(_m_inc_int.group(1).upper()) \
@@ -683,7 +691,7 @@ def _citacoes(texto: str) -> list[dict]:
                         _extra(paragrafo=_pid)
         _incisos: list[str] = []
         _mi_plural = re.search(
-            r"incisos?\s+([ivxlc]{1,7}(?:-[a-z])?"
+            r"(?:incisos?|incs?\.?)\s+([ivxlc]{1,7}(?:-[a-z])?"
             r"(?:\s*(?:,|e)\s*[ivxlc]{1,7}(?:-[a-z])?)+)", janela)
         if _mi_plural:
             _incisos = [t.upper() for t in re.findall(

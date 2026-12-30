@@ -121,6 +121,23 @@ def extract_key(text: str) -> dict[int, str]:
                 letra = re.search(r"[A-EX]", t).group(0)
                 if letra != "X":
                     key[i] = letra
+        elif len(tokens) >= 3:
+            # S-591: certo/errado so com as palavras soltas em
+            # ordem ("CERTO ERRADO CERTO", "VERDADEIRO FALSO
+            # ...") idem as letras soltas; sem isso devolvia {}.
+            # So o arquivo inteiro feito dessas palavras (misto
+            # letra+palavra e prosa nao inventam gabarito).
+            _ce = {"CERTO": "CERTO", "CERTA": "CERTO",
+                   "CORRETO": "CERTO", "VERDADEIRO": "CERTO",
+                   "ERRADO": "ERRADO", "ERRADA": "ERRADO",
+                   "INCORRETO": "ERRADO", "FALSO": "ERRADO"}
+            palavras = [t.strip("()[]").rstrip(".").upper()
+                        for t in tokens]
+            if all(p in _ce or p in ("ANULADA", "NULA")
+                   for p in palavras):
+                for i, p in enumerate(palavras, start=1):
+                    if p in _ce:
+                        key[i] = _ce[p]
     for n in [n for n, v in key.items() if v == "X"]:
         key.pop(n)  # anulada
     return key

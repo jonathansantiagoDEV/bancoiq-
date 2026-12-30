@@ -257,7 +257,11 @@ def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
 
 
 def _sem_acento(s: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", (s or "").lower())
+    # S-593: campo legado nao-texto (BLOB) vale vazio no casamento,
+    # sem derrubar a busca da ferramenta com TypeError.
+    if not isinstance(s, str):
+        return ""
+    return "".join(c for c in unicodedata.normalize("NFKD", s.lower())
                    if not unicodedata.combining(c))
 
 
@@ -361,29 +365,51 @@ def _gabarito_respondivel(q: Question) -> str | None:
     enunciado com texto, gabarito em A-E (minuscula normaliza, como
     S-183/S-185) e alternativa do gabarito com texto. Legada fora
     disso nao sai para a IA do aluno como questao resolvivel nem
-    com gabarito invalido como verdade."""
-    if not (q.statement or "").strip():
+    com gabarito invalido como verdade.
+    S-593: campo nao-texto legado (BLOB/int) vale vazio, igual
+    as outras telas (S-510/S-544); cru derrubava o JSON da
+    ferramenta e o casamento sem acento."""
+    if not _texto(q.statement).strip():
         return None
-    gab = (q.correct_option or "").strip().upper()
+    gab = _texto(q.correct_option).strip().upper()
     if gab not in tuple("ABCDE"):
         return None
-    if not (getattr(q, f"option_{gab.lower()}", "") or "").strip():
+    if not _texto(getattr(q, f"option_{gab.lower()}", "")).strip():
         return None
     return gab
 
 
+def _ano_legado(valor) -> int | None:
+    """S-593: year em texto numerico vale como numero; lixo/NaN
+    vira None (sem inventar ano), como no pacote offline."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str):
+        texto = valor.strip()
+        digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+        if digitos.isascii() and digitos.isdigit() and len(digitos) <= 18:
+            return int(texto)
+    return None
+
+
 def _questao_out(q: Question, gabarito: bool) -> dict:
-    out = {"id": q.id, "disciplina": q.subject, "assunto": q.topic,
-           "banca": q.exam_board, "ano": q.year, "orgao": q.orgao or None,
-           "cargo": q.cargo or None, "fonte": q.fonte or None,
-           "enunciado": q.statement,
-           "alternativas": {letra: getattr(q, f"option_{letra.lower()}")
-                            for letra in "ABCDE" if getattr(q, f"option_{letra.lower()}")}}
+    # S-593: apoio nao-texto degrada so ele (vazio/None).
+    out = {"id": q.id, "disciplina": _texto(q.subject),
+           "assunto": _texto(q.topic), "banca": _texto(q.exam_board),
+           "ano": _ano_legado(q.year), "orgao": _texto(q.orgao) or None,
+           "cargo": _texto(q.cargo) or None,
+           "fonte": _texto(q.fonte) or None,
+           "enunciado": _texto(q.statement),
+           "alternativas": {letra: _texto(getattr(q, f"option_{letra.lower()}"))
+                            for letra in "ABCDE"
+                            if _texto(getattr(q, f"option_{letra.lower()}"))}}
     gab = _gabarito_respondivel(q) if gabarito else None
     if gab:
         out["gabarito"] = gab
-        out["comentario"] = q.explanation or None
-        out["base_legal"] = q.legal_basis or None
+        out["comentario"] = _texto(q.explanation) or None
+        out["base_legal"] = _texto(q.legal_basis) or None
     return out
 
 
@@ -498,8 +524,10 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
         conferida = bool(q.answer_verified and not q.needs_review
                          and not q.arquivada
                          and _gabarito_respondivel(q))
-        item = {"quando": a.created_at.isoformat() + "Z" if a.created_at else None,
-                "respondeu": a.selected_option,
+        item = {"quando": a.created_at.isoformat() + "Z"
+                if isinstance(a.created_at, datetime) else None,
+                # S-593: idem _questao_out — nao-texto vale None
+                "respondeu": _texto(a.selected_option) or None,
                 **_questao_out(q, conferida)}
         if not conferida:
             item["aviso"] = ("Gabarito oculto: questão em curadoria ou "

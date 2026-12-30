@@ -16,6 +16,7 @@ vencendo 1 dia depois daquele erro (ou hoje, se já passou).
 """
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import String, cast
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question, RevisaoEspacada
@@ -111,6 +112,26 @@ def _ano_legado(valor) -> int | None:
     return None
 
 
+def _bool_legado(valor) -> bool | None:
+    """S-595: booleano legado fora de 0/1 ("false"/"true" em texto,
+    2/-1 de coluna antiga sem tipo forte) lido pelo ORM vira True
+    sempre (bool("false")), entao a leitura e pelo CAST p/ texto
+    da coluna e este helper decide: afirmativo/negativo explicito
+    vale, o resto (2, lixo, NULL) vale None — sem gabarito/fila
+    provavel, nunca acerto inventado (padrao S-569)."""
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, (int, float)):
+        return True if valor == 1 else False if valor == 0 else None
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in ("true", "1", "sim"):
+            return True
+        if texto in ("false", "0", "nao", "não"):
+            return False
+    return None
+
+
 def _respondivel(q: Question) -> bool:
     """S-186: so entra na fila exibida questao que da para responder
     e acertar: enunciado com texto, gabarito em A-E (minuscula
@@ -152,7 +173,13 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
                 "vencimento": linha.vencimento.isoformat(), "concluida": False,
                 "mensagem": "Entrou na revisão espaçada: volta amanhã."}
     # acertou
-    if linha is None or linha.concluida:
+    if linha is None:
+        return None
+    # S-595: concluida pelo CAST (ORM le "false" como True e o
+    # acerto vencido nunca avancava a fila).
+    _concluida = db.query(cast(RevisaoEspacada.concluida, String)) \
+        .filter(RevisaoEspacada.id == linha.id).scalar()
+    if _bool_legado(_concluida) is True:
         return None
     venc = _sem_tz(linha.vencimento)
     if venc is not None and venc > agora:
@@ -184,7 +211,10 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     (ou agora, se já venceu). Não ressuscita questão concluída nem mexe em
     quem já está na fila. Retorna quantas entraram."""
     agora = _agora(agora)
-    rows = (db.query(Attempt.question_id, Attempt.is_correct,
+    # S-595: is_correct pelo CAST (idem concluida acima): erro
+    # gravado "false" lia True e nunca entrava na fila.
+    rows = (db.query(Attempt.question_id,
+                     cast(Attempt.is_correct, String),
                      Attempt.created_at, Attempt.id)
             .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
             .all())
@@ -195,7 +225,10 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     ultima: dict[int, tuple[bool, datetime]] = {}
     chave_ultima: dict[int, tuple] = {}
     erros_por_questao: dict[int, int] = {}
-    for qid, ok, quando, attempt_id in rows:
+    for qid, ok_bruto, quando, attempt_id in rows:
+        ok = _bool_legado(ok_bruto)
+        if ok is None:
+            continue  # S-595: sem acerto/erro provavel, fora da fila
         if not ok:
             erros_por_questao[qid] = erros_por_questao.get(qid, 0) + 1
         quando = _sem_tz(quando)
@@ -233,10 +266,13 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     """Fila do dono: vencidas (para revisar hoje) + total ativo + próxima."""
     agora = _agora(agora)
     garantir_fila(db, dono, agora)
-    linhas = (db.query(RevisaoEspacada, Question)
+    # S-595: concluida pelo CAST e filtro no Python — "true" em
+    # texto nao casa is_(True) no SQL e a concluida voltava para
+    # a fila ativa (e sumia das concluidas).
+    linhas = (db.query(RevisaoEspacada, Question,
+                       cast(RevisaoEspacada.concluida, String))
               .join(Question, Question.id == RevisaoEspacada.question_id)
               .filter(RevisaoEspacada.owner_id == dono,
-                      RevisaoEspacada.concluida.isnot(True),
                       Question.needs_review.isnot(True), Question.arquivada.isnot(True))
               .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
               .all())
@@ -249,7 +285,9 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # entrou: gemea valida de copia invalida/fora do edital entra.
     _vistas: set = set()
     _vistas_invalidas: set = set()
-    for linha, q in linhas:
+    for linha, q, concluida_bruta in linhas:
+        if _bool_legado(concluida_bruta) is True:
+            continue
         # S-009: disciplina efetiva (prefixo explicito manda), igual as
         # outras telas — subject gravado contaminado nao decide a fila.
         # S-544: nao-texto vale vazio antes de canonizar/normalizar
@@ -289,12 +327,15 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # (arquivada/curadoria/fora-do-edital no preset nao contam) —
     # antes contava toda linha concluida e divergia de total_fila.
     concluidas = 0
-    for _linha, q in (db.query(RevisaoEspacada, Question)
-                      .join(Question, Question.id == RevisaoEspacada.question_id)
-                      .filter(RevisaoEspacada.owner_id == dono,
-                              RevisaoEspacada.concluida.is_(True),
-                              Question.needs_review.isnot(True),
-                              Question.arquivada.isnot(True)).all()):
+    for _linha, q, concluida_bruta in (
+            db.query(RevisaoEspacada, Question,
+                     cast(RevisaoEspacada.concluida, String))
+            .join(Question, Question.id == RevisaoEspacada.question_id)
+            .filter(RevisaoEspacada.owner_id == dono,
+                    Question.needs_review.isnot(True),
+                    Question.arquivada.isnot(True)).all()):
+        if _bool_legado(concluida_bruta) is not True:
+            continue
         if preset == "dpe-pb" and curadoria.fora_do_edital_dpe(
                 curadoria.corrigir_disciplina(_texto(q.subject),
                                               _texto(q.topic),
@@ -333,7 +374,10 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     Filtros opcionais por fonte (oficial_fcc/inedita/material_john) e nível
     (medio/superior) separam oficiais de inéditas sem perder a visão geral.
     """
-    q = (db.query(Attempt, Question)
+    # S-595: is_correct pelo CAST (idem garantir_fila): "false"
+    # contava acerto e a estatistica inflava p/ 100%.
+    q = (db.query(cast(Attempt.is_correct, String),
+                  Attempt.created_at, Question)
          .join(Question, Question.id == Attempt.question_id)
          .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None),
                  Question.needs_review.isnot(True), Question.arquivada.isnot(True)))
@@ -343,7 +387,10 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
         q = q.filter(Question.nivel == nivel)
     assuntos: dict[tuple[str, str], dict] = {}
     disciplinas: dict[str, dict] = {}
-    for tentativa, questao in q.all():
+    for ok_bruto, criada_em, questao in q.all():
+        ok = _bool_legado(ok_bruto)
+        if ok is None:
+            continue
         # S-009: agrupar pela disciplina efetiva (prefixo explicito),
         # senao questao contaminada conta na materia errada.
         subj_ef, top_ef = curadoria.corrigir_disciplina(
@@ -358,9 +405,9 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
                                               "correct": 0, "wrong": 0, "last_at": None})
         for alvo in (a, d):
             alvo["attempts"] += 1
-            alvo["correct"] += 1 if tentativa.is_correct else 0
-            alvo["wrong"] += 0 if tentativa.is_correct else 1
-            quando = _sem_tz(tentativa.created_at)
+            alvo["correct"] += 1 if ok else 0
+            alvo["wrong"] += 0 if ok else 1
+            quando = _sem_tz(criada_em)
             if quando and (alvo["last_at"] is None or quando > alvo["last_at"]):
                 alvo["last_at"] = quando
         a["question_ids"].add(questao.id)

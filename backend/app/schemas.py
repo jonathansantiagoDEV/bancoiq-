@@ -89,13 +89,50 @@ class QuestionOut(BaseModel):
     # listagem inteira (default so vale campo ausente, nao None
     # explicito). NULL degrada p/ vazio na leitura, sem esconder
     # a questao nem apagar dado.
-    @field_validator("subject", "topic", "statement", "option_a",
-                     "option_b", "option_c", "option_d", "option_e",
-                     "explanation", "legal_basis", "exam_board",
-                     "orgao", "cargo", "nivel", "fonte", mode="before")
+    # S-592: idem nao-texto (BLOB invalido/int, review_reasons
+    # fora da lista) e year/source_file_id em texto lixo/NaN —
+    # so o NULL era coberto e o resto seguia derrubando a lista
+    # (classe S-511/S-583). Texto numerico vale como numero;
+    # lixo vale None, sem inventar ano/id.
+    @field_validator("review_reasons", "subject", "topic",
+                     "statement", "option_a", "option_b", "option_c",
+                     "option_d", "option_e", "explanation",
+                     "legal_basis", "exam_board", "orgao", "cargo",
+                     "nivel", "fonte", mode="before")
     @classmethod
-    def _null_legado_vira_vazio(cls, valor):
-        return "" if valor is None else valor
+    def _texto_legado_vira_vazio(cls, valor):
+        return valor if isinstance(valor, str) else ""
+
+    @field_validator("correct_option", mode="before")
+    @classmethod
+    def _gabarito_legado(cls, valor):
+        return valor if isinstance(valor, str) else None
+
+    @field_validator("source_question_number", mode="before")
+    @classmethod
+    def _numero_legado(cls, valor):
+        if isinstance(valor, str):
+            return valor
+        if isinstance(valor, int) and not isinstance(valor, bool):
+            return str(valor)
+        return None
+
+    @field_validator("source_file_id", "year", mode="before")
+    @classmethod
+    def _inteiro_legado(cls, valor):
+        if isinstance(valor, bool) or valor is None:
+            return None
+        if isinstance(valor, int):
+            return valor
+        if isinstance(valor, float):
+            return int(valor) if math.isfinite(valor) else None
+        if isinstance(valor, str):
+            texto = valor.strip()
+            digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+            if digitos.isascii() and digitos.isdigit() \
+                    and len(digitos) <= 18:
+                return int(texto)
+        return None
 
 class AttemptIn(BaseModel):
     # S-134: faixa do id (positivo, dentro do bigint do Postgres);

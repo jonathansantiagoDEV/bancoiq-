@@ -122,7 +122,9 @@ MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
 # a linha vazava grudada na alternativa E.
 # S-543: "Comentario/Justificativa/Explicacao da resposta:" idem.
-EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa])?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+# S-588: qualificador "detalhada/explicativo/legal" ("Explicacao
+# detalhada:", "Fundamentacao legal:") idem; vazava grudado na E.
+EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa]|detalhad[oa]|explicativ[oa]|legal)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
 # de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
 # vazava na ultima alternativa e o fallback solto aplicava o

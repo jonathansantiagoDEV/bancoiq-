@@ -135,6 +135,12 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(r"[\s/]xml:base\s*=", baixo_atributos)
             or _re.search(r"url\(\s*[\"']?\s*(?![#\"')\s])",
                           baixo_todo)
+            # S-597: image-set() com string carrega recurso fora
+            # do arquivo sem url(/href ("image-set('https://...'
+            # 1x)", inclusive como 2a opcao apos url(#id));
+            # image-set(url(#id)...) interno segue aceito.
+            or _re.search(r"image-set\([^;{}]*?[\"']\s*(?!#)",
+                          baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
                           r"(?![#\"'>\s])",
                           baixo_todo)):

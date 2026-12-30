@@ -38,6 +38,11 @@ _CITA_LETRA_RE = re.compile(
     r"|\bgabarito\s*[:=]?\s*(?:é\s+)?"
     r"(?:a\s+|letra\s+|alternativa\s+)?[A-E]\b"
     r"|\bresposta\s+(?:correta\s+)?(?:é\s+)?(?:a\s+)?[A-E]\b"
+    # S-599: "Correta: D"/"Resposta: D"/"D esta correta"
+    # tambem citam a letra (forma do S-584 nas geradas); letra
+    # maiuscula p/ "Correta: a igualdade..." nao virar citacao.
+    r"|\b(?:correta|resposta)\s*[:=]\s*(?:a\s+)?(?-i:[A-E])\b"
+    r"|(?-i:\b[A-E])\s+(?:está|esta)\s+correta\b"
     r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
     r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
     r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b",

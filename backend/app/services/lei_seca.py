@@ -446,8 +446,12 @@ def _classes_css_ocultas_tachadas(soup):
     """S-563: classes que a folha <style> da pagina oculta ou
     tacha. So seletor simples de classe (.oculto, span.revogado)
     em regra de topo: regra dentro de @media nao apaga texto da
-    tela e classe sem regra na pagina nao esconde nada."""
+    tela e classe sem regra na pagina nao esconde nada.
+    S-598: seletor de id simples (#oculto, p#revogado) idem --
+    so a classe era lida e o trecho oculto/tachado por id
+    vazava. Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
+    ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -477,15 +481,22 @@ def _classes_css_ocultas_tachadas(soup):
             for seletor in seletores.split(","):
                 m = re.fullmatch(r"(?:[a-zA-Z][\w-]*)?\.([A-Za-z_][\w-]*)",
                                  seletor.strip())
-                if not m:
+                mid = re.fullmatch(r"(?:[a-zA-Z][\w-]*)?#([A-Za-z_][\w-]*)",
+                                   seletor.strip())
+                if not m and not mid:
                     continue
                 if "display:none" in declaracoes:
-                    sem_display.add(m.group(1))
+                    (sem_display if m else ids_sem_display).add(
+                        (m or mid).group(1))
                 if "visibility:hidden" in declaracoes:
-                    invisiveis.add(m.group(1))
+                    (invisiveis if m else ids_invisiveis).add(
+                        (m or mid).group(1))
                 if "line-through" in declaracoes:
-                    tachadas.add(m.group(1))
-    return sem_display, invisiveis, tachadas
+                    (tachadas if m else ids_tachados).add(
+                        (m or mid).group(1))
+    return ((sem_display, ids_sem_display),
+            (invisiveis, ids_invisiveis),
+            (tachadas, ids_tachados))
 
 
 def _estilo_inline(tag) -> str:
@@ -507,6 +518,9 @@ def _remover_revogados(soup, classes_tachadas=frozenset()) -> None:
     deixava as versões via CSS no texto — a LGPD mostrava o art. 5º, VIII
     quatro vezes (original, MP 869/2018, MP 1.317/2025 e a vigente).
     Só a redação vigente (sem tachado) fica."""
+    classes_tachadas, ids_tachados = (
+        classes_tachadas if isinstance(classes_tachadas, tuple)
+        else (classes_tachadas, frozenset()))
     for tag in soup.find_all(["strike", "s", "del"]):
         tag.decompose()
     for tag in list(soup.find_all(True)):
@@ -516,7 +530,8 @@ def _remover_revogados(soup, classes_tachadas=frozenset()) -> None:
         # S-563: tachado por classe da folha <style> tambem e
         # redacao revogada; inline sem tachado reexibe e vence.
         tachado_classe = bool(
-            set(tag.get("class") or []) & classes_tachadas) \
+            set(tag.get("class") or []) & classes_tachadas
+            or tag.get("id") in ids_tachados) \
             and "text-decoration:none" not in estilo
         if "line-through" in estilo or tachado_classe:
             tag.decompose()
@@ -580,7 +595,8 @@ def html_to_text(html: str) -> str:
         comentario.extract()
     # S-563: ler as classes ocultas/tachadas da folha <style>
     # antes de descarta-la; so o inline era aplicado.
-    classes_sem_display, classes_invisiveis, classes_tachadas = \
+    (classes_sem_display, ids_sem_display), \
+        (classes_invisiveis, ids_invisiveis), classes_tachadas = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -595,10 +611,12 @@ def html_to_text(html: str) -> str:
         classes = set(tag.get("class") or [])
         # inline que reexibe vence a classe (especificidade)
         oculta_classe = (
-            bool(classes & classes_sem_display)
+            bool(classes & classes_sem_display
+                 or tag.get("id") in ids_sem_display)
             and not ("display:" in estilo
                      and "display:none" not in estilo)) or (
-            bool(classes & classes_invisiveis)
+            bool(classes & classes_invisiveis
+                 or tag.get("id") in ids_invisiveis)
             and "visibility:visible" not in estilo)
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo or oculta_classe:

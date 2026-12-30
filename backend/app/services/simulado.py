@@ -556,12 +556,24 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
     return out
 
 
+def _float_composicao(texto: str):
+    valor = float(texto)
+    # S-594: 1e999 gravado vira Infinity no loads e sai cru no
+    # JSON da tela (invalido); nao-finito vale None, so ele.
+    return valor if valor == valor and abs(valor) != float("inf") else None
+
+
 def _composicao(simulado: Simulado) -> dict:
     # S-452: composicao gravada fora do formato (legado/corrompida)
     # vale {} — json.loads sem guarda derrubava historico/detalhe
     # com 500 para sempre, e lista saia onde a tela espera objeto.
+    # S-594: NaN/Infinity legados dentro do objeto (gravados antes
+    # do S-153 barrar na escrita, classe S-508) passavam no loads
+    # e saiam crus: JSON invalido que o navegador nao abre.
     try:
-        dados = json.loads(simulado.composicao or "{}")
+        dados = json.loads(simulado.composicao or "{}",
+                           parse_constant=lambda _c: None,
+                           parse_float=_float_composicao)
     except Exception:
         return {}
     return dados if isinstance(dados, dict) else {}

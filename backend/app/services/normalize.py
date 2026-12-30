@@ -91,10 +91,14 @@ _INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*[\)\]\}.:]\s+(?=\S)|\s+([B-E
 # S-493: "Questao 1 de 60" idem, mas so com separador/fim apos
 # o total -- "Questao 1 de 2024, assinale..." e referencia no
 # enunciado, nao posicao na prova.
+# S-589: "Q. 1" (ponto e espaco) e "Pergunta 1:" tambem sao
+# cabeca, como "Q.1"/"Questao 1" ja eram; sem elas a prova
+# voltava sem as questoes numeradas. A matriz "Q. 1: B" segue
+# sendo gabarito (guarda _MATRIX_LINE abaixo).
 _Q_FORMS = re.compile(
-    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o)\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q[\.\s]?)(\d{1,4})\b(?:\s*/\s*\d{1,4}|\s+de\s+\d{1,4}(?=\s*(?:[\.\-–—:\)\]]|$)))?(?:\s*\])?"
+    r"^\s*\[?\s*(?:(?:QUEST[ÃA]O|Quest[ãa]o|(?i:pergunta))\s*(?:(?i:n\.?\s*[ºo°]|num\.|n[úu]mero|n\.))?\s*[\.\-–—#]?\s*|Q(?:\.\s*|\s)?)(\d{1,4})\b(?:\s*/\s*\d{1,4}|\s+de\s+\d{1,4}(?=\s*(?:[\.\-–—:\)\]]|$)))?(?:\s*\])?"
 )
-_MATRIX_LINE = re.compile(r"^\s*Q[\.\s]?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447
+_MATRIX_LINE = re.compile(r"^\s*Q(?:\.\s*|\s)?\d{1,4}\s*[:\-–—=→]\s*[A-E]\b")  # S-447; S-589
 
 
 def _fix_options(line: str) -> list[str]:
@@ -179,6 +183,19 @@ def normalize_text(text: str) -> str:
     preparadas: list[str] = []
     for raw in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", raw).strip()
+        # S-590: caixinha MARCADA antes da letra ("- [x] B) ...",
+        # "☑ B) ...", "(x) B) ...", "✓ B) ...") e o gabarito
+        # destacado da prova respondida/comentada: vira o
+        # destaque "B) ✓ texto" que o parser ja le (unico vale,
+        # varios = ambiguo sem gabarito, S-355). Sem isso a
+        # alternativa sumia grudada na anterior. So com marcador
+        # de alternativa logo depois da marca.
+        _marcada = re.match(
+            r"^(?:[•\*·\-]\s*)?(?:\[x\]|\(x\)|☑|☒|✓|✔)\s*"
+            r"([\(\[]?[A-Ea-e]\s*[\)\].])\s*(.*)$", line, re.IGNORECASE)
+        if _marcada:
+            line = (f"{_marcada.group(1).replace(' ', '')} "
+                    f"✓ {_marcada.group(2)}")
         # bullets antes da alternativa: "• A) ..." / "- (A) ..." / "- **A)** ..."
         # (S-177: o hifen prometido no comentario faltava na regex)
         # S-445: caixinha de marcar antes da letra ("☐ A) ...",
