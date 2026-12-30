@@ -2849,3 +2849,7 @@ html.dark .barra-rodape{background:#1b1433!important}
   .questao-nav-ref button{min-height:44px;padding-top:8px;padding-bottom:8px;}
 }
 .entrada-cartao aside[aria-label="Sua conta"]>div:last-child button{min-height:44px;}
+
+/* Ciclo 47: modo caneta explicito na Lei seca — leitura sem
+   selecao de texto enquanto desenha (Kindle/Notion/Hypothesis) */
+html.modo-caneta-lei .lei-leitura { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

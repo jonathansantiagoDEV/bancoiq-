@@ -3,16 +3,14 @@ import assert from "node:assert";
 const d = readFileSync(new URL("../app/components/Destaque.tsx", import.meta.url), "utf8");
 const b = readFileSync(new URL("../app/lib/bussola.ts", import.meta.url), "utf8");
 
-// Botao flutuante de anotacoes livre/arrastavel (Jon 2026-12-24 10:30),
-// igual a liberdade da bolinha do cronometro, sem mexer nela.
-assert.match(d, /bancoiq_botao_anotacoes_pos_/); // posicao salva por conta/aparelho
+// Ciclo 47 (Jon 30/12): dock lateral discreto com badge substitui
+// o botao arrastavel + card grande; drawer nao estoura a tela.
 assert.match(d, /identidade\(\)/);
-assert.match(d, /data-botao-anotacoes-arrastavel/);
-assert.match(d, /touch-none select-none/);
-assert.match(d, /arrastouRef/); // arrastar nao abre o painel; toque abre
-assert.match(d, /setPointerCapture/);
-assert.match(d, /clampPosBotao/); // preso dentro da viewport
-assert.match(d, /max-h-\[70dvh\] overflow-y-auto/); // painel nao estoura a tela
+assert.match(d, /data-dock-anotacoes/);
+assert.match(d, /data-dock-lista/);
+assert.match(d, /data-drawer-anotacoes/);
+assert.match(d, /w-\[min\(360px,92vw\)\]/);
+assert.doesNotMatch(d, /data-botao-anotacoes-arrastavel/);
 
 // Traco como no caderno: curva suavizada, eventos coalescidos do dedo,
 // amostragem fina em px (sem serrilha de segmentos retos).

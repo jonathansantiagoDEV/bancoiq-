@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { snapLinha, apagarDoTraco, apagarDoTracoCaminho, caminhoSuave, type TracoCaptura } from "../lib/bussola";
 import { Hand, MousePointer2, Highlighter, Paintbrush, Underline, Strikethrough, Waves, ChevronDown, ChevronUp,
   StickyNote, SquareDashed, MessageSquare, Pencil, Eraser, Square, Search,
-  Undo2, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks, Crosshair, Layers, HelpCircle } from "lucide-react";
+  Undo2, Redo2, Copy, X, MessageSquareText, Palette, Check, Trash2, Plus, ListChecks, Crosshair, Layers } from "lucide-react";
 
 /* Marcador de texto completo (padrão extensão tipo Zettamaker) + barra
    "Comentários" estilo Foxit (faixa recolhível, sem poluir a tela):
@@ -38,15 +38,20 @@ const normalizar = (h: Hl): Hl => ({ ...h,
   tipo: (ROTULO_TIPO[h.tipo] ? h.tipo : "destaque") as TipoAnotacao, dados: h.dados || "" });
 
 export const CORES: Record<string, { nome: string; fundo: string; borda: string; solido: string }> = {
-  amarelo:  { nome: "Amarelo · importante", fundo: "rgba(250,204,21,.55)",  borda: "#ca8a04", solido: "#eab308" },
-  verde:    { nome: "Verde · entendi",      fundo: "rgba(74,222,128,.50)",  borda: "#16a34a", solido: "#22c55e" },
-  rosa:     { nome: "Rosa",                 fundo: "rgba(244,114,182,.50)", borda: "#db2777", solido: "#ec4899" },
+  amarelo:  { nome: "Amarelo · geral", fundo: "rgba(250,204,21,.55)",  borda: "#ca8a04", solido: "#eab308" },
+  verde:    { nome: "Verde · prazo/requisito",      fundo: "rgba(74,222,128,.50)",  borda: "#16a34a", solido: "#22c55e" },
+  rosa:     { nome: "Rosa · nota pessoal",                 fundo: "rgba(244,114,182,.50)", borda: "#db2777", solido: "#ec4899" },
   azul:     { nome: "Azul · conceito",      fundo: "rgba(96,165,250,.50)",  borda: "#2563eb", solido: "#3b82f6" },
   laranja:  { nome: "Laranja · atenção",    fundo: "rgba(251,146,60,.55)",  borda: "#ea580c", solido: "#f97316" },
-  roxo:     { nome: "Roxo · prazo/número",  fundo: "rgba(192,132,252,.50)", borda: "#9333ea", solido: "#a855f7" },
-  vermelho: { nome: "Vermelho · pegadinha", fundo: "rgba(248,113,113,.50)", borda: "#dc2626", solido: "#ef4444" },
-  turquesa: { nome: "Turquesa",             fundo: "rgba(45,212,191,.50)",  borda: "#0d9488", solido: "#14b8a6" },
+  roxo:     { nome: "Roxo · jurisprudência",  fundo: "rgba(192,132,252,.50)", borda: "#9333ea", solido: "#a855f7" },
+  vermelho: { nome: "Vermelho · exceção/atenção", fundo: "rgba(248,113,113,.50)", borda: "#dc2626", solido: "#ef4444" },
+  turquesa: { nome: "Turquesa · livre",             fundo: "rgba(45,212,191,.50)",  borda: "#0d9488", solido: "#14b8a6" },
 };
+/* Ciclo 47 (Jon 30/12): paleta semantica fixa da Lei seca —
+   amarelo geral, verde prazo/requisito, azul conceito,
+   vermelho excecao/atencao, roxo jurisprudencia, laranja
+   atencao. Cor customizada so atras do + discreto. */
+export const PALETA_SEMANTICA = ["amarelo", "verde", "azul", "vermelho", "roxo", "laranja"];
 export const corValida = (c: string) => !!CORES[c] || /^#[0-9a-f]{6}$/i.test(c || "");
 export function infoCor(c: string) {
   if (CORES[c]) return CORES[c];
@@ -87,6 +92,7 @@ let itens = new Map<string, Hl>();
 let sujos = new Set<string>();
 let removidos = new Set<string>();
 let historico: Hl[][] = [];
+let historicoRefazer: Hl[][] = []; // ciclo 47: Ctrl+Y
 let identidadeAtual = "";
 let carregado = false;
 let sincronizando = false;
@@ -121,6 +127,7 @@ function salvarLocal() {
       // S-218 (Jon 08:42): historico do Desfazer persiste — antes ele
       // vivia so na memoria e recarregar a pagina matava o Desfazer
       historico: historico.slice(-10),
+      historicoRefazer: historicoRefazer.slice(-10),
     }));
   } catch {}
 }
@@ -146,7 +153,7 @@ function migrarLegado() {
 }
 function carregarParaIdentidade(novaIdentidade: string, migrarVisitante: boolean) {
   identidadeAtual = novaIdentidade;
-  itens = new Map(); sujos = new Set(); removidos = new Set(); historico = [];
+  itens = new Map(); sujos = new Set(); removidos = new Set(); historico = []; historicoRefazer = [];
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE_V2) || "null");
     if (salvo) {
@@ -159,6 +166,9 @@ function carregarParaIdentidade(novaIdentidade: string, migrarVisitante: boolean
         removidos = new Set(salvo.removidos || []);
         historico = Array.isArray(salvo.historico)
           ? salvo.historico.filter(Array.isArray).slice(-10)
+              .map((snap: Hl[]) => snap.map(normalizar)) : [];
+        historicoRefazer = Array.isArray(salvo.historicoRefazer)
+          ? salvo.historicoRefazer.filter(Array.isArray).slice(-10)
               .map((snap: Hl[]) => snap.map(normalizar)) : [];
         if (identSalva !== identidadeAtual) itens.forEach(h => sujos.add(h.id)); // visitante -> conta: migra
       }
@@ -249,7 +259,7 @@ async function empurrarServidor() {
 let ultimoSnapshotBorracha = 0;
 function persistirAgora() { salvarLocal(); agendarSync(); }
 function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
-  opts?: { adiarPersistencia?: boolean }) {
+  opts?: { adiarPersistencia?: boolean; preservarRefazer?: boolean }) {
   conferirIdentidade();
   // arrasto da borracha gera dezenas de mudancas: um snapshot so,
   // senao o Desfazer volta um pedacinho por clique e parece quebrado
@@ -260,6 +270,7 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
   if (!coalescer || !ultimoSnapshotBorracha || !historico.length) {
     historico.push([...itens.values()].map(h => ({ ...h })));
     if (historico.length > 30) historico.shift();
+    if (!opts?.preservarRefazer) historicoRefazer = []; // mudanca nova invalida o refazer
   }
   if (coalescer) ultimoSnapshotBorracha = agoraMs;
   const escopos = new Set<string>(novos.map(h => h.scope));
@@ -271,6 +282,13 @@ function aplicarMudanca(novos: Hl[], idsRemover: string[], coalescer = false,
      fim do gesto/intervalo — avisar continua imediato p/ sumir na tela */
   if (!opts?.adiarPersistencia) { salvarLocal(); agendarSync(); }
   avisarEscopos([...escopos]);
+}
+function restaurarSnapshot(snap: Hl[]) {
+  const idsSnap = new Set(snap.map(h => h.id));
+  itens.forEach(h => { if (!idsSnap.has(h.id)) removidos.add(h.id); });
+  itens = new Map(snap.map(h => [h.id, h]));
+  itens.forEach(h => { sujos.add(h.id); removidos.delete(h.id); });
+  salvarLocal(); avisar(); agendarSync();
 }
 function desfazer(prefixo = "") {
   conferirIdentidade();
@@ -288,11 +306,17 @@ function desfazer(prefixo = "") {
       .filter(h => h.grupo === recente.grupo).map(h => h.id));
     return;
   }
-  const idsAnteriores = new Set(anterior.map(h => h.id));
-  itens.forEach(h => { if (!idsAnteriores.has(h.id)) removidos.add(h.id); });
-  itens = new Map(anterior.map(h => [h.id, h]));
-  itens.forEach(h => { sujos.add(h.id); removidos.delete(h.id); });
-  salvarLocal(); avisar(); agendarSync();
+  historicoRefazer.push([...itens.values()].map(h => ({ ...h })));
+  if (historicoRefazer.length > 30) historicoRefazer.shift();
+  restaurarSnapshot(anterior);
+}
+function refazer() {
+  conferirIdentidade();
+  const proximo = historicoRefazer.pop();
+  if (!proximo) return;
+  historico.push([...itens.values()].map(h => ({ ...h })));
+  if (historico.length > 30) historico.shift();
+  restaurarSnapshot(proximo);
 }
 /* Remover marcacao pelo trecho selecionado (lixeira da barra): sem
    grupo conhecido, remove o que sobrepoe a selecao — antes o clique
@@ -474,8 +498,11 @@ function instalarListeners() {
   document.addEventListener("scroll", () => { if (barra) capturarSelecao(); }, { capture: true, passive: true });
   document.addEventListener("keyup", e => { if (e.shiftKey) talvez(e); });
   document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" &&
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey &&
         !/INPUT|TEXTAREA/.test((e.target as HTMLElement)?.tagName || "")) { e.preventDefault(); desfazer(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" ||
+        (e.shiftKey && e.key.toLowerCase() === "z")) &&
+        !/INPUT|TEXTAREA/.test((e.target as HTMLElement)?.tagName || "")) { e.preventDefault(); refazer(); }
     if (e.key === "Escape" && barra) { barra = null; avisar(); }
   });
   // pointerdown (mouse E toque) fora da barra: fecha a barra e limpa a
@@ -870,7 +897,6 @@ export function FerramentaDestaque() {
   usarVersao();
   const [notaAberta, setNotaAberta] = useState(false);
   const [nota, setNota] = useState("");
-  const [tipoBar, setTipoBar] = useState<TipoAnotacao>("destaque");
   const [coresAbertas, setCoresAbertas] = useState(false);
   const [corCustom, setCorCustom] = useState("#8b5cf6");
   const [desloc, setDesloc] = useState({ x: 0, y: 0 });
@@ -894,7 +920,6 @@ export function FerramentaDestaque() {
     const grupo = barra.grupoExistente;
     const existente = grupo ? [...itens.values()].find(h => h.grupo === grupo) : undefined;
     setNota(existente?.nota || "");
-    setTipoBar((existente?.tipo || "destaque") as TipoAnotacao);
     setNotaAberta(false); setCoresAbertas(false); setDesloc({ x: 0, y: 0 });
   }, [barra?.grupoExistente, barra?.segmentos]);
   if (!barra) return null;
@@ -907,27 +932,17 @@ export function FerramentaDestaque() {
   // divisória 1x20, ícones 28x28 (sublinhado, riscado, comentário, lixeira).
   // Popovers logo abaixo da barra: cor personalizada 200px, comentário 260px.
   // Arrastar: pelo fundo da barra (sem alça ocupando espaço).
-  const CORES_RAPIDAS = [
-    { id: "amarelo", nome: "Amarelo", hex: "#FACC15" },
-    { id: "verde", nome: "Verde", hex: "#4ADE80" },
-    { id: "azul", nome: "Azul", hex: "#60A5FA" },
-    { id: "rosa", nome: "Rosa", hex: "#F472B6" },
-    { id: "roxo", nome: "Roxo", hex: "#A855F7" },
-  ];
+  const CORES_RAPIDAS = PALETA_SEMANTICA.map(id =>
+    ({ id, nome: CORES[id].nome, hex: CORES[id].solido }));
   const aplicarDestaque = (cor: string) => {
     if (b.grupoExistente) { trocarTipoGrupo(b.grupoExistente, "destaque"); trocarCorGrupo(b.grupoExistente, cor); }
     else aplicarTipo(b.segmentos, "destaque", cor, nota);
     fechar();
   };
-  const aplicarEstilo = (t: TipoAnotacao) => {
-    if (b.grupoExistente) trocarTipoGrupo(b.grupoExistente, t);
-    else aplicarTipo(b.segmentos, t, corAtual || "amarelo", nota);
-    fechar();
-  };
-  const iconeBtn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white";
+  const iconeBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-300 transition hover:bg-white/10 hover:text-white";
   const popoverBase = "absolute left-1/2 top-full z-[81] mt-2 -translate-x-1/2 rounded-2xl border shadow-[0_12px_28px_rgba(0,0,0,.4)]";
   const popoverEstilo = { background: "#1E1B2E", borderColor: "#3B3556", color: "#e7e5f4" } as const;
-  const conteudo = <div data-marcador-ui role="toolbar" aria-label="Marcador de texto"
+  const conteudo = <div data-marcador-ui data-mini-toolbar role="toolbar" aria-label="Marcador de texto"
     onMouseDown={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
     onPointerDown={e => {
       // arrastar pelo fundo da barra; botões/inputs/popovers não arrastam
@@ -948,33 +963,31 @@ export function FerramentaDestaque() {
       left: (() => { const meia = Math.min(264, Math.max(120, larguraTela / 2 - 4));
         return Math.max(meia, Math.min(b.left + desloc.x, larguraTela - meia)); })(), zIndex: 120,
       transform: `translate(-50%, ${b.abaixo ? "0" : "-100%"})`,
-      width: "fit-content", maxWidth: "calc(100vw - 16px)", borderRadius: 10,
-      background: "#1E1B2E", border: "1px solid #3B3556", padding: "4px 8px" }}
+      width: "fit-content", maxWidth: "calc(100vw - 16px)", borderRadius: 10, height: 40,
+      background: "#1E1B2E", border: "1px solid #3B3556", padding: "0 6px" }}
     className="relative flex max-w-[calc(100vw-16px)] cursor-grab touch-none flex-wrap items-center justify-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,.35)] active:cursor-grabbing">
     {CORES_RAPIDAS.map(c => <button key={c.id} type="button" title={`Destacar em ${c.nome.toLowerCase()}`}
       aria-label={`Destacar em ${c.nome.toLowerCase()}`} onClick={() => aplicarDestaque(c.id)}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-110">
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition hover:scale-110">
       <span aria-hidden className="pointer-events-none h-4 w-4 rounded-full" style={{ background: c.hex }} /></button>)}
     <button type="button" title="Cor personalizada" aria-label="Cor personalizada" aria-expanded={coresAbertas}
       onClick={() => { setCoresAbertas(v => !v); setNotaAberta(false); }}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 ${coresAbertas ? "border-violet-300 bg-violet-600 text-white" : "border-slate-500 text-slate-300 hover:border-slate-300"}`}>
       <Plus size={13} strokeWidth={2.5} /></button>
     <span aria-hidden className="h-[18px] w-px shrink-0" style={{ background: "#3B3556" }} />
-    <button type="button" title="Sublinhado" aria-label="Sublinhado" aria-pressed={tipoBar === "sublinhado"}
-      onClick={() => aplicarEstilo("sublinhado")} className={iconeBtn}>
-      <Underline size={16} strokeWidth={1.75} /></button>
-    <button type="button" title="Riscado" aria-label="Riscado" aria-pressed={tipoBar === "tachado"}
-      onClick={() => aplicarEstilo("tachado")} className={iconeBtn}>
-      <Strikethrough size={16} strokeWidth={1.75} /></button>
-    <button type="button" title="Adicionar comentário" aria-label="Adicionar comentário" aria-expanded={notaAberta}
+    <button type="button" title="Adicionar nota" aria-label="Adicionar nota" aria-expanded={notaAberta}
       onClick={() => { setNotaAberta(v => !v); setCoresAbertas(false); }}
       className={`${iconeBtn} ${notaAberta ? "bg-white/10 text-white" : ""}`}>
       <MessageSquare size={16} strokeWidth={1.75} /></button>
-    <button type="button" title="Remover marcação" aria-label="Remover marcação"
-      onClick={() => { if (b.grupoExistente) removerGrupo(b.grupoExistente);
-        else removerNosSegmentos(b.segmentos); fechar(); }}
+    <button type="button" title="Copiar trecho" aria-label="Copiar trecho"
+      onClick={() => { const texto = b.segmentos.map(x => x.texto).join(" ");
+        try { void navigator.clipboard?.writeText(texto); } catch {} fechar(); }}
+      className={iconeBtn}>
+      <Copy size={16} strokeWidth={1.75} /></button>
+    {b.grupoExistente && <button type="button" title="Remover marcação" aria-label="Remover marcação"
+      onClick={() => { removerGrupo(b.grupoExistente!); fechar(); }}
       className={`${iconeBtn} hover:bg-red-500/15 hover:text-red-300`}>
-      <Trash2 size={16} strokeWidth={1.75} /></button>
+      <Trash2 size={16} strokeWidth={1.75} /></button>}
     {coresAbertas && <div data-marcador-ui role="dialog" aria-label="Cor personalizada"
       className={`${popoverBase} w-[190px] max-w-[calc(100vw-16px)] cursor-default p-3`}
       style={popoverEstilo}>
@@ -1041,34 +1054,6 @@ const corCanonica = (c: string) => CORES[c] ? c : (HEX_PARA_COR[(c || "").toLowe
 const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 
-/* So icones + dica breve (Jon 09:46): passar mouse/dedo por
-   cima mostra o que e; icone ? abre a legenda organizada. */
-function ComDica({ dica, children }: { dica: string; children: React.ReactNode }) {
-  const [mostra, setMostra] = useState(false);
-  return <span className="group/dica relative inline-flex"
-    onMouseEnter={() => setMostra(true)} onMouseLeave={() => setMostra(false)}
-    onFocus={() => setMostra(true)} onBlur={() => setMostra(false)}
-    onTouchStart={() => { setMostra(true);
-      setTimeout(() => setMostra(false), 1400); }}>
-    {children}
-    <span role="tooltip" aria-hidden={!mostra}
-      className={`pointer-events-none absolute -top-9 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-bold text-white shadow-lg transition ${mostra ? "opacity-100" : "opacity-0"}`}>
-      {dica}</span>
-  </span>;
-}
-const LEGENDA_MARCACAO: { Icone: any; nome: string; breve: string }[] = [
-  { Icone: Paintbrush, nome: "Marca-texto", breve: "arraste sobre a linha para destacar" },
-  { Icone: Pencil, nome: "Caneta", breve: "desenhe livre sobre o texto" },
-  { Icone: Eraser, nome: "Borracha", breve: "apaga só onde o dedo tocar" },
-  { Icone: Palette, nome: "Paleta circular", breve: "arraste na roda e escolha a cor" },
-  { Icone: ListChecks, nome: "Marcações", breve: "abre a lista do que você marcou" },
-  { Icone: Undo2, nome: "Desfazer", breve: "volta a última marcação" },
-  { Icone: Crosshair, nome: "Ir ao trecho", breve: "rola até a marcação na lei" },
-  { Icone: StickyNote, nome: "Nota", breve: "escreve uma nota na marcação" },
-  { Icone: Trash2, nome: "Remover", breve: "apaga a marcação inteira" },
-  { Icone: Layers, nome: "Todas", breve: "filtro com todas as cores" },
-];
-
 /** Painel de destaques: busca, filtro por cor, ir ao trecho, nota, remover. */
 export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr, modoIcone = false }:
   { prefixo?: string; titulo?: string; onIr?: (h: Hl) => void; modoIcone?: boolean }) {
@@ -1088,18 +1073,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
      duplicadas no filtro — UM botao de cor (mostra a atual) abre
      painel compacto RGB/hexa com presets pequenos. */
   const [corAberta, setCorAberta] = useState(false);
-  /* S-235 (Jon 10:33 celular): paleta MENOR e FORA da caixa do
-     painel — popover flutuante (fixed) ancorado no icone de cor,
-     so roda pequena + fileira de cores rapidas. Antes ela vivia
-     no fluxo empilhando roda+slider+presets+hexa+filtro numa
-     coluna alta que ocupava a tela e quebrava o painel. */
-  const [corPos, setCorPos] = useState<{ left: number; top: number } | null>(null);
-  /* S-221 (Jon 09:23, print v17.26m): painel enxuto — a lista de
-     marcacoes sai do corpo e mora atras do icone no cabecalho;
-     a fileira FILTRO/cores some e o filtro vive dentro da
-     palheta do icone de cor. Fechado, nao polui. */
   const [listaAberta, setListaAberta] = useState(false);
-  const [legendaAberta, setLegendaAberta] = useState(false);
   const [filtroAberto, setFiltroAberto] = useState(false);
   const [corHex, setCorHex] = useState(infoCor(corAtiva).solido);
   const [marcando, setMarcando] = useState<{ cor: string;
@@ -1183,45 +1157,24 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
         <span aria-hidden className="h-4 w-4 rounded-full border border-white/30" style={{ background: c }} /></button>)}
     </div></div>;
   const painelRef = useRef<HTMLDivElement>(null);
-  /* Botao de anotacoes livre/arrastavel (Jon 2026-12-24 10:30):
-     mesma liberdade da bolinha do cronometro (que nao se toca),
-     posicao salva por conta neste aparelho; toque abre o painel,
-     arrastar so move. */
-  const [posBotao, setPosBotao] = useState<{ x: number; y: number } | null>(null);
-  const arrastouRef = useRef(false);
-  const arrastoBotaoRef = useRef<{ dx: number; dy: number;
-    inicioX: number; inicioY: number } | null>(null);
-  const clampPosBotao = (pos: { x: number; y: number }) => ({
-    x: Math.min(Math.max(8, pos.x), Math.max(8, window.innerWidth - 52)),
-    y: Math.min(Math.max(8, pos.y), Math.max(8, window.innerHeight - 52)),
-  });
-  const salvarPosBotao = (pos: { x: number; y: number }) => {
-    try { localStorage.setItem(
-      `bancoiq_botao_anotacoes_pos_${identidade()}`, JSON.stringify(pos)); } catch {}
-  };
-  useEffect(() => {
-    if (!modoIcone) return;
-    let inicial: { x: number; y: number } | null = null;
-    try {
-      const s = JSON.parse(localStorage.getItem(
-        `bancoiq_botao_anotacoes_pos_${identidade()}`) || "null");
-      if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) inicial = s;
-    } catch {}
-    setPosBotao(clampPosBotao(inicial ||
-      { x: window.innerWidth - 60, y: Math.min(180, window.innerHeight * 0.25) }));
-    const rez = () => setPosBotao(pos => pos ? clampPosBotao(pos) : pos);
-    window.addEventListener("resize", rez);
-    return () => window.removeEventListener("resize", rez);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modoIcone]);
+  /* Ciclo 47: dock lateral discreto + drawer; fullscreen porta
+     dock/drawer/barra p/ dentro do elemento em tela inteira. */
+  const [elementoTelaInteira, setElementoTelaInteira] = useState<Element | null>(null);
+  useEffect(() => { const f = () => setElementoTelaInteira(document.fullscreenElement);
+    f(); document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f); }, []);
   useEffect(() => {
     if (!aberto || !modoIcone) return;
-    const fora = (e: PointerEvent) => { if (!painelRef.current?.contains(e.target as Node)) setAberto(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
-    document.addEventListener("pointerdown", fora);
     document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
+    return () => document.removeEventListener("keydown", esc);
   }, [aberto, modoIcone]);
+  /* modo caneta explicito: leitura sem selecao de texto */
+  useEffect(() => {
+    if (!modoIcone) return;
+    document.documentElement.classList.toggle("modo-caneta-lei", marcandoAtivo);
+    return () => document.documentElement.classList.remove("modo-caneta-lei");
+  }, [modoIcone, marcandoAtivo]);
   const ir = (segs: Hl[]) => {
     if (modoIcone) setAberto(false);
     if (onIr) { onIr(segs[0]); return; }
@@ -1230,84 +1183,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const corpo = aberto && <div className={modoIcone ? "p-4" : "border-t border-slate-100 p-4"}>
-      {modoIcone && <div data-marcar-na-lei className="rounded-2xl border border-violet-200 bg-violet-50 p-2.5">
-        <div className="flex items-center gap-1.5" role="group" aria-label="Instrumento para marcar na lei">
-          <ComDica dica="Marca-texto"><button type="button" aria-pressed={instrumento === "marcador"}
-            title="Marca-texto" aria-label="Marca-texto"
-            onClick={() => ativarMarcarNaLei(corAtiva, "marcador")}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "marcador" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
-            <Paintbrush size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-          <ComDica dica="Caneta"><button type="button" aria-pressed={instrumento === "desenho"}
-            title="Caneta" aria-label="Caneta"
-            onClick={() => ativarMarcarNaLei(corAtiva, "desenho")}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "desenho" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
-            <Pencil size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-          <ComDica dica="Sublinhar livre"><button type="button" aria-pressed={instrumento === "sublinhar"}
-            title="Sublinhar livre" aria-label="Sublinhar livre: arraste sob o trecho como no papel"
-            onClick={() => ativarMarcarNaLei(corAtiva, "sublinhar")}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${instrumento === "sublinhar" ? "bg-violet-600 text-white" : "border border-violet-200 bg-white text-violet-800"}`}>
-            <Underline size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-          <ComDica dica="Borracha"><button type="button" data-borracha-na-lei
-            title="Borracha" aria-label="Borracha: apagar qualquer marcação arrastando sobre ela"
-            onClick={ativarBorrachaNaLei}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white text-violet-800 transition">
-            <Eraser size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-          <ComDica dica="Paleta de cores"><button type="button" data-botao-cor aria-expanded={corAberta}
-            aria-label={`Cor para marcar: ${infoCor(corAtiva).nome}. Toque para trocar`}
-            onClick={e => { setCorHex(infoCor(corAtiva).solido);
-              const r = e.currentTarget.getBoundingClientRect();
-              const larg = 168, alt = 178;
-              setCorPos({ left: Math.min(Math.max(8, r.left + r.width / 2 - larg / 2),
-                  Math.max(8, window.innerWidth - larg - 8)),
-                top: r.bottom + 6 + alt > window.innerHeight
-                  ? Math.max(8, r.top - alt - 6) : r.bottom + 6 });
-              setCorAberta(v => !v); }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-violet-200 bg-white transition hover:border-violet-300">
-            <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full border border-black/20 text-white"
-              style={{ background: infoCor(corAtiva).solido }}>
-              <ChevronDown size={13} strokeWidth={2.5} aria-hidden /></span></button></ComDica>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Paleta completa: tocar numa cor ja escreve com ela">
-          {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-            title={info.nome} aria-label={`Escrever de ${info.nome}`} aria-pressed={corAtiva === cor}
-            onClick={() => ativarMarcarNaLei(cor)}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105">
-            <span aria-hidden className={`grid h-7 w-7 place-items-center rounded-full border text-white ${corAtiva === cor ? "border-violet-700 ring-2 ring-violet-400" : "border-black/20"}`}
-              style={{ background: info.solido }}>
-              {corAtiva === cor && <Check size={13} strokeWidth={3} aria-hidden />}</span></button>)}
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Espessura da caneta">
-          <span className="px-1 text-[12px] font-bold text-violet-900">Espessura</span>
-          {[2, 3.5, 6].map(e => <button key={e} type="button" aria-pressed={espessura === e}
-            aria-label={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
-            title={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
-            onClick={() => { espessura = e; avisar(); }}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${espessura === e ? "bg-violet-600/15 ring-2 ring-violet-400" : "hover:bg-white"}`}>
-            <span aria-hidden className="w-6 rounded-full" style={{ height: e, background: infoCor(corAtiva).solido }} /></button>)}
-          <button type="button" aria-label="Desfazer ultima marcacao" title="Desfazer"
-            onClick={() => desfazer(prefixo)}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white text-violet-800 transition">
-            <Undo2 size={18} strokeWidth={1.75} aria-hidden /></button>
-        </div>
-        {corAberta && corPos && <div data-painel-cor role="dialog" aria-label="Paleta circular de cores"
-            style={{ left: corPos.left, top: corPos.top }}
-            className="fixed z-[70] w-[168px] rounded-2xl bg-[#2B2733] p-2 shadow-2xl ring-1 ring-white/10">
-            <RodaCor tamanho={88} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
-              onCor={setCorHex}
-              onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c); }} />
-            <div className="mt-1 flex flex-nowrap justify-start gap-0.5 overflow-x-auto" role="group" aria-label="Cores prontas">
-              {Object.entries(CORES).map(([cor, info]) => <button key={cor} type="button"
-                title={info.nome} aria-label={`Marcar na lei de ${info.nome}`}
-                aria-pressed={corAtiva === cor}
-                onClick={() => { setCorAberta(false); ativarMarcarNaLei(cor); }}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110">
-                <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full border border-white/20 text-white"
-                  style={{ background: info.solido }}>
-                  {corAtiva === cor && <Check size={12} strokeWidth={3} aria-hidden />}</span></button>)}
-            </div>
-        </div>}
-      </div>}
-      {listaAberta && <div data-lista-marcacoes className="mt-3 border-t border-slate-100 pt-3">
+      {(modoIcone || listaAberta) && <div data-lista-marcacoes className={modoIcone ? "" : "mt-3 border-t border-slate-100 pt-3"}>
       <div className="relative flex flex-wrap items-center gap-2">
         <input type="search" enterKeyHint="search" autoComplete="off" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar nos destaques" placeholder="Buscar nos destaques…"
           className="h-11 min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 text-[15px] text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-500/40" />
@@ -1333,7 +1209,7 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
           className="mt-1 grid h-11 w-11 place-items-center rounded-xl text-violet-700 transition hover:bg-violet-50">
           <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
       </div> :
-        <ul className="mt-2 max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
+        <ul className={`mt-2 divide-y divide-slate-100 ${modoIcone ? "" : "max-h-[380px] overflow-y-auto"}`}>
           {lista.map(x => <li key={x.grupo} className="py-3">
             <div className="flex items-start gap-2">
               <span aria-hidden className="mt-1.5 h-4 w-4 shrink-0 rounded"
@@ -1378,117 +1254,116 @@ export function PainelDestaques({ prefixo = "", titulo = "Meus destaques", onIr,
       </div>}
     </div>;
   if (modoIcone) {
-    const larguraPainel = typeof window !== "undefined"
-      ? Math.min(420, window.innerWidth - 24) : 420;
-    const pos = posBotao || { x: 0, y: 180 };
-    const painelAcima = typeof window !== "undefined" && pos.y > window.innerHeight * 0.55;
-    return <div ref={painelRef} data-marcador-ui>
-    {marcandoAtivo && marcando && <div data-chip-marcando role="status"
-      className="fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl bg-[#261847]/95 py-1.5 pl-4 pr-1.5 text-[13px] font-bold text-violet-50 shadow-lg ring-1 ring-violet-400/40">
-      {marcando.instrumento === "apagador"
-        ? <Eraser size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        : <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
-            style={{ background: infoCor(marcando.cor).solido }} />}
-      <span className="truncate">{marcando.instrumento === "apagador"
-        ? "Borracha — arraste sobre o traço para apagar"
-        : `${marcando.instrumento === "desenho" ? "Caneta" : marcando.instrumento === "sublinhar" ? "Sublinhando" : "Marca-texto"} ${infoCor(marcando.cor).nome.split(" ·")[0].toLowerCase()} — escreva sobre a lei`}</span>
-      {marcando.instrumento !== "apagador" && marcando.instrumento !== "marcador" &&
-        [2, 3.5, 6].map(e => <button key={e} type="button" data-chip-espessura
-          aria-pressed={espessura === e}
-          aria-label={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
-          title={`Espessura ${e === 2 ? "fina" : e === 3.5 ? "media" : "grossa"}`}
-          onClick={() => { espessura = e; avisar(); }}
-          className={`grid h-11 w-9 shrink-0 place-items-center rounded-full transition ${espessura === e ? "bg-violet-600 ring-1 ring-violet-300" : "bg-white/15 hover:bg-white/25"}`}>
-          <span aria-hidden className="w-5 rounded-full bg-white" style={{ height: e }} /></button>)}
-      <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
-        aria-label="Desfazer ultima marcacao" title="Desfazer"
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-violet-50 transition hover:bg-white/25">
-        <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
-      {marcando.instrumento !== "apagador" && <button type="button" data-chip-borracha
-        onClick={ativarBorrachaNaLei} aria-label="Trocar para a borracha e apagar traço"
-        title="Borracha"
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-violet-50 transition hover:bg-white/25">
-        <Eraser size={16} strokeWidth={1.75} aria-hidden /></button>}
-      <button type="button" onClick={sairDoMarcar} aria-label="Sair do modo marcar"
-        title="Sair"
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white transition hover:bg-violet-500">
-        <X size={16} strokeWidth={2} aria-hidden /></button>
-    </div>}
-    <button type="button" data-botao-anotacoes-arrastavel aria-expanded={aberto}
-      title={`${titulo} (${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"} agrupadas) — arraste para mover`}
-      aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação agrupada" : "anotações agrupadas"}. Arraste para mover o botão.`}
-      onClick={() => { if (arrastouRef.current) { arrastouRef.current = false; return; } alternar(); }}
-      onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect();
-        arrastoBotaoRef.current = { dx: e.clientX - r.left, dy: e.clientY - r.top,
-          inicioX: e.clientX, inicioY: e.clientY };
-        arrastouRef.current = false;
-        e.currentTarget.setPointerCapture?.(e.pointerId); }}
-      onPointerMove={e => { const a = arrastoBotaoRef.current; if (!a) return;
-        if (Math.hypot(e.clientX - a.inicioX, e.clientY - a.inicioY) > 6)
-          arrastouRef.current = true;
-        if (arrastouRef.current)
-          setPosBotao(clampPosBotao({ x: e.clientX - a.dx, y: e.clientY - a.dy })); }}
-      onPointerUp={() => { const a = arrastoBotaoRef.current;
-        arrastoBotaoRef.current = null;
-        if (a && arrastouRef.current && posBotao) salvarPosBotao(posBotao); }}
-      onPointerCancel={() => { arrastoBotaoRef.current = null; }}
-      onKeyDown={e => { const passo = 16;
-        const d = e.key === "ArrowLeft" ? [-passo, 0] : e.key === "ArrowRight" ? [passo, 0]
-          : e.key === "ArrowUp" ? [0, -passo] : e.key === "ArrowDown" ? [0, passo] : null;
-        if (!d || !posBotao) return; e.preventDefault();
-        const nova = clampPosBotao({ x: posBotao.x + d[0], y: posBotao.y + d[1] });
-        setPosBotao(nova); salvarPosBotao(nova); }}
-      style={posBotao ? { left: posBotao.x, top: posBotao.y }
-        : { right: 12, top: 180 }}
-      className="fixed z-40 flex h-11 w-11 cursor-grab touch-none select-none items-center justify-center rounded-xl bg-[#261847]/95 text-violet-50 shadow-lg ring-1 ring-violet-400/40 transition hover:bg-[#32205c] active:cursor-grabbing">
-      <Highlighter size={16} strokeWidth={1.75} aria-hidden/>
-      {grupos.size > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
-    </button>
-    {aberto && <div className="fixed z-50 max-h-[70dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-lg"
-      style={{ width: larguraPainel,
-        left: Math.min(Math.max(12, pos.x + 44 - larguraPainel),
-          Math.max(12, (typeof window !== "undefined" ? window.innerWidth : 420) - larguraPainel - 12)),
-        ...(painelAcima
-          ? { bottom: (typeof window !== "undefined" ? window.innerHeight : 800) - pos.y + 8 }
-          : { top: pos.y + 52 }) }}>
-      <div className="flex items-center gap-1 border-b border-slate-100 py-2 pl-4 pr-2 text-[15px] font-bold text-slate-800">
-        <Highlighter size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-violet-600" />
-        <span className="min-w-0 truncate">{titulo}</span>
-        {(historico.length > 0 || grupos.size > 0) && <button type="button" data-desfazer-cabecalho
-          aria-label="Desfazer última marcação" title="Desfazer"
-          onClick={() => desfazer(prefixo)}
-          className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100">
-          <Undo2 size={17} strokeWidth={1.75} aria-hidden /></button>}
-        <button type="button" data-icone-marcacoes aria-expanded={listaAberta}
-          aria-label={`Marcações (${grupos.size})`} title="Ver marcações"
-          onClick={() => { setListaAberta(v => !v); setCorAberta(false); }}
-          className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${listaAberta ? "bg-violet-100 text-violet-700" : "text-slate-500 hover:bg-slate-100"} ${historico.length > 0 || grupos.size > 0 ? "" : "ml-auto"}`}>
-          <ListChecks size={18} strokeWidth={1.75} aria-hidden />
-          {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
-        </button>
-        <ComDica dica="O que é cada ícone"><button type="button" data-icone-legenda
-          aria-expanded={legendaAberta} aria-label="Legenda dos ícones" title="Legenda"
-          onClick={() => setLegendaAberta(v => !v)}
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${legendaAberta ? "bg-violet-100 text-violet-700" : "text-slate-500 hover:bg-slate-100"}`}>
-          <HelpCircle size={18} strokeWidth={1.75} aria-hidden /></button></ComDica>
-        <button type="button" aria-label="Fechar anotações" onClick={() => setAberto(false)}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100"><X size={16} strokeWidth={1.75} /></button>
-      </div>
-      {legendaAberta && <div data-legenda-marcacao role="dialog" aria-label="Legenda dos ícones"
-        className="border-b border-slate-100 p-3">
-        <ul className="grid grid-cols-1 gap-1">
-          {LEGENDA_MARCACAO.map(({ Icone, nome, breve }) =>
-            <li key={nome} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-700">
-                <Icone size={17} strokeWidth={1.75} aria-hidden /></span>
-              <span className="min-w-0 text-[13px] leading-5 text-slate-700">
-                <b>{nome}</b> — {breve}</span>
-            </li>)}
-        </ul>
+    const btnDock = "relative grid h-11 w-11 place-items-center rounded-full transition";
+    const btnBarra = "grid h-10 w-10 shrink-0 place-items-center rounded-full transition";
+    const conteudo = <div ref={painelRef} data-marcador-ui>
+    {/* dock lateral recolhido: anotacoes (badge) + caneta */}
+    <div data-dock-anotacoes role="toolbar" aria-label="Anotações da lei"
+      className="fixed right-3 top-1/2 z-40 flex -translate-y-1/2 flex-col gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+      <button type="button" data-dock-lista aria-expanded={aberto}
+        title={`${titulo} (${grupos.size})`} aria-label={`${titulo}: ${grupos.size} ${grupos.size === 1 ? "anotação" : "anotações"}`}
+        onClick={() => { setAberto(v => !v); setListaAberta(true); }}
+        className={`${btnDock} ${aberto ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <ListChecks size={18} strokeWidth={1.75} aria-hidden />
+        {grupos.size > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-0.5 text-[10px] font-extrabold leading-none text-slate-900">{grupos.size}</span>}
+      </button>
+      <button type="button" data-dock-caneta aria-pressed={marcandoAtivo}
+        title="Caneta" aria-label="Caneta: desenho livre sobre a lei"
+        onClick={() => marcandoAtivo ? sairDoMarcar() : ativarMarcarNaLei(corAtiva, "desenho")}
+        className={`${btnDock} ${marcandoAtivo ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <Pencil size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+    </div>
+    {/* drawer lateral de anotacoes desta lei */}
+    {aberto && <>
+      <div aria-hidden onClick={() => setAberto(false)}
+        className="fixed inset-0 z-40 bg-slate-900/25" />
+      <aside data-drawer-anotacoes role="dialog" aria-label={titulo}
+        className="fixed inset-y-0 right-0 z-50 flex w-[min(360px,92vw)] flex-col border-l border-slate-200 bg-white shadow-xl">
+        <div className="flex items-center gap-2 border-b border-slate-100 py-2 pl-4 pr-2">
+          <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-slate-800">{titulo}</span>
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-bold text-slate-600">{grupos.size}</span>
+          <button type="button" aria-label="Fechar anotações" title="Fechar"
+            onClick={() => setAberto(false)}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100">
+            <X size={17} strokeWidth={1.75} aria-hidden /></button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{corpo}</div>
+      </aside>
+    </>}
+    {/* barra fina do modo caneta: sem banner, so icones + Concluir */}
+    {marcandoAtivo && marcando && <div data-barra-caneta role="toolbar"
+      aria-label="Ferramentas de desenho"
+      className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200 bg-white/97 px-1.5 py-1 shadow-lg backdrop-blur">
+      <button type="button" data-barra-caneta-btn aria-pressed={marcando.instrumento === "desenho"}
+        title="Caneta" aria-label="Caneta"
+        onClick={() => ativarMarcarNaLei(corAtiva, "desenho")}
+        className={`${btnBarra} ${marcando.instrumento === "desenho" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <Pencil size={17} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-barra-marcador aria-pressed={marcando.instrumento === "marcador"}
+        title="Marca-texto livre" aria-label="Marca-texto livre"
+        onClick={() => ativarMarcarNaLei(corAtiva, "marcador")}
+        className={`${btnBarra} ${marcando.instrumento === "marcador" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <Paintbrush size={17} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-barra-sublinhar aria-pressed={marcando.instrumento === "sublinhar"}
+        title="Sublinhar livre" aria-label="Sublinhar livre"
+        onClick={() => ativarMarcarNaLei(corAtiva, "sublinhar")}
+        className={`${btnBarra} ${marcando.instrumento === "sublinhar" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <Underline size={17} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-borracha-na-lei aria-pressed={marcando.instrumento === "apagador"}
+        title="Borracha" aria-label="Borracha: apagar qualquer marcação onde passar"
+        onClick={ativarBorrachaNaLei}
+        className={`${btnBarra} ${marcando.instrumento === "apagador" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+        <Eraser size={17} strokeWidth={1.75} aria-hidden /></button>
+      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" />
+      <span className="flex shrink-0 items-center" role="group" aria-label="Cores">
+      {PALETA_SEMANTICA.map(cor => <button key={cor} type="button"
+        title={CORES[cor].nome} aria-label={`Escrever de ${CORES[cor].nome}`}
+        aria-pressed={corAtiva === cor}
+        onClick={() => ativarMarcarNaLei(cor, marcando.instrumento === "apagador" ? instrumento : marcando.instrumento)}
+        className="grid h-10 w-8 shrink-0 place-items-center rounded-full transition hover:scale-110">
+        <span aria-hidden className={`h-5 w-5 rounded-full border ${corAtiva === cor ? "border-violet-700 ring-2 ring-violet-400" : "border-black/20"}`}
+          style={{ background: CORES[cor].solido }} /></button>)}
+      </span>
+      <span className="relative shrink-0">
+      <button type="button" data-botao-cor aria-expanded={corAberta}
+        title="Cor personalizada" aria-label="Cor personalizada"
+        onClick={() => { setCorHex(infoCor(corAtiva).solido); setCorAberta(v => !v); }}
+        className={`${btnBarra} w-8 text-slate-500 hover:bg-slate-100 ${corAberta ? "bg-slate-100" : ""}`}>
+        <Plus size={15} strokeWidth={2.25} aria-hidden /></button>
+      {corAberta && <div data-painel-cor role="dialog" aria-label="Cor personalizada"
+        className="absolute bottom-full left-1/2 z-[70] mb-2 w-[168px] -translate-x-1/2 rounded-2xl bg-[#2B2733] p-2 shadow-2xl ring-1 ring-white/10">
+        <RodaCor tamanho={88} cor={/^#[0-9a-f]{6}$/i.test(corHex) ? corHex : "#8b5cf6"}
+          onCor={setCorHex}
+          onSoltar={c => { setCorAberta(false); ativarMarcarNaLei(c, marcando.instrumento === "apagador" ? instrumento : marcando.instrumento); }} />
       </div>}
-      {corpo}
+      </span>
+      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" />
+      <span className="flex shrink-0 items-center" role="group" aria-label="Espessura da caneta">
+      {([["P", 2], ["M", 3.5], ["G", 6]] as const).map(([rotuloE, e]) =>
+        <button key={rotuloE} type="button" data-chip-espessura aria-pressed={espessura === e}
+          aria-label={`Espessura ${rotuloE === "P" ? "fina" : rotuloE === "M" ? "média" : "grossa"}`}
+          title={`Espessura ${rotuloE}`}
+          onClick={() => { espessura = e; avisar(); }}
+          className={`grid h-10 w-8 shrink-0 place-items-center rounded-full text-[12px] font-extrabold transition ${espessura === e ? "bg-violet-600 text-white" : "text-slate-500 hover:bg-slate-100"}`}>
+          {rotuloE}</button>)}
+      </span>
+      <button type="button" data-chip-desfazer onClick={() => desfazer(prefixo)}
+        aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)"
+        className={`${btnBarra} text-slate-600 hover:bg-slate-100`}>
+        <Undo2 size={16} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-chip-refazer onClick={() => refazer()}
+        aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)"
+        className={`${btnBarra} text-slate-600 hover:bg-slate-100`}>
+        <Redo2 size={16} strokeWidth={1.75} aria-hidden /></button>
+      <button type="button" data-barra-concluir onClick={sairDoMarcar}
+        aria-label="Concluir (Esc)" title="Concluir (Esc)"
+        className="h-10 shrink-0 rounded-full bg-violet-600 px-3.5 text-[13px] font-bold text-white transition hover:bg-violet-500">
+        Concluir</button>
     </div>}
-  </div>; }
+  </div>;
+    return elementoTelaInteira ? createPortal(conteudo, elementoTelaInteira) : conteudo;
+  }
   return <div data-marcador-ui className="mt-3 rounded-2xl border border-slate-200 bg-white">
     <div className="flex items-center gap-1 py-1 pl-4 pr-2">
       <button type="button" onClick={alternar} aria-expanded={aberto}
@@ -1701,6 +1576,7 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
   const rascunhoCanvasRef = useRef<HTMLCanvasElement>(null);
   const indicadorRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
+  const previewBorrachaRef = useRef<HTMLElement | null>(null);
   const filaBorrachaRef = useRef<{ x: number; y: number; clientX: number; clientY: number }[]>([]);
   const alturaRef = useRef(0);
 
@@ -2028,6 +1904,24 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     } else setRascunho({ x: p.x, y: p.y, w: 0, h: 0 });
   };
   const aoMover = (e: React.PointerEvent) => {
+    /* ciclo 47 borracha previsivel: hover mostra contorno
+       tracejado do que sera apagado (raio ja vai no cursor) */
+    if (captura && ferramenta === "apagador" && !arrasto.current
+        && e.pointerType === "mouse") {
+      const alvo = (document.elementsFromPoint?.(e.clientX, e.clientY) || [])
+        .map(el => (el as HTMLElement).closest?.("mark[data-destaque-ids]") as HTMLElement | null)
+        .find(Boolean) || null;
+      if (previewBorrachaRef.current !== alvo) {
+        if (previewBorrachaRef.current) {
+          previewBorrachaRef.current.style.outline = "";
+          previewBorrachaRef.current.removeAttribute("data-preview-borracha");
+        }
+        previewBorrachaRef.current = alvo;
+        if (alvo) { alvo.style.outline = "2px dashed #db2777";
+          alvo.style.outlineOffset = "1px";
+          alvo.setAttribute("data-preview-borracha", "1"); }
+      }
+    }
     const a = arrasto.current;
     /* toque/caneta digital: indicador acompanha o dedo via ref,
        sem rerender (mouse usa o cursor customizado) */
@@ -2148,7 +2042,10 @@ export function CamadaAnotacoes({ superficie, rotulo = "" }:
     onPointerDown={aoDescer} onPointerMove={aoMover} onPointerUp={aoSoltar}
     onPointerCancel={() => { if (ferramenta === "apagador") flushBorrachaAgora();
       arrasto.current = null; limparRascunhoDom(); setRascunho(null); esconderIndicador(); }}
-    onPointerLeave={esconderIndicador}
+    onPointerLeave={() => { esconderIndicador();
+      if (previewBorrachaRef.current) { previewBorrachaRef.current.style.outline = "";
+        previewBorrachaRef.current.removeAttribute("data-preview-borracha");
+        previewBorrachaRef.current = null; } }}
     onClick={e => { if (captura) { e.stopPropagation(); e.preventDefault(); } }}>
     {/* desenhos à mão livre. Ciclo 42 (Jon 09:52): marca-texto
         num grupo SVG unico com a opacidade aplicada UMA vez no

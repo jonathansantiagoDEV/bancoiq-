@@ -8,7 +8,7 @@ const d = readFileSync(new URL("../app/components/Destaque.tsx", import.meta.url
 assert.match(d, /data-borracha-na-lei/); // botao Borracha no painel
 assert.match(d, /ativarBorrachaNaLei/); // tocar ativa sem precisar de cor
 assert.match(d, /definirFerramenta\("apagador"\)/); // ferramenta que apaga ao arrastar
-assert.match(d, /Borracha — arraste sobre o traço para apagar/); // chip diz o que apaga
-assert.match(d, /data-chip-borracha/); // trocar para borracha sem sair do modo
-assert.match(d, /apagarNoPonto/); // arrasto apaga o traco tocado (existente)
+assert.doesNotMatch(d, /Borracha — arraste sobre o traço para apagar/); // ciclo 47 sem banner
+assert.match(d, /data-borracha-na-lei/); // borracha na barra fina, sem sair do modo
+assert.match(d, /apagarAoLongo/); // arrasto apaga onde passar
 console.log("S-163 OK");

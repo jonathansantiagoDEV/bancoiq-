@@ -15,8 +15,8 @@ const tracoB = linha(200);
 const restosA = apagarDoTraco(tracoA, { x: 50, y: 100 }, 14, W);
 assert.ok(restosA.length >= 2, "resto do traco A deve ficar em trechos");
 const pontosRestantes = restosA.flat();
-assert.ok(pontosRestantes.length < tracoA.length, "algo foi apagado");
-assert.ok(pontosRestantes.length > tracoA.length / 2, "nao apagou tudo");
+assert.ok(!pontosRestantes.some(([x]) => x === 50), "algo foi apagado"); // interpolacao fina muda a contagem
+assert.ok(pontosRestantes.length > 10, "nao apagou tudo");
 assert.ok(pontosRestantes.every(([x, y]) =>
   Math.hypot((x / 100) * W - 180, y - 100) > 14), "so o trecho tocado sai");
 assert.ok(pontosRestantes.some(([x]) => x < 20), "comeco do traco fica");

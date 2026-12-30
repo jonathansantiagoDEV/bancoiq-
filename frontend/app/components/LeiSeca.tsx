@@ -937,7 +937,7 @@ export default function LeiSeca({ api, abrirLei, onLeiAberta }: { api: string; a
       </div>}
     {law && <div className="order-3 ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
       <PainelDestaques modoIcone prefixo={`lei:${law.key}:`} titulo="Anotações desta lei" onIr={irAoDestaque}/>
-      <div className="z-30 flex shrink-0 items-center"><BarraComentarios emFaixa superficie={`lei:${law.key}:superficie`} rotulo={law.title} prefixoBusca={`lei:${law.key}:`}/></div>
+      {/* ciclo 47: sem painel concorrente na lei — dock/drawer/caneta do PainelDestaques */}
       <button type="button" onClick={() => { cancelouRetomadaRef.current = true; setFiltroAtivo(""); setBusca(""); setDicaLei(""); textRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
         className="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-900 ring-1 ring-violet-200 transition hover:bg-violet-100" title="Ver lei toda (limpa o filtro e volta ao início)" aria-label="Ver lei toda"><BookOpen size={14} strokeWidth={1.75} /></button>
     </div>}

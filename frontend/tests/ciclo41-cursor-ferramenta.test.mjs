@@ -23,6 +23,6 @@ assert.doesNotMatch(d, /ferramenta === "apagador" \? "pointer"/);
 // toque: indicador acompanha o dedo e some ao soltar/sair
 assert.match(d, /data-indicador-ferramenta/);
 assert.match(d, /e\.pointerType !== "mouse"/);
-assert.match(d, /onPointerLeave=\{esconderIndicador\}/);
-assert.match(sw, /bancoiq-app-v100/);
+assert.match(d, /onPointerLeave=\{\(\) => \{ esconderIndicador\(\);/);
+assert.match(sw, /bancoiq-app-v101/);
 console.log("ciclo41 cursor ferramenta ok");
