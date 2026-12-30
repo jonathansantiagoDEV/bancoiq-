@@ -461,6 +461,10 @@ def _citacoes(texto: str) -> list[dict]:
     # dela. Troca por espaco (mesmo comprimento, indices do
     # texto original seguem valendo no norm).
     norm = re.sub(r"\b(incs?)\.(?=\s)", r"\1 ", _norm(texto))
+    # S-620: idem a alinea abreviada ("art. 5, II, al. b",
+    # "al. b do art. 5", "als. a e b"): o ponto cortava a
+    # janela e "alinea" por extenso era a unica forma lida.
+    norm = re.sub(r"\b(als?)\.(?=\s)", r"\1 ", norm)
     # S-608: idem o paragrafo abreviado ("art. 5, par. 2",
     # "par. 2 do art. 5", "pars. 1 e 2", "parag. 2", "par.
     # unico"): vira o §/§§ equivalente no mesmo comprimento,
@@ -503,7 +507,7 @@ def _citacoes(texto: str) -> list[dict]:
             r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao)\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|alineas?\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
+            r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao)\s*[a-z])?)\s*,?\s+do\s*$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
@@ -544,7 +548,9 @@ def _citacoes(texto: str) -> list[dict]:
                 if ROMAN.match(mi2.group(1)):
                     inciso = mi2.group(1) + (f"-{mi2.group(2)}" if mi2.group(2) else "")
                     break
-        ma = re.search(r"alinea\s+([a-z])\b", janela)
+        # S-620: "al b" (abreviatura ja sem o ponto no norm)
+        # vale igual a "alinea b".
+        ma = re.search(r"(?:alinea|al)\s+([a-z])\b", janela)
         alinea = ma.group(1) if ma else None
         if alinea is None:
             # S-351: alinea pelada, sem a palavra ("art. 5, § 2, b",
@@ -663,7 +669,7 @@ def _citacoes(texto: str) -> list[dict]:
                 if _r != inciso:
                     _extra(inciso=_r)
         _m_al_int = re.search(
-            r"alineas?\s+([a-z])(?:\s+(?:ate|a|ao)\s+|[-–—])([a-z])(?![a-z])",
+            r"(?:alineas?|als?)\s+([a-z])(?:\s+(?:ate|a|ao)\s+|[-–—])([a-z])(?![a-z])",
             janela)
         if _m_al_int:
             _a, _b = ord(_m_al_int.group(1)), ord(_m_al_int.group(2))
@@ -720,7 +726,7 @@ def _citacoes(texto: str) -> list[dict]:
             if _iid != inciso and ROMAN.match(_iid.split("-")[0]):
                 _extra(inciso=_iid)
         _ma_plural = re.search(
-            r"alineas?\s+([a-z])((?:\s*(?:,|e)\s*[a-z](?![a-z]))+)",
+            r"(?:alineas?|als?)\s+([a-z])((?:\s*(?:,|e)\s*[a-z](?![a-z]))+)",
             janela)
         if _ma_plural:
             _letras = [_ma_plural.group(1)]

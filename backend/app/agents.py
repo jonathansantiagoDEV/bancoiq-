@@ -361,12 +361,14 @@ async def _payload(request: Request) -> dict:
 def _task_out(t: AgentTask) -> dict:
     # S-581: texto legado fora de tipo (BLOB/NULL) vale vazio so
     # naquele campo; cru derrubava o JSON de listar/detalhe.
-    return {"id": t.id, "sender": _texto(t.sender),
+    # S-618: identidade/enum gravado com caixa/espaco normaliza
+    # igual ao status (S-605); titulo/corpo/chave seguem exatos.
+    return {"id": t.id, "sender": _status_legado(t.sender),
             "idempotency_key": _texto(t.idempotency_key),
-            "type": _texto(t.type), "title": _texto(t.title),
+            "type": _status_legado(t.type), "title": _texto(t.title),
             "body": _texto(t.body),
-            "priority": _texto(t.priority), "status": _status_legado(t.status),  # S-605
-            "claimed_by": _texto(t.claimed_by),
+            "priority": _status_legado(t.priority), "status": _status_legado(t.status),  # S-605
+            "claimed_by": _status_legado(t.claimed_by),
             "attempts": _inteiro_legado(t.attempts),  # S-509
             "schema_version": _inteiro_legado(t.schema_version) or SCHEMA_VERSION,
             "request_id": _texto(t.request_id),
@@ -411,18 +413,23 @@ async def criar(request: Request, db: Session = Depends(get_db),
     prioridade = (_texto(dados.get("priority")).strip().lower() or "normal")
     titulo = _texto(dados.get("title"))
     corpo = _texto(dados.get("body"))
+    # S-618: sender gravado com caixa/espaco (" Mengao ") nao
+    # casava o filtro cru e o retry duplicava a tarefa.
     existente = (db.query(AgentTask)
-                 .filter(AgentTask.sender == k.agent,
+                 .filter(func.lower(func.trim(AgentTask.sender)) == k.agent,
                          AgentTask.idempotency_key == idem).first())
     if existente:
         # S-314: mesma chave com payload diferente devolvia a tarefa
         # antiga com 200 em silencio e a nova nunca nascia. Divergiu
         # em type/title/body/priority -> 409; igual -> 200 idempotente.
+        # S-618: type/priority gravados com caixa/espaco comparam
+        # normalizados, sem 409 falso no retry identico.
         divergentes = [campo for campo, recebido, gravado in (
-            ("type", tipo, existente.type or "correction"),
+            ("type", tipo, _status_legado(existente.type) or "correction"),
             ("title", titulo, existente.title or ""),
             ("body", corpo, existente.body or ""),
-            ("priority", prioridade, existente.priority or "normal"))
+            ("priority", prioridade,
+             _status_legado(existente.priority) or "normal"))
             if recebido != gravado]
         if divergentes:
             _audit(db, k, "tasks:create", existente.id, "conflict", request)
@@ -596,7 +603,9 @@ def heartbeat(task_id: _IdPath, request: Request, db: Session = Depends(get_db),
     t = db.get(AgentTask, task_id)
     if not t:
         raise HTTPException(404, "not found")
-    if _status_legado(t.status) != "claimed" or t.claimed_by != k.agent:  # S-605
+    # S-618: claimed_by gravado com caixa/espaco casa o dono
+    if _status_legado(t.status) != "claimed" \
+            or _status_legado(t.claimed_by) != k.agent:  # S-605
         raise HTTPException(409, "not claimed by you")
     t.lease_expires_at = datetime.utcnow() + timedelta(minutes=LEASE_MIN)
     db.commit()
@@ -614,7 +623,7 @@ async def responder(task_id: _IdPath, request: Request, db: Session = Depends(ge
     if not t:
         raise HTTPException(404, "not found")
     if (_status_legado(t.status) != "claimed"  # S-605
-            or t.claimed_by != k.agent
+            or _status_legado(t.claimed_by) != k.agent  # S-618
             or not t.lease_expires_at
             # S-448: lease aware (timestamptz) normaliza p/ UTC naive
             or _sem_tz(t.lease_expires_at) < datetime.utcnow()):

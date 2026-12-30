@@ -588,7 +588,12 @@ def _tamanho_texto_extraido(db: Session, file_id: int) -> int:
 def _concurso_da_conta(u) -> dict | None:
     import json as _json
     try:
-        c = _json.loads(getattr(u, "concurso_json", "") or "")
+        # S-619: concurso legado com NaN/1e999 saia cru no
+        # UsuarioOut (JSON invalido no login); nao-finito vale
+        # null so nele, igual ao _json_legado.
+        c = _json.loads(getattr(u, "concurso_json", "") or "",
+                        parse_constant=lambda _c: None,
+                        parse_float=_float_json_legado)
         return c if isinstance(c, dict) and c.get("nome") else None
     except Exception:
         return None
@@ -1152,14 +1157,24 @@ def _quando_sync(valor) -> int:
     except (TypeError, ValueError, OverflowError):
         return 0
 
+def _float_json_legado(texto):
+    # S-619: 1e999 gravado vira Infinity pelo parse_float (o
+    # parse_constant so pega NaN/Infinity literais, classe
+    # S-594/S-607); nao-finito vale null, so ele.
+    valor = float(texto)
+    return valor if valor == valor and abs(valor) != float("inf") else None
+
 def _json_legado(bruto):
     """S-496/S-499: JSON gravado antes do S-153 pode trazer NaN/
     Infinity crus; o loads padrao aceita e a resposta saia com as
     constantes — JSON invalido que o navegador recusa inteiro.
-    Constante suja vira null na leitura, sem apagar a linha."""
+    Constante suja vira null na leitura, sem apagar a linha.
+    S-619: idem 1e999 aninhado, pelo parse_float."""
     import json as _json
     try:
-        return _json.loads(bruto or "null", parse_constant=lambda _c: None)
+        return _json.loads(bruto or "null",
+                           parse_constant=lambda _c: None,
+                           parse_float=_float_json_legado)
     except Exception:
         return None
 
@@ -2010,17 +2025,43 @@ def list_imports(request: Request, aluno: str = Depends(aluno_id), db: Session =
     # ou valor fora do enum derrubava a lista inteira com
     # AttributeError/LookupError; degrada so o campo sujo p/ vazio,
     # idem original_name/created_at NULL.
+    # S-616: created_at/prova_oficial tambem pelo CAST p/ texto —
+    # data em texto lixo estourava ja na query (processador
+    # DateTime) e o bool() cru lia prova_oficial "false" como
+    # oficial (padrao S-595/S-606); o SourceOut decide o resto.
     files = (db.query(SourceFile.id, SourceFile.original_name,
                       cast(SourceFile.status, String).label("status"),
                       func.coalesce(func.length(SourceFile.extracted_text), 0).label("chars"),
-                      SourceFile.created_at, SourceFile.banca, SourceFile.ano,
+                      cast(SourceFile.created_at, String).label("created_at"),
+                      SourceFile.banca, SourceFile.ano,
                       SourceFile.orgao, SourceFile.cargo, SourceFile.nivel,
-                      SourceFile.fonte, SourceFile.prova_oficial)
+                      SourceFile.fonte,
+                      cast(SourceFile.prova_oficial, String).label("prova_oficial"))
              .filter(SourceFile.owner_id.in_(owners)).order_by(SourceFile.id.desc()).all())
     _status_ok = {s.value for s in ImportStatus}
-    return [SourceOut(id=f.id, original_name=f.original_name or "", status=f.status if f.status in _status_ok else "", extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=f.created_at.isoformat() if f.created_at else "",
+
+    def _criado_iso(bruto):
+        # S-616: data legivel sai em ISO como antes; texto lixo
+        # vale vazio, sem derrubar a lista inteira.
+        if isinstance(bruto, datetime):
+            return bruto.isoformat()
+        if isinstance(bruto, str) and bruto.strip():
+            try:
+                return datetime.fromisoformat(
+                    bruto.strip().replace("Z", "+00:00")).isoformat()
+            except ValueError:
+                return ""
+        return ""
+
+    def _status_norm(bruto):
+        # S-616: status gravado com caixa/espaco normaliza, igual
+        # ao simulado (S-580); fora do enum segue vazio (S-487).
+        status = bruto.strip().lower() if isinstance(bruto, str) else ""
+        return status if status in _status_ok else ""
+
+    return [SourceOut(id=f.id, original_name=f.original_name or "", status=_status_norm(f.status), extracted_characters=f.chars, questions=counts.get(f.id, 0), without_answer=no_ans.get(f.id, 0), with_problems=probs.get(f.id, 0), created_at=_criado_iso(f.created_at),
                       banca=f.banca or "", ano=f.ano, orgao=f.orgao or "", cargo=f.cargo or "",
-                      nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=bool(f.prova_oficial)) for f in files]
+                      nivel=f.nivel or "", fonte=f.fonte or "", prova_oficial=f.prova_oficial) for f in files]
 
 
 # --------------------------------------- catálogo de provas oficiais FCC
@@ -4018,9 +4059,14 @@ def _spider_pedido_out(db: Session, tarefa) -> dict:
     import json as _json
     pedido = _spider_pedido(tarefa)
     quantidade = _spider_quantidade(pedido)
+    # S-618: status gravado com caixa/espaco (" Done ") nao
+    # casava o mapa e a entrega nunca aparecia (estado cru,
+    # questions vazias); normaliza igual aos agents (S-605).
+    _status = tarefa.status.strip().lower() \
+        if isinstance(tarefa.status, str) else ""
     estado = {"pending": "enviado", "claimed": "gerando",
               "done": "pronto", "blocked": "erro",
-              "failed": "erro"}.get(tarefa.status, tarefa.status)
+              "failed": "erro"}.get(_status, _status)
     out = {"task_id": tarefa.id, "estado": estado,
            "lei": pedido.get("lei", ""), "titulo": pedido.get("titulo", ""),
            "articles": pedido.get("articles", ""),

@@ -209,6 +209,47 @@ class SourceOut(BaseModel):
     fonte: str = ""
     prova_oficial: bool = False
 
+    # S-616: arquivo legado com BLOB/NULL em campo texto e ano em
+    # texto lixo/NaN derrubava a lista de importacoes inteira
+    # (classe S-592/S-583, que ja cobriram QuestionOut/MapaOut —
+    # o SourceOut ficou). Degrada so o campo sujo: texto vira
+    # vazio, ano numerico vale como numero e lixo vale None.
+    @field_validator("original_name", "status", "created_at",
+                     "banca", "orgao", "cargo", "nivel", "fonte",
+                     mode="before")
+    @classmethod
+    def _texto_legado_vira_vazio(cls, valor):
+        return valor if isinstance(valor, str) else ""
+
+    @field_validator("ano", mode="before")
+    @classmethod
+    def _ano_legado(cls, valor):
+        if isinstance(valor, bool) or valor is None:
+            return None
+        if isinstance(valor, int):
+            return valor
+        if isinstance(valor, float):
+            return int(valor) if math.isfinite(valor) else None
+        if isinstance(valor, str):
+            texto = valor.strip()
+            digitos = texto[1:] if texto[:1] in ("+", "-") else texto
+            if digitos.isascii() and digitos.isdigit() \
+                    and len(digitos) <= 18:
+                return int(texto)
+        return None
+
+    @field_validator("prova_oficial", mode="before")
+    @classmethod
+    def _prova_oficial_legado(cls, valor):
+        # S-616: so afirmativo explicito marca oficial; "false"
+        # em texto/2/lixo nao inventa selo de prova oficial.
+        if isinstance(valor, bool):
+            return valor
+        if isinstance(valor, (int, float)):
+            return valor == 1
+        return isinstance(valor, str) and valor.strip().lower() in (
+            "true", "1", "sim")
+
 class SubjectStat(BaseModel):
     subject: str
     total: int

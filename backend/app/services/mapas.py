@@ -7,7 +7,27 @@ um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
 
+import re as _re_mod
+
 MAX_MAPA_MB = 15
+
+# S-621: escape CSS ("\75rl(", "@\69mport", "image-\73 et('...'")
+# e decodificado pelo navegador antes de valer como
+# url()/@import/image-set(); a trava literal nao via o nome
+# escapado e o recurso externo carregava. Decodificar os
+# escapes e conferir tambem sobre o texto decodificado (mais
+# estrito, nunca mais frouxo: as checagens literais seguem).
+_ESCAPE_CSS_RE = _re_mod.compile(r"\\([0-9a-f]{1,6})[ \t]?|\\(.)",
+                                 _re_mod.S)
+
+
+def _sem_escapes_css(texto: str) -> str:
+    def _troca(m):
+        if m.group(2) is not None:
+            return m.group(2)
+        n = int(m.group(1), 16)
+        return chr(n) if 0 < n <= 0x10FFFF else "�"
+    return _ESCAPE_CSS_RE.sub(_troca, texto)
 
 # content_type -> (rótulo amigável, extensão canônica)
 TIPOS = {
@@ -85,6 +105,10 @@ def detectar_tipo(dados: bytes) -> str | None:
     baixo_atributos = (baixo_todo.replace("\t", " ")
                        .replace("\r", " ").replace("\n", " "))
     baixo_todo = baixo_todo.replace("\t", "").replace("\r", "").replace("\n", "")
+    # S-621: versao com os escapes CSS decodificados, so para
+    # as checagens de recurso externo abaixo.
+    baixo_css = _sem_escapes_css(baixo_todo) \
+        if "\\" in baixo_todo else baixo_todo
     import re as _re
     # S-313: @import e url( com esquema ou // carregam CSS/recurso
     # externo; href com qualquer esquema ("https:evil" sem //,
@@ -148,7 +172,18 @@ def detectar_tipo(dados: bytes) -> str | None:
                           baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
                           r"(?![#\"'>\s])",
-                          baixo_todo)):
+                          baixo_todo)
+            # S-621: as mesmas checagens de recurso externo
+            # sobre o texto com escapes CSS decodificados
+            # ("\75rl(https://...)", "@\69mport '...'",
+            # "image-\73 et('...' 1x)"); escape para fragmento
+            # interno ("\75rl(#g)") segue aceito.
+            or _re.search(r"@import\b", baixo_css)
+            or _re.search(r"url\(\s*[\"']?\s*(?![#\"')\s])",
+                          baixo_css)
+            or _re.search(r"(?:image-set|cross-fade|image)"
+                          r"\([^;{}]*?[\"']\s*(?!#)",
+                          baixo_css)):
         return None
     # S-586: sem janela de 8192 -- comentario de cabecalho longo
     # (licenca/metadados do editor) empurrava a raiz <svg> para

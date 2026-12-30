@@ -75,12 +75,14 @@ ANSWER_INLINE = re.compile(
     # S-565: "Gabarito/Resposta da questao/da prova/das questoes: B"
     # idem (qualificador ja valia no titulo de tabela e no nome do
     # arquivo); vazava grudado na E e a letra era perdida.
-    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*"
+    # S-612: "atualizado/completo" idem (qualificador ja valia no
+    # nome do arquivo, S-603); vazava grudado na E.
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
     # S-529: "Resposta oficial/definitiva/preliminar: B" idem
     # (mesmos qualificadores do gabarito, no feminino).
-    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)"
+    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -91,9 +93,11 @@ ANSWER_INLINE = re.compile(
     # S-381); duplo "Gabarito / B/C" segue sem gabarito (S-417).
     # S-495: aspas antes da letra apos a palavra ("alternativa
     # \"C\"", "letra 'c'") idem; so o "(" era aceito ali.
-    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)[\"'\(\[]?"
+    # S-613: valor prefixado por "item"/"o item" ("Gabarito: item
+    # B") idem a letra/alternativa/opcao; vazava grudado na E.
+    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|item\s*|o\s+item\s*|op[cç][aã]o\s*)[\"'\(\[]?"
     + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
-    r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s+)[\"'\(]?"
+    r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|item\s+|o\s+item\s+|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
     # S-361: CERTA solta apos a cabeca e qualificador, nao valor
     # ("Resposta certa" sozinha nao inventa CERTO); com "e" ou
@@ -117,8 +121,8 @@ ANSWER_INLINE = re.compile(
 # S-540: "Resposta correta/certa: anulada" e "Alternativa
 # correta: anulada" idem (a mesma cabeca com letra ja valia,
 # S-361/S-506); vazavam grudadas na alternativa E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|DA\s+BANCA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|DA\s+BANCA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
@@ -128,7 +132,9 @@ MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\
 # vazava grudado na E e o comentario se perdia.
 # S-588: qualificador "detalhada/explicativo/legal" ("Explicacao
 # detalhada:", "Fundamentacao legal:") idem; vazava grudado na E.
-EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o|an[aá]lise)\s*(?:do\s+gabarito|da\s+quest[aã]o|das\s+alternativas|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa]|detalhad[oa]|explicativ[oa]|legal)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+# S-614: "Correcao (comentada/oficial/da questao):" idem as
+# demais cabecas de comentario; vazava grudado na E.
+EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o|an[aá]lise|corre[cç][aã]o)\s*(?:do\s+gabarito|da\s+quest[aã]o|das\s+alternativas|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa]|detalhad[oa]|explicativ[oa]|legal)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
 # de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
 # vazava na ultima alternativa e o fallback solto aplicava o
@@ -187,7 +193,8 @@ def _inline_value(m) -> str | None:
 # segunda opcao") nao casa: exige letra A-E isolada.
 _DUAL_APOS = re.compile(
     r"\s*(?:,\s*(?:e\s*/\s*ou|ou|e)?|e\s*/\s*ou|ou|e|/|,|;|\||&)\s*"
-    r"(?:(?:a|o)\s+)?(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?"
+    # S-613: "B ou item C" idem ao duplo com letra/alternativa
+    r"(?:(?:a|o)\s+)?(?:letra\s*|alternativa\s*|item\s*|op[cç][aã]o\s*)?[\(\[]?"
     r"([A-E])[\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)
 
 

@@ -265,9 +265,21 @@ def _sem_acento(s: str) -> str:
                    if not unicodedata.combining(c))
 
 
+def _float_json_legado(texto):
+    # S-619: 1e999 gravado vira Infinity pelo parse_float;
+    # nao-finito vale null, so ele (classe S-594/S-607).
+    valor = float(texto)
+    return valor if valor == valor and abs(valor) != float("inf") else None
+
+
 def _concurso(user: User) -> dict | None:
     try:
-        c = json.loads(getattr(user, "concurso_json", "") or "")
+        # S-619: concurso legado com NaN/1e999 saia cru na
+        # ferramenta edital (JSON invalido p/ a IA); saneia na
+        # leitura, sem esconder o concurso.
+        c = json.loads(getattr(user, "concurso_json", "") or "",
+                       parse_constant=lambda _c: None,
+                       parse_float=_float_json_legado)
         return c if isinstance(c, dict) and c.get("nome") else None
     except Exception:
         return None

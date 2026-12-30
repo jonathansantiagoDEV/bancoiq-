@@ -50,6 +50,14 @@ _CITA_LETRA_RE = re.compile(
     r"|\b(?:alternativa|letra|op[cç][aã]o|item|resposta|gabarito)"
     r"\s+(?:certa|certo)\s*(?:[:=]|é)?\s*(?:a\s+)?(?-i:[A-E])\b"
     r"|(?-i:\b[A-E])\s+é\s+(?:a\s+)?(?:correta|certa)\b"
+    # S-623: forma simetrica das erradas ("A esta errada",
+    # "B e C estao erradas", "A, B e C estao incorretas",
+    # "E e incorreta") tambem cita a letra; maiuscula exigida
+    # p/ "A lei esta errada" seguir prosa balanceada.
+    r"|(?-i:\b[A-E])(?:\s*,\s*(?-i:[A-E]))*"
+    r"(?:\s+e\s+(?-i:[A-E]))?\s+(?:está|esta|estão|estao|é)\s+"
+    r"(?:errada|erradas|incorreta|incorretas|correta|corretas|"
+    r"certa|certas)\b"
     r"|\b[A-E](?:\s+e\s+(?:a\s+)?[A-E])?\s+"
     r"(?:err\w*|invent\w*|troc\w*|omit\w*|acrescent\w*|apag\w*|"
     r"contrari\w*|neg\w*|afirm\w*|exclu\w*|inclu\w*|condicion\w*)\b",

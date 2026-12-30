@@ -212,6 +212,28 @@ def _marcada_legado(valor) -> bool:
         "true", "1", "sim")
 
 
+def _acertou_legado(item: SimuladoQuestao) -> bool | None:
+    """S-617: acertou legado em texto ("false" de coluna antiga)
+    lido pelo ORM vira True sempre (bool("false")) e o cru do
+    detalhe/resultado contava erro como acerto. A leitura e pelo
+    CAST p/ texto guardado em _itens (padrao S-595/S-606):
+    afirmativo vale True, negativo vale False, resto (2, lixo,
+    NULL) vale None — invalida, fora dos totais/erros (S-263),
+    sem inventar acerto. Item fora de _itens vale o atributo."""
+    bruto = getattr(item, "_acertou_bruto", item.acertou)
+    if isinstance(bruto, bool):
+        return bruto
+    if isinstance(bruto, (int, float)):
+        return True if bruto == 1 else False if bruto == 0 else None
+    if isinstance(bruto, str):
+        texto = bruto.strip().lower()
+        if texto in ("true", "1", "sim"):
+            return True
+        if texto in ("false", "0", "nao", "não"):
+            return False
+    return None
+
+
 def _tempo_esgotado_legado(db: Session, simulado: Simulado) -> bool:
     """S-606: tempo_esgotado legado em texto ("false") lido pelo
     ORM vira True sempre (bool("false")) e o bool() cru do
@@ -529,10 +551,19 @@ def montar(db: Session, dono: str, owner_acervo: str,
 
 
 def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Question]]:
-    return (db.query(SimuladoQuestao, Question)
-            .join(Question, Question.id == SimuladoQuestao.question_id)
-            .filter(SimuladoQuestao.simulado_id == simulado.id)
-            .order_by(SimuladoQuestao.ordem.asc()).all())
+    # S-617: acertou tambem pelo CAST p/ texto (o ORM ja leu
+    # "false" como True); o bruto fica no item p/ _acertou_legado
+    # decidir, sem reescrever a linha na leitura.
+    linhas = (db.query(SimuladoQuestao, Question,
+                       cast(SimuladoQuestao.acertou, String))
+              .join(Question, Question.id == SimuladoQuestao.question_id)
+              .filter(SimuladoQuestao.simulado_id == simulado.id)
+              .order_by(SimuladoQuestao.ordem.asc()).all())
+    itens = []
+    for item, questao, acertou_bruto in linhas:
+        item._acertou_bruto = acertou_bruto
+        itens.append((item, questao))
+    return itens
 
 
 def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
@@ -565,7 +596,8 @@ def _questao_out(item: SimuladoQuestao, q: Question, revelar: bool) -> dict:
         out.update({"correct_option": _gabarito_respondivel(q) or _texto(q.correct_option) or None,
                     # S-263: invalida e None (nem acerto nem erro);
                     # bool(None) a mostrava como erro na tela.
-                    "acertou": item.acertou,
+                    # S-617: idem acertou em texto legado, pelo CAST.
+                    "acertou": _acertou_legado(item),
                     "explanation": _texto(q.explanation), "legal_basis": _texto(q.legal_basis)})
     return out
 
@@ -649,8 +681,9 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
     for item, q in itens:
         # S-263: invalida (acertou=None) fora dos totais/erros/wrong/
         # accuracy — nao e erro do aluno (entrega ja descontou o
-        # peso/total do bloco dela).
-        if item.acertou is None:
+        # peso/total do bloco dela). S-617: pelo CAST, nao pelo ORM.
+        acertou = _acertou_legado(item)
+        if acertou is None:
             continue
         disciplina = _disciplina_efetiva(q)
         topico = curadoria.topico_canonico(_texto(q.subject), _texto(q.topic))
@@ -662,8 +695,8 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
                 {"subject": disciplina, "topic": topico,
                  "total": 0, "correct": 0})):
             alvo["total"] += 1
-            alvo["correct"] += 1 if item.acertou else 0
-        if not item.acertou:
+            alvo["correct"] += 1 if acertou else 0
+        if not acertou:
             erros.append(_questao_out(item, q, revelar=True))
     def fechar(lista: list[dict]) -> list[dict]:
         for x in lista:
@@ -682,7 +715,7 @@ def _resultado(db: Session, simulado: Simulado) -> dict:
         "total_especificos": _contagem_legado(simulado.total_especificos),
         "em_branco": sum(1 for item, _ in itens
                          if not _resposta_legado(item.resposta)  # S-569
-                         and item.acertou is not None),
+                         and _acertou_legado(item) is not None),  # S-617
         "tempo_usado_segundos": _tempo_usado_legado(simulado),
         "tempo_esgotado": _tempo_esgotado_legado(db, simulado),  # S-606
         "por_disciplina": fechar(list(por_disciplina.values())),
@@ -725,6 +758,7 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
         # branco em questao valida continua erro.
         acertou = None if gab is None else letra == gab
         item.acertou = acertou
+        item._acertou_bruto = acertou  # S-617: leitura na mesma sessao
         if acertou:
             if bloco is not None:
                 acertos[bloco] += 1

@@ -113,6 +113,18 @@ def extract_key(text: str) -> dict[int, str]:
         # (como ja valia na tabela em colunas, S-441); sem ela o
         # arquivo inteiro devolvia {}.
         corpo = [l for l in lines if l and not GAB_HEADING.match(l)]
+        # S-615: titulo na mesma linha das letras ("Gabarito:
+        # B C D A E") idem ao titulo na linha anterior; sem
+        # tirar o titulo, a sequencia inteira devolvia {}.
+        # Prosa/minuscula apos o titulo seguem barradas pelo
+        # arquivo-inteiro abaixo.
+        corpo = [re.sub(
+            r"^(?:gabaritos?|respostas?)(?:\s+(?:oficia(?:l|is)|"
+            r"definitiv[oa]s?|preliminar(?:es)?|fina(?:l|is)|"
+            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|"
+            r"extraoficia(?:l|is)|da\s+banca|da\s+prova|"
+            r"das\s+quest[õo]es))*\s*[:\-–—]\s*",
+            "", l, flags=re.IGNORECASE) for l in corpo]
         # S-601: hifen/ponto tambem separam a sequencia
         # ("B-C-D-A-E", "B.C.D.A.E"), como virgula/barra ja
         # separavam; maiuscula e arquivo inteiro seguem exigidos.

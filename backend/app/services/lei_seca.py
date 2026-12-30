@@ -451,6 +451,8 @@ def _classes_css_ocultas_tachadas(soup):
     so a classe era lida e o trecho oculto/tachado por id
     vazava. S-610: opacity:0 (classe/id) tambem e trecho
     invisivel na pagina, igual a display/visibility.
+    S-622: visibility:collapse idem -- fora de linha/coluna
+    de tabela o navegador trata como hidden.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
@@ -491,7 +493,8 @@ def _classes_css_ocultas_tachadas(soup):
                 if "display:none" in declaracoes:
                     (sem_display if m else ids_sem_display).add(
                         (m or mid).group(1))
-                if "visibility:hidden" in declaracoes:
+                if "visibility:hidden" in declaracoes \
+                        or "visibility:collapse" in declaracoes:
                     (invisiveis if m else ids_invisiveis).add(
                         (m or mid).group(1))
                 if "line-through" in declaracoes:
@@ -640,6 +643,7 @@ def html_to_text(html: str) -> str:
                      and not _OPACIDADE_ZERO_RE.search(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
+                or "visibility:collapse" in estilo \
                 or _OPACIDADE_ZERO_RE.search(estilo) or oculta_classe:
             tag.decompose()
     _remover_revogados(soup, classes_tachadas)
