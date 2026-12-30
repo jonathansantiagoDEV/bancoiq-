@@ -689,6 +689,15 @@ def html_to_text(html: str) -> str:
                 or _COR_TRANSPARENTE_RE.search(estilo) \
                 or oculta_classe:
             tag.decompose()
+    # S-659: popover (auto/manual/hint) tambem nasce oculto --
+    # sem showPopover o navegador nao exibe nada, igual ao
+    # dialog sem open; display inline que reexibe vence a
+    # regra do navegador e o trecho segue valendo.
+    for tag in soup.find_all(attrs={"popover": True}):
+        estilo = _estilo_inline(tag)
+        if "display:" in estilo and "display:none" not in estilo:
+            continue
+        tag.decompose()
     # S-634: estado tambem oculta -- <details> sem open so
     # exibe o primeiro <summary> e <dialog> sem open nao exibe
     # nada; o conteudo fechado nao e texto vigente (e nao pode

@@ -15,7 +15,7 @@ import json
 import re
 from datetime import datetime, timedelta
 
-from sqlalchemy import inspect, text
+from sqlalchemy import String, cast, inspect, text
 from sqlalchemy.orm import Session
 
 from ..models import Attempt, Question
@@ -39,6 +39,15 @@ def _bool_explicito(valor) -> bool:
     if valor is True:
         return True
     return isinstance(valor, str) and valor.strip().lower() in (
+        "true", "1", "sim")
+
+
+def _flag_legado(bruto) -> bool:
+    """S-654: flag gravada pelo CAST p/ texto; so afirmativa
+    explicita liga. needs_review/answer_verified='false' em
+    texto e truthy no bool cru do ORM: questao boa era recusada
+    e gabarito nao verificado pontuava/revelava (padrao S-641)."""
+    return isinstance(bruto, str) and bruto.strip().lower() in (
         "true", "1", "sim")
 
 
@@ -261,10 +270,12 @@ def registrar_resposta(db: Session, dono: str, item: dict,
             # S-299: retry apos a resposta da 1a chamada se perder na
             # rede devolvia so duplicada, sem gabarito: a tela nao
             # mostrava a correcao justamente no reenvio.
-            q_ex = db.query(Question).filter(
+            linha_ex = db.query(
+                Question, cast(Question.answer_verified, String)).filter(
                 Question.id == existente.question_id).first()
+            q_ex, verificada_ex = linha_ex if linha_ex else (None, None)
             gab_ex = _gabarito_respondivel(q_ex) if q_ex else None
-            verif = bool(q_ex and q_ex.answer_verified and gab_ex)
+            verif = bool(q_ex and _flag_legado(verificada_ex) and gab_ex)
             return {"client_id": client_id, "status": "duplicada",
                     "attempt_id": existente.id,
                     "is_correct": existente.is_correct,
@@ -279,10 +290,17 @@ def registrar_resposta(db: Session, dono: str, item: dict,
         return {"client_id": client_id, "status": "recusada",
                 "motivo": "Alternativa inválida."}
     from . import banco as _banco
-    q = (db.query(Question)
-         .filter(Question.id == _question_id(item.get("question_id")),
-                 Question.owner_id.in_(_banco.owners_visiveis(db, dono))).first())
-    if q is None or q.needs_review or q.arquivada:
+    linha_q = (db.query(Question, cast(Question.needs_review, String),
+                        cast(Question.arquivada, String),
+                        cast(Question.answer_verified, String))
+               .filter(Question.id == _question_id(item.get("question_id")),
+                       Question.owner_id.in_(
+                           _banco.owners_visiveis(db, dono))).first())
+    q, curadoria_bruta, arquivada_bruta, verificada_bruta = \
+        linha_q if linha_q else (None, None, None, None)
+    verificada = _flag_legado(verificada_bruta)
+    if q is None or _flag_legado(curadoria_bruta) \
+            or _flag_legado(arquivada_bruta):
         # S-115 (M11): questao em curadoria/arquivada nao e resolvivel
         # em tela nenhuma; tentativa nela contaminava estatistica e
         # revisao. Recusa igual a fora do acervo (fila offline descarta).
@@ -303,7 +321,7 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     # invalido ("F"/" "/alternativa vazia/enunciado vazio) idem,
     # mesmo com answer_verified; minuscula normaliza e acerta.
     gabarito = _gabarito_respondivel(q)
-    correct = None if gabarito is None or not q.answer_verified else (
+    correct = None if gabarito is None or not verificada else (
         letra == gabarito and not timed_out)
     quando = _quando(item.get("respondido_em"), agora)
     bruto_elapsed = item.get("elapsed_seconds")
@@ -338,8 +356,8 @@ def registrar_resposta(db: Session, dono: str, item: dict,
             cockpit_svc.registrar_acerto(db, dono, q.id, agora=quando)
     return {"client_id": client_id, "status": "sincronizada",
             "attempt_id": attempt.id, "is_correct": correct,
-            "answer_verified": bool(q.answer_verified and gabarito),
-            "correct_option": gabarito if q.answer_verified else None,
+            "answer_verified": bool(verificada and gabarito),
+            "correct_option": gabarito if verificada else None,
             "revisao": revisao, "fora_de_ordem": fora_de_ordem}
 
 

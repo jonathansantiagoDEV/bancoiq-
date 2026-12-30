@@ -74,7 +74,15 @@ _CITA_LETRA_RE = re.compile(
     # "A resposta e a igualdade..." seguir prosa balanceada.
     r"|(?-i:\b[A-E])\s+é\s+(?:a\s+resposta|o\s+gabarito)\b"
     r"|(?-i:\b[A-E])\s*,\s*(?:portanto|logo|assim)\s*,\s*é\s+"
-    r"(?:a\s+)?(?:correta|certa)\b",
+    r"(?:a\s+)?(?:correta|certa)\b"
+    # S-660: palavra interposta ("D e a alternativa correta",
+    # "D e a unica alternativa correta") tambem cita a letra;
+    # maiuscula exigida p/ "A igualdade e a alternativa
+    # correta..." seguir prosa balanceada.
+    r"|(?-i:\b[A-E])\s+é\s+(?:a\s+)?"
+    r"(?:(?:alternativa|op[cç][aã]o|letra)\s+"
+    r"|única\s+(?:(?:alternativa|op[cç][aã]o|letra)\s+)?)"
+    r"(?:correta|certa)\b",
     re.I)
 
 

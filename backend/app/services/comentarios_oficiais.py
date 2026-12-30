@@ -37,14 +37,16 @@ _cache: list[dict] | None = None
 
 
 def _placeholder(valor) -> bool:
-    return (valor or "").strip().lower() in (
+    # S-655: BLOB/nao-texto legado vale vazio (placeholder), nao
+    # bytes que nunca casam o texto e travam o preenchimento.
+    return _texto(valor).strip().lower() in (
         "", "a classificar", "não classificado", "não classificada")
 
 
 def _explanation_preenchivel(valor) -> bool:
     """Vazia ou o comentário seco da importação antiga; comentário
     real gravado (manual ou da prova) nunca é sobrescrito."""
-    texto = (valor or "").strip()
+    texto = _texto(valor).strip()  # S-655: nao-texto vale vazio
     if not texto:
         return True
     norm = _norm(texto)
@@ -193,9 +195,12 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
         conflito = bool(gab_catalogo and gab_acervo and gab_catalogo != gab_acervo)
         if conflito:
             motivo = f"gabarito conflitante: acervo {gab_acervo} × catálogo oficial {gab_catalogo}"
-            if not q.needs_review or motivo not in (q.review_reasons or ""):
+            # S-655: review_reasons BLOB estourava o `in`/join com
+            # TypeError e derrubava aplicar (boot); nao-texto=vazio.
+            if not q.needs_review or motivo not in _texto(q.review_reasons):
                 q.needs_review = True
-                q.review_reasons = "; ".join([x for x in [(q.review_reasons or ""), motivo] if x])
+                q.review_reasons = "; ".join(
+                    [x for x in [_texto(q.review_reasons), motivo] if x])
                 mudou = True
         elif _explanation_preenchivel(q.explanation):
             q.explanation = comentario
@@ -216,9 +221,10 @@ def aplicar(db, owner_id: str = "local-dev") -> dict:
             if canonica != _cur.A_CLASSIFICAR and _placeholder(q.subject):
                 q.subject = canonica
                 mudou = True
-            if assunto and (q.statement or "").startswith(
+            if assunto and _texto(q.statement).startswith(
                     f"{disciplina} - {assunto} "):
-                limpo = q.statement[len(disciplina) + len(assunto) + 3:].strip()
+                limpo = _texto(q.statement)[
+                    len(disciplina) + len(assunto) + 3:].strip()
                 if len(limpo) >= 15:
                     q.statement = limpo
                     mudou = True

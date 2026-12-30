@@ -14,6 +14,7 @@ depois nasce zerada para sempre, até ativar por vontade própria.
 Visitante antigo com respostas registradas também mantém a base.
 """
 from datetime import datetime
+from sqlalchemy import String, cast
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..models import Attempt, BancoUsuario, Question, User
@@ -37,10 +38,23 @@ def migrar_legado(db: Session) -> None:
     db.commit()
 
 
+def _base_ativada_gravada(db: Session, dono: str) -> bool | None:
+    """None = sem linha. S-653: leitura pelo CAST p/ texto --
+    base_ativada legada em texto ("false") virava True no bool()
+    do ORM e a base compartilhada vazava para quem nunca ativou.
+    So afirmativa explicita ativa (padrao S-641)."""
+    bruto = (db.query(cast(BancoUsuario.base_ativada, String))
+             .filter(BancoUsuario.owner_id == dono).scalar())
+    if bruto is None and db.get(BancoUsuario, dono) is None:
+        return None
+    return isinstance(bruto, str) and bruto.strip().lower() in (
+        "true", "1", "sim")
+
+
 def base_ativada(db: Session, dono: str) -> bool:
-    linha = db.get(BancoUsuario, dono)
-    if linha is not None:
-        return bool(linha.base_ativada)
+    gravada = _base_ativada_gravada(db, dono)
+    if gravada is not None:
+        return gravada
     # Visitante de antes desta versão, com progresso real neste aparelho:
     # o banco que ele já usava continua visível (nada some debaixo dele).
     if dono.startswith("aluno:") and db.query(Attempt.id).filter(
@@ -53,8 +67,7 @@ def base_ativada(db: Session, dono: str) -> bool:
             # S-172 (L17): outra leitura simultanea gravou a mesma PK
             # entre a checagem e o commit; reler em vez de estourar 500.
             db.rollback()
-            linha = db.get(BancoUsuario, dono)
-            return bool(linha.base_ativada) if linha is not None else False
+            return _base_ativada_gravada(db, dono) or False
         return True
     return False
 

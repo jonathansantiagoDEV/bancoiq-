@@ -436,9 +436,16 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # S-519: coluna qualificada ("gabarito_oficial",
 # "alternativa_correta", "letra_correta") idem; sem ela a
 # questao importava sem o gabarito que estava na planilha.
+# S-651: os demais qualificadores ja aceitos no texto/nome de
+# arquivo ("gabarito_final"/"gabarito_preliminar"/
+# "resposta_oficial"/"resposta_definitiva"/
+# "gabarito_apos_recursos") idem; importava sem gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
+                 "gabarito_final", "gabarito_preliminar",
+                 "resposta_oficial", "resposta_definitiva",
+                 "gabarito_apos_recursos", "gabarito_pos_recursos",
                  "alternativa_correta", "letra_correta"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}

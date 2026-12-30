@@ -119,6 +119,17 @@ def detectar_tipo(dados: bytes) -> str | None:
             baixo_atributos)
         for url in (m.group(1) or m.group(2)
                     or m.group(3) or "").split())
+    # S-658: srcset/imagesrcset e lista de candidatos; qualquer
+    # candidato fora de fragmento interno ("#g 1x, https://...
+    # 2x") carrega recurso fora do arquivo, igual ao ping.
+    _srcset_externo = any(
+        candidato.split() and not candidato.split()[0].startswith("#")
+        for m in _re.finditer(
+            r"[\s/](?:srcset|imagesrcset)\s*=\s*"
+            r"(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+            baixo_atributos)
+        for candidato in (m.group(1) or m.group(2)
+                          or m.group(3) or "").split(","))
     # S-313: @import e url( com esquema ou // carregam CSS/recurso
     # externo; href com qualquer esquema ("https:evil" sem //,
     # data:, file:...) tambem — a trava do S-288 so pegava
@@ -164,6 +175,14 @@ def detectar_tipo(dados: bytes) -> str | None:
             # conferidos. So fragmento interno vale, igual href.
             or _re.search(r"[\s/]src\s*=\s*[\"']?\s*(?![#\"'>\s])",
                           baixo_atributos)
+            # S-658: background/poster tambem carregam imagem
+            # fora do arquivo ("<table background='https://
+            # ...'>"); so fragmento interno vale, igual src.
+            or _re.search(
+                r"[\s/](?:background|poster)\s*=\s*[\"']?\s*"
+                r"(?![#\"'>\s])",
+                baixo_atributos)
+            or _srcset_externo
             # S-500: "\\" tambem e separador de URL no navegador:
             # href="\\host", "\/host" e "/\host" sao protocol-
             # relative igual a "//host".

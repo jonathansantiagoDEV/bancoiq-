@@ -79,12 +79,14 @@ ANSWER_INLINE = re.compile(
     # nome do arquivo, S-603); vazava grudado na E.
     # S-637: "revisado/retificado/corrigido" idem (ja valia no
     # nome do arquivo, S-627); vazava grudado na E.
-    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*"
+    # S-649: "apos/pos/depois dos recursos" idem (gabarito
+    # republicado apos o julgamento dos recursos); vazava na E.
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
     # S-529: "Resposta oficial/definitiva/preliminar: B" idem
     # (mesmos qualificadores do gabarito, no feminino).
-    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)"
+    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -123,8 +125,8 @@ ANSWER_INLINE = re.compile(
 # S-540: "Resposta correta/certa: anulada" e "Alternativa
 # correta: anulada" idem (a mesma cabeca com letra ja valia,
 # S-361/S-506); vazavam grudadas na alternativa E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DA\s+BANCA))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|comentada|atualizada|completa|revisada|retificada|corrigida|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DA\s+BANCA|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-625: gabarito entre parenteses/colchetes logo apos o numero
 # ("Questao 1 (Gabarito: B) Assinale...") e cabeca da questao,
@@ -154,7 +156,7 @@ EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã
 # Tipo 1 em silencio mesmo com o Tipo 2 no mesmo arquivo.
 GAB_HEADING = re.compile(
     r"^\s*(?:folha\s+de\s+|quadro\s+de\s+|chave\s+de\s+)?(?:gabarito|respostas)"
-    r"(?:\s+(?:oficial|definitivo|preliminar|da\s+prova|das\s+quest[õo]es|final))*"
+    r"(?:\s+(?:oficial|definitivo|preliminar|da\s+prova|das\s+quest[õo]es|final|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+recursos?))*"
     r"(?:\s*[-–—:]?\s*tipo\s*(\d{1,3})(?:\s*[-–—:]\s*.+)?)?\s*:?\s*$",
     re.IGNORECASE,
 )

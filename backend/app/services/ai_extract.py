@@ -272,6 +272,13 @@ def _merge(parts: list[dict]) -> dict:
             if sig in seen:
                 continue
             raw_opts = q.get("options")
+            if isinstance(raw_opts, list):
+                # S-652: lista ordenada (["um", "dois", ...]) e o
+                # mesmo A..E do dict; sem isso a questao inteira
+                # era descartada. Item nao-texto vale vazio.
+                raw_opts = {L: (raw_opts[i] if i < len(raw_opts)
+                                else "")
+                            for i, L in enumerate(LETTERS)}
             if not isinstance(raw_opts, dict):
                 raw_opts = {}
             opts = {L: re.sub(r"\s+", " ", _texto(raw_opts.get(L)) or _texto(raw_opts.get(L.lower()))).strip() for L in LETTERS}

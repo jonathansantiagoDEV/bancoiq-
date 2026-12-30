@@ -515,7 +515,11 @@ def _citacoes(texto: str) -> list[dict]:
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
-        mp = re.search(r"§§?\s*(\d+)(?:-([a-z]))?|paragrafos?\s+(\d+)(?:-([a-z]))?", janela)
+        # S-657: ordinal antes do sufixo ("§ 6o-A", "paragrafo
+        # 6o-A") tambem e sufixo; sem ele a citacao virava o
+        # § 6o pelado e escapava do escopo (ou rejeitava a
+        # legitima do § 6o-A selecionado).
+        mp = re.search(r"§§?\s*(\d+)[º°o]?(?:-([a-z]))?|paragrafos?\s+(\d+)[º°o]?(?:-([a-z]))?", janela)
         # S-512: "§§ 1 e 2"/"paragrafos 1 e 2" e lista especifica,
         # nao "todos": so o plural sem numero vale todos.
         # S-536: singular com numero pelado ("§ 1 e 2",
@@ -684,7 +688,7 @@ def _citacoes(texto: str) -> list[dict]:
         if paragrafo and paragrafo != "todos":
             _vistos = {paragrafo}
             for mp2 in re.finditer(
-                    r"§\s*(\d+)(?:-([a-z]))?|paragrafo\s+(\d+)(?:-([a-z]))?",
+                    r"§\s*(\d+)[º°o]?(?:-([a-z]))?|paragrafo\s+(\d+)[º°o]?(?:-([a-z]))?",
                     janela):
                 _suf = mp2.group(2) or mp2.group(4)
                 _pid = str(int(mp2.group(1) or mp2.group(3))) \

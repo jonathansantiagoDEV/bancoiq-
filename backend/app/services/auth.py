@@ -53,8 +53,21 @@ def conferir_senha(senha: str, guardado: str) -> bool:
         algo, n, r, p, salt_hex, dk_hex = (guardado or "").split("$")
         if algo != "scrypt":
             return False
-        dk = hashlib.scrypt(senha.encode("utf-8"), salt=bytes.fromhex(salt_hex),
-                             n=int(n), r=int(r), p=int(p), dklen=len(bytes.fromhex(dk_hex)))
+        n, r, p = int(n), int(r), int(p)
+        salt, esperado = bytes.fromhex(salt_hex), bytes.fromhex(dk_hex)
+        # S-656: parametro legado/corrompido fora de faixa sa nao
+        # chega ao scrypt -- p=1000 gastava ~1min de CPU por login
+        # (o n gigante o OpenSSL recusa, p/r nao). Hash atual e
+        # 16384/8/1, salt 16, dk 32; folga larga, trabalho total
+        # limitado a 4x o atual.
+        if not (1024 <= n <= 131072 and n & (n - 1) == 0
+                and 1 <= r <= 16 and 1 <= p <= 4
+                and n * r * p <= 524288
+                and 8 <= len(salt) <= 64
+                and 16 <= len(esperado) <= 64):
+            return False
+        dk = hashlib.scrypt(senha.encode("utf-8"), salt=salt,
+                             n=n, r=r, p=p, dklen=len(esperado))
         return hmac.compare_digest(dk.hex(), dk_hex)
     except Exception:
         return False
