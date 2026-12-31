@@ -50,6 +50,11 @@ def conferir_senha(senha: str, guardado: str) -> bool:
     if len(senha or "") > SENHA_MAX:
         return False  # S-101: gigante nem chega ao scrypt
     try:
+        # S-769: hash legado em BLOB (coluna antiga sem tipo forte,
+        # padrao S-744) nunca conferia -- split("$") em bytes caia
+        # no except e o dono ficava fora mesmo com a senha certa.
+        if isinstance(guardado, bytes):
+            guardado = guardado.decode("utf-8")
         algo, n, r, p, salt_hex, dk_hex = (guardado or "").split("$")
         if algo != "scrypt":
             return False

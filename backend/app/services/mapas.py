@@ -77,7 +77,11 @@ def detectar_tipo(dados: bytes) -> str | None:
         marca = dados[8:12]
         if marca in (b"avif", b"avis"):
             return "image/avif"
-        if marca in (b"heic", b"heix", b"hevc", b"hevx"):
+        # S-772: brands multiview/escalavel do HEIF (heim,
+        # heis, hevm, hevs) tambem sao HEIC; so as basicas
+        # casavam e a foto valida era recusada como mapa.
+        if marca in (b"heic", b"heix", b"hevc", b"hevx",
+                     b"heim", b"heis", b"hevm", b"hevs"):
             return "image/heic"
         if marca in (b"mif1", b"mif2", b"msf1", b"heif"):
             return "image/heif"

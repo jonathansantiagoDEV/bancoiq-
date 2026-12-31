@@ -271,7 +271,12 @@ def _merge(parts: list[dict]) -> dict:
         for q in (questoes if isinstance(questoes, list) else []):
             if not isinstance(q, dict):
                 continue
-            stmt = re.sub(r"\s+", " ", _texto(q.get("statement"))).strip()
+            # S-765: enunciado em "enunciado"/"pergunta" (desvio
+            # de schema em portugues, como ja valia p/ gabarito
+            # S-689) vale igual; "statement" manda.
+            stmt = re.sub(r"\s+", " ", _texto(q.get("statement"))
+                          or _texto(q.get("enunciado"))
+                          or _texto(q.get("pergunta"))).strip()
             if len(stmt) < 10:
                 continue
             num_bruto = q.get("number")
@@ -282,7 +287,13 @@ def _merge(parts: list[dict]) -> dict:
             sig = (number, stmt.lower())  # S-270: inteiro, sem corte de 120
             if sig in seen:
                 continue
+            # S-765: alternativas em "alternativas"/"opcoes"
+            # idem; "options" manda.
             raw_opts = q.get("options")
+            if raw_opts is None:
+                raw_opts = q.get("alternativas")
+            if raw_opts is None:
+                raw_opts = q.get("opcoes")
             if isinstance(raw_opts, list):
                 # S-652: lista ordenada (["um", "dois", ...]) e o
                 # mesmo A..E do dict; sem isso a questao inteira

@@ -75,8 +75,10 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # "recursos"; sem ele nao pareava/pareava com base errada.
 # S-753: "_republicado"/"_republicadas" idem ao retificado;
 # sem ele nao pareava e o pelado pareava com base errada.
+# S-762: "_alterado"/"_alteradas" idem; sem ele nao pareava
+# e o pelado pareava com base errada ("alterado").
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|alterad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -145,6 +147,7 @@ def extract_key(text: str) -> dict[int, str]:
         # pelo nome, a ordem e a numeracao 1..n e X (anulada)
         # ocupa a posicao. So o arquivo inteiro (fora o titulo)
         # feito de maiusculas A-E/X: prosa nao inventa gabarito.
+        # S-763: CANCELADA idem (sinonimo de anulada).
         # S-566: ANULADA/NULA por extenso na sequencia idem ao X
         # (como ja valia na tabela em colunas, S-441); sem ela o
         # arquivo inteiro devolvia {}.
@@ -161,7 +164,7 @@ def extract_key(text: str) -> dict[int, str]:
         corpo = [re.sub(
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|n[ãa]o[-\s]oficia(?:l|is)|homologad[oa]s?|"
-            r"definitiv[oa]s?|republicad[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
+            r"definitiv[oa]s?|republicad[oa]s?|alterad[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             # S-699: "Gabarito da organizadora: B C D" idem
@@ -178,10 +181,10 @@ def extract_key(text: str) -> dict[int, str]:
         # separavam; maiuscula e arquivo inteiro seguem exigidos.
         tokens = [t for t in re.split(r"[\s,;|/\-.–—]+", " ".join(corpo)) if t]
         if len(tokens) >= 3 and all(
-                re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?|ANULADA|NULA", t)
+                re.fullmatch(r"[\(\[]?[A-EX][\)\]\.]?|ANULADA|NULA|CANCELADA", t)
                 for t in tokens):
             for i, t in enumerate(tokens, start=1):
-                if t in ("ANULADA", "NULA"):
+                if t in ("ANULADA", "NULA", "CANCELADA"):
                     continue
                 letra = re.search(r"[A-EX]", t).group(0)
                 if letra != "X":
@@ -198,7 +201,7 @@ def extract_key(text: str) -> dict[int, str]:
                    "INCORRETO": "ERRADO", "FALSO": "ERRADO"}
             palavras = [t.strip("()[]").rstrip(".").upper()
                         for t in tokens]
-            if all(p in _ce or p in ("ANULADA", "NULA")
+            if all(p in _ce or p in ("ANULADA", "NULA", "CANCELADA")
                    for p in palavras):
                 for i, p in enumerate(palavras, start=1):
                     if p in _ce:

@@ -213,7 +213,10 @@ def processar_webhook(db, payload: dict) -> dict:
         return {"ok": True, "ignorado": "payload"}
     def _id_payload(valor):
         return str(valor).strip() if isinstance(valor, (str, int)) else ""
-    evento = _id_payload(payload.get("webhook_event_type"))
+    # S-767: tipo do evento com caixa/espaco (" Order_Approved ")
+    # caia em evento nao tratado e quem pagou nao liberava --
+    # order_status/e-mail ja normalizavam (padrao S-580/S-605).
+    evento = _id_payload(payload.get("webhook_event_type")).lower()
     order_id = _id_payload(payload.get("order_id"))
     sub_id = _id_payload(payload.get("subscription_id"))
     sub = payload.get("Subscription") if isinstance(payload.get("Subscription"), dict) else {}
@@ -290,9 +293,21 @@ def processar_webhook(db, payload: dict) -> dict:
         _outra = (sub_id.lower() != _sub_linha if sub_id and _sub_linha
                   else bool(order_id and _ped_linha
                             and order_id.lower() != _ped_linha))
+        # S-766: concessao futura mas MAIS CURTA que o prazo vigente
+        # (renovacao anterior fora de ordem, ou assinatura sobre
+        # pagamento unico sem prazo) tambem nao encurta o periodo
+        # ja pago -- S-755 so cobria a ja vencida. has_access falso
+        # da propria compra segue revogando abaixo (S-756).
+        _bruto_vigente, _ate_vigente = _prazo_linha(db, linha)
+        _mais_curta = (not _has_access_falso
+                       and access_until is not None
+                       and (_bruto_vigente is None
+                            or (_ate_vigente is not None
+                                and access_until < _ate_vigente)))
         if ((access_until is not None and access_until < datetime.utcnow())
                 or (_assinatura and access_until is None)
-                or (_has_access_falso and _outra)):
+                or (_has_access_falso and _outra)
+                or _mais_curta):
             db.commit()
             log.info("webhook kiwify concessao vencida ignorada evento=%s",
                      evento)

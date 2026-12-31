@@ -467,6 +467,7 @@ def _classes_css_ocultas_tachadas(soup):
     escala_zero, ids_escala_zero = set(), set()
     filtro_zero, ids_filtro_zero = set(), set()
     clip_total, ids_clip_total = set(), set()
+    clip_rect, ids_clip_rect = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -532,6 +533,10 @@ def _classes_css_ocultas_tachadas(soup):
                     (clip_total if m
                      else ids_clip_total).add(
                         (m or mid).group(1))
+                if _clip_rect_zero(declaracoes):
+                    (clip_rect if m
+                     else ids_clip_rect).add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
@@ -540,7 +545,8 @@ def _classes_css_ocultas_tachadas(soup):
             (cor_transparente, ids_cor_transparente),
             (escala_zero, ids_escala_zero),
             (filtro_zero, ids_filtro_zero),
-            (clip_total, ids_clip_total))
+            (clip_total, ids_clip_total),
+            (clip_rect, ids_clip_rect))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -611,6 +617,23 @@ _CLIP_TOTAL_RE = re.compile(
     r"|polygon\((?:nonzero,|evenodd,)?[0.,]+\)"
     r"|ellipse\((?:0+(?:\.0*)?|\.0+)(?:%|px|em|rem|pt|vw|vh)?"
     r"(?:[0-9.]+(?:%|px|em|rem|pt|vw|vh)?)?(?:at[^)]*)?\))")
+
+
+# S-771: clip:rect(0,0,0,0) (forma classica, anterior ao
+# clip-path) com position:absolute/fixed na mesma declaracao
+# renderiza invisivel igual ao clip-path total do S-732; sem
+# posicionamento o navegador ignora o clip e o trecho fica.
+# Recorte parcial (rect(0,100px,100px,0)) segue visivel.
+_CLIP_RECT_ZERO_RE = re.compile(
+    r"(?<![-\w])clip:rect\((?:0+(?:\.0*)?"
+    r"(?:px|em|rem|pt|%)?,?){4}\)")
+
+
+def _clip_rect_zero(declaracoes: str) -> bool:
+    return bool(
+        _CLIP_RECT_ZERO_RE.search(declaracoes)
+        and re.search(r"(?<![-\w])position:(?:absolute|fixed)"
+                      r"(?:;|$)", declaracoes))
 
 
 def _estilo_inline(tag) -> str:
@@ -716,7 +739,8 @@ def html_to_text(html: str) -> str:
         (classes_cor_transparente, ids_cor_transparente), \
         (classes_escala_zero, ids_escala_zero), \
         (classes_filtro_zero, ids_filtro_zero), \
-        (classes_clip_total, ids_clip_total) = \
+        (classes_clip_total, ids_clip_total), \
+        (classes_clip_rect, ids_clip_rect) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -777,7 +801,13 @@ def html_to_text(html: str) -> str:
                  or tag.get("id") in ids_clip_total)
             and not (re.search(
                 r"(?<![-\w])(?:-webkit-)?clip-path:", estilo)
-                     and not _CLIP_TOTAL_RE.search(estilo)))
+                     and not _CLIP_TOTAL_RE.search(estilo))) or (
+            # S-771: clip:rect(0,0,0,0) por classe/id; inline
+            # com clip normal (clip:auto) reexibe e vence
+            bool(classes & classes_clip_rect
+                 or tag.get("id") in ids_clip_rect)
+            and not (re.search(r"(?<![-\w])clip:", estilo)
+                     and not _clip_rect_zero(estilo)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
@@ -787,6 +817,7 @@ def html_to_text(html: str) -> str:
                 or _ESCALA_ZERO_RE.search(estilo) \
                 or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
                 or _CLIP_TOTAL_RE.search(estilo) \
+                or _clip_rect_zero(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

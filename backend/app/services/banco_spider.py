@@ -483,7 +483,11 @@ def buscar(law_key: str, selection: str, quantidade: int,
             "artigo": _rotulo_questao(q), "topico": q.get("topico", ""),
         }
         # S-575: comentario citando letra sai na ordem original
+        # S-773: enunciado citando letra/posicao idem -- so o
+        # comentario era conferido e o embaralhamento fazia o
+        # enunciado apontar para outra alternativa.
         questions.append(questao if _CITA_LETRA_RE.search(q["comentario"])
+                         or _CITA_LETRA_RE.search(q["enunciado"])
                          else _balancear(questao, i, rng))
     labels = [_label(k) for k in chaves]
     faltam = quantidade - len(questions)

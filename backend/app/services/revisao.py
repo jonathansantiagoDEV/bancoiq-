@@ -17,7 +17,7 @@ vencendo 1 dia depois daquele erro (ou hoje, se já passou).
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import String, cast
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..models import Attempt, Question, RevisaoEspacada
 from . import curadoria
@@ -43,6 +43,29 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
 
 def _agora(agora: datetime | None) -> datetime:
     return _sem_tz(agora) or datetime.utcnow()
+
+
+def _data_legada(valor) -> datetime | None:
+    """S-768: vencimento/created_at legados em texto/BLOB. Texto
+    parseavel vale a data; resto vale None (sem data provavel) --
+    o load cru pelo ORM estourava no processor DateTime e a fila
+    inteira respondia 500 para sempre (padrao S-757)."""
+    if isinstance(valor, datetime):
+        return _sem_tz(valor)
+    if isinstance(valor, bytes):
+        valor = valor.decode("utf-8", "ignore")
+    if not isinstance(valor, str) or not valor.strip():
+        return None
+    texto = valor.strip().replace("Z", "+00:00")
+    try:
+        return _sem_tz(datetime.fromisoformat(texto))
+    except ValueError:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(valor.strip(), fmt)
+            except ValueError:
+                continue
+    return None
 
 
 def _etapa(valor) -> int:
@@ -156,7 +179,12 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
     if acertou is None:
         return None
     agora = _agora(agora)
+    # S-768: datas pelo CAST/defer -- vencimento ilegivel nao pode
+    # estourar no load da linha (ver _data_legada).
     linha = (db.query(RevisaoEspacada)
+             .options(defer(RevisaoEspacada.vencimento),
+                      defer(RevisaoEspacada.criado_em),
+                      defer(RevisaoEspacada.atualizado_em))
              .filter_by(owner_id=dono, question_id=question_id).first())
     if not acertou:
         if linha is None:
@@ -181,11 +209,12 @@ def registrar_resultado(db: Session, dono: str, question_id: int,
         .filter(RevisaoEspacada.id == linha.id).scalar()
     if _bool_legado(_concluida) is True:
         return None
-    venc = _sem_tz(linha.vencimento)
+    venc = _data_legada(db.query(cast(RevisaoEspacada.vencimento, String))
+                        .filter(RevisaoEspacada.id == linha.id).scalar())
     if venc is not None and venc > agora:
         return {"na_fila": True, "etapa": _etapa(linha.etapa),
                 "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
-                "vencimento": linha.vencimento.isoformat(), "concluida": False,
+                "vencimento": venc.isoformat(), "concluida": False,
                 "mensagem": "Acertou, mas a revisão programada continua valendo."}
     linha.acertos_seguidos = _contador_legado(linha.acertos_seguidos) + 1  # S-534
     linha.atualizado_em = agora
@@ -215,7 +244,8 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
     # gravado "false" lia True e nunca entrava na fila.
     rows = (db.query(Attempt.question_id,
                      cast(Attempt.is_correct, String),
-                     Attempt.created_at, Attempt.id)
+                     cast(Attempt.created_at, String),  # S-768
+                     Attempt.id)
             .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None))
             .all())
     # S-247: ultima tentativa e pela DATA da resposta, nao pela
@@ -231,7 +261,7 @@ def garantir_fila(db: Session, dono: str, agora: datetime | None = None) -> int:
             continue  # S-595: sem acerto/erro provavel, fora da fila
         if not ok:
             erros_por_questao[qid] = erros_por_questao.get(qid, 0) + 1
-        quando = _sem_tz(quando)
+        quando = _data_legada(quando)  # S-768
         chave = (quando or datetime.min, attempt_id or 0)
         if qid not in chave_ultima or chave > chave_ultima[qid]:
             chave_ultima[qid] = chave
@@ -272,10 +302,18 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # S-631: needs_review/arquivada em texto ('true') nao casavam
     # o isnot(True) e questao em curadoria/arquivada entrava na
     # fila; pelo CAST p/ texto, so afirmativa explicita exclui.
+    # S-768: vencimento pelo CAST + defer das datas -- texto
+    # ilegivel nao estoura no load; sem data provavel conta
+    # vencida, igual ao NULL de antes.
     linhas = (db.query(RevisaoEspacada, Question,
                        cast(RevisaoEspacada.concluida, String),
                        cast(Question.needs_review, String),
-                       cast(Question.arquivada, String))
+                       cast(Question.arquivada, String),
+                       cast(RevisaoEspacada.vencimento, String))
+              .options(defer(RevisaoEspacada.vencimento),
+                       defer(RevisaoEspacada.criado_em),
+                       defer(RevisaoEspacada.atualizado_em),
+                       defer(Question.created_at))
               .join(Question, Question.id == RevisaoEspacada.question_id)
               .filter(RevisaoEspacada.owner_id == dono)
               .order_by(RevisaoEspacada.vencimento.asc(), RevisaoEspacada.id.asc())
@@ -289,7 +327,8 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
     # entrou: gemea valida de copia invalida/fora do edital entra.
     _vistas: set = set()
     _vistas_invalidas: set = set()
-    for linha, q, concluida_bruta, curadoria_bruta, arquivada_bruta in linhas:
+    for (linha, q, concluida_bruta, curadoria_bruta, arquivada_bruta,
+         vencimento_bruto) in linhas:
         if _bool_legado(concluida_bruta) is True:
             continue
         if _bool_legado(curadoria_bruta) is True \
@@ -313,13 +352,14 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             continue
         if _chave:
             _vistas.add(_chave)
+        _venc = _data_legada(vencimento_bruto)  # S-768
         item = {
             "id": q.id, "subject": curadoria.disciplina_canonica(subj_ef),
             "topic": curadoria.topico_canonico(subj_ef, top_ef),
             "statement": _texto(q.statement),  # S-544
             "etapa": _etapa(linha.etapa),
             "intervalo_dias": INTERVALOS[_etapa(linha.etapa)],
-            "vencimento": _sem_tz(linha.vencimento).isoformat() if linha.vencimento else "",
+            "vencimento": _venc.isoformat() if _venc else "",  # S-768
             "erros": _contador_legado(linha.erros),  # S-534
             "acertos_seguidos": _contador_legado(linha.acertos_seguidos),
             # selo oficial continua visível na revisão
@@ -328,7 +368,6 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
             "year": _ano_legado(q.year),  # S-544
             "orgao": _texto(q.orgao), "cargo": _texto(q.cargo),
         }
-        _venc = _sem_tz(linha.vencimento)
         (vencidas if _venc is None or _venc <= agora else proximas).append(item)
     # S-177 (L20): concluidas com os MESMOS filtros da fila exibida
     # (arquivada/curadoria/fora-do-edital no preset nao contam) —
@@ -339,6 +378,10 @@ def fila(db: Session, dono: str, agora: datetime | None = None, preset: str | No
                      cast(RevisaoEspacada.concluida, String),
                      cast(Question.needs_review, String),
                      cast(Question.arquivada, String))  # S-631
+            .options(defer(RevisaoEspacada.vencimento),  # S-768
+                     defer(RevisaoEspacada.criado_em),
+                     defer(RevisaoEspacada.atualizado_em),
+                     defer(Question.created_at))
             .join(Question, Question.id == RevisaoEspacada.question_id)
             .filter(RevisaoEspacada.owner_id == dono).all()):
         if _bool_legado(concluida_bruta) is not True:

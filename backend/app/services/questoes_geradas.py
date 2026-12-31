@@ -955,7 +955,16 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"quint[oa]s?|últim[oa]s?|ultim[oa]s?|penúltim[oa]s?|"
     r"penultim[oa]s?|[1-5][ªº])\s+"
     r"(?i:alternativas?|opção|opções|opcao|opcoes|item|itens|"
-    r"assertivas?|afirmativas?)\b")
+    r"assertivas?|afirmativas?)\b"
+    # S-770: posicao numerica ("alternativa 4", "alternativa
+    # nº 4", "opcao de numero 4", "item nº 4") tambem cita a
+    # posicao; so a ordinal do S-760 era detectada.
+    r"|\b(?i:alternativas?|opção|opções|opcao|opcoes)\s+"
+    r"(?:(?i:de)\s+)?(?:(?i:n[º°o]\.?|número|numero|#)\s*)?"
+    r"[1-5][ªº]?(?![0-9])"
+    r"|\b(?i:item|itens|assertivas?|afirmativas?)\s+"
+    r"(?:(?i:de)\s+)?(?i:n[º°o]\.?|número|numero|#)\s*"
+    r"[1-5][ªº]?(?![0-9])")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:
