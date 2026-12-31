@@ -21,9 +21,11 @@
 import hashlib
 import hmac
 import logging
-from datetime import datetime, timezone
+import math
+import unicodedata
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import String, cast, func
+from sqlalchemy import String, cast, func, or_
 from sqlalchemy.orm import defer
 
 from ..config import settings
@@ -34,7 +36,16 @@ log = logging.getLogger("comercial")
 
 def _sem_tz(valor):
     if isinstance(valor, datetime) and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-780: aware no extremo do calendario (access_until
+            # 9999-12-31T23:00-03:00 ou 0001-01-01T00:30+03:00)
+            # estourava a conversao p/ UTC -- 500 no webhook/gate.
+            # Vale o limite, padrao S-757 do auth.
+            return (datetime.max
+                    if (valor.utcoffset() or timedelta(0)) < timedelta(0)
+                    else datetime.min)
     if isinstance(valor, datetime):
         return valor
     # S-744: acesso_ate legado em texto/BLOB ("2020-01-01 ...") lia
@@ -49,9 +60,14 @@ def _sem_tz(valor):
 
 def _texto_legado(valor) -> str:
     # S-744: status/email BLOB legado nao casava com o texto.
+    # S-782: NFC tambem -- e-mail "jose\u0301@" decomposto (NFD, comum
+    # conforme teclado/sistema) e o mesmo e-mail que o composto
+    # (NFC) da compra/conta, mas os bytes diferem e nao casavam.
     if isinstance(valor, bytes):
-        return valor.decode("utf-8", "ignore").strip().lower()
-    return valor.strip().lower() if isinstance(valor, str) else ""
+        valor = valor.decode("utf-8", "ignore")
+    if not isinstance(valor, str):
+        return ""
+    return unicodedata.normalize("NFC", valor.strip().lower())
 
 
 def eh_admin(db, user) -> bool:
@@ -61,7 +77,7 @@ def eh_admin(db, user) -> bool:
     if user is None or getattr(user, "id", None) is None:
         return False
     bruto = getattr(settings, "admin_emails", "") or ""
-    emails = {e.strip().lower()
+    emails = {_texto_legado(e)
               for e in bruto.replace(";", ",").replace(" ", ",").split(",")
               if e.strip()}
     if emails:
@@ -76,11 +92,15 @@ def acesso_do_email(db, email: str):
     if not email:
         return None
     # S-744: CAST p/ e-mail BLOB legado casar com o texto normalizado.
-    # defer: acesso_ate legado ilegivel nao pode estourar no load
-    # da linha (leitura do prazo e via CAST em _prazo_linha).
+    # S-782: linha legada gravada em NFD tambem casa (a consulta vai
+    # em NFC, via _texto_legado). defer: acesso_ate legado ilegivel
+    # nao pode estourar no load da linha (prazo via CAST em
+    # _prazo_linha).
+    coluna = func.lower(cast(AcessoComercial.email, String))
+    variantes = {email, unicodedata.normalize("NFD", email)}
     return (db.query(AcessoComercial)
             .options(defer(AcessoComercial.acesso_ate))
-            .filter(func.lower(cast(AcessoComercial.email, String)) == email)
+            .filter(or_(*[coluna == v for v in variantes]))
             .first())
 
 
@@ -147,11 +167,16 @@ def status_acesso(db, user) -> dict:
 
 def assinatura_valida(corpo_cru: bytes, signature: str) -> bool:
     token = (getattr(settings, "kiwify_webhook_token", "") or "").strip()
-    if not token or not signature:
+    if not token or not isinstance(signature, str) or not signature:
         return False
     esperado = hmac.new(token.encode("utf-8"), corpo_cru or b"",
                         hashlib.sha1).hexdigest()
-    return hmac.compare_digest(esperado, (signature or "").strip().lower())
+    # S-781: signature vem da query (quem chama controla):
+    # compare_digest(str, str) levanta TypeError com nao-ASCII e o
+    # webhook respondia 500 em vez de recusar. Comparar em bytes.
+    return hmac.compare_digest(
+        esperado.encode("ascii"),
+        signature.strip().lower().encode("utf-8"))
 
 
 def _data_utc(valor):
@@ -200,9 +225,9 @@ def _email_do_payload(payload: dict) -> str:
         if isinstance(bloco, dict):
             email = bloco.get("email") or ""
             if isinstance(email, str) and "@" in email:
-                return email.strip().lower()[:254]
+                return _texto_legado(email)[:254]
     email = payload.get("email") or ""
-    return email.strip().lower()[:254] if isinstance(email, str) and "@" in email else ""
+    return _texto_legado(email)[:254] if isinstance(email, str) and "@" in email else ""
 
 
 def processar_webhook(db, payload: dict) -> dict:
@@ -212,7 +237,18 @@ def processar_webhook(db, payload: dict) -> dict:
     if not isinstance(payload, dict):
         return {"ok": True, "ignorado": "payload"}
     def _id_payload(valor):
-        return str(valor).strip() if isinstance(valor, (str, int)) else ""
+        # S-783: id numerico em float integral (123.0) e o mesmo
+        # pedido que 123/"123" -- virar "" perdia a idempotencia e
+        # o guarda pos-reembolso (replay reliberava). bool (subclasse
+        # de int) e NaN/infinito nao sao id: "True"/"nan" colidiriam
+        # com ids de verdade na chave.
+        if isinstance(valor, bool):
+            return ""
+        if isinstance(valor, float):
+            if not math.isfinite(valor):
+                return ""
+            valor = int(valor) if valor.is_integer() else valor
+        return str(valor).strip() if isinstance(valor, (str, int, float)) else ""
     # S-767: tipo do evento com caixa/espaco (" Order_Approved ")
     # caia em evento nao tratado e quem pagou nao liberava --
     # order_status/e-mail ja normalizavam (padrao S-580/S-605).

@@ -235,6 +235,19 @@ def _chunks(text: str) -> list[str]:
     return [c for c in chunks if c.strip()]
 
 
+def _normaliza_certo_errado(ans: str) -> str:
+    # S-777: sinonimo por extenso ("VERDADEIRO"/"FALSO"/
+    # "CORRETO"/"INCORRETO", ja aceitos no texto, S-371) e
+    # ponto final ("Certo.") valem CERTO/ERRADO; sem isso a
+    # questao era descartada no _merge e a palavra crua nunca
+    # casava no apply_key.
+    return {"CERTO": "CERTO", "CERTA": "CERTO",
+            "CORRETO": "CERTO", "VERDADEIRO": "CERTO",
+            "ERRADO": "ERRADO", "ERRADA": "ERRADO",
+            "INCORRETO": "ERRADO", "FALSO": "ERRADO",
+            }.get(ans.rstrip("."), ans)
+
+
 def _merge(parts: list[dict]) -> dict:
     # S-070: trecho da IA fora do schema e ignorado, nao derruba o
     # lote inteiro nem inventa gabarito; a questao legitima fica.
@@ -261,8 +274,12 @@ def _merge(parts: list[dict]) -> dict:
             continue
         gabarito = p.get("answer_key")
         for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
-            if isinstance(a, str) and a:
-                key[str(n).lstrip("0") or "0"] = a
+            # S-778: chave prefixada ("Q12", "questao_12") vale
+            # pelo numero dela, como ja fazia o
+            # extract_answer_key; sem isso o gabarito se perdia.
+            m_num = re.search(r"\d+", str(n))
+            if isinstance(a, str) and a and m_num:
+                key[m_num.group(0).lstrip("0") or "0"] = a
     seen, questions = set(), []
     for p in parts:
         if not isinstance(p, dict):
@@ -280,10 +297,16 @@ def _merge(parts: list[dict]) -> dict:
             if len(stmt) < 10:
                 continue
             num_bruto = q.get("number")
-            number = (str(num_bruto) if isinstance(num_bruto, int)
-                      and not isinstance(num_bruto, bool)
-                      else _texto(num_bruto)).strip().lstrip("0") \
-                or str(len(questions) + 1)
+            # S-778: numero prefixado ("Q12", "Questao 12",
+            # "12.") vale pelo numero dele; sem isso a questao
+            # renumerava p/ a posicao e o quadro nao casava.
+            m_num = re.search(
+                r"\d+", str(num_bruto) if isinstance(num_bruto, int)
+                and not isinstance(num_bruto, bool)
+                else _texto(num_bruto))
+            number = (m_num.group(0).lstrip("0")
+                      if m_num and m_num.group(0).strip("0")
+                      else str(len(questions) + 1))
             sig = (number, stmt.lower())  # S-270: inteiro, sem corte de 120
             if sig in seen:
                 continue
@@ -358,6 +381,7 @@ def _merge(parts: list[dict]) -> dict:
                    or _texto(q.get("resposta_certa"))
                    or _texto(q.get("alternativa_certa"))
                    or key.get(number) or "").strip().upper()
+            ans = _normaliza_certo_errado(ans)  # S-777
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:
                 if ans not in ("CERTO", "ERRADO", "CERTA", "ERRADA"):
@@ -440,5 +464,7 @@ def extract_answer_key(text: str) -> dict[int, str]:
             # S-417: duplo nao entra na chave (nem como texto cru)
             if digits and a and not re.search(
                     r"\b[A-E]\s*(?:OU|E|/)\s*[A-E]\b", a):
-                key[int(digits)] = {"C": "CERTO", "E": "ERRADO"}.get(a, a) if a in ("CERTO", "ERRADO") else a
+                # S-777: "VERDADEIRO"/"Falso." normaliza p/
+                # CERTO/ERRADO, senao nunca casa no apply_key.
+                key[int(digits)] = _normaliza_certo_errado(a)
     return key

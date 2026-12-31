@@ -589,9 +589,20 @@ _COR_TRANSPARENTE_RE = re.compile(
 # scale3d(1,0,1) achatam a altura a zero; so o primeiro
 # argumento era lido. scale3d(1,1,0) (so o z) segue visivel:
 # o salto pula um argumento so, nunca dois.
+# S-786: matrix() com eixo zerado idem -- matrix(0,0,0,0,..),
+# matrix(1,0,0,0,..) e matrix(0,0,0,1,..) achatam a area a
+# zero igual ao scale(0); so a forma scale era lida.
+# Identidade e rotacao (matrix(0,1,-1,0,..)) seguem visiveis.
 _ESCALA_ZERO_RE = re.compile(
     r"(?:transform:[^;]*?scale(?:x|y|3d)?\((?:[^,()]+,)?"
     r"(?:0+(?:\.0*)?|\.0+)%?(?:,|\)|$)"
+    r"|transform:[^;]*?matrix\((?:"
+    r"(?:0+(?:\.0*)?|\.0+),(?:0+(?:\.0*)?|\.0+),"
+    r"(?:0+(?:\.0*)?|\.0+),(?:0+(?:\.0*)?|\.0+)"
+    r"|[^,()]+,(?:0+(?:\.0*)?|\.0+),(?:0+(?:\.0*)?|\.0+),"
+    r"(?:0+(?:\.0*)?|\.0+)"
+    r"|(?:0+(?:\.0*)?|\.0+),(?:0+(?:\.0*)?|\.0+),"
+    r"(?:0+(?:\.0*)?|\.0+),[^,()]+),"
     r"|(?<![-\w])scale:(?:0+(?:\.0*)?|\.0+)%?"
     r"(?:!important)?(?:;|$))")
 

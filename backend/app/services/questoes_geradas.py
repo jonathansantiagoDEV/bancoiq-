@@ -605,7 +605,11 @@ def _citacoes(texto: str) -> list[dict]:
         # plural: "arts. 37 e 38" / "arts. 37, 38 e 39"
         # S-501: por extenso ("artigos 37 e 38", "artigos 5 a 7")
         # tambem expande; singular "art. 5 e 6 meses" nao.
-        if re.match(r"(?:arts(?=[\s.])|artigos\b)", norm[m.start():]):
+        # S-784: lista com barra ("arts. 37/38", "art. 37/38",
+        # "arts. 37, 38/39") e a mesma lista; so o primeiro era
+        # conferido e o segundo escapava do escopo.
+        if re.match(r"(?:arts(?=[\s.])|artigos\b)", norm[m.start():]) \
+                or re.match(r"\s*/\s*\d", texto[m.end():]):
             resto = texto[m.end():m.end() + 30]
             # S-488: intervalo "arts. 5 a 7" so conferia o 5 — o
             # 6 e o 7, fora do trecho, passavam. Expande a faixa
@@ -626,12 +630,13 @@ def _citacoes(texto: str) -> list[dict]:
                         "adct": adct, "paragrafo": None,
                         "inciso": None, "alinea": None,
                         "caput": False})
-            for extra in re.finditer(r"(?:,|\be\b)\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
+            for extra in re.finditer(r"(?:,|\be\b|/)\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1).replace(".", "")),
                               "suffix": (extra.group(2) or "").upper(),
                               "adct": citas[-1]["adct"], "paragrafo": None,
                               "inciso": None, "alinea": None, "caput": False})
-                if resto[extra.end():extra.end() + 2].strip() not in (",", "e"):
+                if not re.match(r"\s*(?:,|/|\be\b)",
+                                resto[extra.end():]):
                     break
         # S-465: parte citada em plural/lista ("incisos I e II",
         # "alineas a e b", "I e II", "§ 1 e § 2") so conferia a

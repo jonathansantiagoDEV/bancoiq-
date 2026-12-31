@@ -468,6 +468,10 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # S-762: "gabarito_alterado"/"resposta_alterada" idem.
 # S-764: "respostas_oficiais"/"gabaritos_oficiais" (plural)
 # idem ao singular; importava sem gabarito.
+# S-779: "opcao_correta"/"item_correto"/"resposta_certa"/
+# "alternativa_certa"/"correct_option"/"correct_letter"/
+# "correto" idem (ja valem como cabeca inline/campo da IA);
+# importava sem gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
@@ -519,7 +523,10 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "gabarito_republicado", "resposta_republicada",
                  "gabarito_alterado", "resposta_alterada",
                  "respostas_oficiais", "gabaritos_oficiais",
-                 "alternativa_correta", "letra_correta"}
+                 "alternativa_correta", "letra_correta",
+                 "opcao_correta", "item_correto",
+                 "resposta_certa", "alternativa_certa",
+                 "correct_option", "correct_letter", "correto"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}
 _CSV_DISCIPLINA = {"disciplina", "materia", "subject"}

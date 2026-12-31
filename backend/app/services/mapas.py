@@ -71,6 +71,12 @@ def detectar_tipo(dados: bytes) -> str | None:
         return "image/bmp"
     if dados.startswith((b"II*\x00", b"MM\x00*")):
         return "image/tiff"
+    # S-787: BigTIFF (magic 43, offset de 8 bytes, cabecalho de
+    # 16) e a variante 64 bits do TIFF; so o classico (magic
+    # 42) casava e o mapa valido era recusado.
+    if len(dados) >= 16 and dados.startswith(
+            (b"II+\x00\x08\x00\x00\x00", b"MM\x00+\x00\x08\x00\x00")):
+        return "image/tiff"
     if dados.startswith(b"\x00\x00\x01\x00"):
         return "image/x-icon"
     if dados[4:8] == b"ftyp":

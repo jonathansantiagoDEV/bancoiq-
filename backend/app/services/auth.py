@@ -14,6 +14,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import String, cast, or_
@@ -31,7 +32,10 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def normalizar_email(email: str) -> str:
-    return (email or "").strip().lower()
+    # S-782: NFC -- o mesmo e-mail acentuado pode chegar composto
+    # (NFC) ou decomposto (NFD) conforme teclado/sistema; sem
+    # unificar, cadastro e compra viram e-mails diferentes.
+    return unicodedata.normalize("NFC", (email or "").strip().lower())
 
 
 def email_valido(email: str) -> bool:

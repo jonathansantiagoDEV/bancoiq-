@@ -130,7 +130,18 @@ _CITA_LETRA_RE = re.compile(
     r"quint[oa]s?|últim[oa]s?|ultim[oa]s?|penúltim[oa]s?|"
     r"penultim[oa]s?|[1-5][ªº])\s+"
     r"(?:alternativas?|opção|opções|opcao|opcoes|item|itens|"
-    r"assertivas?|afirmativas?)\b",
+    r"assertivas?|afirmativas?)\b"
+    # S-785: posicao numerica ("alternativa 4", "alternativa
+    # nº 4", "opcao de numero 4", "item nº 4") tambem cita a
+    # posicao, forma do S-770 nas geradas; so a ordinal do
+    # S-749 era detectada aqui. Numero de outra coisa (prazo)
+    # nao casa: exige o substantivo da alternativa.
+    r"|\b(?:alternativas?|opção|opções|opcao|opcoes)\s+"
+    r"(?:de\s+)?(?:n[º°o]\.?|número|numero|#)?\s*"
+    r"[1-5][ªº]?(?![0-9])"
+    r"|\b(?:item|itens|assertivas?|afirmativas?)\s+"
+    r"(?:de\s+)?(?:n[º°o]\.?|número|numero|#)\s*"
+    r"[1-5][ªº]?(?![0-9])",
     re.I)
 
 

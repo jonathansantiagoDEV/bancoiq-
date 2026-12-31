@@ -190,7 +190,11 @@ _HEADER_GAB_START = re.compile(
 # demais cabecas de comentario; vazava grudado na E.
 # S-639: "da alternativa (correta)"/"do gabarito oficial" idem;
 # vazava grudado na E e o comentario se perdia.
-EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o|an[aá]lise|corre[cç][aã]o)\s*(?:do\s+gabarito(?:\s+oficial)?|da\s+quest[aã]o|das\s+alternativas|da\s+alternativa(?:\s+correta)?|da\s+resposta|da\s+banca|do\s+professor|da\s+professora|oficial|comentad[oa]|detalhad[oa]|explicativ[oa]|legal)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
+# S-776: "Solucao (comentada/da questao):" (sinonimo da
+# "Resolucao" ja aceita) e autoria "da banca examinadora/
+# organizadora"/"da organizadora"/"da comissao examinadora"/
+# "oficial da banca" idem; vazavam grudados na E.
+EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã]o|fundamenta[cç][aã]o|resolu[cç][aã]o|solu[cç][aã]o|an[aá]lise|corre[cç][aã]o)\s*(?:do\s+gabarito(?:\s+oficial)?|da\s+quest[aã]o|das\s+alternativas|da\s+alternativa(?:\s+correta)?|da\s+resposta|oficial\s+da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|do\s+professor|da\s+professora|oficial|comentad[oa]|detalhad[oa]|explicativ[oa]|legal)?\s*[:\-–—]\s*(.*)$", re.IGNORECASE)
 # S-341: "GABARITO - TIPO 1" / "Gabarito da prova tipo 2" e titulo
 # de gabarito (grupo 1 = numero do tipo). Sem reconhecer, a tabela
 # vazava na ultima alternativa e o fallback solto aplicava o
