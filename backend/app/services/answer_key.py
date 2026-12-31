@@ -63,8 +63,15 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-723: "_publicado"/"_publicadas" idem (sinonimo do
 # "_divulgado"); sem ele nao pareava e o pelado pareava
 # com base errada ("publicado").
+# S-738: "_homologado"/"_homologadas" idem; sem ele nao
+# pareava e o pelado pareava com base errada ("homologado").
+# S-739: "_nao_oficial" idem (sinonimo do "_extraoficial");
+# sem ele nao pareava e o pelado pareava com base errada.
+# S-740: "_divulgado_pela_organizadora"/"_publicado_pela_"
+# "comissao_examinadora" (e "_pela_banca") idem; sem eles
+# nao pareava e o pelado pareava com base errada.
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|divulgad[oa]s?|publicad[oa]s?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -148,9 +155,9 @@ def extract_key(text: str) -> dict[int, str]:
         # qualificador inline S-565); sem tirar, devolvia {}.
         corpo = [re.sub(
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
-            r"(?:\s+(?:oficia(?:l|is)|"
+            r"(?:\s+(?:oficia(?:l|is)|n[ãa]o[-\s]oficia(?:l|is)|homologad[oa]s?|"
             r"definitiv[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
-            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+banca)?|publicad[oa]s?(?:\s+pela\s+banca)?|"
+            r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             # S-699: "Gabarito da organizadora: B C D" idem
             r"extraoficia(?:l|is)|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|da\s+prova|"

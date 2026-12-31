@@ -23,7 +23,8 @@ import hmac
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import func
+from sqlalchemy import String, cast, func
+from sqlalchemy.orm import defer
 
 from ..config import settings
 from ..models import AcessoComercial, User, WebhookEvento
@@ -34,7 +35,23 @@ log = logging.getLogger("comercial")
 def _sem_tz(valor):
     if isinstance(valor, datetime) and valor.tzinfo:
         return valor.astimezone(timezone.utc).replace(tzinfo=None)
-    return valor if isinstance(valor, datetime) else None
+    if isinstance(valor, datetime):
+        return valor
+    # S-744: acesso_ate legado em texto/BLOB ("2020-01-01 ...") lia
+    # None e tem_acesso tratava como sem prazo (ativo para sempre).
+    # Texto parseavel vale a data; resto segue None e quem chama
+    # distingue "sem prazo" de "prazo ilegivel".
+    if isinstance(valor, (str, bytes)):
+        return _data_utc(valor.decode("utf-8", "ignore")
+                         if isinstance(valor, bytes) else valor)
+    return None
+
+
+def _texto_legado(valor) -> str:
+    # S-744: status/email BLOB legado nao casava com o texto.
+    if isinstance(valor, bytes):
+        return valor.decode("utf-8", "ignore").strip().lower()
+    return valor.strip().lower() if isinstance(valor, str) else ""
 
 
 def eh_admin(db, user) -> bool:
@@ -48,17 +65,39 @@ def eh_admin(db, user) -> bool:
               for e in bruto.replace(";", ",").replace(" ", ",").split(",")
               if e.strip()}
     if emails:
-        email = (getattr(user, "email", "") or "").strip().lower()
+        email = _texto_legado(getattr(user, "email", ""))
         return bool(email and email in emails)
     primeiro = db.query(func.min(User.id)).scalar()
     return primeiro is not None and user.id == primeiro
 
 
 def acesso_do_email(db, email: str):
-    email = (email or "").strip().lower()
+    email = _texto_legado(email)
     if not email:
         return None
-    return db.query(AcessoComercial).filter_by(email=email).first()
+    # S-744: CAST p/ e-mail BLOB legado casar com o texto normalizado.
+    # defer: acesso_ate legado ilegivel nao pode estourar no load
+    # da linha (leitura do prazo e via CAST em _prazo_linha).
+    return (db.query(AcessoComercial)
+            .options(defer(AcessoComercial.acesso_ate))
+            .filter(func.lower(cast(AcessoComercial.email, String)) == email)
+            .first())
+
+
+def _email_provado(db, user) -> bool:
+    """S-745: a compra e presa ao e-mail; a conta so herda o acesso
+    se provou ser dona do e-mail (Google confirmado ou reset de
+    senha). Cadastro por senha nao prova nada: estranho que
+    pre-cadastra o e-mail do comprador nao pode ficar com o acesso
+    (nem trancar o comprador fora). CAST: flag legada em texto
+    ("false") lia True no ORM (padrao S-714)."""
+    if getattr(user, "id", None) is None:
+        return False
+    bruto = (db.query(cast(User.email_verificado, String))
+             .filter(User.id == user.id).scalar())
+    if isinstance(bruto, bool):
+        return bruto
+    return _texto_legado(bruto) in ("true", "1", "sim", "t", "yes")
 
 
 def tem_acesso(db, user) -> bool:
@@ -66,11 +105,25 @@ def tem_acesso(db, user) -> bool:
         return False
     if eh_admin(db, user):
         return True
-    linha = acesso_do_email(db, getattr(user, "email", ""))
-    if linha is None or (linha.status or "") != "ativo":
+    if not _email_provado(db, user):
         return False
-    ate = _sem_tz(linha.acesso_ate)
-    return ate is None or ate >= datetime.utcnow()
+    linha = acesso_do_email(db, getattr(user, "email", ""))
+    if linha is None or _texto_legado(linha.status) != "ativo":
+        return False
+    bruto, ate = _prazo_linha(db, linha)
+    if ate is None:
+        # S-744: prazo gravado mas ilegivel nao e "sem prazo".
+        return bruto is None
+    return ate >= datetime.utcnow()
+
+
+def _prazo_linha(db, linha):
+    """(bruto, datetime|None) lendo acesso_ate via CAST: texto
+    legado ilegivel estourava no processor DateTime do ORM (500 no
+    gate) e texto vencido precisa valer a data, nao sem-prazo."""
+    bruto = (db.query(cast(AcessoComercial.acesso_ate, String))
+             .filter(AcessoComercial.id == linha.id).scalar())
+    return bruto, _sem_tz(bruto)
 
 
 def status_acesso(db, user) -> dict:
@@ -86,7 +139,7 @@ def status_acesso(db, user) -> dict:
                 "checkout_url": checkout}
     linha = acesso_do_email(db, getattr(user, "email", ""))
     liberado = tem_acesso(db, user)
-    ate = _sem_tz(linha.acesso_ate) if linha else None
+    ate = _prazo_linha(db, linha)[1] if linha else None
     return {"acesso_liberado": liberado,
             "acesso_ate": (ate.isoformat() + "Z") if ate else None,
             "checkout_url": checkout}
@@ -137,12 +190,24 @@ def processar_webhook(db, payload: dict) -> dict:
     chave e ignora (200 p/ Kiwify nao reenviar em loop)."""
     if not isinstance(payload, dict):
         return {"ok": True, "ignorado": "payload"}
-    evento = str(payload.get("webhook_event_type") or "").strip()
-    order_id = str(payload.get("order_id") or "").strip()
-    sub_id = str(payload.get("subscription_id") or "").strip()
+    def _id_payload(valor):
+        return str(valor).strip() if isinstance(valor, (str, int)) else ""
+    evento = _id_payload(payload.get("webhook_event_type"))
+    order_id = _id_payload(payload.get("order_id"))
+    sub_id = _id_payload(payload.get("subscription_id"))
+    sub = payload.get("Subscription") if isinstance(payload.get("Subscription"), dict) else {}
+    acesso = sub.get("customer_access") if isinstance(sub.get("customer_access"), dict) else {}
+    access_until = _data_utc(acesso.get("access_until")) or _data_utc(sub.get("next_payment"))
     base = order_id or sub_id
     if evento and base:
-        chave = f"kiwify:{base}:{evento}"[:200]
+        # S-742: subscription_id+evento colidia entre renovacoes --
+        # a 2a renovacao (sem order_id) era "duplicado" e o prazo
+        # nao andava. O fim do periodo pago separa renovacao nova
+        # de replay exato (mesmo access_until = mesmo evento).
+        chave = f"kiwify:{base}:{evento}"
+        if access_until is not None:
+            chave += f":{access_until.isoformat()}"
+        chave = chave[:200]
         if db.query(WebhookEvento).filter_by(chave=chave).first():
             log.info("webhook kiwify repetido ignorado evento=%s", evento)
             return {"ok": True, "duplicado": True}
@@ -153,12 +218,35 @@ def processar_webhook(db, payload: dict) -> dict:
         log.info("webhook kiwify ignorado evento=%s sem_email=%s",
                  evento or "-", not email)
         return {"ok": True, "ignorado": evento or "sem_evento"}
-    sub = payload.get("Subscription") if isinstance(payload.get("Subscription"), dict) else {}
-    acesso = sub.get("customer_access") if isinstance(sub.get("customer_access"), dict) else {}
-    access_until = _data_utc(acesso.get("access_until")) or _data_utc(sub.get("next_payment"))
-    order_status = str(payload.get("order_status") or "").strip().lower()
+    order_status = _id_payload(payload.get("order_status")).lower()
 
     linha = acesso_do_email(db, email)
+    _concessao = evento in ("order_approved", "subscription_renewed",
+                            "subscription_trial_started",
+                            "subscription_plan_changed")
+    if linha is not None and not _concessao:
+        # S-743: evento que nao concede (reembolso/chargeback/
+        # cancelamento/atraso/pix de OUTRA compra) nao revoga nem
+        # sobrescreve os ids da compra vigente gravada na linha.
+        # Assinatura presente dos dois lados manda; sem ela, pedido.
+        _sub_linha = _texto_legado(linha.subscription_id)
+        _ped_linha = _texto_legado(linha.order_id)
+        _outra = (sub_id.lower() != _sub_linha if sub_id and _sub_linha
+                  else bool(order_id and _ped_linha
+                            and order_id.lower() != _ped_linha))
+        if _outra:
+            db.commit()
+            log.info("webhook kiwify de outra compra ignorado evento=%s",
+                     evento)
+            return {"ok": True, "ignorado": "outra_compra"}
+    if (linha is not None and evento == "order_approved" and order_id
+            and order_id.lower() == _texto_legado(linha.order_id)
+            and _texto_legado(linha.status) in ("reembolsado", "chargeback")):
+        # S-743: aprovado fora de ordem do MESMO pedido ja
+        # reembolsado/chargeback nao relibera (replay pos-reembolso).
+        db.commit()
+        log.info("webhook kiwify aprovado pos-reembolso ignorado")
+        return {"ok": True, "ignorado": "pos_reembolso"}
     if linha is None:
         linha = AcessoComercial(email=email)
         db.add(linha)
@@ -201,7 +289,7 @@ def processar_webhook(db, payload: dict) -> dict:
                     "pix_created", "billet_created"):
         # Cobranca recusada/atrasada nao corta periodo ja pago; sem
         # compra aprovada anterior, continua sem acesso.
-        if linha.status not in ("ativo",):
+        if _texto_legado(linha.status) != "ativo":
             linha.status = "sem_acesso"
     else:
         db.commit()

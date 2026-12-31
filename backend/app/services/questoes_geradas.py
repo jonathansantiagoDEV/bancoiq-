@@ -444,9 +444,15 @@ def _norm(texto: str) -> str:
 
 # S-297: sufixo so com hifen COLADO ("103-A"); "art. 37 - a
 # administracao" e travessao da frase, nao o artigo 37-A inexistente.
+# S-746: separador de milhar ("art. 1.034" do CPC, "art. 1.196"
+# do CC) e o mesmo numero sem o ponto; so o primeiro grupo era
+# lido e a citacao virava art. 1 no escopo (fora do trecho
+# passava como art. 1, legitima do 1034 era rejeitada). Ponto
+# de fim de frase ("art. 37.") nao casa: milhar exige 3 digitos.
+_NUM_ART = r"(\d{1,3}(?:\.\d{3})+|\d{1,4})"
 _ART_CIT_RE = re.compile(
-    r"\barts?\.?\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?"
-    r"|\bartigos?\s+(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?",
+    r"\barts?\.?\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\bartigos?\s+" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?",
     re.I)
 
 
@@ -477,7 +483,7 @@ def _citacoes(texto: str) -> list[dict]:
         norm)
     citas = []
     for m in _ART_CIT_RE.finditer(texto):
-        num = int(m.group(1) or m.group(3))
+        num = int((m.group(1) or m.group(3)).replace(".", ""))
         suffix = (m.group(2) or m.group(4) or "").upper()
         # janela da citação: um pouco antes ("§ 6º do art. 37") e até o
         # fim da frase depois ("art. 37, § 6º, ...")
@@ -605,10 +611,11 @@ def _citacoes(texto: str) -> list[dict]:
             # 6 e o 7, fora do trecho, passavam. Expande a faixa
             # inteira (teto de 1000 artigos por citacao).
             _intervalo = re.match(
-                r"\s*(?:(?i:até|ate)|a|ao|[-–—])\s*(\d{1,4})\s*[º°o]?"
-                r"(?:-([A-Za-z]{1,2})\b)?", resto)
-            if _intervalo and int(_intervalo.group(1)) != num:
-                _fim = int(_intervalo.group(1))
+                r"\s*(?:(?i:até|ate)|a|ao|[-–—])\s*" + _NUM_ART
+                + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto)
+            if _intervalo and int(
+                    _intervalo.group(1).replace(".", "")) != num:
+                _fim = int(_intervalo.group(1).replace(".", ""))
                 _passo = 1 if _fim > num else -1
                 _nums = list(range(num + _passo, _fim, _passo))[:999]
                 for _n in _nums + [_fim]:
@@ -619,8 +626,8 @@ def _citacoes(texto: str) -> list[dict]:
                         "adct": adct, "paragrafo": None,
                         "inciso": None, "alinea": None,
                         "caput": False})
-            for extra in re.finditer(r"(?:,|\be\b)\s*(\d{1,4})\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
-                citas.append({"num": int(extra.group(1)),
+            for extra in re.finditer(r"(?:,|\be\b)\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
+                citas.append({"num": int(extra.group(1).replace(".", "")),
                               "suffix": (extra.group(2) or "").upper(),
                               "adct": citas[-1]["adct"], "paragrafo": None,
                               "inciso": None, "alinea": None, "caput": False})

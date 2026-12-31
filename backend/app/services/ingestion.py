@@ -454,6 +454,13 @@ _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # importava sem gabarito.
 # S-724: "gabarito_publicado"/"resposta_publicada" idem
 # (sinonimo do divulgado); importava sem gabarito.
+# S-738: "gabarito_homologado"/"resposta_homologada" idem;
+# importava sem gabarito.
+# S-739: "gabarito_nao_oficial"/"resposta_nao_oficial"
+# idem (sinonimo do extraoficial); importava sem gabarito.
+# S-740: "gabarito_divulgado_pela_organizadora"/"resposta_"
+# "publicada_pela_comissao_examinadora" idem ao "pela banca";
+# importava sem gabarito.
 _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "correct", "correct_answer", "answer", "gab",
                  "gabarito_oficial", "gabarito_definitivo",
@@ -489,6 +496,16 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "resposta_da_banca_organizadora",
                  "resposta_da_comissao_organizadora",
                  "resposta_da_comissao_examinadora",
+                 "gabarito_homologado", "resposta_homologada",
+                 "gabarito_nao_oficial", "resposta_nao_oficial",
+                 "gabarito_divulgado_pela_organizadora",
+                 "gabarito_publicado_pela_comissao_examinadora",
+                 "gabarito_divulgado_pela_banca",
+                 "resposta_divulgada_pela_organizadora",
+                 "resposta_publicada_pela_comissao_organizadora",
+                 "resposta_publicada_pela_comissao_examinadora",
+                 "gabarito_publicado_pela_comissao_organizadora",
+                 "resposta_publicada_pela_banca",
                  "alternativa_correta", "letra_correta"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}

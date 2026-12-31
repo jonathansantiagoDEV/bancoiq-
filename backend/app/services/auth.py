@@ -380,6 +380,9 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
         return False
     user.password_hash = hash_senha(nova_senha)
     user.senha_definida = True  # S-261: agora conhece a senha
+    # S-745: o link chegou na caixa do e-mail -- dono provado, igual
+    # ao Google confirmado (libera o entitlement preso ao e-mail).
+    user.email_verificado = True
     (db.query(AuthSession).filter_by(user_id=user.id)
      .delete(synchronize_session=False))
     db.commit()

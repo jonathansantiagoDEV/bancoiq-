@@ -295,8 +295,11 @@ def detectar_tipo(dados: bytes) -> str | None:
         else:
             break
     baixo = inicio.lower()
-    if baixo.startswith("<svg") and (len(baixo) == 4
-                                     or baixo[4] in " \t\r\n>/"):
+    # S-747: raiz prefixada por namespace ("<svg:svg
+    # xmlns:svg=...>") e o mesmo elemento svg; so a raiz
+    # pelada casava e o mapa valido era recusado. As travas
+    # de conteudo ativo acima valem igual sobre o arquivo.
+    if _re.match(r"<(?:[a-z_][\w.-]*:)?svg(?=[\s/>])", baixo):
         return "image/svg+xml"
     return None
 

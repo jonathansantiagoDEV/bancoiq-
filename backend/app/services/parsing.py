@@ -93,12 +93,17 @@ ANSWER_INLINE = re.compile(
     # idem (gabarito publicado pela banca); vazava na E.
     # S-722: "publicado (pela banca)"/"resposta publicada"
     # idem (sinonimo do divulgado); vazava na E.
-    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|provis[óo]rio|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|divulgado(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|publicado(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
+    # S-738: "homologado/homologada" idem; vazava na E.
+    # S-739: "nao oficial"/"nao-oficial" idem (sinonimo do
+    # extraoficial ja aceito); vazava na E.
+    # S-740: "divulgado/publicado pela organizadora/comissao"
+    # idem ao "pela banca"; vazava na E.
+    r"(?:[\(\[]?\s*(?:(?<![A-Za-zÀ-ú])(?:a|o)\s+)?(?:gabarito(?:\s+(?:extraoficial|n[ãa]o[-\s]oficial|oficial|homologado|definitivo|preliminar|provis[óo]rio|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|divulgado(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicado(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
     # S-517: "Resposta final: B" idem ("final" e o qualificador
     # que "Gabarito final" ja tinha); vazava grudado na E.
     # S-529: "Resposta oficial/definitiva/preliminar: B" idem
     # (mesmos qualificadores do gabarito, no feminino).
-    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|provis[óo]ria|comentada|atualizada|completa|revisada|retificada|corrigida|divulgada(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|publicada(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)"
+    r"|resposta(?:\s+(?:correta|certa|final|extraoficial|n[ãa]o[-\s]oficial|oficial|homologada|definitiva|preliminar|provis[óo]ria|comentada|atualizada|completa|revisada|retificada|corrigida|divulgada(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicada(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)"
     # S-506: "Item correto: C"/"Correta: C"/"Opcao correta: C"
     # (material comentado) idem; vazavam grudados na alternativa E.
     r"|(?:item|op[cç][aã]o)\s+(?:correto|correta)|correta|correto"
@@ -137,8 +142,8 @@ ANSWER_INLINE = re.compile(
 # S-540: "Resposta correta/certa: anulada" e "Alternativa
 # correta: anulada" idem (a mesma cabeca com letra ja valia,
 # S-361/S-506); vazavam grudadas na alternativa E.
-ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|oficial|definitivo|preliminar|provis[óo]rio|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|divulgado(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|publicado(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|resposta(?:\s+(?:correta|certa|final|extraoficial|oficial|definitiva|preliminar|provis[óo]ria|comentada|atualizada|completa|revisada|retificada|corrigida|divulgada(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|publicada(?:\s+pela\s+banca(?:\s+(?:examinadora|organizadora))?)?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
-HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|OFICIAL|DEFINITIVO|PRELIMINAR|PROVIS[ÓO]RIO|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DIVULGADO(?:\s+PELA\s+BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?)?|PUBLICADO(?:\s+PELA\s+BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?)?|DA\s+BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?|DA\s+ORGANIZADORA|DA\s+COMISS[ÃA]O\s+(?:ORGANIZADORA|EXAMINADORA)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
+ANSWER_NULL = re.compile(r"^\s*(?:quest[ãa]o\s+(?:anulada|nula)\s*\.?\s*$|(?:gabarito(?:\s+(?:extraoficial|n[ãa]o[-\s]oficial|oficial|homologado|definitivo|preliminar|provis[óo]rio|final|comentado|comentada|atualizado|completo|revisado|retificado|corrigido|divulgado(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicado(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|resposta(?:\s+(?:correta|certa|final|extraoficial|n[ãa]o[-\s]oficial|oficial|homologada|definitiva|preliminar|provis[óo]ria|comentada|atualizada|completa|revisada|retificada|corrigida|divulgada(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicada(?:\s+pela\s+(?:banca(?:\s+(?:examinadora|organizadora))?|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|da\s+comiss[ãa]o\s+(?:organizadora|examinadora)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*|alternativa\s+(?:correta|certa)|gab\.?|resp\.?)\s*[:\-–—]?\s*(?:(?:quest[ãa]o\s+)?(?:anulada|nula)\b|sem\s+(?:gabarito|resposta)\b|X\b|\*|[-–—]\s*\.?\s*$))", re.IGNORECASE)  # S-481: "Gab.: anulada"; S-529: "Resposta definitiva: anulada"; S-565: "Gabarito da questao: anulada"; S-612: "Gabarito atualizado: anulada"
+HEADER_ANSWER = re.compile(r"GABARITO(?:\s+(?:EXTRAOFICIAL|N[ÃA]O[-\s]OFICIAL|OFICIAL|HOMOLOGADO|DEFINITIVO|PRELIMINAR|PROVIS[ÓO]RIO|FINAL|COMENTADO|COMENTADA|ATUALIZADO|COMPLETO|REVISADO|RETIFICADO|CORRIGIDO|DIVULGADO(?:\s+PELA\s+(?:BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?|ORGANIZADORA|COMISS[ÃA]O\s+(?:EXAMINADORA|ORGANIZADORA)))?|PUBLICADO(?:\s+PELA\s+(?:BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?|ORGANIZADORA|COMISS[ÃA]O\s+(?:EXAMINADORA|ORGANIZADORA)))?|DA\s+BANCA(?:\s+(?:EXAMINADORA|ORGANIZADORA))?|DA\s+ORGANIZADORA|DA\s+COMISS[ÃA]O\s+(?:ORGANIZADORA|EXAMINADORA)|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*\s*[:\-–—=→|/]\s*[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?(?![A-Za-zÀ-ú])", re.IGNORECASE)  # S-338: letra entre aspas; S-361: qualificador; S-419: colchete; S-458: pipe; S-470: barra; S-612: atualizado/completo
 MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\b")  # S-419; S-447: "=" / seta
 # S-625: gabarito entre parenteses/colchetes logo apos o numero
 # ("Questao 1 (Gabarito: B) Assinale...") e cabeca da questao,
@@ -147,7 +152,17 @@ MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\
 # mencao no meio do enunciado e duplo ("(Gabarito: B ou C)", sem
 # fechamento logo apos a letra) nao casam.
 _HEADER_GAB_START = re.compile(
-    r"^\s*[\(\[]\s*(?:gabarito|resposta)\s*[:\-–—]\s*"
+    r"^\s*[\(\[]\s*(?:gabarito|resposta)"
+    r"(?:\s+(?:extraoficial|n[ãa]o[-\s]oficial|oficial|homologad[oa]|"
+    r"definitiv[oa]|preliminar|provis[óo]ri[oa]|final|comentad[oa]|"
+    r"atualizad[oa]|complet[oa]|revisad[oa]|retificad[oa]|corrigid[oa]|"
+    r"(?:divulgad[oa]|publicad[oa])(?:\s+pela\s+(?:banca"
+    r"(?:\s+(?:examinadora|organizadora))?|organizadora|"
+    r"comiss[ãa]o\s+(?:examinadora|organizadora)))?|"
+    r"da\s+quest[ãa]o|da\s+prova|das\s+quest[õo]es|"
+    r"da\s+banca(?:\s+(?:examinadora|organizadora))?|da\s+organizadora|"
+    r"da\s+comiss[ãa]o\s+(?:organizadora|examinadora)))*"
+    r"\s*[:\-–—]\s*"
     r"(CERTO|ERRADO|[A-E])\s*[\)\]]\s*[-–—:]?\s*", re.IGNORECASE)
 # S-446: qualificador de autoria/formato ("Comentario da banca:",
 # "Resolucao comentada:") tambem e cabeca de comentario; sem ele
@@ -168,7 +183,7 @@ EXPL_START = re.compile(r"^\s*(?:coment[aá]rios?|justificativa|explica[cç][aã
 # Tipo 1 em silencio mesmo com o Tipo 2 no mesmo arquivo.
 GAB_HEADING = re.compile(
     r"^\s*(?:folha\s+de\s+|quadro\s+de\s+|chave\s+de\s+)?(?:gabarito|respostas)"
-    r"(?:\s+(?:oficial|definitivo|preliminar|provis[óo]ri[oa]s?|divulgad[oa]s?(?:\s+pela\s+banca)?|publicad[oa]s?(?:\s+pela\s+banca)?|da\s+prova|das\s+quest[õo]es|final|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
+    r"(?:\s+(?:oficial|n[ãa]o[-\s]oficia(?:l|is)|homologad[oa]s?|definitivo|preliminar|provis[óo]ri[oa]s?|divulgad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|da\s+prova|das\s+quest[õo]es|final|(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?))*"
     r"(?:\s*[-–—:]?\s*tipo\s*(\d{1,3})(?:\s*[-–—:]\s*.+)?)?\s*:?\s*$",
     re.IGNORECASE,
 )
@@ -577,15 +592,23 @@ def _gabarito_table_loose(lines: list[str], begin: int = 0) -> dict[int, str]:
 # do arquivo (prosa depois = nao e tabela) e com a maioria dos
 # numeros casando com questoes reais — associacao de colunas no
 # enunciado (S-325, antes das alternativas) fica fora.
+# S-741: linha de tabela Markdown ("| 1 | B |") idem ao par
+# vertical solto; cabecalho/separador da tabela sao estrutura,
+# nao prosa. Sem isso a tabela sem titulo vazava na E e nenhum
+# gabarito era aplicado (no arquivo separado ja era lida).
+_MD_GAB_HEADER = re.compile(
+    r"^\s*\|?\s*(?:quest[aã]o|item|n[ºo°]\.?|q)\s*\|\s*"
+    r"(?:gabarito|gab\.?|respostas?|resp\.?)\s*\|?\s*$", re.IGNORECASE)
+_MD_SEP = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 _PAIR_SINGLE = re.compile(
-    r"^\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,;]\s*[\(\[]?("  # S-471: virgula; S-482: ponto-e-virgula
+    r"^\s*\|?\s*(?:quest[aã]o\s*)?(\d{1,4})\s*[\-–—\.:\ )=|/_→,;]\s*[\(\[]?("  # S-471: virgula; S-482: ponto-e-virgula
     + ANS_TOKEN[1:-1] + r"|[Xx\*])[\)\]]?"
     # S-417: sufixo duplo ("1 - B ou C") e par sem valor, como anulado
     # S-564: "1 - B e/ou C" idem; sem ele a tabela vertical inteira
     # vazava na alternativa E e nenhum gabarito era aplicado
     # S-576: "1 - B; C" idem (separador de pontuacao)
     r"(?:\s*(?:e\s*/\s*ou|ou|e|/|;|\||&)\s*(?:(?:a|o)\s+)?"
-    r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?([A-E])[\)\]]?)?\s*$",
+    r"(?:letra\s*|alternativa\s*|op[cç][aã]o\s*)?[\(\[]?([A-E])[\)\]]?)?\s*\|?\s*$",
     re.IGNORECASE)  # S-419
 
 
@@ -606,14 +629,20 @@ def _trailing_loose_table(lines, begin, valid):
             continue
         if len(_pares_gabarito_densos([lines[i]])) < 2 \
                 and not _PAIR_SINGLE.match(lines[i]) \
+                and not _MD_GAB_HEADER.match(lines[i]) \
                 and not (i + 1 < len(lines)
                          and _column_pairs(lines[i:i + 2])):
             continue
         table, numeros, vertical, prosa, j = {}, set(), 0, 0, i
+        md = False  # S-741: cabecalho Markdown prova a tabela
         conflitos = set()  # S-440
         while j < len(lines):
             linha = lines[j]
             if not linha or linha == PART:
+                j += 1
+                continue
+            if _MD_GAB_HEADER.match(linha) or _MD_SEP.match(linha):
+                md = md or bool(_MD_GAB_HEADER.match(linha))
                 j += 1
                 continue
             cols = _column_pairs(lines[j:j + 2]) if j + 1 < len(lines) else {}
@@ -650,7 +679,8 @@ def _trailing_loose_table(lines, begin, valid):
             j += 1
         if any(l and l != PART for l in lines[j:]):
             continue
-        if vertical and vertical == len(numeros) and vertical < 3:
+        if vertical and vertical == len(numeros) and vertical < 3 \
+                and not md:
             continue  # par vertical solto nao prova tabela
         inter = numeros & valid
         if len(inter) < 2 or len(inter) * 2 < len(numeros):

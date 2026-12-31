@@ -119,7 +119,18 @@ _CITA_LETRA_RE = re.compile(
     # ("Alternativa oficial: D", "Letra final e a D").
     r"|\b(?:gabarito|resposta|alternativa|letra|op[cç][aã]o|item)\s+"
     r"(?:oficial|definitivo|definitiva|final)\s*"
-    r"(?:[:=]|é)?\s*(?:a\s+|letra\s+|alternativa\s+)?(?-i:[A-E])\b",
+    r"(?:[:=]|é)?\s*(?:a\s+|letra\s+|alternativa\s+)?(?-i:[A-E])\b"
+    # S-749: posicao ordinal tambem cita a alternativa ("a
+    # quarta alternativa reproduz o caput", "a ultima opcao",
+    # "4a alternativa", "o quarto item"): o embaralhamento
+    # muda quem esta naquela posicao igual muda a letra.
+    # Ordinal de outra coisa ("quarta hipotese do artigo")
+    # nao casa: exige o substantivo da alternativa.
+    r"|\b(?:primeir[oa]s?|segund[oa]s?|terceir[oa]s?|quart[oa]s?|"
+    r"quint[oa]s?|últim[oa]s?|ultim[oa]s?|penúltim[oa]s?|"
+    r"penultim[oa]s?|[1-5][ªº])\s+"
+    r"(?:alternativas?|opção|opções|opcao|opcoes|item|itens|"
+    r"assertivas?|afirmativas?)\b",
     re.I)
 
 
