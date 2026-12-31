@@ -485,15 +485,14 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
                             ("true", "1", "sim", "false", "0", "nao",
                              "não")), 1), else_=0)),
                         func.sum(case((_flag_afirmativa(
-                            Attempt.is_correct), 1), else_=0)),
-                        func.max(Attempt.created_at))
+                            Attempt.is_correct), 1), else_=0)))
                     .filter(Attempt.owner_id == dono,
                             Attempt.is_correct.isnot(None))
                     .group_by(Attempt.question_id))
     if alvo is not None:
         q_tentativas = q_tentativas.filter(
             Attempt.question_id.in_(list(questao_topico)))
-    for qid, total, acertos, quando in q_tentativas.all():
+    for qid, total, acertos in q_tentativas.all():
         chave = questao_topico.get(qid)
         if not chave:
             continue
@@ -503,8 +502,27 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         t["acertos"] += acertos
         t["erros"] += total - acertos
         t["respondidas"].add(canonico.get(qid, qid))
-        quando = _sem_tz(quando)
-        if quando and (t["ultima_pratica"] is None or quando > t["ultima_pratica"]):
+    # S-818: ultima pratica pela data parseada (CAST, padrao
+    # S-768) -- func.max(created_at) cru devolvia o maximo
+    # ilegivel/BLOB e o processor DateTime derrubava
+    # topicos/Hoje com 500 p/ sempre. Sem data provavel a
+    # tentativa conta no total, mas nao vira ultima pratica;
+    # data legivel em texto/BLOB vale a data.
+    q_datas = (db.query(Attempt.question_id,
+                        cast(Attempt.created_at, String))
+               .filter(Attempt.owner_id == dono,
+                       Attempt.is_correct.isnot(None)))
+    if alvo is not None:
+        q_datas = q_datas.filter(
+            Attempt.question_id.in_(list(questao_topico)))
+    for qid, criada_em in q_datas.all():
+        chave = questao_topico.get(qid)
+        if not chave:
+            continue
+        quando = revisao_svc._data_legada(criada_em)
+        t = topicos[chave]
+        if quando and (t["ultima_pratica"] is None
+                       or quando > t["ultima_pratica"]):
             t["ultima_pratica"] = quando
     # S-378: ordem deterministica p/ o dedupe abaixo — copia ativa
     # (nao concluida, NULL legado conta ativa) sempre vence a
@@ -1245,16 +1263,20 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # texto nao casavam o isnot(True) e curadoria entrava nos
     # indicadores; is_correct="false" contava acerto e lixo
     # entrava no total (padrao S-641/S-692).
-    tentativas = (db.query(Attempt.elapsed_seconds,
+    # S-818: created_at pelo CAST + data parseada (padrao
+    # S-768) -- cru, o ilegivel estourava os indicadores.
+    tentativas = [(elapsed, ok, revisao_svc._data_legada(criada_em))
+                  for elapsed, ok, criada_em in (
+                  db.query(Attempt.elapsed_seconds,
                            cast(Attempt.is_correct, String),
-                           Attempt.created_at)
+                           cast(Attempt.created_at, String))
                   .join(Question, Question.id == Attempt.question_id)
                   .filter(Attempt.owner_id == dono,
                           _flag_texto(Attempt.is_correct).in_(
                               ("true", "1", "sim", "false", "0",
                                "nao", "não")),
                           _flag_nao_afirmativa(Question.needs_review),
-                          _flag_nao_afirmativa(Question.arquivada)).all())
+                          _flag_nao_afirmativa(Question.arquivada)).all())]
     segundos_semana = sum(min(max(_segundos_legado(t[0]), 0), 600)
                           for t in tentativas  # S-523
                           if t[2] and _sem_tz(t[2]) >= semana)  # S-387

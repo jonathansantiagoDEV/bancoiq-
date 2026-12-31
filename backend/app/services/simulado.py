@@ -41,7 +41,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import String, cast, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..models import Attempt, Question, Simulado, SimuladoQuestao
 from . import curadoria, revisao as revisao_svc
@@ -476,6 +476,10 @@ def montar(db: Session, dono: str, owner_acervo: str,
             db.query(Question, cast(Question.needs_review, String),
                      cast(Question.arquivada, String),
                      cast(Question.answer_verified, String))
+            # S-819: created_at legado ilegivel fora do load --
+            # cru, derrubava montar/detalhe/entrega no processor
+            # DateTime (padrao S-807).
+            .options(defer(Question.created_at))
             .filter(Question.owner_id.in_(owner_acervo if isinstance(owner_acervo, (list, tuple)) else [owner_acervo]),
                     Question.correct_option.isnot(None))
             .all())
@@ -629,6 +633,7 @@ def _itens(db: Session, simulado: Simulado) -> list[tuple[SimuladoQuestao, Quest
                        cast(Question.needs_review, String),
                        cast(Question.arquivada, String),
                        cast(Question.answer_verified, String))
+              .options(defer(Question.created_at))  # S-819
               .join(Question, Question.id == SimuladoQuestao.question_id)
               .filter(SimuladoQuestao.simulado_id == simulado.id)
               .order_by(SimuladoQuestao.ordem.asc()).all())

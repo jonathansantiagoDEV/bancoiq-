@@ -468,6 +468,9 @@ def _classes_css_ocultas_tachadas(soup):
     filtro_zero, ids_filtro_zero = set(), set()
     clip_total, ids_clip_total = set(), set()
     clip_rect, ids_clip_rect = set(), set()
+    # S-822: dimensao zero + overflow hidden (classe/id), por eixo
+    dimensao_v, ids_dimensao_v = set(), set()
+    dimensao_h, ids_dimensao_h = set(), set()
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -537,6 +540,13 @@ def _classes_css_ocultas_tachadas(soup):
                     (clip_rect if m
                      else ids_clip_rect).add(
                         (m or mid).group(1))
+                for eixo in _dimensao_zero_oculta(declaracoes):
+                    if eixo == "v":
+                        (dimensao_v if m
+                         else ids_dimensao_v).add((m or mid).group(1))
+                    else:
+                        (dimensao_h if m
+                         else ids_dimensao_h).add((m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
@@ -546,7 +556,9 @@ def _classes_css_ocultas_tachadas(soup):
             (escala_zero, ids_escala_zero),
             (filtro_zero, ids_filtro_zero),
             (clip_total, ids_clip_total),
-            (clip_rect, ids_clip_rect))
+            (clip_rect, ids_clip_rect),
+            ((dimensao_v, ids_dimensao_v),
+             (dimensao_h, ids_dimensao_h)))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -650,6 +662,48 @@ def _clip_rect_zero(declaracoes: str) -> bool:
         _CLIP_RECT_ZERO_RE.search(declaracoes)
         and re.search(r"(?<![-\w])position:(?:absolute|fixed)"
                       r"(?:;|$)", declaracoes))
+
+
+# S-822: dimensao zerada com overflow escondido na mesma
+# declaracao ("height:0;overflow:hidden", forma classica de
+# trecho recolhido) renderiza invisivel igual ao clip total;
+# so display/visibility/opacity/clip eram lidos. Sem overflow
+# o conteudo vaza e aparece, entao nao conta. Devolve os
+# eixos ocultos ("v" altura, "h" largura): overflow-x so
+# esconde a largura, overflow-y so a altura.
+_DIM_ZERO_RE = (r"(?:0+(?:\.0*)?|\.0+)"
+                r"(?:px|em|rem|pt|pc|in|cm|mm|%|vw|vh|vmin|vmax|"
+                r"ex|ch)?(?:!important)?(?:;|$)")
+
+
+def _dimensao_zero_oculta(declaracoes: str) -> set:
+    eixos = set()
+    for eixo, prop, transbordo in (
+            ("v", r"(?:max-)?height", r"overflow(?:-y)?"),
+            ("h", r"(?:max-)?width", r"overflow(?:-x)?")):
+        if re.search(r"(?<![-\w])" + prop + r":" + _DIM_ZERO_RE,
+                     declaracoes) and re.search(
+                r"(?<![-\w])" + transbordo
+                + r":hidden(?:!important)?(?:;|$)", declaracoes):
+            eixos.add(eixo)
+    return eixos
+
+
+def _reexibe_dimensao(estilo: str, eixo: str) -> bool:
+    """Inline que reexibe o eixo oculto por classe/id: dimensao
+    nao-zero do mesmo eixo ou overflow nao-escondido dele."""
+    prop = r"(?:max-)?height" if eixo == "v" else r"(?:max-)?width"
+    transbordo = r"overflow(?:-y)?" if eixo == "v" \
+        else r"overflow(?:-x)?"
+    if re.search(r"(?<![-\w])" + prop + r":", estilo) and not \
+            re.search(r"(?<![-\w])" + prop + r":" + _DIM_ZERO_RE,
+                      estilo):
+        return True
+    return bool(
+        re.search(r"(?<![-\w])" + transbordo + r":", estilo)
+        and not re.search(
+            r"(?<![-\w])" + transbordo
+            + r":hidden(?:!important)?(?:;|$)", estilo))
 
 
 def _clip_path_total(declaracoes: str, bruto: str = "") -> bool:
@@ -809,7 +863,9 @@ def html_to_text(html: str) -> str:
         (classes_escala_zero, ids_escala_zero), \
         (classes_filtro_zero, ids_filtro_zero), \
         (classes_clip_total, ids_clip_total), \
-        (classes_clip_rect, ids_clip_rect) = \
+        (classes_clip_rect, ids_clip_rect), \
+        ((classes_dimensao_v, ids_dimensao_v),
+         (classes_dimensao_h, ids_dimensao_h)) = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -879,7 +935,15 @@ def html_to_text(html: str) -> str:
             bool(classes & classes_clip_rect
                  or tag.get("id") in ids_clip_rect)
             and not (re.search(r"(?<![-\w])clip:", estilo)
-                     and not _clip_rect_zero(estilo)))
+                     and not _clip_rect_zero(estilo))) or (
+            # S-822: dimensao zero + overflow hidden por
+            # classe/id; inline do mesmo eixo reexibe e vence
+            bool(classes & classes_dimensao_v
+                 or tag.get("id") in ids_dimensao_v)
+            and not _reexibe_dimensao(estilo, "v")) or (
+            bool(classes & classes_dimensao_h
+                 or tag.get("id") in ids_dimensao_h)
+            and not _reexibe_dimensao(estilo, "h"))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
@@ -890,6 +954,7 @@ def html_to_text(html: str) -> str:
                 or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
                 or _clip_path_total(estilo, estilo_bruto) \
                 or _clip_rect_zero(estilo) \
+                or _dimensao_zero_oculta(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

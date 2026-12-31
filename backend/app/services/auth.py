@@ -18,6 +18,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import String, cast, or_
+from sqlalchemy.orm import defer
 
 from ..models import AuthSession, User
 
@@ -177,7 +178,14 @@ def usuario_do_token(db, token: str) -> User | None:
          .delete(synchronize_session=False))
         db.commit()
         return None
-    return db.query(User).filter_by(id=linha[1]).first()
+    # S-817: datas legadas do usuario fora do load -- created_at/
+    # termos_aceitos_em ilegiveis estouravam no processor
+    # DateTime e a sessao valida (dono/admin incluso) virava 500
+    # em toda rota autenticada (padrao S-757/S-805).
+    return (db.query(User)
+            .options(defer(User.created_at),
+                     defer(User.termos_aceitos_em))
+            .filter_by(id=linha[1]).first())
 
 
 def revogar_token(db, token: str) -> None:
@@ -450,7 +458,12 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     if reivindicados != 1:
         db.rollback()
         return False
-    user = db.query(User).filter_by(id=linha[1]).first()
+    # S-817: idem usuario_do_token -- data legada ilegivel do
+    # usuario nao pode derrubar o reset com link certo.
+    user = (db.query(User)
+            .options(defer(User.created_at),
+                     defer(User.termos_aceitos_em))
+            .filter_by(id=linha[1]).first())
     if user is None:
         db.rollback()  # conta sumiu: não consome o token
         return False

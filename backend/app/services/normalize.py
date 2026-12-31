@@ -178,6 +178,14 @@ def normalize_text(text: str) -> str:
         r"(?=\s*(?:[\.\-–—:\)\]]|$)|[ \t]+[A-ZÀ-Ú])"
         r"(?!\s*[:\-–—]?\s*[A-E]\s*(?:\n|$))",
         lambda m: f"QUESTÃO {m.group(1) or m.group(2)}", text)
+    # S-812: ordinal feminino sem a palavra questao ("1ª) ...",
+    # "2ª. ...") idem; o S-788 so cobria com "questao" e o NFKC
+    # vira "ª" em "a" sem marcador (o "1º)"/"1o)" ja valia).
+    # Linha de gabarito ("1ª) B") nao vira questao.
+    text = re.sub(
+        r"(?im)^[ \t]*(\d{1,4})\s*ª\s*([\.\)\-–—:\]])"
+        r"(?!\s*(?:[A-E]|CERTO|ERRADO)\s*(?:\n|$))",
+        lambda m: f"QUESTÃO {m.group(1)}{m.group(2)}", text)
     # S-789: alternativa circulada no inicio da linha ("Ⓐ texto")
     # idem a "A) texto"; sem isso o NFKC vira "Ⓐ" em "A" sem
     # marcador e a questao some grudada no enunciado.

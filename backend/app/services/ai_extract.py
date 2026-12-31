@@ -251,13 +251,20 @@ def _normaliza_certo_errado(ans: str) -> str:
 def _posicao_numerica(valor) -> int | None:
     """S-790: gabarito numerico da IA (2 ou "2" = segunda
     alternativa, como alternativa_1..5 do CSV S-531). Bool e
-    fora de 1..5 nao provam posicao: sem gabarito."""
+    fora de 1..5 nao provam posicao: sem gabarito.
+    S-815: qualificado ("item 2", "opcao 3", "alternativa: 4")
+    idem, como a celula do CSV (S-801); sem ele a questao
+    importava sem o gabarito que a IA copiou."""
     if isinstance(valor, bool):
         return None
     if isinstance(valor, int):
         return valor if 1 <= valor <= 5 else None
-    if isinstance(valor, str) and re.fullmatch(r"[1-5]", valor.strip()):
-        return int(valor.strip())
+    if isinstance(valor, str):
+        m = re.fullmatch(
+            r"(?:(?:letra|alternativa|op[cç][aã]o|item)\s*[:\-–—]?\s*)?"
+            r"([1-5])[\.:]?", valor.strip(), re.IGNORECASE)
+        if m:
+            return int(m.group(1))
     return None
 
 

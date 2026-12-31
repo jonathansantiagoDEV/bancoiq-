@@ -162,7 +162,15 @@ _CITA_LETRA_RE = re.compile(
     r"(?:correta|certa|errada|incorreta|falsa|verdadeira)\b"
     r"|(?-i:\b[A-E])\s*[:\-–—]\s*"
     r"(?:correta|certa|errada|incorreta|falsa|verdadeira)\b"
-    r"|(?-i:\b[A-E])\s*,\s*a\s+(?:correta|certa)\s*,",
+    r"|(?-i:\b[A-E])\s*,\s*a\s+(?:correta|certa)\s*,"
+    # S-821: verbo de marcar com a letra ("Assinale a D",
+    # "Marque a D", "a ser assinalada e a D") tambem cita a
+    # letra; maiuscula exigida p/ "Assinale a alternativa
+    # correta..."/"Escolha a igualdade..." seguirem prosa.
+    r"|\b(?:assinal\w+|marc\w+|marq\w+|escolh\w+|opt\w+|"
+    r"selecion\w+|indic\w+)\s+(?:é\s+|e\s+)?"
+    r"(?:a\s+|o\s+|pela\s+|pelo\s+)?"
+    r"(?-i:[A-E])\b",
     re.I)
 
 

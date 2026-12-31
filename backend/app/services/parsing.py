@@ -163,8 +163,12 @@ MATRIX = re.compile(r"\bQ\s*(\d{1,4})\s*[:\-–—=→]\s*[\(\[]?([A-E])[\)\]]?\
 # mencao no meio do enunciado e duplo ("(Gabarito: B ou C)", sem
 # fechamento logo apos a letra) nao casam.
 _HEADER_GAB_START = re.compile(
-    r"^\s*[\(\[]\s*(?:gabaritos?|respostas?)"
-    r"(?:\s+(?:extraoficial|n[ãa]o[-\s]oficial|oficia(?:l|is)|homologad[oa]|"
+    # S-813: "(Resposta correta: B)"/"(Alternativa correta: A)"
+    # idem ao "(Gabarito: B)"; vazavam no enunciado e a letra
+    # era perdida. Duplo segue sem casar (fecha apos a letra).
+    r"^\s*[\(\[]\s*(?:gabaritos?|respostas?|"
+    r"alternativa\s+(?:correta|certa))"
+    r"(?:\s+(?:correta|certa|extraoficial|n[ãa]o[-\s]oficial|oficia(?:l|is)|homologad[oa]|"
     r"definitiv[oa]|preliminar|provis[óo]ri[oa]|final|comentad[oa]|"
     r"atualizad[oa]|complet[oa]|revisad[oa]|retificad[oa]|corrigid[oa]|republicad[oa]|alterad[oa]|"
     r"(?:divulgad[oa]|publicad[oa])(?:\s+pela\s+(?:banca"

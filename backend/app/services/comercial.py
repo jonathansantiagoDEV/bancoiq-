@@ -343,6 +343,22 @@ def processar_webhook(db, payload: dict) -> dict:
         db.commit()
         log.info("webhook kiwify aprovado pos-reembolso ignorado")
         return {"ok": True, "ignorado": "pos_reembolso"}
+    if linha is not None and _texto_legado(linha.status) in (
+            "reembolsado", "chargeback") and (
+            not _concessao or _has_access_falso
+            or (_assinatura and access_until is None)
+            or (access_until is not None
+                and access_until < datetime.utcnow())):
+        # S-816: estado terminal (reembolso/chargeback) so sai com
+        # concessao nova de verdade. Evento fora de ordem gerado
+        # antes do reembolso -- cancelamento com access_until
+        # futuro reliberava direto, pix/renovacao sem prazo
+        # apagavam o terminal p/ "sem_acesso" e o replay do
+        # aprovado escapava do guarda S-743 -- nao sobrescreve
+        # status nem ids da compra reembolsada.
+        db.commit()
+        log.info("webhook kiwify pos-reembolso ignorado evento=%s", evento)
+        return {"ok": True, "ignorado": "pos_reembolso"}
     if _concessao and _vigente(db, linha):
         # S-755: concessao ja vencida (aprovado/renovacao antiga fora
         # de ordem) ou de assinatura sem prazo provado (S-754) nao

@@ -432,8 +432,12 @@ def _rtf(path: Path) -> str:
 # Gabarito ausente/invalido fica ausente: Curadoria, nunca chute.
 # S-803: "texto"/"comando" idem (cabecas fracas em
 # _csv_colunas); sem elas a planilha inteira importava zero.
+# S-814: "enunciado_da_questao"/"question_text" idem (cabecas
+# fortes, como "texto_da_questao" ja era); importava zero e,
+# ao lado de "texto", o texto-base roubava o enunciado.
 _CSV_ENUNCIADO = {"enunciado", "pergunta", "questao", "statement",
                   "question", "stem", "texto_da_questao",
+                  "enunciado_da_questao", "question_text",
                   "texto", "comando"}
 _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # S-519: coluna qualificada ("gabarito_oficial",

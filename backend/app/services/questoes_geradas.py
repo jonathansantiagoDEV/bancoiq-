@@ -481,13 +481,39 @@ def _citacoes(texto: str) -> list[dict]:
         lambda m: ("§§" if m.group(0).startswith(("pars", "parags"))
                    else "§").ljust(len(m.group(0))),
         norm)
+    # S-820: paragrafo por ordinal extenso ("paragrafo
+    # primeiro", "§ segundo", "paragrafos primeiro e segundo")
+    # vira o numero equivalente no mesmo comprimento, e toda a
+    # leitura de paragrafo abaixo (lista, invertida) vale
+    # igual; so "paragrafo unico" e o numero eram lidos e o
+    # extenso escapava do escopo. Ordinal de prosa vira numero
+    # solto, sem palavra de paragrafo nao inventa citacao.
+    _ordinais = {"primeiro": 1, "segundo": 2, "terceiro": 3,
+                 "quarto": 4, "quinto": 5, "sexto": 6, "setimo": 7,
+                 "oitavo": 8, "nono": 9, "decimo": 10,
+                 "vigesimo": 20, "trigesimo": 30}
+    norm = re.sub(
+        r"\b(decimo|vigesimo|trigesimo)\s+"
+        r"(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|"
+        r"oitavo|nono)\b"
+        r"|\b(primeiro|segundo|terceiro|quarto|quinto|sexto|"
+        r"setimo|oitavo|nono|decimo|vigesimo|trigesimo)\b",
+        lambda m: str(
+            _ordinais[m.group(1)] + _ordinais[m.group(2)]
+            if m.group(1) else _ordinais[m.group(3)]
+        ).ljust(len(m.group(0))),
+        norm)
     citas = []
     for m in _ART_CIT_RE.finditer(texto):
         num = int((m.group(1) or m.group(3)).replace(".", ""))
         suffix = (m.group(2) or m.group(4) or "").upper()
         # janela da citação: um pouco antes ("§ 6º do art. 37") e até o
         # fim da frase depois ("art. 37, § 6º, ...")
-        antes = norm[max(0, m.start() - 30):m.start()]
+        # S-820: 80 antes, nao 30 -- a lista invertida por
+        # extenso ("paragrafos primeiro, segundo e terceiro
+        # do art. 37") e contigua e ancorada no "do", mas a
+        # palavra "paragrafos" caia fora da janela de 30.
+        antes = norm[max(0, m.start() - 80):m.start()]
         depois = norm[m.end():m.end() + 60].split(".")[0].split(";")[0]
         # parte citada ANTES só conta na forma "§ 6º do art. 37" /
         # "caput do art. 37"; § da frase anterior não é desta citação
@@ -997,7 +1023,14 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
     r"|\b([A-E])\s*[:\-–—]\s*"
     r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
-    r"|\b([A-E])\s*,\s*(?i:a)\s+(?i:correta|certa)\s*,")
+    r"|\b([A-E])\s*,\s*(?i:a)\s+(?i:correta|certa)\s*,"
+    # S-821: verbo de marcar com a letra ("Assinale a D",
+    # "Marque a D", "a ser assinalada e a D"), forma do banco
+    # do Spider, tambem cita a letra; "Assinale a alternativa
+    # correta..." segue prosa.
+    r"|\b(?i:assinal\w+|marc\w+|marq\w+|escolh\w+|opt\w+|"
+    r"selecion\w+|indic\w+)\s+(?:(?i:é|eh|e(?=\s))\s+)?"
+    r"(?:(?i:a|o|pela|pelo)\s+)?([A-E])\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

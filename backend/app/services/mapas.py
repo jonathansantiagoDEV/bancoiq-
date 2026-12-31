@@ -2,7 +2,7 @@
 extensão) e regras da biblioteca pessoal do aluno.
 
 Aceitos: PDF e as imagens comuns (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
-HEIC/HEIF, TIFF, ICO, JPEG XL). O tipo guardado/servido é o detectado no conteúdo;
+HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000). O tipo guardado/servido é o detectado no conteúdo;
 um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
@@ -44,9 +44,10 @@ TIPOS = {
     "image/tiff": ("TIFF", "tiff"),
     "image/x-icon": ("ICO", "ico"),
     "image/jxl": ("JXL", "jxl"),
+    "image/jp2": ("JP2", "jp2"),
 }
 
-FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL)"
+FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2)"
 
 
 def detectar_tipo(dados: bytes) -> str | None:
@@ -86,6 +87,12 @@ def detectar_tipo(dados: bytes) -> str | None:
     if dados.startswith(b"\xff\x0a") or dados.startswith(
             b"\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a"):
         return "image/jxl"
+    # S-823: JPEG 2000 valido era recusado -- o container tem
+    # a assinatura de 12 bytes "....jP  \r\n\x87\n" e o
+    # codestream comeca FF 4F FF 51 (SOC+SIZ); nenhuma casava.
+    if dados.startswith(b"\xff\x4f\xff\x51") or dados.startswith(
+            b"\x00\x00\x00\x0cjP  \x0d\x0a\x87\x0a"):
+        return "image/jp2"
     if dados[4:8] == b"ftyp":
         marca = dados[8:12]
         if marca in (b"avif", b"avis"):
