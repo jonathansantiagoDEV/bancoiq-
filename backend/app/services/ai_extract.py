@@ -343,11 +343,15 @@ def _merge(parts: list[dict]) -> dict:
                 continue
             # S-765: alternativas em "alternativas"/"opcoes"
             # idem; "options" manda.
+            # S-838: "choices" idem (ja vale no CSV, S-825);
+            # sem ele a questao inteira era descartada.
             raw_opts = q.get("options")
             if raw_opts is None:
                 raw_opts = q.get("alternativas")
             if raw_opts is None:
                 raw_opts = q.get("opcoes")
+            if raw_opts is None:
+                raw_opts = q.get("choices")
             if isinstance(raw_opts, list):
                 # S-652: lista ordenada (["um", "dois", ...]) e o
                 # mesmo A..E do dict; sem isso a questao inteira

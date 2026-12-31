@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import (Boolean, DateTime, Integer, String, Text, cast,
                         func)
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Mapped, Session, defer, mapped_column
 
 from .database import Base, engine, get_db
 from .models import Attempt, LegalText, LocalClaim, Question, RevisaoEspacada, SessaoEstudo, User
@@ -566,7 +566,11 @@ def _ferramenta_questoes(db: Session, user: User, args: dict) -> dict:
         + _donos_conta(db, user)))
     # S-629: flags em texto ('false'/'true') pelo CAST p/ texto;
     # is_(False)/is_(True) cru escondia questao boa legada.
+    # S-842: created_at legado ilegivel fora do load (padrao
+    # S-819) -- a Question inteira estourava no processor
+    # DateTime e a ferramenta respondia erro para sempre.
     q = (db.query(Question)
+         .options(defer(Question.created_at))
          .filter(Question.owner_id.in_(donos),
                  _flag_nao_afirmativa(Question.needs_review),
                  _flag_nao_afirmativa(Question.arquivada),
@@ -617,7 +621,13 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
         banco_svc.owners_visiveis(db, f"user:{user.id}") + donos_conta))
     # S-629: erro em texto ('false') pelo CAST p/ texto; o
     # is_(False) cru nao achava o erro legado.
-    linhas = (db.query(Attempt, Question)
+    # S-842: idem questoes_buscar -- created_at da tentativa
+    # pelo CAST + defer dos dois; data legivel vale a data,
+    # ilegivel vale None (padrao S-717).
+    linhas = (db.query(Attempt, Question,
+                       cast(Attempt.created_at, String))
+              .options(defer(Attempt.created_at),
+                       defer(Question.created_at))
               .join(Question, Question.id == Attempt.question_id)
               .filter(Attempt.owner_id.in_(donos_conta),
                       Question.owner_id.in_(donos),
@@ -632,9 +642,9 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
                            cast(Question.needs_review, String),
                            cast(Question.arquivada, String))
                   .filter(Question.id.in_(
-                      [q.id for _a, q in linhas] or [0])).all())}
+                      [q.id for _a, q, _c in linhas] or [0])).all())}
     erros = []
-    for a, q in linhas:
+    for a, q, criada_em in linhas:
         # S-092 (auditoria M4): gabarito/comentário só de questão
         # verificada fora de curadoria, igual à ferramenta de
         # questões; antes gabarito não conferido saía como verdade.
@@ -645,8 +655,8 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
                          and _bool_legado(_curadoria) is not True
                          and _bool_legado(_arquivada) is not True
                          and _gabarito_respondivel(q))
-        item = {"quando": a.created_at.isoformat() + "Z"
-                if isinstance(a.created_at, datetime) else None,
+        _quando = _data_legada(criada_em)  # S-842
+        item = {"quando": _quando.isoformat() + "Z" if _quando else None,
                 # S-593: idem _questao_out — nao-texto vale None
                 "respondeu": _texto(a.selected_option) or None,
                 **_questao_out(q, conferida)}

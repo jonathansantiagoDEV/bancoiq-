@@ -535,7 +535,10 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "resposta_certa", "alternativa_certa",
                  "correct_option", "correct_letter", "correto",
                  # S-791: idem ao titulo/inline
-                 "quadro_de_respostas", "chave_de_correcao"}
+                 "quadro_de_respostas", "chave_de_correcao",
+                 # S-837: idem ao nome do arquivo (S-827)
+                 "respostas_corretas", "gabaritos_corretos",
+                 "gabarito_correto", "respostas_certas"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}
 _CSV_DISCIPLINA = {"disciplina", "materia", "subject"}

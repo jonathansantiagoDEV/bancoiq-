@@ -306,6 +306,23 @@ def prazo_efetivo(simulado: Simulado) -> datetime | None:
     return prazo
 
 
+def _datas_carregadas(simulado: Simulado) -> dict:
+    """S-841: datas ja parseadas na leitura (S-831/S-841), p/
+    restaurar apos commit: expire/refresh recarregaria a coluna
+    legada ilegivel/BLOB e estouraria no processor DateTime."""
+    return {campo: simulado.__dict__[campo]
+            for campo in ("iniciado_em", "prazo_em", "entregue_em")
+            if campo in simulado.__dict__}
+
+
+def _restaurar_datas(simulado: Simulado, datas: dict) -> None:
+    # S-841: set_committed_value limpa o expire sem marcar dirty
+    # (o gravado legado nao e reescrito no proximo commit).
+    from sqlalchemy.orm.attributes import set_committed_value
+    for campo, valor in datas.items():
+        set_committed_value(simulado, campo, valor)
+
+
 def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
     """Persiste o prazo corrigido só se o gravado passar do teto legado
     (3h30 da largada). Prova antiga de 3h30 em andamento fica intacta."""
@@ -318,8 +335,10 @@ def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
         if (_duracao_legado(simulado.duracao_segundos) or 0) \
                 > DURACAO_LEGADO_MAX:
             simulado.duracao_segundos = DURACAO_LEGADO_MAX
+        _datas = _datas_carregadas(simulado)  # S-841
+        _datas["prazo_em"] = efetivo
         db.commit()
-        db.refresh(simulado)
+        _restaurar_datas(simulado, _datas)
     return simulado
 
 
@@ -890,8 +909,10 @@ def entregar(db: Session, simulado: Simulado, agora: datetime | None = None,
     simulado.entregue_em = agora
     simulado.tempo_usado_segundos = tempo_usado
     simulado.tempo_esgotado = bool(tempo_esgotado)
+    _datas = _datas_carregadas(simulado)  # S-841
+    _datas["entregue_em"] = agora
     db.commit()
-    db.refresh(simulado)
+    _restaurar_datas(simulado, _datas)
     return simulado
 
 
@@ -899,9 +920,28 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
     """Simulado em andamento do dono. Se o prazo já zerou, entrega sozinho
     (tempo esgotado) e devolve o entregue — é a entrega automática."""
     agora = _agora(agora)
-    abertos = (db.query(Simulado)
-               .filter(Simulado.owner_id == dono, _status_e("em_andamento"))  # S-580
-               .order_by(Simulado.id.desc()).all())
+    # S-841: datas pelo CAST + defer (padrao S-831 no historico)
+    # -- o Simulado inteiro estourava no processor DateTime com
+    # iniciado/prazo/entregue legados ilegiveis/BLOB e o atual
+    # respondia 500 para sempre (criar novo idem, chama atual).
+    # Data legivel vale a data; ilegivel vale None, sem inventar.
+    linhas = (db.query(Simulado,
+                       cast(Simulado.iniciado_em, String),
+                       cast(Simulado.prazo_em, String),
+                       cast(Simulado.entregue_em, String))
+              .options(defer(Simulado.iniciado_em),
+                       defer(Simulado.prazo_em),
+                       defer(Simulado.entregue_em))
+              .filter(Simulado.owner_id == dono, _status_e("em_andamento"))  # S-580
+              .order_by(Simulado.id.desc()).all())
+    abertos = []
+    for aberto, iniciado, prazo, entregue in linhas:
+        # Data parseada so na leitura (__dict__, sem dirty): o
+        # gravado legado nao e apagado nem reescrito.
+        aberto.__dict__["iniciado_em"] = revisao_svc._data_legada(iniciado)
+        aberto.__dict__["prazo_em"] = revisao_svc._data_legada(prazo)
+        aberto.__dict__["entregue_em"] = revisao_svc._data_legada(entregue)
+        abertos.append(aberto)
     simulado = abertos[0] if abertos else None
     if len(abertos) > 1:
         # S-252: corrida de criar() ou reivindicar() pode deixar dois
@@ -911,7 +951,9 @@ def atual(db: Session, dono: str, agora: datetime | None = None) -> Simulado | N
         # auto-entrega em branco uma prova que o aluno nunca fez.
         for orfao in abertos[1:]:
             orfao.status = "abandonado"
+        _datas = _datas_carregadas(simulado)  # S-841
         db.commit()
+        _restaurar_datas(simulado, _datas)
     if simulado:
         simulado = reparar_prazo(db, simulado)
         prazo = prazo_efetivo(simulado)

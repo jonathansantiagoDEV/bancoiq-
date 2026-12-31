@@ -180,7 +180,16 @@ _CITA_LETRA_RE = re.compile(
     r"|\b(?:escolha|gabarito|resposta)\s+recai\s+"
     r"(?:(?:sobre|na|no)\s+)?(?:a\s+)?(?-i:[A-E])\b"
     r"|\bfico\s+com\s+(?:a\s+)?(?-i:[A-E])\b"
-    r"|\bvou\s+(?:de|com)\s+(?:a\s+)?(?-i:[A-E])\b",
+    r"|\bvou\s+(?:de|com)\s+(?:a\s+)?(?-i:[A-E])\b"
+    # S-845: passado da escolhida ("D foi a escolhida", "A
+    # escolhida foi a D", "A escolha/gabarito/resposta foi
+    # a D") tambem cita a letra; maiuscula exigida p/ "A
+    # escolhida foi a igualdade..." seguir prosa balanceada.
+    r"|(?-i:\b[A-E])\s+foi\s+(?:a\s+)?(?:escolhida|escolhido)\b"
+    r"|\b(?:a\s+)?(?:escolhida|escolhido)\s+foi\s+(?:a\s+)?"
+    r"(?-i:[A-E])\b"
+    r"|\b(?:escolha|gabarito|resposta)\s+foi\s+(?:a\s+)?"
+    r"(?-i:[A-E])\b",
     re.I)
 
 

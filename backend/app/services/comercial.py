@@ -238,6 +238,24 @@ def _mesmo_id(evento: str, gravado) -> bool:
         or _id_gravado(evento).lower() == gravado))
 
 
+def _outra_compra(linha, sub_id: str, order_id: str) -> bool:
+    """Evento e de outra compra que a gravada na linha? Assinatura
+    presente dos dois lados manda; sem ela, pedido (S-743).
+    S-840: sem par comparavel mas com id dos dois lados (compra
+    unica so com order_id x cancelamento so com subscription_id,
+    ou o inverso) tambem e outra compra -- antes caia como
+    "mesma" e o cancelamento alheio encurtava/revogava o acesso
+    vigente. Linha legada sem id nenhum ou evento sem id nao
+    prova ser outra: segue o fluxo de revogar."""
+    sub_linha = _texto_legado(linha.subscription_id)
+    ped_linha = _texto_legado(linha.order_id)
+    if sub_id and sub_linha:
+        return not _mesmo_id(sub_id, linha.subscription_id)
+    if order_id and ped_linha:
+        return not _mesmo_id(order_id, linha.order_id)
+    return bool((sub_id or order_id) and (sub_linha or ped_linha))
+
+
 def _email_do_payload(payload: dict) -> str:
     for chave in ("Customer", "customer"):
         bloco = payload.get(chave)
@@ -324,12 +342,7 @@ def processar_webhook(db, payload: dict) -> dict:
         # cancelamento/atraso/pix de OUTRA compra) nao revoga nem
         # sobrescreve os ids da compra vigente gravada na linha.
         # Assinatura presente dos dois lados manda; sem ela, pedido.
-        _sub_linha = _texto_legado(linha.subscription_id)
-        _ped_linha = _texto_legado(linha.order_id)
-        _outra = (not _mesmo_id(sub_id, linha.subscription_id)
-                  if sub_id and _sub_linha
-                  else bool(order_id and _ped_linha
-                            and not _mesmo_id(order_id, linha.order_id)))
+        _outra = _outra_compra(linha, sub_id, order_id)  # S-840
         if _outra:
             db.commit()
             log.info("webhook kiwify de outra compra ignorado evento=%s",
@@ -366,12 +379,7 @@ def processar_webhook(db, payload: dict) -> dict:
         # revogar e papel de reembolso/chargeback/cancelamento.
         # S-756: has_access falso de OUTRA compra idem (o da propria
         # compra vigente segue e revoga abaixo).
-        _sub_linha = _texto_legado(linha.subscription_id)
-        _ped_linha = _texto_legado(linha.order_id)
-        _outra = (not _mesmo_id(sub_id, linha.subscription_id)
-                  if sub_id and _sub_linha
-                  else bool(order_id and _ped_linha
-                            and not _mesmo_id(order_id, linha.order_id)))
+        _outra = _outra_compra(linha, sub_id, order_id)  # S-840
         # S-766: concessao futura mas MAIS CURTA que o prazo vigente
         # (renovacao anterior fora de ordem, ou assinatura sobre
         # pagamento unico sem prazo) tambem nao encurta o periodo

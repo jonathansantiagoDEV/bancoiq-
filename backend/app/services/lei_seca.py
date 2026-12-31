@@ -721,7 +721,8 @@ def _reexibe_dimensao(estilo: str, eixo: str) -> bool:
 # segue visivel e left/top sem posicionamento o navegador
 # ignora. Devolve os mecanismos ("indent", "pos-h",
 # "pos-v", "trans") p/ o inline reexibir o mesmo.
-_MECANISMOS_FORA = ("indent", "pos-h", "pos-v", "trans")
+_MECANISMOS_FORA = ("indent", "pos-h", "pos-v", "trans",
+                    "trans-prop")
 _DESLOCAMENTO_RE = (r"-?\d{3,}(?:\.\d+)?"
                     r"(?:px|em|rem|pt|pc|in|cm|mm|%|vw|vh|"
                     r"vmin|vmax|ex|ch)")
@@ -746,6 +747,13 @@ def _fora_da_tela(declaracoes: str) -> set:
                  r"(?:x|y|3d)?\((?:[^,()]+,)?"
                  + _DESLOCAMENTO_RE, declaracoes):
         mecanismos.add("trans")
+    # S-846: propriedade individual ("translate:-9999px",
+    # "translate:0 -9999px") desloca igual a forma dentro
+    # do transform; so aquela era lida. Mecanismo proprio:
+    # as duas propriedades compoem, uma nao reexibe a outra.
+    if re.search(r"(?<![-\w])translate:[^;]*?"
+                 + _DESLOCAMENTO_RE, declaracoes):
+        mecanismos.add("trans-prop")
     return mecanismos
 
 
@@ -771,6 +779,10 @@ def _reexibe_fora(estilo: str, mecanismo: str) -> bool:
             and not re.search(
                 r"(?<![-\w])" + prop + r":" + _DESLOCAMENTO_RE,
                 estilo))
+    if mecanismo == "trans-prop":
+        return bool(
+            re.search(r"(?<![-\w])translate:", estilo)
+            and "trans-prop" not in _fora_da_tela(estilo))
     return bool(
         re.search(r"(?<![-\w])transform:", estilo)
         and "trans" not in _fora_da_tela(estilo))

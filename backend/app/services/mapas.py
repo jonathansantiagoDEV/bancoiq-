@@ -2,7 +2,7 @@
 extensão) e regras da biblioteca pessoal do aluno.
 
 Aceitos: PDF e as imagens comuns (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
-HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI). O tipo guardado/servido é o detectado no conteúdo;
+HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI, PSD). O tipo guardado/servido é o detectado no conteúdo;
 um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
@@ -46,9 +46,10 @@ TIPOS = {
     "image/jxl": ("JXL", "jxl"),
     "image/jp2": ("JP2", "jp2"),
     "image/qoi": ("QOI", "qoi"),
+    "image/vnd.adobe.photoshop": ("PSD", "psd"),
 }
 
-FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI)"
+FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI, PSD)"
 
 
 def detectar_tipo(dados: bytes) -> str | None:
@@ -103,6 +104,21 @@ def detectar_tipo(dados: bytes) -> str | None:
             and int.from_bytes(dados[8:12], "big") > 0
             and dados[12] in (3, 4) and dados[13] in (0, 1)):
         return "image/qoi"
+    # S-847: PSD/PSB valido era recusado -- cabecalho
+    # "8BPS" + versao 1/2 + reservado zerado + canais 1-56
+    # + altura/largura nao-zero + depth 1/8/16/32 + modo
+    # de cor conhecido; texto comecando "8BPS" sem
+    # cabecalho valido segue recusado.
+    if (dados.startswith(b"8BPS") and len(dados) >= 26
+            and int.from_bytes(dados[4:6], "big") in (1, 2)
+            and dados[6:12] == b"\x00" * 6
+            and 1 <= int.from_bytes(dados[12:14], "big") <= 56
+            and int.from_bytes(dados[14:18], "big") > 0
+            and int.from_bytes(dados[18:22], "big") > 0
+            and int.from_bytes(dados[22:24], "big") in (1, 8, 16, 32)
+            and int.from_bytes(dados[24:26], "big")
+            in (0, 1, 2, 3, 4, 7, 8, 9)):
+        return "image/vnd.adobe.photoshop"
     if dados[4:8] == b"ftyp":
         marca = dados[8:12]
         if marca in (b"avif", b"avis"):

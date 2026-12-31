@@ -518,7 +518,13 @@ def _citacoes(texto: str) -> list[dict]:
         ).ljust(len(m.group(0))),
         norm)
     citas = []
-    for m in _ART_CIT_RE.finditer(texto):
+    # S-844: artigo por ordinal extenso ("artigo quinto",
+    # "artigos quinto e sexto") ja virou numero no norm
+    # acima, mas a busca rodava no texto cru e a citacao
+    # sumia -- artigo fora do trecho escapava do escopo.
+    # Buscar no norm (mesmo comprimento; sufixo volta
+    # maiusculo abaixo) vale igual p/ a forma numerica.
+    for m in _ART_CIT_RE.finditer(norm):
         num = int((m.group(1) or m.group(3)).replace(".", ""))
         suffix = (m.group(2) or m.group(4) or "").upper()
         # janela da citação: um pouco antes ("§ 6º do art. 37") e até o
@@ -667,7 +673,10 @@ def _citacoes(texto: str) -> list[dict]:
         # conferido e o segundo escapava do escopo.
         if re.match(r"(?:arts(?=[\s.])|artigos\b)", norm[m.start():]) \
                 or re.match(r"\s*/\s*\d", texto[m.end():]):
-            resto = texto[m.end():m.end() + 30]
+            # S-844: resto no norm -- na lista por extenso
+            # ("artigos quinto e sexto") o segundo numero so
+            # existe depois da conversao do ordinal.
+            resto = norm[m.end():m.end() + 30]
             # S-488: intervalo "arts. 5 a 7" so conferia o 5 — o
             # 6 e o 7, fora do trecho, passavam. Expande a faixa
             # inteira (teto de 1000 artigos por citacao).

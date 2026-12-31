@@ -1007,12 +1007,44 @@ def _item_out(i: ItemRevisao) -> dict:
                 getattr(i, "_concluido_bruto", i.concluido)) is True}
 
 
+def _buscar_item(db: Session, **filtros) -> ItemRevisao | None:
+    """S-843: card pelo CAST + defer das datas (padrao S-830 no
+    detalhe) -- vencimento/criado/atualizado legados ilegiveis
+    estouravam no processor DateTime e registrar_erro (sync
+    offline), registrar_acerto, criar_item_grifo e
+    concluir_item respondiam 500 para sempre. Vencimento
+    legivel vale a data; ilegivel vale None (sem data
+    provavel, nao bloqueia o avanco)."""
+    linha = (db.query(ItemRevisao,
+                      cast(ItemRevisao.vencimento, String))
+             .options(defer(ItemRevisao.vencimento),
+                      defer(ItemRevisao.criado_em),
+                      defer(ItemRevisao.atualizado_em))
+             .filter_by(**filtros).first())
+    if linha is None:
+        return None
+    item, vencimento = linha
+    item.__dict__["vencimento"] = revisao_svc._data_legada(vencimento)
+    return item
+
+
+def _restaurar_datas_item(item: ItemRevisao, vencimento,
+                          atualizado_em) -> None:
+    """S-843: apos commit, expire recarregaria criado_em legado
+    ilegivel ao ler qualquer campo do card; restaura as datas
+    como committed (sem dirty, sem reescrever o gravado)."""
+    from sqlalchemy.orm.attributes import set_committed_value
+    set_committed_value(item, "vencimento", vencimento)
+    set_committed_value(item, "atualizado_em", atualizado_em)
+    if "criado_em" not in item.__dict__:
+        set_committed_value(item, "criado_em", None)
+
+
 def registrar_erro(db: Session, dono: str, questao: Question, agora=None) -> None:
     """Erro vira card de revisão do tópico (sem duplicar). Não commita."""
     agora = _agora(agora)
     ref = str(questao.id)
-    item = (db.query(ItemRevisao)
-            .filter_by(owner_id=dono, tipo="erro", ref=ref).first())
+    item = _buscar_item(db, owner_id=dono, tipo="erro", ref=ref)  # S-843
     if item is None:
         item = ItemRevisao(owner_id=dono, tipo="erro", ref=ref,
                            criado_em=agora)
@@ -1038,8 +1070,8 @@ def registrar_acerto(db: Session, dono: str, question_id: int, agora=None) -> No
     """Acerto vencido avança o card de erro; no último intervalo conclui.
     Acerto antes de vencer não pula o espaçamento. Não commita."""
     agora = _agora(agora)
-    item = (db.query(ItemRevisao)
-            .filter_by(owner_id=dono, tipo="erro", ref=str(question_id)).first())
+    item = _buscar_item(db, owner_id=dono, tipo="erro",
+                        ref=str(question_id))  # S-843
     # S-387: vencimento aware (timestamptz) ou NULL legado nao
     # quebra; NULL = sem data, nao bloqueia (igual concluir_item).
     vencimento = _sem_tz(item.vencimento) if item is not None else None
@@ -1063,8 +1095,7 @@ def criar_item_grifo(db: Session, dono: str, ref: str, titulo: str,
                      autorizar_nova=None) -> dict:
     agora = _agora(agora)
     ref = (ref or "").strip()[:120]
-    item = (db.query(ItemRevisao)
-            .filter_by(owner_id=dono, tipo="grifo", ref=ref).first())
+    item = _buscar_item(db, owner_id=dono, tipo="grifo", ref=ref)  # S-843
     if item is None:
         # S-028: cota so quando a linha vai nascer; atualizar item
         # existente nao chama isto, nao queima cota.
@@ -1080,13 +1111,13 @@ def criar_item_grifo(db: Session, dono: str, ref: str, titulo: str,
     item.concluido = False
     item.atualizado_em = agora
     db.commit()
+    _restaurar_datas_item(item, agora, agora)  # S-843
     return _item_out(item)
 
 
 def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | None:
     agora = _agora(agora)
-    item = (db.query(ItemRevisao)
-            .filter_by(id=item_id, owner_id=dono).first())
+    item = _buscar_item(db, id=item_id, owner_id=dono)  # S-843
     if item is None:
         return None
     # S-369: repetir concluir (duplo toque/retry) antes de vencer nao
@@ -1109,7 +1140,9 @@ def concluir_item(db: Session, dono: str, item_id: int, agora=None) -> dict | No
         item.etapa += 1
         item.concluido = False  # S-679: normaliza o texto legado
         item.vencimento = agora + timedelta(days=INTERVALOS[item.etapa])
+    _vencimento = item.__dict__.get("vencimento")  # S-843
     db.commit()
+    _restaurar_datas_item(item, _vencimento, agora)
     item._concluido_bruto = item.concluido  # S-679: valor novo manda
     return _item_out(item)
 
@@ -1173,6 +1206,8 @@ def hoje(db: Session, dono: str, agora=None, tz_offset_minutos: int = -180,
     # entra nem ocupa vaga de grifo do edital). A mesma lista filtrada
     # alimenta o item e a contagem revisoes_hoje, mais abaixo.
     grifos_todos = [g for g in (db.query(ItemRevisao)
+                    .options(defer(ItemRevisao.criado_em),  # S-843
+                             defer(ItemRevisao.atualizado_em))
                     .filter(ItemRevisao.owner_id == dono,
                             ItemRevisao.tipo == "grifo",
                             _card_ativo(),  # S-679
