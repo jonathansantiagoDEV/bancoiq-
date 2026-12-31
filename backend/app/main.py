@@ -297,13 +297,26 @@ else:
 
 # Keep-alive: o Render gratuito dorme após ~15 min sem tráfego e o login
 # paga o cold start. O próprio servidor se visita a cada 10 min pela URL
-# pública para não dormir (750h/mês grátis cobrem um serviço o mês todo).
+# pública para não dormir.
+# S-775 (incidente 2026-12-31): 750h/mês grátis NÃO cobrem um serviço
+# acordado 24h com deploys de hora em hora (instância antiga+nova contam
+# juntas) — estourar suspende o serviço até o mês seguinte. Ping só
+# 06:00-23:59 America/Fortaleza (pausa do John 00:00-05:59 dorme de
+# verdade e economiza ~180h/mês); primeiro acesso da manhã paga o
+# cold start de ~1min, que a tela já sabe esperar.
+def _keepalive_ativo(hora_utc: int) -> bool:
+    hora_fortaleza = (hora_utc - 3) % 24
+    return 6 <= hora_fortaleza <= 23
+
 def _keepalive():
     import time as _time
     import urllib.request as _urlreq
+    from datetime import datetime as _dt, timezone as _tz
     url = os.environ.get("KEEPALIVE_URL", "https://bancoiq.onrender.com/health")
     while True:
         _time.sleep(600)
+        if not _keepalive_ativo(_dt.now(_tz.utc).hour):
+            continue
         try:
             _urlreq.urlopen(url, timeout=30).read()
         except Exception:
@@ -489,7 +502,11 @@ async def cabecalhos_seguranca(request, call_next):
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 
 @app.get("/health")
-def health():
+async def health():
+    # S-775: async = roda no event loop, sem disputar o threadpool com
+    # pedidos presos no banco e sem tocar no banco. Health tem que
+    # responder mesmo com o pool esgotado — é ele que diz se o processo
+    # está vivo.
     return {"status": "ok", "service": "dpe-pb-questoes"}
 
 @app.get("/comercial/status")
