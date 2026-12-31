@@ -106,7 +106,7 @@ function alunoId(){
 const comAluno = (url:string) => `${url}${url.includes("?")?"&":"?"}aluno=${alunoId()}`;
 // Conta: com login, o progresso é da conta (qualquer dispositivo); sem login,
 // continua o id local deste aparelho. O token fica guardado no aparelho.
-type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string; concurso?:Concurso|null; cronograma_pessoal?:boolean };
+type Usuario = { id:number; email:string; nome:string; tema:string; criado_em?:string|null; foto?:string; concurso?:Concurso|null; cronograma_pessoal?:boolean; acesso_liberado?:boolean; acesso_ate?:string|null; checkout_url?:string };
 type Tema = "claro"|"escuro"|"automatico";
 const tokenGuardado = () => { try{ return localStorage.getItem("bancoiq_token")||""; }catch{ return ""; } };
 function aplicarTema(pref:Tema){
@@ -497,9 +497,8 @@ export default function Home() {
  const [buscaAberta,setBuscaAberta] = useState(false); // busca global Ctrl+K
  const [tourAberto,setTourAberto] = useState(false); // tour guiado (botão ?)
  const [mostrarLanding,setMostrarLanding] = useState(()=>{ try{
-  if(rotaDoHash()==="inicio") return true;
-  if(TELA_POR_ROTA[rotaDoHash()]) return false;
-  return !localStorage.getItem("bancoiq_token") && localStorage.getItem("bancoiq_visitante")!=="1";
+  // S-737: sem login nao ha app (visitante fechado); com token, entra.
+  return !localStorage.getItem("bancoiq_token");
 }catch{ return true; } });
  const [visitanteEscolha,setVisitanteEscolha] = useState<null|{respostas:number}>(null); // resíduo neste aparelho: oferecer zerado x continuar
  const [sidebarRecolhida,setSidebarRecolhida] = useState(()=>{ try{ return lerPrefDono("bancoiq_sidebar_recolhida")==="1"; }catch{ return false; } });
@@ -2384,7 +2383,7 @@ export default function Home() {
         <div className="flex min-h-[44px] items-center gap-2.5 text-xs leading-5 text-slate-600">
           <input id="aceite-termos" type="checkbox" checked={aceitouTermos} onChange={e=>setAceitouTermos(e.target.checked)} aria-describedby={authErro?"auth-erro":undefined}
             className="h-5 w-5 shrink-0 cursor-pointer accent-violet-600"/>
-          <span><label htmlFor="aceite-termos" className="cursor-pointer">Li e aceito os</label> <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} aria-expanded={mostrarLegal==="termos"} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} aria-expanded={mostrarLegal==="privacidade"} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. Grátis no acesso atual, sem plano e sem cadeado.</span>
+          <span><label htmlFor="aceite-termos" className="cursor-pointer">Li e aceito os</label> <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="termos"?"":"termos")} aria-expanded={mostrarLegal==="termos"} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Termos de uso</button> e a <button type="button" onClick={()=>setMostrarLegal(mostrarLegal==="privacidade"?"":"privacidade")} aria-expanded={mostrarLegal==="privacidade"} className="font-semibold text-blue-600 underline-offset-4 hover:underline">Privacidade</button>. O acesso ao estudo é liberado para quem adquire o Editalize; entre com o e-mail da compra.</span>
         </div>
         {mostrarLegal==="termos" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
           <p><b>Termos de uso (resumo simples).</b> O Editalize é uma ferramenta gratuita de estudo para concursos. Não promete aprovação nem substitui o edital oficial.</p>
@@ -2393,16 +2392,15 @@ export default function Home() {
         </div>}
         {mostrarLegal==="privacidade" && <div className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
           <p><b>Privacidade (resumo simples).</b> Guardamos seu e-mail, nome (se informar), progresso, banco pessoal, mapas e marcações — só para o seu estudo. Não vendemos seus dados.</p>
-          <p>Como visitante, o progresso fica vinculado a este navegador, sem conta. Com conta, ele fica na conta e aparece em qualquer aparelho em que você entrar.</p>
+          <p>Com conta, seu progresso fica guardado e aparece no aparelho em que você entrar (um aparelho por vez).</p>
           <p>Você pode excluir seu progresso na tela de Estatísticas. A senha é guardada de forma protegida no servidor, nunca em texto puro.</p>
         </div>}
       </div>}
       {authErro && <p id="auth-erro" role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{authErro}</p>}
-      <button type="submit" disabled={authBusy} className="min-h-[44px] w-full rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : authMode==="criar"?"Criando conta…":"Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta grátis" : "Entrar"}</button>
+      <button type="submit" disabled={authBusy} className="min-h-[44px] w-full rounded-full bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-violet-900/40 hover:bg-blue-700 disabled:opacity-40">{authBusy ? (authSegundos>=4 ? `Preparando o acesso… ${authSegundos}s` : authMode==="criar"?"Criando conta…":"Entrando…") : googleVinculo ? "Vincular Google e entrar" : authMode==="criar" ? "Criar conta" : "Entrar"}</button>
      </form>
      
-     <p className="mt-4 text-center text-xs leading-5 text-slate-500">Grátis no acesso atual, sem plano e sem cadeado.</p>
-     <button onClick={()=>{setAuthModal(false); entrarComoVisitante();}} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">Continuar como visitante</button>
+     <p className="mt-4 text-center text-xs leading-5 text-slate-500">O acesso ao estudo é liberado para quem adquire o Editalize; entre com o e-mail da compra.</p>
      <p className="mt-2 text-center text-xs text-slate-500"><LinksLegais/></p>
      <button onClick={()=>{setAuthModal(false); setConfirmClear(true);}} className="mx-auto mt-1 flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-red-700 hover:underline"><Trash2 size={13}/> Excluir progresso deste aparelho</button>
     </>}
@@ -2439,9 +2437,22 @@ export default function Home() {
     </div>
    </div>
   </div>);
+ // S-737: conta sem compra aprovada nao entra no estudo.
+ if(usuario && usuario.acesso_liberado===false) return <main className="grid min-h-dvh place-items-center bg-[#0d0a18] px-4 py-10 text-white">
+  <section className="w-full max-w-md rounded-3xl border border-violet-400/30 bg-white/[.04] p-6 text-center shadow-2xl sm:p-8" aria-label="Acesso não liberado">
+   <img src="/icon.svg" alt="Logo do Editalize" width={56} height={56} className="mx-auto h-14 w-14 rounded-2xl" />
+   <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Acesso não liberado</h1>
+   <p className="mt-3 text-[15px] leading-6 text-violet-100/85">Esta conta (<b className="break-all text-white">{usuario.email}</b>) ainda não tem o acesso ao Editalize liberado. Se você já comprou, entre com o <b className="text-white">mesmo e-mail usado na compra</b>.</p>
+   {usuario.checkout_url ? <a href={usuario.checkout_url} target="_blank" rel="noreferrer" className="mt-6 flex min-h-[48px] items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">Adquirir o acesso</a>
+    : <p className="mt-6 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm leading-6 text-violet-100">A venda ainda está sendo preparada. Assim que o link de compra estiver no ar, ele aparece aqui.</p>}
+   <button onClick={()=>abrirConta("entrar")} className="mt-3 min-h-[44px] w-full rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Entrar com outro e-mail</button>
+   <button onClick={sair} className="mt-1 min-h-[44px] w-full px-4 text-sm font-semibold text-violet-200 underline-offset-4 hover:underline">Sair desta conta</button>
+  </section>
+  {authModal && modalConta}{modalRedefinir}
+ </main>;
  if(mostrarLanding) return <><Landing concurso={concurso} logado={!!usuario} nomeUsuario={usuario?.nome||""}
    onVoltarApp={()=>setMostrarLanding(false)}
-   onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={entrarComoVisitante}/>
+   onCriar={()=>abrirConta("criar")} onEntrar={()=>abrirConta("entrar")} onVisitante={()=>abrirConta("criar")}/>
   {authModal && modalConta}{modalConcurso}{visitanteDialog}{modalRedefinir}</>;
  return <main className={`app-shell ${emProvaSimulado?"em-prova":""}`}><a href="#conteudo-tela" className="pular-conteudo" onClick={e=>{e.preventDefault(); document.getElementById("conteudo-tela")?.focus();}}>Pular para o conteúdo</a><FerramentaDestaque/>{!emProvaSimulado && <CronometroEstudos key={donoOffline} dono={donoOffline} api={API} authToken={authToken || ""} larguraSidebar={sidebarVisualRecolhida?72:272} silencioso={view==="simulado"} recolherBarraAuto={prefsAparencia.recolherBarraAuto} disciplinaAtual={disciplinaDoDia} disciplinas={EDITAL.filter(d=>d!=="A classificar")} onQuestao={(d)=>{setSubjectFilter(d); setIndex(0); setView("resolver");}} onRevisao={()=>setView("flashcards")}/>}<BuscaGlobal api={API} authToken={authToken} preset={presetAtual} aberta={buscaAberta} fechar={()=>setBuscaAberta(false)} acoes={acoesCockpit}/><TourGuiado aberto={tourAberto} fechar={()=>setTourAberto(false)} irPara={(t)=>setView(t as View)}/>
   {/* barra lateral encostada na borda esquerda, altura total (desktop) */}

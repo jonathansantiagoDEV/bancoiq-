@@ -426,3 +426,25 @@ class ClassificacaoRelatorio(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     dados: Mapped[str] = mapped_column(Text, default="")
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class AcessoComercial(Base):
+    """S-737: direito de acesso pago, preso ao e-mail da compra (Kiwify).
+    Uma linha por e-mail normalizado; webhook atualiza status/prazo.
+    Conta principal/admin nao depende desta tabela (sempre liberada)."""
+    __tablename__ = "acesso_comercial"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="sem_acesso")  # ativo | cancelado | reembolsado | chargeback | sem_acesso
+    acesso_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # None + ativo = sem prazo (pagamento unico/vitalicio)
+    origem: Mapped[str] = mapped_column(String(30), default="kiwify")
+    subscription_id: Mapped[str] = mapped_column(String(80), default="")
+    order_id: Mapped[str] = mapped_column(String(80), default="")
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class WebhookEvento(Base):
+    """S-737: idempotencia de webhook (order_id+evento, doc Kiwify:
+    assinatura nao protege contra replay; dedup e a protecao)."""
+    __tablename__ = "webhook_eventos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    processado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

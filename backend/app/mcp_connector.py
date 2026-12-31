@@ -253,6 +253,11 @@ def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
     user = db.query(User).filter(User.id == k.user_id).first()
     if not user:
         raise HTTPException(401, "unauthorized")
+    # S-737: chave MCP nao fura o acesso pago; conta sem entitlement
+    # (e nao-admin) nao le dados pela IA conectada.
+    from .services import comercial as _comercial
+    if not _comercial.tem_acesso(db, user):
+        raise HTTPException(403, "Acesso não liberado para esta conta.")
     _rate(_hits_chave[k.id], RATE_CHAVE_MIN)
     return k, user
 

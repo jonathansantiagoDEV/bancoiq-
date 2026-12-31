@@ -97,6 +97,13 @@ def criar_sessao(db, user: User) -> tuple[str, datetime]:
     (db.query(AuthSession)
      .filter(AuthSession.expires_at < datetime.utcnow())
      .delete(synchronize_session=False))
+    # S-737 (ordem John 2026-12-30): 1 sessao ativa por conta -- login
+    # novo derruba as sessoes anteriores da mesma conta, para a conta
+    # comprada nao ser usada por duas pessoas ao mesmo tempo. A sessao
+    # derrubada recebe 401 com aviso claro (ver _exigir_login/aluno_id).
+    (db.query(AuthSession)
+     .filter(AuthSession.user_id == user.id)
+     .delete(synchronize_session=False))
     db.add(AuthSession(user_id=user.id, token_hash=_hash_token(token), expires_at=expira))
     db.commit()
     return token, expira

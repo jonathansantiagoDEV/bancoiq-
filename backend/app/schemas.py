@@ -349,6 +349,10 @@ class UsuarioOut(BaseModel):
     concurso: Optional[dict] = None
     # S-415: flag do servidor; cronograma pessoal so na principal
     cronograma_pessoal: bool = False
+    # S-737 comercial: direito de acesso (compra Kiwify/admin) p/ a tela
+    acesso_liberado: bool = False
+    acesso_ate: Optional[str] = None
+    checkout_url: str = ""
 
     # S-511: conta legada com NULL/nao-texto em campo texto
     # derrubava login/me com ValidationError (classe S-498);

@@ -6,7 +6,7 @@ import RotaScroll from "./RotaScroll";
 // Página inicial pública premium do Editalize (redesenho 2026-12-23 a
 // pedido do Jon: logo grande, nome grande, tipografia proporcional e
 // amostras reais do produto). Qualquer concurso: a pessoa monta o
-// próprio edital, do zero. Grátis no acesso atual, sem promessa de
+// próprio edital, do zero. Acesso pago via Kiwify, sem promessa de
 // aprovação nem de formato. Conta nova começa zerada, sem preset.
 const DISCIPLINAS = [
   ["1 · Seu concurso", "Nome, cargo, banca e data da prova, se já souber."],
@@ -156,7 +156,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           ? null
           : <>
             <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Entrar</button>
-            <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex h-11 items-center whitespace-nowrap rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta grátis</button>
+            <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex h-11 items-center whitespace-nowrap rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta</button>
           </>}
       </nav>
     </header>
@@ -179,19 +179,18 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
                   Voltar ao estudo{primeiroNome ? `, ${primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1)}` : ""} <ArrowRight size={18} />
                 </button>
               : <button aria-haspopup="dialog" onClick={onCriar} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">
-                  Criar conta grátis <ArrowRight size={18} />
+                  Criar conta <ArrowRight size={18} />
                 </button>}
             <button onClick={irComoFunciona} className="inline-flex min-h-[44px] items-center justify-center rounded-2xl border border-white/25 px-5 text-[15px] font-semibold text-white transition hover:bg-white/10">Ver como funciona</button>
           </div>
-          {!logado && <button onClick={onVisitante} className="inline-flex min-h-[44px] items-center justify-center self-center rounded-2xl px-4 text-[15px] font-semibold text-violet-200 underline-offset-4 transition hover:bg-white/10 hover:underline sm:self-start">Continuar como visitante</button>}
         </div>
         <p className="mt-7 inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-4 py-2 text-sm font-semibold text-violet-200">
-          <Sparkles size={16} strokeWidth={1.75} /> Grátis no acesso atual, sem plano
+          <Sparkles size={16} strokeWidth={1.75} /> Acesso liberado para quem adquire o Editalize
         </p>
         <ul className="mt-7 space-y-3 text-base leading-6 text-violet-100/85">
           {["Conta nova começa zerada: sem progresso, sem questões suas, sem matéria padrão",
             "Suas matérias são cadastradas por você, do seu edital",
-            "Visitante guarda o progresso neste navegador; com conta, ele acompanha você nos aparelhos",
+            "Sua conta é presa ao e-mail da compra, um aparelho por vez",
             "Sem internet com o pacote baixado no aparelho"].map(t =>
             <li key={t} className="flex items-start gap-2.5"><CheckCircle2 size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-emerald-400" /><span>{t}</span></li>)}
         </ul>
@@ -273,7 +272,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
               </div>
             </div>)}
         </div>
-        <p className="mt-6 border-t border-white/10 pt-4 text-base leading-6 text-violet-100/75">IA e áudio pedem conta grátis.</p>
+        <p className="mt-6 border-t border-white/10 pt-4 text-base leading-6 text-violet-100/75">IA e áudio fazem parte do acesso liberado.</p>
       </div>
       <div className="landing-revela flex h-full flex-col rounded-3xl border border-amber-300/30 bg-gradient-to-br from-violet-600/25 to-fuchsia-600/10 p-5">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Pontuação que você entende</h2>
@@ -286,7 +285,7 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
           <img src="/icon.svg" alt="" aria-hidden width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-2xl ring-1 ring-amber-300/50" />
           <p className="text-base leading-6"><b>Pronto para começar do seu edital?</b><br /><span className="text-violet-100/75">Conta nova zerada, no seu ritmo.</span></p>
         </div>
-        {!logado && <button aria-haspopup="dialog" onClick={onCriar} className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta grátis <ArrowRight size={18} /></button>}
+        {!logado && <button aria-haspopup="dialog" onClick={onCriar} className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 text-[15px] font-bold text-white transition hover:brightness-110">Criar conta <ArrowRight size={18} /></button>}
       </div>
     </section>
     </main>
@@ -307,7 +306,6 @@ export default function Landing({ onCriar, onEntrar, onVisitante, logado = false
             ? null
             : <>
               <button aria-haspopup="dialog" onClick={onEntrar} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Entrar</button>
-              <button onClick={onVisitante} className="inline-flex h-11 items-center rounded-2xl border border-white/25 px-4 text-[15px] font-semibold text-white transition hover:bg-white/10">Continuar como visitante</button>
             </>}
         </span>
       </div>

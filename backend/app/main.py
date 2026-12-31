@@ -119,7 +119,7 @@ def scanned_pdf_pages(*args, **kwargs):
 def extract_questions(*args, **kwargs):
     from .services.pipeline import extract_questions as _f
     return _f(*args, **kwargs)
-from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, edital_verticalizado as edital_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, sessoes_estudo as sessoes_svc, curadoria
+from .services import lei_seca, ai_extract, questoes_geradas, banco_spider, answer_key, saneamento, curadoria, seed, auth as auth_svc, mapas as mapas_svc, metadados, catalogo, revisao as revisao_svc, cockpit as cockpit_svc, edital_verticalizado as edital_svc, simulado as simulado_svc, leitura_voz, comentarios_oficiais, offline as offline_svc, banco as banco_svc, comercial as comercial_svc, sessoes_estudo as sessoes_svc, curadoria
 
 
 _schema_garantido = False
@@ -423,6 +423,48 @@ async def limite_corpo(request, call_next):
     request._body = bytes(corpo)
     return await call_next(request)
 
+
+# S-737 (ordem John 2026-12-30 20:52): visitante fechado + acesso pago.
+# Toda rota de dados exige sessao valida E entitlement (compra Kiwify
+# aprovada no e-mail da conta, ou conta principal/admin). Publico so:
+# health, auth (entrar/criar/Google/recuperar/termos/eu/preferencias/
+# LGPD da propria conta), status comercial, webhook Kiwify (assinatura
+# propria) e agents (chave propria). MCP /mcp confere entitlement na
+# chave (mcp_connector); /mcp/chaves passa por aqui como rota de dados.
+# Registrado antes do CORS = dentro dele: 401/403 saem com CORS.
+_ROTAS_PUBLICAS = ("/health", "/comercial/status", "/webhooks/kiwify")
+def _rota_publica(caminho: str) -> bool:
+    return (caminho in _ROTAS_PUBLICAS or caminho.startswith("/auth/")
+            or caminho.startswith("/agents/") or caminho == "/mcp")
+
+@app.middleware("http")
+async def portao_comercial(request, call_next):
+    caminho = request.url.path
+    if request.method == "OPTIONS" or _rota_publica(caminho):
+        return await call_next(request)
+    auth = (request.headers.get("authorization") or "").strip()
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token:
+        return JSONResponse(
+            {"detail": "Entre com a conta da compra para acessar o Editalize.",
+             "codigo": "sem_login"}, status_code=401)
+    from .database import SessionLocal as _SL_gate
+    db = _SL_gate()
+    try:
+        _garantir_schema_uma_vez()
+        user = auth_svc.usuario_do_token(db, token)
+        if not user:
+            return JSONResponse(
+                {"detail": "Sua sessão foi encerrada ou expirou (a conta aceita um aparelho por vez). Entre de novo para continuar.",
+                 "codigo": "sessao_encerrada"}, status_code=401)
+        if not comercial_svc.tem_acesso(db, user):
+            return JSONResponse(
+                {"detail": "Acesso não liberado para esta conta. Entre com o e-mail usado na compra ou adquira o acesso.",
+                 "codigo": "sem_acesso"}, status_code=403)
+    finally:
+        db.close()
+    return await call_next(request)
+
 # CORS restrito (lote 1): produção sempre liberada; previews só os do
 # projeto bancoiq (regex no config) — nunca qualquer *.vercel.app com
 # credenciais. CORS_ORIGINS do ambiente soma origens extras (ex.: local).
@@ -449,6 +491,37 @@ Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "dpe-pb-questoes"}
+
+@app.get("/comercial/status")
+def comercial_status(authorization: str = Header("", max_length=512),
+                     db: Session = Depends(get_db)):
+    """S-737: tela de venda/entrada consulta checkout (env) e, se houver
+    sessao, se o acesso esta liberado. Sem sessao, so o checkout."""
+    _garantir_schema_uma_vez()
+    token = _token_do_header(authorization)
+    user = auth_svc.usuario_do_token(db, token) if token else None
+    return comercial_svc.status_acesso(db, user)
+
+@app.post("/webhooks/kiwify")
+async def webhook_kiwify(request: Request, db: Session = Depends(get_db)):
+    """S-737: receptor Kiwify (doc oficial: POST JSON, ?signature=
+    HMAC-SHA1 do corpo cru com o token do webhook). Sem token no
+    servidor, recusa (503) em vez de aceitar assinatura de chave vazia."""
+    if not (getattr(settings, "kiwify_webhook_token", "") or "").strip():
+        return JSONResponse({"detail": "Webhook não configurado."},
+                            status_code=503)
+    corpo = await request.body()
+    if not comercial_svc.assinatura_valida(
+            corpo, request.query_params.get("signature", "")):
+        return JSONResponse({"detail": "Assinatura inválida."},
+                            status_code=401)
+    import json as _json_wh
+    try:
+        payload = _json_wh.loads(corpo.decode("utf-8"))
+    except Exception:
+        return JSONResponse({"detail": "Payload inválido."}, status_code=400)
+    _garantir_schema_uma_vez()
+    return comercial_svc.processar_webhook(db, payload)
 
 
 # ------------------------------------------------- leitura em áudio
@@ -573,7 +646,7 @@ def aluno_id(aluno: str = Query("", max_length=64), authorization: str = Header(
         # invalido: 401, nunca cair no visitante do ?aluno=.
         user = auth_svc.usuario_do_token(db, token) if token else None
         if not user:
-            raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
+            raise HTTPException(401, "Sua sessão foi encerrada ou expirou (a conta aceita um aparelho por vez). Entre de novo para continuar.")
         return f"user:{user.id}"
     import re as _re
     if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", aluno or ""):
@@ -643,7 +716,8 @@ def _usuario_out(u: User, db: Session | None = None) -> UsuarioOut:
     # S-415: flag do servidor, front libera cronograma pessoal so nela
     # S-511: created_at texto legado nao tem tzinfo/isoformat de
     # datetime; sem data de verdade vale None, nunca 500 no login.
-    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=_sem_tz(u.created_at).isoformat() + "Z" if isinstance(getattr(u, "created_at", None), datetime) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)))
+    _acesso = comercial_svc.status_acesso(db, u) if db is not None else {"acesso_liberado": False, "acesso_ate": None, "checkout_url": ""}
+    return UsuarioOut(id=u.id, email=u.email, nome=u.name or "", tema=u.tema or "automatico", criado_em=_sem_tz(u.created_at).isoformat() + "Z" if isinstance(getattr(u, "created_at", None), datetime) else None, foto=getattr(u, "foto_perfil", "") or "", termos_versao=getattr(u, "termos_versao", "") or "", termos_aceitos=bool(getattr(u, "termos_aceitos_em", None)), concurso=_concurso_da_conta(u), cronograma_pessoal=bool(db is not None and cockpit_svc.conta_principal(db, u)), acesso_liberado=bool(_acesso["acesso_liberado"]), acesso_ate=_acesso["acesso_ate"], checkout_url=_acesso["checkout_url"])
 
 def _token_do_header(authorization: str) -> str:
     h = (authorization or "").strip()
@@ -652,7 +726,7 @@ def _token_do_header(authorization: str) -> str:
 def usuario_atual(authorization: str = Header("", max_length=512), db: Session = Depends(get_db)) -> User:
     user = auth_svc.usuario_do_token(db, _token_do_header(authorization))
     if not user:
-        raise HTTPException(401, "Sua sessão expirou. Entre de novo para continuar.")
+        raise HTTPException(401, "Sua sessão foi encerrada ou expirou (a conta aceita um aparelho por vez). Entre de novo para continuar.")
     return user
 
 @app.post("/auth/registrar", response_model=AuthOut)

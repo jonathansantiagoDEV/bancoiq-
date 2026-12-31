@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # trancar o dono atual antes de a variável ser configurada. Ao
     # configurar, inclua o e-mail da conta do dono (John) na lista.
     admin_emails: str = ""
+    # S-737 comercial Kiwify: token do webhook (chave do HMAC-SHA1 da
+    # assinatura, doc oficial) e link de checkout do produto. Vazios =
+    # webhook recusa tudo (503) e a tela de venda nao mostra botao falso.
+    # Preencher so no painel do servidor (Render), nunca no codigo/chat.
+    kiwify_webhook_token: str = ""
+    kiwify_checkout_url: str = ""
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 settings = Settings()
