@@ -352,6 +352,10 @@ def _merge(parts: list[dict]) -> dict:
                 raw_opts = q.get("opcoes")
             if raw_opts is None:
                 raw_opts = q.get("choices")
+            # S-851: "alternatives" idem (traducao direta do
+            # "alternativas"); sem ele a questao era descartada.
+            if raw_opts is None:
+                raw_opts = q.get("alternatives")
             if isinstance(raw_opts, list):
                 # S-652: lista ordenada (["um", "dois", ...]) e o
                 # mesmo A..E do dict; sem isso a questao inteira
@@ -428,7 +432,10 @@ def _merge(parts: list[dict]) -> dict:
                           "alternativa_correta", "letra_correta",
                           "correct_option", "correct_letter",
                           "opcao_correta", "item_correto",
-                          "resposta_certa", "alternativa_certa"):
+                          "resposta_certa", "alternativa_certa",
+                          # S-850: "correct_choice"/"opcao_certa"
+                          # idem; a letra se perdia.
+                          "correct_choice", "opcao_certa"):
                 bruto = q.get(campo)
                 pos = _posicao_numerica(bruto)
                 if pos is not None and not isinstance(bruto, str):

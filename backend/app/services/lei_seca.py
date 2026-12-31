@@ -611,8 +611,15 @@ _COR_TRANSPARENTE_RE = re.compile(
 # matrix(1,0,0,0,..) e matrix(0,0,0,1,..) achatam a area a
 # zero igual ao scale(0); so a forma scale era lida.
 # Identidade e rotacao (matrix(0,1,-1,0,..)) seguem visiveis.
+# S-858: virado de perfil idem -- rotateX/rotateY de 90deg
+# (ou -90/270) poe o plano perpendicular a tela e a
+# projecao tem altura/largura zero, igual a escala zero;
+# inclinacao parcial (45deg) e giro no plano (rotate(90deg),
+# texto de lado) seguem visiveis.
 _ESCALA_ZERO_RE = re.compile(
-    r"(?:transform:[^;]*?scale(?:x|y|3d)?\((?:[^,()]+,)?"
+    r"(?:transform:[^;]*?rotate[xy]\("
+    r"(?:-?90(?:\.0*)?|270(?:\.0*)?)deg\)"
+    r"|transform:[^;]*?scale(?:x|y|3d)?\((?:[^,()]+,)?"
     r"(?:0+(?:\.0*)?|\.0+)%?(?:,|\)|$)"
     r"|transform:[^;]*?matrix\((?:"
     r"(?:0+(?:\.0*)?|\.0+),(?:0+(?:\.0*)?|\.0+),"

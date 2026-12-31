@@ -33,6 +33,17 @@ def _romano(n: int) -> str:
             n -= valor
     return out
 
+
+def _romano_para_int(token: str) -> int:
+    """S-856: romano -> numero (artigo citado em romano)."""
+    valores = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100,
+               "D": 500, "M": 1000}
+    total = 0
+    for i, c in enumerate(token):
+        total += -valores[c] if i + 1 < len(token) \
+            and valores[token[i + 1]] > valores[c] else valores[c]
+    return total
+
 SYSTEM = """Crie as questões inéditas pedidas, no padrão da banca do edital (nível do cargo), SOMENTE sobre o trecho de lei fornecido, cada uma sobre um ponto diferente.
 Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
 Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
@@ -464,9 +475,18 @@ def _norm(texto: str) -> str:
 # passava como art. 1, legitima do 1034 era rejeitada). Ponto
 # de fim de frase ("art. 37.") nao casa: milhar exige 3 digitos.
 _NUM_ART = r"(\d{1,3}(?:\.\d{3})+|\d{1,4})"
+# S-856: artigo em algarismo romano ("artigo XXXVII",
+# "art. XXXVII", "Artigo XXX" da DUDH) tambem e citacao;
+# so o numero e o ordinal extenso (S-844) eram lidos e o
+# romano fora do trecho escapava do escopo. O token vem do
+# norm (minusculo), mas so vale maiusculo no texto original
+# e romano valido -- conferido no laco, p/ prosa apos
+# "artigo" nao virar citacao.
 _ART_CIT_RE = re.compile(
     r"\barts?\.?\s*" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
-    r"|\bartigos?\s+" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?",
+    r"|\bartigos?\s+" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\barts?\.?\s+([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?"
+    r"|\bartigos?\s+([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?",
     re.I)
 
 
@@ -525,8 +545,17 @@ def _citacoes(texto: str) -> list[dict]:
     # Buscar no norm (mesmo comprimento; sufixo volta
     # maiusculo abaixo) vale igual p/ a forma numerica.
     for m in _ART_CIT_RE.finditer(norm):
-        num = int((m.group(1) or m.group(3)).replace(".", ""))
-        suffix = (m.group(2) or m.group(4) or "").upper()
+        _romano_cit = m.group(5) or m.group(7)
+        if _romano_cit:
+            _grupo = 5 if m.group(5) else 7
+            if not texto[m.start(_grupo):m.end(_grupo)].isupper() \
+                    or not ROMAN.match(_romano_cit.upper()):
+                continue
+            num = _romano_para_int(_romano_cit.upper())
+            suffix = (m.group(6) or m.group(8) or "").upper()
+        else:
+            num = int((m.group(1) or m.group(3)).replace(".", ""))
+            suffix = (m.group(2) or m.group(4) or "").upper()
         # janela da citação: um pouco antes ("§ 6º do art. 37") e até o
         # fim da frase depois ("art. 37, § 6º, ...")
         # S-820: 80 antes, nao 30 -- a lista invertida por
@@ -672,11 +701,32 @@ def _citacoes(texto: str) -> list[dict]:
         # "arts. 37, 38/39") e a mesma lista; so o primeiro era
         # conferido e o segundo escapava do escopo.
         if re.match(r"(?:arts(?=[\s.])|artigos\b)", norm[m.start():]) \
-                or re.match(r"\s*/\s*\d", texto[m.end():]):
+                or re.match(r"\s*/\s*(?:\d|[MDCLXVI]+(?![A-Za-z]))",
+                            texto[m.end():]):
             # S-844: resto no norm -- na lista por extenso
             # ("artigos quinto e sexto") o segundo numero so
             # existe depois da conversao do ordinal.
             resto = norm[m.end():m.end() + 30]
+            # S-856: idem a lista/intervalo em romano ("artigos
+            # XXXVII e XXXVIII", "artigos XXXVII a XXXIX"): o
+            # romano apos o separador vira numero no resto
+            # (local, pode mudar de comprimento) e a expansao
+            # abaixo vale igual. So maiusculo no original e
+            # romano valido; palavra de prosa nao casa.
+            _resto_original = texto[m.end():m.end() + 30]
+
+            def _resto_romano(mm):
+                token = mm.group(2)
+                if _resto_original[mm.start(2):mm.end(2)].isupper() \
+                        and ROMAN.match(token.upper()):
+                    return mm.group(1) + str(
+                        _romano_para_int(token.upper()))
+                return mm.group(0)
+
+            resto = re.sub(
+                r"(\s*(?:,|/|\be\b|\bou\b|\ba\b|\bate\b|\bao\b|-)"
+                r"\s*)([mdclxvi]{1,10})(?![a-z])",
+                _resto_romano, resto)
             # S-488: intervalo "arts. 5 a 7" so conferia o 5 — o
             # 6 e o 7, fora do trecho, passavam. Expande a faixa
             # inteira (teto de 1000 artigos por citacao).

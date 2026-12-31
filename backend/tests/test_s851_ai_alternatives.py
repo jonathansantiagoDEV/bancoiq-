@@ -1,0 +1,48 @@
+"""S-851: alternativas da IA em "alternatives" (schema em
+ingles, traducao direta do "alternativas" ja aceito e irmao
+de "options"/"choices" S-838), em dict ou lista ordenada,
+descartava a questao inteira (found=0). "options" manda
+sobre "alternatives"."""
+import sys
+import types
+import unittest
+
+sys.modules.setdefault("httpx", types.ModuleType("httpx"))
+if "backend.app.config" not in sys.modules:
+    _cfg = types.ModuleType("backend.app.config")
+    _cfg.settings = types.SimpleNamespace(
+        gemini_api_key="", gemini_model="",
+        gemini_model_fast="", anthropic_model="")
+    sys.modules["backend.app.config"] = _cfg
+
+from backend.app.services.ai_extract import _merge  # noqa: E402
+
+ENUNCIADO = "Assinale a alternativa correta sobre o tema aqui."
+OPCOES = {"A": "um", "B": "dois", "C": "tres", "D": "quatro",
+          "E": "cinco"}
+
+
+class TestS851(unittest.TestCase):
+    def test_alternatives_dict_e_lista(self):
+        for valor in (OPCOES, ["um", "dois", "tres", "quatro",
+                                "cinco"]):
+            r = _merge([{"questions": [{
+                "number": 1, "statement": ENUNCIADO,
+                "alternatives": valor, "answer": "B"}]}])
+            self.assertEqual(r["found"], 1, valor)
+            self.assertEqual(r["questions"][0]["options"], OPCOES,
+                             valor)
+            self.assertEqual(r["questions"][0]["correct"], "B",
+                             valor)
+
+    def test_options_manda_sobre_alternatives(self):
+        r = _merge([{"questions": [{
+            "number": 1, "statement": ENUNCIADO,
+            "options": OPCOES,
+            "alternatives": {"A": "x", "B": "y", "C": "z"},
+            "answer": "B"}]}])
+        self.assertEqual(r["questions"][0]["options"], OPCOES)
+
+
+if __name__ == "__main__":
+    unittest.main()

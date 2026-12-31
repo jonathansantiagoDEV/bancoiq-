@@ -546,6 +546,15 @@ def _texto(valor) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _texto_legado(valor) -> str:
+    """S-855: campo gravado em BLOB legivel decodifica (padrao
+    S-744/S-794); nao-texto vale vazio, sem derrubar a
+    ferramenta no JSON/regex."""
+    if isinstance(valor, bytes):
+        return valor.decode("utf-8", "ignore")
+    return valor if isinstance(valor, str) else ""
+
+
 def _bool_explicito(valor) -> bool:
     """S-213: bool("false") e True e expunha o gabarito contra o
     pedido; so true explicito (bool ou texto) liga."""
@@ -669,10 +678,19 @@ def _ferramenta_erros(db: Session, user: User, args: dict) -> dict:
 
 def _ferramenta_lei_catalogo(db: Session, user: User, args: dict) -> dict:
     if not banco_svc.acervo_visivel(db, f"user:{user.id}"):
-        proprias = db.query(LegalText).filter(LegalText.owner_id == f"user:{user.id}").all()
-        return {"normas": [{"chave": r.key, "titulo": getattr(r, "titulo", "") or r.key,
-                            "disciplina": getattr(r, "disciplina", "") or "",
-                            "texto_disponivel": bool(r.content)} for r in proprias]}
+        # S-855: fetched_at fora do load; campos BLOB decodificam.
+        proprias = (db.query(LegalText)
+                    .options(defer(LegalText.fetched_at))
+                    .filter(LegalText.owner_id == f"user:{user.id}").all())
+        return {"normas": [{"chave": _texto_legado(r.key),
+                            "titulo": _texto_legado(
+                                getattr(r, "titulo", ""))
+                            or _texto_legado(r.key),
+                            "disciplina": _texto_legado(
+                                getattr(r, "disciplina", "")),
+                            "texto_disponivel": bool(
+                                _texto_legado(r.content))}
+                           for r in proprias]}
     baixadas = {r.key for r in db.query(LegalText.key)
                 .filter(LegalText.owner_id == OWNER_BASE, LegalText.content != "").all()}
     normas = []
@@ -690,22 +708,32 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
                          nome="limite de caracteres")
     chave = _texto(args.get("chave")).strip()
     if not banco_svc.acervo_visivel(db, f"user:{user.id}"):
+        # S-855: idem catalogo -- fetched_at legado fora do load.
         row = (db.query(LegalText)
+               .options(defer(LegalText.fetched_at))
                .filter(LegalText.owner_id == f"user:{user.id}", LegalText.key == chave).first())
-        if not row or not row.content:
+        conteudo = _texto_legado(row.content) if row else ""
+        if not row or not conteudo:
             raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")
-        return {"chave": chave, "titulo": getattr(row, "titulo", "") or chave,
-                "texto": row.content[:limite]}
+        return {"chave": chave,
+                "titulo": _texto_legado(getattr(row, "titulo", ""))
+                or chave,
+                "texto": conteudo[:limite]}
     entry = lei_seca.find_entry(chave)
     if not entry:
         raise ValueError("Norma não encontrada. Use lei_seca_catalogo para ver as chaves.")
     canonica = "cf88" if chave == "cf88-b" else chave
-    row = (db.query(LegalText)
-           .filter(LegalText.owner_id == OWNER_BASE, LegalText.key == canonica).first())
-    if not row or not row.content:
+    # S-855: fetched_at pelo CAST + defer (padrao S-842) --
+    # ilegivel vale None; content/url em BLOB legivel decodificam.
+    linha = (db.query(LegalText, cast(LegalText.fetched_at, String))
+             .options(defer(LegalText.fetched_at))
+             .filter(LegalText.owner_id == OWNER_BASE,
+                     LegalText.key == canonica).first())
+    row, baixado_bruto = linha if linha else (None, None)
+    texto = _texto_legado(row.content) if row else ""
+    if not row or not texto:
         raise ValueError("O texto desta norma ainda não foi baixado no Editalize. "
                          "Abra a lei no site uma vez e tente de novo.")
-    texto = row.content
     _art = args.get("artigo")
     # S-421: artigo bool (subclasse de int, classe S-215) caia no
     # texto vazio e devolvia a lei inteira em silencio, em vez de
@@ -742,8 +770,11 @@ def _ferramenta_lei_ler(db: Session, user: User, args: dict) -> dict:
         inicio = m.end() - m.start()
         prox = re.search(r"(?im)^\s*Art\.?\s*\d+", resto[inicio:])
         texto = resto[:inicio + prox.start()] if prox else resto
-    return {"chave": chave, "titulo": entry["title"], "fonte_oficial": row.url or entry.get("url"),
-            "baixado_em": row.fetched_at.isoformat() + "Z" if row.fetched_at else None,
+    baixado = _data_legada(baixado_bruto)  # S-855
+    return {"chave": chave, "titulo": entry["title"],
+            "fonte_oficial": _texto_legado(row.url)
+            or entry.get("url"),
+            "baixado_em": baixado.isoformat() + "Z" if baixado else None,
             "artigo": artigo or None, "texto": texto[:limite],
             "truncado": len(texto) > limite}
 

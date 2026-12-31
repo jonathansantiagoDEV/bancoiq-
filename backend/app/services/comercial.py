@@ -402,9 +402,18 @@ def processar_webhook(db, payload: dict) -> dict:
     if linha is None:
         linha = AcessoComercial(email=email)
         db.add(linha)
-    if sub_id:
+    # S-853: evento que nao concede (pix/billet de renovacao,
+    # atraso, recusa, cancelamento, desconhecido) nao troca id ja
+    # gravado da compra vigente -- o pix novo sobrescrevia o
+    # order_id e o reembolso do pedido que pagou caia em "outra
+    # compra" (S-743), mantendo acesso reembolsado. Id vazio
+    # preenche (linha legada/nova); concessao troca (compra nova,
+    # guardas acima ja filtraram a vencida/mais curta).
+    if sub_id and (_concessao
+                   or not _texto_legado(linha.subscription_id)):
         linha.subscription_id = _id_gravado(sub_id)  # S-804
-    if order_id:
+    if order_id and (_concessao
+                     or not _texto_legado(linha.order_id)):
         linha.order_id = _id_gravado(order_id)  # S-804
     linha.origem = "kiwify"
     linha.atualizado_em = datetime.utcnow()

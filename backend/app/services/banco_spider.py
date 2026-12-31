@@ -142,6 +142,17 @@ _CITA_LETRA_RE = re.compile(
     r"|\b(?:item|itens|assertivas?|afirmativas?)\s+"
     r"(?:de\s+)?(?:n[º°o]\.?|número|numero|#)\s*"
     r"[1-5][ªº]?(?![0-9])"
+    # S-857: posicao com numero por extenso ("a opcao numero
+    # quatro", "o item numero quatro", "alternativa de
+    # numero quatro") tambem cita a posicao; so a ordinal
+    # (S-749) e a numerica (S-785) eram detectadas. Numero
+    # de outra coisa nao casa: exige o substantivo da
+    # alternativa e o marcador de numero.
+    r"|\b(?:alternativas?|opção|opções|opcao|opcoes|item|itens|"
+    r"assertivas?|afirmativas?)\s+"
+    r"(?:de\s+)?(?:n[º°o]\.?|número|numero|#)\s*"
+    r"(?:um|uma|dois|duas|tres|três|quatro|cinco|"
+    r"primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa])\b"
     # S-797: letra entre parenteses/colchetes/aspas apos o
     # rotulo ("a alternativa (D) reproduz", "gabarito: (D)",
     # "a alternativa 'D'") tambem cita a letra, forma das

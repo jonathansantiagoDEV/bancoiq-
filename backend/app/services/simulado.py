@@ -342,6 +342,32 @@ def reparar_prazo(db: Session, simulado: Simulado) -> Simulado:
     return simulado
 
 
+def do_dono(db: Session, simulado_id: int,
+            dono: str) -> Simulado | None:
+    """S-852: simulado por id do dono (GET/responder/entregar/
+    abandonar) com as datas pelo CAST + defer (padrao S-831/
+    S-841) -- a rota carregava o Simulado inteiro e data legada
+    ilegivel/BLOB respondia 500 nas quatro, inclusive abandonar.
+    Data legivel vale a data; ilegivel vale None, sem inventar
+    nem reescrever o gravado. None = nao existe p/ este dono."""
+    linha = (db.query(Simulado,
+                      cast(Simulado.iniciado_em, String),
+                      cast(Simulado.prazo_em, String),
+                      cast(Simulado.entregue_em, String))
+             .options(defer(Simulado.iniciado_em),
+                      defer(Simulado.prazo_em),
+                      defer(Simulado.entregue_em))
+             .filter(Simulado.id == simulado_id,
+                     Simulado.owner_id == dono).first())
+    if linha is None:
+        return None
+    simulado, iniciado, prazo, entregue = linha
+    simulado.__dict__["iniciado_em"] = revisao_svc._data_legada(iniciado)
+    simulado.__dict__["prazo_em"] = revisao_svc._data_legada(prazo)
+    simulado.__dict__["entregue_em"] = revisao_svc._data_legada(entregue)
+    return reparar_prazo(db, simulado)
+
+
 # ---------------------------------------------- texto-base compartilhado
 # Questão oficial de Português costuma vir com a instrução da prova
 # original ("Para responder às questões de números 13 a 16, considere o

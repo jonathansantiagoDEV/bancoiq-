@@ -922,7 +922,12 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
     # aparecia no detalhe, uma por grafia.
     disciplina_c = curadoria.disciplina_canonica(disciplina)
     topico_c = curadoria.topico_canonico(disciplina_c, topico)
+    # S-854: datas fora do load (defer, padrao S-830 na leitura)
+    # -- nota legada com criado/atualizado ilegivel carregava
+    # inteira e salvar respondia 500 para sempre.
     nota = (db.query(NotaTopico)
+            .options(defer(NotaTopico.atualizado_em),
+                     defer(NotaTopico.criado_em))
             .filter_by(owner_id=dono, disciplina=disciplina_c,
                        topico=topico_c)
             .first())
@@ -930,6 +935,8 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
         # Nota legada gravada no apelido e a mesma nota: reaproveita
         # a linha (sem apagar nem duplicar) e ela passa a canonica.
         for legada in (db.query(NotaTopico)
+                       .options(defer(NotaTopico.atualizado_em),
+                                defer(NotaTopico.criado_em))
                        .filter_by(owner_id=dono).all()):
             # S-570: nota legada nao-texto nao derruba salvar outra
             if (curadoria.disciplina_canonica(

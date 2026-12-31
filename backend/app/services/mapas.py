@@ -2,7 +2,7 @@
 extensão) e regras da biblioteca pessoal do aluno.
 
 Aceitos: PDF e as imagens comuns (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
-HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI, PSD). O tipo guardado/servido é o detectado no conteúdo;
+HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI, PSD, XCF). O tipo guardado/servido é o detectado no conteúdo;
 um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
@@ -47,9 +47,10 @@ TIPOS = {
     "image/jp2": ("JP2", "jp2"),
     "image/qoi": ("QOI", "qoi"),
     "image/vnd.adobe.photoshop": ("PSD", "psd"),
+    "image/x-xcf": ("XCF", "xcf"),
 }
 
-FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI, PSD)"
+FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI, PSD, XCF)"
 
 
 def detectar_tipo(dados: bytes) -> str | None:
@@ -119,6 +120,21 @@ def detectar_tipo(dados: bytes) -> str | None:
             and int.from_bytes(dados[24:26], "big")
             in (0, 1, 2, 3, 4, 7, 8, 9)):
         return "image/vnd.adobe.photoshop"
+    # S-859: XCF valido era recusado -- cabecalho
+    # "gimp xcf " + versao "file"/"v001".."v011" (com NUL)
+    # + largura/altura big-endian nao-zero + tipo base
+    # 0/1/2 (RGB/cinza/indexado); texto comecando "gimp xcf"
+    # sem cabecalho valido segue recusado.
+    if (dados.startswith(b"gimp xcf ") and len(dados) >= 26
+            and (dados[9:14] == b"file\x00"
+                 or (dados[9:10] == b"v"
+                     and dados[10:13].isdigit()
+                     and 1 <= int(dados[10:13]) <= 11
+                     and dados[13] == 0))
+            and int.from_bytes(dados[14:18], "big") > 0
+            and int.from_bytes(dados[18:22], "big") > 0
+            and int.from_bytes(dados[22:26], "big") in (0, 1, 2)):
+        return "image/x-xcf"
     if dados[4:8] == b"ftyp":
         marca = dados[8:12]
         if marca in (b"avif", b"avis"):
