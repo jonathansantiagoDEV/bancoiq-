@@ -513,7 +513,11 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
     # topico tinha revisao vencida ou concluida (divergindo da
     # fila, que conta a copia ativa).
     q_revisao = (db.query(RevisaoEspacada.question_id,
-                          RevisaoEspacada.vencimento,
+                          # S-806: vencimento pelo CAST (padrao
+                          # S-768) -- texto ilegivel/BLOB cru
+                          # estourava no processor DateTime e
+                          # topicos/Hoje respondiam 500 p/ sempre.
+                          cast(RevisaoEspacada.vencimento, String),
                           cast(RevisaoEspacada.concluida, String))
                  .filter(RevisaoEspacada.owner_id == dono)
                  # S-692: concluida pelo CAST (padrao S-595)
@@ -541,7 +545,9 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
             continue
         _revisao_contada.add(canonico.get(qid, qid))
         t = topicos[chave]
-        vencimento = _sem_tz(vencimento)
+        # S-806: data parseavel em texto/BLOB vale a data; resto
+        # vale None (sem vencimento provavel), igual a fila.
+        vencimento = revisao_svc._data_legada(vencimento)
         if revisao_svc._bool_legado(concluida) is True:  # S-692
             t["revisao_concluidas"] += 1
         else:

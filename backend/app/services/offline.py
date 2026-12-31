@@ -16,7 +16,7 @@ import re
 from datetime import datetime, timedelta
 
 from sqlalchemy import String, cast, func, inspect, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..models import Attempt, Question
 from . import cockpit as cockpit_svc
@@ -278,6 +278,9 @@ def registrar_resposta(db: Session, dono: str, item: dict,
         # no ORM e o retry inventava acerto (padrao S-595).
         linha_tent = (db.query(Attempt,
                                cast(Attempt.is_correct, String))
+                      # S-807: created_at legado ilegivel nao pode
+                      # estourar o retry no load da tentativa.
+                      .options(defer(Attempt.created_at))
                       .filter_by(owner_id=dono, client_id=client_id)
                       .first())
         existente, correto_ex = linha_tent if linha_tent else (None, None)
@@ -290,8 +293,9 @@ def registrar_resposta(db: Session, dono: str, item: dict,
             linha_ex = db.query(
                 Question, cast(Question.answer_verified, String),
                 cast(Question.needs_review, String),
-                cast(Question.arquivada, String)).filter(
-                Question.id == existente.question_id).first()
+                cast(Question.arquivada, String)).options(
+                defer(Question.created_at)  # S-807
+            ).filter(Question.id == existente.question_id).first()
             q_ex, verificada_ex, curadoria_ex, arquivada_ex = \
                 linha_ex if linha_ex else (None, None, None, None)
             gab_ex = _gabarito_respondivel(q_ex) if q_ex else None
@@ -315,6 +319,7 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     linha_q = (db.query(Question, cast(Question.needs_review, String),
                         cast(Question.arquivada, String),
                         cast(Question.answer_verified, String))
+               .options(defer(Question.created_at))  # S-807
                .filter(Question.id == _question_id(item.get("question_id")),
                        Question.owner_id.in_(
                            _banco.owners_visiveis(db, dono))).first())
@@ -362,10 +367,20 @@ def registrar_resposta(db: Session, dono: str, item: dict,
     # tentativa pontuada POSTERIOR da mesma questao) entra no
     # historico, mas nao mexe em fila/card: erro velho resetava
     # etapa/vencimento e desfazia o avanco do acerto posterior.
-    fora_de_ordem = correct is not None and db.query(Attempt).filter(
-        Attempt.owner_id == dono, Attempt.question_id == q.id,
-        Attempt.id != attempt.id, Attempt.is_correct.isnot(None),
-        Attempt.created_at > quando).first() is not None
+    # S-807: posterior pelo CAST + data parseada -- created_at
+    # legado em BLOB/texto ilegivel ordenava acima da data no
+    # SQL, casava como posterior e o load da tentativa estourava
+    # no processor DateTime (500 no lote inteiro). Sem data ou
+    # sem acerto/erro provavel, nao prova ser posterior (S-595).
+    fora_de_ordem = correct is not None and any(
+        revisao_svc._bool_legado(ok_bruto) is not None
+        and (outro := revisao_svc._data_legada(criada_em)) is not None
+        and outro > quando
+        for ok_bruto, criada_em in db.query(
+            cast(Attempt.is_correct, String),
+            cast(Attempt.created_at, String)).filter(
+            Attempt.owner_id == dono, Attempt.question_id == q.id,
+            Attempt.id != attempt.id).all())
     revisao = None
     if not fora_de_ordem:
         revisao = revisao_svc.registrar_resultado(

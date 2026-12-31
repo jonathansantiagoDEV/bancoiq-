@@ -451,8 +451,8 @@ def _norm(texto: str) -> str:
 # de fim de frase ("art. 37.") nao casa: milhar exige 3 digitos.
 _NUM_ART = r"(\d{1,3}(?:\.\d{3})+|\d{1,4})"
 _ART_CIT_RE = re.compile(
-    r"\barts?\.?\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?"
-    r"|\bartigos?\s+" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?",
+    r"\barts?\.?\s*" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\bartigos?\s+" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?",
     re.I)
 
 
@@ -516,11 +516,14 @@ def _citacoes(texto: str) -> list[dict]:
         # S-796: lista de partes com barra ("incisos I/II do
         # art. 5", "§§ 1/2 do...", "alineas a/b do...") idem;
         # separador "/" em toda a leitura de lista de partes.
+        # S-808: idem a lista com "ou" ("arts. 37 ou 38",
+        # "incisos I ou II", "§§ 1 ou 2", "alineas a ou b");
+        # separador "ou" em toda a leitura de lista.
         antes_parte = antes if re.search(
-            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ate|a|ao|/)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
-            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ate|a|ao|/)\s*\d+[º°o]?(?:-[a-z])?)*"
-            r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ate|a|ao|/)\s*[ivxlc]+(?:-[a-z])?)*"
-            r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ate|a|ao|/)\s*[a-z])*)(?:\s*,\s*|\s*,?\s+do\s*)$",
+            r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
+            r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ou|ate|a|ao|/)\s*\d+[º°o]?(?:-[a-z])?)*"
+            r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*[ivxlc]+(?:-[a-z])?)*"
+            r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*[a-z])*)(?:\s*,\s*|\s*,?\s+do\s*)$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
         paragrafo = None
@@ -536,7 +539,7 @@ def _citacoes(texto: str) -> list[dict]:
         # conferido e o segundo escapava do escopo.
         _lista_par = re.search(
             r"(?:§§?|paragrafos?)\s+(\d+[º°o]?(?:-[a-z])?"
-            r"(?:\s*(?:,|e|/)\s*\d+[º°o]?(?:-[a-z])?)+)", janela)
+            r"(?:\s*(?:,|e|ou|/)\s*\d+[º°o]?(?:-[a-z])?)+)", janela)
         if ("§§" in janela or "paragrafos" in janela) \
                 and not _lista_par and not mp:
             paragrafo = "todos"
@@ -619,7 +622,7 @@ def _citacoes(texto: str) -> list[dict]:
             # inteira (teto de 1000 artigos por citacao).
             _intervalo = re.match(
                 r"\s*(?:(?i:até|ate)|a|ao|[-–—])\s*" + _NUM_ART
-                + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto)
+                + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?", resto)
             if _intervalo and int(
                     _intervalo.group(1).replace(".", "")) != num:
                 _fim = int(_intervalo.group(1).replace(".", ""))
@@ -633,12 +636,12 @@ def _citacoes(texto: str) -> list[dict]:
                         "adct": adct, "paragrafo": None,
                         "inciso": None, "alinea": None,
                         "caput": False})
-            for extra in re.finditer(r"(?:,|\be\b|/)\s*" + _NUM_ART + r"\s*[º°o]?(?:-([A-Za-z]{1,2})\b)?", resto):
+            for extra in re.finditer(r"(?:,|\be\b|\bou\b|/)\s*" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?", resto):
                 citas.append({"num": int(extra.group(1).replace(".", "")),
                               "suffix": (extra.group(2) or "").upper(),
                               "adct": citas[-1]["adct"], "paragrafo": None,
                               "inciso": None, "alinea": None, "caput": False})
-                if not re.match(r"\s*(?:,|/|\be\b)",
+                if not re.match(r"\s*(?:,|/|\be\b|\bou\b)",
                                 resto[extra.end():]):
                     break
         # S-465: parte citada em plural/lista ("incisos I e II",
@@ -733,7 +736,7 @@ def _citacoes(texto: str) -> list[dict]:
         _incisos: list[str] = []
         _mi_plural = re.search(
             r"(?:incisos?|incs?\.?)\s+([ivxlc]{1,7}(?:-[a-z])?"
-            r"(?:\s*(?:,|e|/)\s*[ivxlc]{1,7}(?:-[a-z])?)+)", janela)
+            r"(?:\s*(?:,|e|ou|/)\s*[ivxlc]{1,7}(?:-[a-z])?)+)", janela)
         if _mi_plural:
             _incisos = [t.upper() for t in re.findall(
                 r"[ivxlc]{1,7}(?:-[a-z])?", _mi_plural.group(1))]
@@ -741,7 +744,7 @@ def _citacoes(texto: str) -> list[dict]:
             _seg = texto[m.end():m.end() + 60].split(".")[0].split(";")[0]
             _mi_lista = re.search(
                 r",\s*([IVXLC]{1,7}(?:-[A-Z])?"
-                r"(?:\s*(?:,|e|/)\s*[IVXLC]{1,7}(?:-[A-Z])?)+)\b", _seg)
+                r"(?:\s*(?:,|e|ou|/)\s*[IVXLC]{1,7}(?:-[A-Z])?)+)\b", _seg)
             if _mi_lista:
                 _incisos = re.findall(r"[IVXLC]{1,7}(?:-[A-Z])?",
                                       _mi_lista.group(1))
@@ -749,11 +752,11 @@ def _citacoes(texto: str) -> list[dict]:
             if _iid != inciso and ROMAN.match(_iid.split("-")[0]):
                 _extra(inciso=_iid)
         _ma_plural = re.search(
-            r"(?:alineas?|als?)\s+([a-z])((?:\s*(?:,|e|/)\s*[a-z](?![a-z]))+)",
+            r"(?:alineas?|als?)\s+([a-z])((?:\s*(?:,|e|ou|/)\s*[a-z](?![a-z]))+)",
             janela)
         if _ma_plural:
             _letras = [_ma_plural.group(1)]
-            for _mc in re.finditer(r"(?:,|e|/)\s*([a-z])(?![a-z])",
+            for _mc in re.finditer(r"(?:,|e|ou|/)\s*([a-z])(?![a-z])",
                                    _ma_plural.group(2)):
                 _letra = _mc.group(1)
                 _depois_letra = janela[_ma_plural.start(2) + _mc.end():]
@@ -770,7 +773,7 @@ def _citacoes(texto: str) -> list[dict]:
             # alinea pelada em lista ("art. 5, II, a e b"): a
             # segunda escapava; a/e/o como segunda e prosa, fora.
             _mb_lista = re.search(
-                rf",\s*{alinea}\s*(?:e|/)\s*([b-df-np-z])(?![a-z])", depois)
+                rf",\s*{alinea}\s*(?:e|ou|/)\s*([b-df-np-z])(?![a-z])", depois)
             if _mb_lista:
                 _extra(alinea=_mb_lista.group(1))
     return citas
@@ -983,7 +986,18 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"(?:\s+(?i:correta|certa|certo|oficial|definitiva|final))?"
     r"\s*(?:[:=]|(?i:é|eh|e(?=\s)))?\s*"
     r"(?:(?i:a|letra|alternativa)\s+)?"
-    r"[\"'“‘(\[]\s*([A-E])\s*[\"'”’)\]]")
+    r"[\"'“‘(\[]\s*([A-E])\s*[\"'”’)\]]"
+    # S-809: letra sem verbo ("(D) correta", "D correta",
+    # "D, a correta,", "D: correta"), forma do banco do
+    # Spider, tambem cita a letra; "A correta..." (artigo)
+    # fora da forma pelada p/ prosa seguir valendo.
+    r"|\(([A-E])\)\s+"
+    r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|\b([B-E])\s+"
+    r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|\b([A-E])\s*[:\-–—]\s*"
+    r"(?i:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|\b([A-E])\s*,\s*(?i:a)\s+(?i:correta|certa)\s*,")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

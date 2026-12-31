@@ -78,9 +78,12 @@ _CHAR_MAP = {
 # S-456: "A] texto" (fecha-colchete) idem -- sem ele a prova
 # inteira voltava found=0, embora "[A]"/"(A]" ja valessem.
 # S-468: "A} texto" (fecha-chave) idem, inclusive "{A}".
-_OPT_FORMS = re.compile(r"^\s*(?:[\(\[\{]\s*([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*[\.\-–—:]\s+)(?=\S)")
+# S-800: "A:texto" (dois-pontos sem espaco, extracao de PDF)
+# idem ao "A: texto"; sem ele a prova inteira voltava found=0.
+# So com letra apos os dois-pontos: "A:30" nao e alternativa.
+_OPT_FORMS = re.compile(r"^\s*(?:[\(\[\{]\s*([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*[\)\]\}]\s*|([A-Ea-e])\s*(?:[\.\-–—]\s+|:\s*(?=[A-Za-zÀ-ú])))(?=\S)")
 # várias alternativas na mesma linha: "... b) texto c) texto"
-_INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*[\)\]\}.:]\s+(?=\S)|\s+([B-Eb-e])\s*[-–—]\s+(?=\S)")  # S-468: fecha-chave inline
+_INLINE_OPT = re.compile(r"\s+[\(\[\{]?([B-Eb-e])\s*(?:[\)\]\}.]\s+|:\s*(?=[A-Za-zÀ-ú]))(?=\S)|\s+([B-Eb-e])\s*[-–—]\s+(?=\S)")  # S-468: fecha-chave inline; S-800: "b:texto" inline idem
 # S-457: "Questao n. 1"/"num. 1"/"numero 1" tambem sao cabeca
 # (so "n.o" valia e as questoes fundiam numa so).
 # S-469: "[Questao 1]" e "Questao #1" tambem sao cabeca (sem

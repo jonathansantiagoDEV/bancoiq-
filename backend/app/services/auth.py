@@ -335,7 +335,10 @@ def criar_token_reset(db, user: User) -> str:
      .delete(synchronize_session=False))
     (db.query(PasswordResetToken)
      .filter(PasswordResetToken.user_id == user.id,
-             PasswordResetToken.used_at.is_(None))
+             # S-805: used_at vazio legado tambem e nao usado --
+             # pedir outro link invalida o anterior igual.
+             or_(PasswordResetToken.used_at.is_(None),
+                 cast(PasswordResetToken.used_at, String) == ""))
      .update({PasswordResetToken.used_at: agora}, synchronize_session=False))
     token = secrets.token_urlsafe(48)
     db.add(PasswordResetToken(
@@ -398,10 +401,36 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     revogando todas as sessões. False genérico para token inválido,
     expirado ou já usado — sem dizer qual foi o caso."""
     # Senha inválida recusa antes de tocar no token: não consome.
-    if not token or not 8 <= len(nova_senha or "") <= SENHA_MAX:
+    if not isinstance(token, str) or not token \
+            or not isinstance(nova_senha, str) \
+            or not 8 <= len(nova_senha) <= SENHA_MAX:
         return False
     agora = datetime.utcnow()
     token_hash = _hash_token(token)
+    # S-805: token_hash/expires_at/used_at legados pelo CAST --
+    # hash em BLOB nao casava com o texto e o dono com o link
+    # certo ficava fora; expires_at ilegivel/vencido em BLOB
+    # passava no >= do SQL (texto/blob ordenam acima da data) e
+    # o load da linha estourava no processor DateTime (500).
+    # Validade so com data parseavel e nao vencida (padrao
+    # S-757); used_at vazio legado conta nao usado.
+    candidatas = (db.query(PasswordResetToken.id,
+                           PasswordResetToken.user_id,
+                           cast(PasswordResetToken.expires_at, String),
+                           cast(PasswordResetToken.used_at, String))
+                  .filter(cast(PasswordResetToken.token_hash, String)
+                          == token_hash).all())
+    linha = None
+    for cand_id, cand_user, expira_bruto, usado_bruto in candidatas:
+        if usado_bruto is not None and str(usado_bruto).strip():
+            continue
+        expira = _data_legada(expira_bruto)
+        if expira is not None and expira >= agora:
+            linha = (cand_id, cand_user)
+            break
+    if linha is None:
+        db.rollback()
+        return False
     # S-308: reivindica o token num UPDATE atômico ANTES de trocar a
     # senha. Antes era check-then-act (lia used_at NULL, rodava o
     # scrypt lento e só marcava used_at no commit): duas chamadas
@@ -412,18 +441,16 @@ def redefinir_senha(db, token: str, nova_senha: str) -> bool:
     # reivindicação vai na mesma transação da troca: se algo falhar
     # depois, o rollback devolve o token.
     reivindicados = (db.query(PasswordResetToken)
-                     .filter(PasswordResetToken.token_hash == token_hash,
-                             PasswordResetToken.used_at.is_(None),
-                             PasswordResetToken.expires_at >= agora)
+                     .filter(PasswordResetToken.id == linha[0],
+                             or_(PasswordResetToken.used_at.is_(None),
+                                 cast(PasswordResetToken.used_at, String)
+                                 == ""))
                      .update({PasswordResetToken.used_at: agora},
                              synchronize_session=False))
     if reivindicados != 1:
         db.rollback()
         return False
-    linha = (db.query(PasswordResetToken)
-             .filter_by(token_hash=token_hash).first())
-    user = (db.query(User).filter_by(id=linha.user_id).first()
-            if linha is not None else None)
+    user = db.query(User).filter_by(id=linha[1]).first()
     if user is None:
         db.rollback()  # conta sumiu: não consome o token
         return False

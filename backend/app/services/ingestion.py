@@ -430,8 +430,11 @@ def _rtf(path: Path) -> str:
 # formato de texto que o parser ja le. Sem cabecalho conhecido, o
 # texto volta cru (planilha qualquer nao vira questao forcada).
 # Gabarito ausente/invalido fica ausente: Curadoria, nunca chute.
+# S-803: "texto"/"comando" idem (cabecas fracas em
+# _csv_colunas); sem elas a planilha inteira importava zero.
 _CSV_ENUNCIADO = {"enunciado", "pergunta", "questao", "statement",
-                  "question", "stem", "texto_da_questao"}
+                  "question", "stem", "texto_da_questao",
+                  "texto", "comando"}
 _CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
 # S-519: coluna qualificada ("gabarito_oficial",
 # "alternativa_correta", "letra_correta") idem; sem ela a
@@ -560,15 +563,21 @@ def _csv_colunas(cabecalhos: list[str]) -> dict | None:
             cols["opcoes"][h.upper()] = i
         elif h in _CSV_ENUNCIADO:
             # "questao" ao lado de "enunciado" e o numero, nao o texto
-            if h == "questao" and "enunciado" in cols:
-                cols.setdefault("numero", i)
-            elif h != "questao" and cols.get("_enunciado_fraco"):
-                cols.setdefault("numero", cols["enunciado"])
+            # S-803: "texto"/"comando" sao fracos como "questao"
+            # (texto-base ao lado do enunciado nao o rouba, nem
+            # vira numero); enunciado forte posterior manda.
+            fraco = h in ("questao", "texto", "comando")
+            if fraco and "enunciado" in cols:
+                if h == "questao":
+                    cols.setdefault("numero", i)
+            elif not fraco and cols.get("_enunciado_fraco"):
+                if cols["_enunciado_fraco"] == "questao":
+                    cols.setdefault("numero", cols["enunciado"])
                 cols["enunciado"] = i
                 cols["_enunciado_fraco"] = False
             elif "enunciado" not in cols:
                 cols["enunciado"] = i
-                cols["_enunciado_fraco"] = h == "questao"
+                cols["_enunciado_fraco"] = h if fraco else False
         elif h in _CSV_ALTERNATIVAS:
             cols["alternativas"] = i
         elif h in _CSV_GABARITO:
@@ -673,6 +682,16 @@ def _csv_gabarito(bruto: str, opcoes: dict[str, str]) -> str | None:
         return "CERTO"
     if re.fullmatch(r"(?i)errado|errada|incorreto|falso", g):
         return "ERRADO"
+    # S-801: posicao numerica ("2", "item 2", "opcao 2") idem a
+    # letra, como alternativa_1..5 (S-531) e a IA (S-790); sem
+    # ela a questao importava sem gabarito. Fora de 1..5 ou
+    # posicao de alternativa vazia segue sem gabarito.
+    m = re.fullmatch(
+        r"(?:(?:letra|alternativa|op[cç][aã]o|item)\s*[:\-–—]?\s*)?"
+        r"([1-5])[\.:]?", g, re.IGNORECASE)
+    if m:
+        letra = "ABCDE"[int(m.group(1)) - 1]
+        return letra if opcoes.get(letra) else None
     # gabarito como texto exato da alternativa certa; S-363: texto
     # presente em duas alternativas e ambiguo — sem gabarito
     # (Curadoria), nunca a primeira letra em silencio

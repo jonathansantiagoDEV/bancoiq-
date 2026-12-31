@@ -371,8 +371,24 @@ def _merge(parts: list[dict]) -> dict:
                     m = re.fullmatch(
                         r"\s*[\(\[\{]?([A-Ea-e])\s*[\)\]\}\.\-–—:]\s*",
                         chave)
+                    # S-802: chave numerica/qualificada ("1",
+                    # "alternativa_1", "opcao_b") idem a pelada,
+                    # como a lista ordenada (S-652) e as colunas
+                    # do CSV (S-531); sem ela a questao sumia.
+                    # Fora de 1..5 nao inventa alternativa.
+                    if not m:
+                        m = re.fullmatch(
+                            r"\s*(?:(?:alternativa|op[cç][aã]o|alt|"
+                            r"option)_?)?([a-eA-E]|[1-5])\s*",
+                            chave) if re.search(
+                                r"alternativa|op[cç][aã]o|alt|option|"
+                                r"^\s*[1-5]\s*$", chave,
+                                re.IGNORECASE) else None
                     if m:
-                        letra = m.group(1).upper()
+                        bruto = m.group(1)
+                        letra = ("ABCDE"[int(bruto) - 1]
+                                 if bruto.isdigit()
+                                 else bruto.upper())
                         if letra not in raw_opts \
                                 and letra.lower() not in raw_opts:
                             raw_opts[letra] = valor

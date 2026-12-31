@@ -151,7 +151,18 @@ _CITA_LETRA_RE = re.compile(
     r"(?:\s+(?:correta|certa|certo|oficial|definitiva|final))?"
     r"\s*(?:[:=]|é|e(?=\s))?\s*"
     r"(?:a\s+|letra\s+|alternativa\s+)?"
-    r"[\"'“‘(\[]\s*(?-i:[A-E])\s*[\"'”’)\]]",
+    r"[\"'“‘(\[]\s*(?-i:[A-E])\s*[\"'”’)\]]"
+    # S-809: letra sem verbo ("(D) correta", "D correta",
+    # "D, a correta,", "D: correta") tambem cita a letra;
+    # maiuscula exigida e "A correta..." (artigo) fora da
+    # forma pelada p/ prosa seguir balanceada.
+    r"|(?-i:\([A-E]\))\s+"
+    r"(?:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|(?-i:\b[B-E])\s+"
+    r"(?:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|(?-i:\b[A-E])\s*[:\-–—]\s*"
+    r"(?:correta|certa|errada|incorreta|falsa|verdadeira)\b"
+    r"|(?-i:\b[A-E])\s*,\s*a\s+(?:correta|certa)\s*,",
     re.I)
 
 

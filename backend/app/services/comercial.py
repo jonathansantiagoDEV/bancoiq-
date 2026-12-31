@@ -219,6 +219,25 @@ def _vigente(db, linha) -> bool:
     return bruto is None or (ate is not None and ate >= datetime.utcnow())
 
 
+def _id_gravado(valor: str) -> str:
+    """S-804: id de pedido/assinatura com mais de 80 caracteres
+    (largura da coluna) gravado truncado nunca casava com o id
+    inteiro do evento seguinte: o reembolso do MESMO pedido caia
+    em "outra compra" e o acesso reembolsado continuava liberado.
+    Id longo grava como hash (cabe na coluna e distingue ids que
+    so diferem depois do caractere 80)."""
+    if len(valor) <= 80:
+        return valor
+    return "sha256:" + hashlib.sha256(valor.encode("utf-8")).hexdigest()
+
+
+def _mesmo_id(evento: str, gravado) -> bool:
+    gravado = _texto_legado(gravado)
+    return bool(evento and gravado and (
+        evento.lower() == gravado
+        or _id_gravado(evento).lower() == gravado))
+
+
 def _email_do_payload(payload: dict) -> str:
     for chave in ("Customer", "customer"):
         bloco = payload.get(chave)
@@ -267,7 +286,13 @@ def processar_webhook(db, payload: dict) -> dict:
         chave = f"kiwify:{base}:{evento}"
         if access_until is not None:
             chave += f":{access_until.isoformat()}"
-        chave = chave[:200]
+        if len(chave) > 200:
+            # S-804: truncar a chave colidia eventos distintos do
+            # mesmo id longo (aprovado x reembolsado viravam um so);
+            # hash da chave inteira mantem replay = duplicado e
+            # evento diferente = evento diferente.
+            chave = "kiwify:sha256:" + hashlib.sha256(
+                chave.encode("utf-8")).hexdigest()
         if db.query(WebhookEvento).filter_by(chave=chave).first():
             log.info("webhook kiwify repetido ignorado evento=%s", evento)
             return {"ok": True, "duplicado": True}
@@ -301,16 +326,17 @@ def processar_webhook(db, payload: dict) -> dict:
         # Assinatura presente dos dois lados manda; sem ela, pedido.
         _sub_linha = _texto_legado(linha.subscription_id)
         _ped_linha = _texto_legado(linha.order_id)
-        _outra = (sub_id.lower() != _sub_linha if sub_id and _sub_linha
+        _outra = (not _mesmo_id(sub_id, linha.subscription_id)
+                  if sub_id and _sub_linha
                   else bool(order_id and _ped_linha
-                            and order_id.lower() != _ped_linha))
+                            and not _mesmo_id(order_id, linha.order_id)))
         if _outra:
             db.commit()
             log.info("webhook kiwify de outra compra ignorado evento=%s",
                      evento)
             return {"ok": True, "ignorado": "outra_compra"}
     if (linha is not None and evento == "order_approved" and order_id
-            and order_id.lower() == _texto_legado(linha.order_id)
+            and _mesmo_id(order_id, linha.order_id)  # S-804
             and _texto_legado(linha.status) in ("reembolsado", "chargeback")):
         # S-743: aprovado fora de ordem do MESMO pedido ja
         # reembolsado/chargeback nao relibera (replay pos-reembolso).
@@ -326,9 +352,10 @@ def processar_webhook(db, payload: dict) -> dict:
         # compra vigente segue e revoga abaixo).
         _sub_linha = _texto_legado(linha.subscription_id)
         _ped_linha = _texto_legado(linha.order_id)
-        _outra = (sub_id.lower() != _sub_linha if sub_id and _sub_linha
+        _outra = (not _mesmo_id(sub_id, linha.subscription_id)
+                  if sub_id and _sub_linha
                   else bool(order_id and _ped_linha
-                            and order_id.lower() != _ped_linha))
+                            and not _mesmo_id(order_id, linha.order_id)))
         # S-766: concessao futura mas MAIS CURTA que o prazo vigente
         # (renovacao anterior fora de ordem, ou assinatura sobre
         # pagamento unico sem prazo) tambem nao encurta o periodo
@@ -352,9 +379,9 @@ def processar_webhook(db, payload: dict) -> dict:
         linha = AcessoComercial(email=email)
         db.add(linha)
     if sub_id:
-        linha.subscription_id = sub_id[:80]
+        linha.subscription_id = _id_gravado(sub_id)  # S-804
     if order_id:
-        linha.order_id = order_id[:80]
+        linha.order_id = _id_gravado(order_id)  # S-804
     linha.origem = "kiwify"
     linha.atualizado_em = datetime.utcnow()
 

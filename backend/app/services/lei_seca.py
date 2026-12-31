@@ -529,7 +529,7 @@ def _classes_css_ocultas_tachadas(soup):
                     (filtro_zero if m
                      else ids_filtro_zero).add(
                         (m or mid).group(1))
-                if _CLIP_TOTAL_RE.search(declaracoes):
+                if _clip_path_total(declaracoes, corpo.lower()):
                     (clip_total if m
                      else ids_clip_total).add(
                         (m or mid).group(1))
@@ -652,6 +652,59 @@ def _clip_rect_zero(declaracoes: str) -> bool:
                       r"(?:;|$)", declaracoes))
 
 
+def _clip_path_total(declaracoes: str, bruto: str = "") -> bool:
+    """S-810: inset com varios argumentos que somam o recorte
+    total ("inset(50% 0)", "inset(40% 0 60%)", "inset(0 10% 0
+    90%)") e ellipse com o segundo raio zerado ("ellipse(50%
+    0)") tambem nao deixam nada visivel; so o inset de um
+    argumento e o primeiro raio da ellipse eram lidos
+    (_CLIP_TOTAL_RE). Os argumentos sao lidos do texto com
+    espacos (bruto): sem espacos "inset(10% 0 60%)" cola em
+    "10%060%" e parece outro recorte. Recorte parcial segue
+    visivel."""
+    if _CLIP_TOTAL_RE.search(declaracoes):
+        return True
+    for m in re.finditer(
+            r"(?<![-\w])(?:-webkit-)?clip-path\s*:\s*"
+            r"(inset|ellipse)\(([^)]*)\)", bruto or declaracoes):
+        valores = []
+        for token in m.group(2).replace(",", " ").split():
+            if token in ("round", "at"):
+                break
+            mt = re.fullmatch(
+                r"(\d+(?:\.\d+)?|\.\d+)"
+                r"(%|px|em|rem|pt|pc|in|cm|mm|vw|vh|vmin|vmax|ex|ch)?",
+                token)
+            if not mt:  # calc()/var(): nao da para decidir
+                valores = []
+                break
+            valores.append((float(mt.group(1)), mt.group(2) or ""))
+        if m.group(1) == "ellipse":
+            if len(valores) >= 2 and (valores[0][0] == 0
+                                      or valores[1][0] == 0):
+                return True
+            continue
+        # inset: 2 valores = vertical/horizontal (cada um vale
+        # dos dois lados); 3 = topo/horizontal/base; 4 = topo/
+        # direita/base/esquerda. So % decide sem saber o tamanho.
+        def _pct(i):
+            return valores[i][0] if valores[i][1] == "%" else None
+        if len(valores) == 2:
+            if (_pct(0) or 0) >= 50 or (_pct(1) or 0) >= 50:
+                return True
+        elif len(valores) == 3:
+            if _pct(0) is not None and _pct(2) is not None \
+                    and _pct(0) + _pct(2) >= 100:
+                return True
+        elif len(valores) >= 4:
+            if ((_pct(0) is not None and _pct(2) is not None
+                 and _pct(0) + _pct(2) >= 100)
+                    or (_pct(1) is not None and _pct(3) is not None
+                        and _pct(1) + _pct(3) >= 100)):
+                return True
+    return False
+
+
 def _estilo_inline(tag) -> str:
     """Style inline sem espacos nem comentario CSS (S-587:
     "display:/**/none" oculta no navegador e nao casava a
@@ -768,6 +821,9 @@ def html_to_text(html: str) -> str:
         if tag.attrs is None or tag.parent is None:
             continue  # ja removido junto com um ancestral
         estilo = _estilo_inline(tag)
+        estilo_bruto = re.sub(
+            r"/\*.*?\*/", "",
+            (tag.get("style") or "").lower(), flags=re.S)
         classes = set(tag.get("class") or [])
         # inline que reexibe vence a classe (especificidade)
         oculta_classe = (
@@ -817,7 +873,7 @@ def html_to_text(html: str) -> str:
                  or tag.get("id") in ids_clip_total)
             and not (re.search(
                 r"(?<![-\w])(?:-webkit-)?clip-path:", estilo)
-                     and not _CLIP_TOTAL_RE.search(estilo))) or (
+                     and not _clip_path_total(estilo, estilo_bruto))) or (
             # S-771: clip:rect(0,0,0,0) por classe/id; inline
             # com clip normal (clip:auto) reexibe e vence
             bool(classes & classes_clip_rect
@@ -832,7 +888,7 @@ def html_to_text(html: str) -> str:
                 or _COR_TRANSPARENTE_RE.search(estilo) \
                 or _ESCALA_ZERO_RE.search(estilo) \
                 or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
-                or _CLIP_TOTAL_RE.search(estilo) \
+                or _clip_path_total(estilo, estilo_bruto) \
                 or _clip_rect_zero(estilo) \
                 or oculta_classe:
             tag.decompose()
