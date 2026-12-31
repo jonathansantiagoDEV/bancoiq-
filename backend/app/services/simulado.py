@@ -962,8 +962,26 @@ def criar(db: Session, dono: str, owner_acervo: str,
 
 def historico(db: Session, dono: str, limite: int = 30) -> list[dict]:
     """Simulados entregues, do mais recente para o mais antigo (evolução)."""
-    linhas = (db.query(Simulado)
+    # S-831: datas pelo CAST + defer (padrao S-768) -- o Simulado
+    # inteiro estourava no processor DateTime com iniciado/prazo/
+    # entregue legados ilegiveis/BLOB e o historico respondia 500
+    # para sempre. Data legivel vale a data; ilegivel vale None.
+    linhas = (db.query(Simulado,
+                       cast(Simulado.iniciado_em, String),
+                       cast(Simulado.prazo_em, String),
+                       cast(Simulado.entregue_em, String))
+              .options(defer(Simulado.iniciado_em),
+                       defer(Simulado.prazo_em),
+                       defer(Simulado.entregue_em))
               .filter(Simulado.owner_id == dono, _status_e("entregue"))  # S-580
               .order_by(Simulado.entregue_em.desc(), Simulado.id.desc())
               .limit(limite).all())
-    return [resumo(db, s) for s in linhas]
+    resultado = []
+    for simulado, iniciado, prazo, entregue in linhas:
+        # Data parseada so na leitura (__dict__, sem dirty): o
+        # gravado legado nao e apagado nem reescrito.
+        simulado.__dict__["iniciado_em"] = revisao_svc._data_legada(iniciado)
+        simulado.__dict__["prazo_em"] = revisao_svc._data_legada(prazo)
+        simulado.__dict__["entregue_em"] = revisao_svc._data_legada(entregue)
+        resultado.append(resumo(db, simulado))
+    return resultado

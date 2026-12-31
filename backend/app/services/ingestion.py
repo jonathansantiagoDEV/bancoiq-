@@ -556,8 +556,10 @@ def _csv_colunas(cabecalhos: list[str]) -> dict | None:
         # S-531: alternativa numerada ("alternativa_1".."5",
         # "opcao1".."5") e a mesma sequencia A..E; sem ela a
         # planilha inteira importava zero questoes.
+        # S-825: "choice_a".."choice_e"/"choice_1".."5" (schema
+        # em ingles) idem; importava zero questoes.
         m = re.fullmatch(
-            r"(?:alternativa|opcao|alt|option)_?([a-e]|[1-5])", h)
+            r"(?:alternativa|opcao|alt|option|choice)_?([a-e]|[1-5])", h)
         if m:
             bruto = m.group(1)
             letra = "ABCDE"[int(bruto) - 1] if bruto.isdigit() \

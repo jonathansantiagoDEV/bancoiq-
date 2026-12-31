@@ -79,9 +79,12 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # e o pelado pareava com base errada ("alterado").
 # S-791: "quadro_de_respostas"/"chave_de_correcao" idem; sem
 # eles pareava com base errada ("prova_quadro_de") ou nao pareava.
+# S-827: "_corretas"/"_correta"/"_correto" idem ("prova_"
+# "respostas_corretas"); sem ele nao pareava e o arquivo era
+# lido como questoes. Sem gabarito/respostas nao pareia.
 KEY_WORDS = (r"(?:quadro_de_respostas|chave_de_correcao|"
              r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*)"
-             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|alterad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:corret[oa]s?|extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|alterad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao

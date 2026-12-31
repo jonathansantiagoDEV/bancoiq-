@@ -170,7 +170,17 @@ _CITA_LETRA_RE = re.compile(
     r"|\b(?:assinal\w+|marc\w+|marq\w+|escolh\w+|opt\w+|"
     r"selecion\w+|indic\w+)\s+(?:é\s+|e\s+)?"
     r"(?:a\s+|o\s+|pela\s+|pelo\s+)?"
-    r"(?-i:[A-E])\b",
+    r"(?-i:[A-E])\b"
+    # S-833: letra como escolhida ("D e a escolhida", "A
+    # escolha recai sobre a D", "Fico com a D", "Vou de D")
+    # tambem cita a letra; maiuscula exigida p/ "Fico com a
+    # igualdade..." seguir prosa balanceada.
+    r"|(?-i:\b[A-E])\s+(?:é|e(?=\s))\s+(?:a\s+)?"
+    r"(?:escolhida|escolhido)\b"
+    r"|\b(?:escolha|gabarito|resposta)\s+recai\s+"
+    r"(?:(?:sobre|na|no)\s+)?(?:a\s+)?(?-i:[A-E])\b"
+    r"|\bfico\s+com\s+(?:a\s+)?(?-i:[A-E])\b"
+    r"|\bvou\s+(?:de|com)\s+(?:a\s+)?(?-i:[A-E])\b",
     re.I)
 
 

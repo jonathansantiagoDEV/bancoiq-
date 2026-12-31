@@ -20,7 +20,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import String, case, cast, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..config import settings
 from ..models import (Attempt, DestaqueTexto, ItemRevisao, LegalText,
@@ -791,7 +791,10 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
             # (questao segue nova), padrao S-692.
             db.query(Attempt.question_id,
                      cast(Attempt.is_correct, String),
-                     Attempt.created_at, Attempt.id)
+                     # S-830: created_at pelo CAST (padrao S-768) --
+                     # cru, o ilegivel/BLOB estourava no processor
+                     # DateTime e o detalhe respondia 500.
+                     cast(Attempt.created_at, String), Attempt.id)
             .filter(Attempt.owner_id == dono,
                     Attempt.question_id.in_(todos_ids),
                     Attempt.is_correct.isnot(None)).all()):
@@ -799,7 +802,10 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         if ok is None:
             continue
         qid = alias.get(qid, qid)
-        chave = (_sem_tz(quando) or datetime.min, attempt_id or 0)
+        # S-830: sem data provavel vale minimo (nao prova ser a
+        # ultima); data legivel em texto/BLOB vale a data.
+        chave = (revisao_svc._data_legada(quando) or datetime.min,
+                 attempt_id or 0)
         if qid not in _chave_ultima or chave > _chave_ultima[qid]:
             _chave_ultima[qid] = chave
             ultima[qid] = ok
@@ -807,33 +813,43 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
     novas_ids = [i for i in ids if i not in ultima]
     resto = [i for i in ids if ultima.get(i) is True]
     sessao_ids = (erros_ids + novas_ids + resto)[:20]
-    erros_recentes = []
     # S-315: recente e pela data da resposta (created_at None = minimo,
     # vai para o fim), desempate pelo id — nao pela chegada do sync.
-    for tentativa, questao in (db.query(Attempt, Question)
-                               .join(Question, Question.id == Attempt.question_id)
-                               .filter(Attempt.owner_id == dono,
-                                       # S-702: negativo explicito pelo
-                                       # CAST; is_(False) cru nao casava
-                                       # "false" em texto.
-                                       _flag_texto(Attempt.is_correct).in_(
-                                           ("false", "0", "nao", "não")),
-                                       Question.id.in_(todos_ids))
-                               .order_by(case((Attempt.created_at.is_(None), 1),
-                                              else_=0).asc(),
-                                         Attempt.created_at.desc(),
-                                         Attempt.id.desc()).limit(10).all()):
-        erros_recentes.append({
-            "question_id": alias.get(questao.id, questao.id),
-            # S-570: apoio nao-texto vale vazio, sem derrubar detalhe
-            "statement": _texto_legado(questao.statement)[:280],
-            "quando": _sem_tz(tentativa.created_at).isoformat() + "Z"
-                      if tentativa.created_at else None,
-            "legal_basis": _texto_legado(questao.legal_basis),
-        })
+    # S-830: so colunas + created_at pelo CAST -- Attempt/Question
+    # inteiros estouravam no processor DateTime com data legada
+    # ilegivel, e no SQL o texto ilegivel ordenava como o mais
+    # recente. Ordena pela data parseada, sem data por ultimo.
+    _erros = []
+    for attempt_id, qid_erro, criada_em, enunciado, base_legal in (
+            db.query(Attempt.id, Question.id,
+                     cast(Attempt.created_at, String),
+                     Question.statement, Question.legal_basis)
+            .join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.owner_id == dono,
+                    # S-702: negativo explicito pelo CAST; is_(False)
+                    # cru nao casava "false" em texto.
+                    _flag_texto(Attempt.is_correct).in_(
+                        ("false", "0", "nao", "não")),
+                    Question.id.in_(todos_ids)).all()):
+        _erros.append((revisao_svc._data_legada(criada_em),
+                       attempt_id or 0, qid_erro, enunciado, base_legal))
+    _erros.sort(key=lambda e: (e[0] or datetime.min, e[1]),
+                reverse=True)
+    erros_recentes = [{
+        "question_id": alias.get(qid_erro, qid_erro),
+        # S-570: apoio nao-texto vale vazio, sem derrubar detalhe
+        "statement": _texto_legado(enunciado)[:280],
+        "quando": quando.isoformat() + "Z" if quando else None,
+        "legal_basis": _texto_legado(base_legal),
+    } for quando, _aid, qid_erro, enunciado, base_legal in _erros[:10]]
     # anotações: destaques da disciplina ou das questões do tópico
     anotacoes, grupos_vistos = [], set()
+    # S-830: datas legadas ilegiveis fora do load (defer) em
+    # destaque/mapa/nota/item -- a linha inteira estourava no
+    # processor DateTime; a data exibida vem pelo CAST parseado.
     linhas = (db.query(DestaqueTexto)
+              .options(defer(DestaqueTexto.atualizado_em),
+                       defer(DestaqueTexto.criado_em))
               .filter(DestaqueTexto.owner_id == dono)
               .order_by(DestaqueTexto.atualizado_em.desc()).limit(2000).all())
     ids_set = set(todos_ids)
@@ -853,20 +869,36 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
             break
     mapas = [_mapa_out(m)  # S-570
              for m in db.query(MapaMental)
+             .options(defer(MapaMental.criado_em))  # S-830
              .filter(MapaMental.owner_id == dono,
                      MapaMental.disciplina == disciplina)
              .order_by(MapaMental.id.desc()).limit(20).all()]
-    nota = (db.query(NotaTopico)
-            .filter_by(owner_id=dono, disciplina=disciplina, topico=topico)
-            .first())
-    itens = [_item_out(i) for i in db.query(ItemRevisao)
-             .filter(ItemRevisao.owner_id == dono,
-                     ItemRevisao.disciplina == disciplina,
-                     ItemRevisao.topico == topico,
-                     _card_ativo())  # S-679
-             .order_by(case((ItemRevisao.vencimento.is_(None), 1),
-                            else_=0),
-                       ItemRevisao.vencimento.asc()).limit(50).all()]
+    linha_nota = (db.query(NotaTopico,
+                           cast(NotaTopico.atualizado_em, String))
+                  .options(defer(NotaTopico.atualizado_em),  # S-830
+                           defer(NotaTopico.criado_em))
+                  .filter_by(owner_id=dono, disciplina=disciplina,
+                             topico=topico).first())
+    nota, nota_atualizada = linha_nota if linha_nota else (None, None)
+    nota_atualizada = revisao_svc._data_legada(nota_atualizada)
+    itens = []
+    for item, vencimento_bruto in (
+            db.query(ItemRevisao, cast(ItemRevisao.vencimento, String))
+            .options(defer(ItemRevisao.vencimento),  # S-830
+                     defer(ItemRevisao.criado_em),
+                     defer(ItemRevisao.atualizado_em))
+            .filter(ItemRevisao.owner_id == dono,
+                    ItemRevisao.disciplina == disciplina,
+                    ItemRevisao.topico == topico,
+                    _card_ativo())  # S-679
+            .order_by(case((ItemRevisao.vencimento.is_(None), 1),
+                           else_=0),
+                      ItemRevisao.vencimento.asc()).limit(50).all()):
+        # Data parseada so na leitura (__dict__, sem dirty): o
+        # gravado legado nao e apagado nem reescrito.
+        item.__dict__["vencimento"] = revisao_svc._data_legada(
+            vencimento_bruto)
+        itens.append(_item_out(item))
     return {
         **_topico_out(t, agora),
         "sessao_ids": sessao_ids,
@@ -876,8 +908,8 @@ def detalhe_topico(db: Session, dono: str, disciplina: str, topico: str,
         "mapas": mapas,
         "erros_recentes": erros_recentes,
         "nota": _texto_legado(nota.texto) if nota else "",  # S-570
-        "nota_atualizada_em": _sem_tz(nota.atualizado_em).isoformat() + "Z"
-                              if nota and nota.atualizado_em else None,
+        "nota_atualizada_em": nota_atualizada.isoformat() + "Z"
+                              if nota_atualizada else None,  # S-830
         "itens_revisao": itens,
     }
 

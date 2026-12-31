@@ -127,7 +127,12 @@ ANSWER_INLINE = re.compile(
     # \"C\"", "letra 'c'") idem; so o "(" era aceito ali.
     # S-613: valor prefixado por "item"/"o item" ("Gabarito: item
     # B") idem a letra/alternativa/opcao; vazava grudado na E.
-    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:letra\s*|alternativa\s*|item\s*|o\s+item\s*|op[cç][aã]o\s*)[\"'\(\[]?"
+    # S-824: valor numerico ("Gabarito: 2", "alternativa 2",
+    # "item 2" = posicao, como CSV S-801/IA S-815) idem; sem ele
+    # importava sem gabarito e vazava na E. So 1..5 encerrando o
+    # valor (fim/pontuacao): duplo ("2 ou 3") e numero com prosa
+    # ("2 questoes anuladas") nao casam, sem inventar gabarito.
+    r"(?:\s*[:\-–—=→|/]\s*(?:[ée]\s+)?(?:a\s+)?(?:(?:(?:letra|alternativa|item|o\s+item|op[cç][aã]o)\s*[:\-–—]?\s*)?([1-5])(?=\s*(?:[.):\-–—\]]|$))|(?:letra\s*|alternativa\s*|item\s*|o\s+item\s*|op[cç][aã]o\s*)[\"'\(\[]?"
     + ANS_TOKEN + r"[\"'\)\]]?|[\"'\(\[]?" + ANS_ESTRITO + r"[\"'\)\]]?)"
     r"|\s+(?:[ée]\s+)?(?:a\s+)?(?:letra\s*|alternativa\s*|item\s+|o\s+item\s+|op[cç][aã]o\s+)[\"'\(]?"
     + ANS_TOKEN + r"[\"'\)]?"
@@ -236,6 +241,8 @@ def _answer_value(tok: str | None) -> str | None:
         return "CERTO"
     if t in ("ERRADO", "ERRADA", "INCORRETO", "FALSO"):
         return "ERRADO"
+    if len(t) == 1 and t in "12345":  # S-824: posicao da alternativa
+        return LETTERS[int(t) - 1]
     return t if t in LETTERS else None
 
 

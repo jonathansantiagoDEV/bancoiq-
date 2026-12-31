@@ -2,7 +2,7 @@
 extensão) e regras da biblioteca pessoal do aluno.
 
 Aceitos: PDF e as imagens comuns (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
-HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000). O tipo guardado/servido é o detectado no conteúdo;
+HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI). O tipo guardado/servido é o detectado no conteúdo;
 um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
@@ -45,9 +45,10 @@ TIPOS = {
     "image/x-icon": ("ICO", "ico"),
     "image/jxl": ("JXL", "jxl"),
     "image/jp2": ("JP2", "jp2"),
+    "image/qoi": ("QOI", "qoi"),
 }
 
-FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2)"
+FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI)"
 
 
 def detectar_tipo(dados: bytes) -> str | None:
@@ -93,6 +94,15 @@ def detectar_tipo(dados: bytes) -> str | None:
     if dados.startswith(b"\xff\x4f\xff\x51") or dados.startswith(
             b"\x00\x00\x00\x0cjP  \x0d\x0a\x87\x0a"):
         return "image/jp2"
+    # S-835: QOI valido era recusado -- cabecalho "qoif" +
+    # largura/altura (big-endian, nao-zero) + canais 3/4 +
+    # colorspace 0/1; texto comecando "qoif" sem cabecalho
+    # valido segue recusado.
+    if (dados.startswith(b"qoif") and len(dados) >= 14
+            and int.from_bytes(dados[4:8], "big") > 0
+            and int.from_bytes(dados[8:12], "big") > 0
+            and dados[12] in (3, 4) and dados[13] in (0, 1)):
+        return "image/qoi"
     if dados[4:8] == b"ftyp":
         marca = dados[8:12]
         if marca in (b"avif", b"avis"):

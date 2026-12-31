@@ -169,7 +169,11 @@ def montar_pacote(db: Session, owner: str, disciplina: str = "",
                   nivel: str = "medio", preset: str | None = None) -> dict:
     """Pacote offline. Levanta ValueError com mensagem para a tela quando
     o filtro passa do teto (aí o aluno escolhe uma disciplina)."""
+    # S-829: created_at legado ilegivel/BLOB fora do load (padrao
+    # S-807 no sync) -- a Question inteira estourava no processor
+    # DateTime e o pacote inteiro respondia 500.
     q = (db.query(Question)
+         .options(defer(Question.created_at))
          .filter(Question.owner_id.in_(owner if isinstance(owner, (list, tuple)) else [owner]),
                  _flag_nao_afirmativa(Question.needs_review),  # S-680
                  _flag_nao_afirmativa(Question.arquivada),

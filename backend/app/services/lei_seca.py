@@ -471,6 +471,8 @@ def _classes_css_ocultas_tachadas(soup):
     # S-822: dimensao zero + overflow hidden (classe/id), por eixo
     dimensao_v, ids_dimensao_v = set(), set()
     dimensao_h, ids_dimensao_h = set(), set()
+    # S-834: deslocado para fora da tela (classe/id), por mecanismo
+    fora_tela = {m: (set(), set()) for m in _MECANISMOS_FORA}
     for tag in soup.find_all("style"):
         if any(p.name in ("template", "svg", "noscript", "iframe")
                for p in tag.parents):
@@ -547,6 +549,9 @@ def _classes_css_ocultas_tachadas(soup):
                     else:
                         (dimensao_h if m
                          else ids_dimensao_h).add((m or mid).group(1))
+                for mecanismo in _fora_da_tela(declaracoes):
+                    fora_tela[mecanismo][0 if m else 1].add(
+                        (m or mid).group(1))
     return ((sem_display, ids_sem_display),
             (invisiveis, ids_invisiveis),
             (tachadas, ids_tachados),
@@ -558,7 +563,8 @@ def _classes_css_ocultas_tachadas(soup):
             (clip_total, ids_clip_total),
             (clip_rect, ids_clip_rect),
             ((dimensao_v, ids_dimensao_v),
-             (dimensao_h, ids_dimensao_h)))
+             (dimensao_h, ids_dimensao_h)),
+            tuple(fora_tela[m] for m in _MECANISMOS_FORA))
 
 
 # S-610: opacity:0/0.0/.0/0% (com ou sem !important) sobre
@@ -704,6 +710,70 @@ def _reexibe_dimensao(estilo: str, eixo: str) -> bool:
         and not re.search(
             r"(?<![-\w])" + transbordo
             + r":hidden(?:!important)?(?:;|$)", estilo))
+
+
+# S-834: trecho deslocado para fora da tela na mesma
+# declaracao ("text-indent:-9999px", "position:absolute;
+# left:-9999px", "transform:translateX(-9999px)", formas
+# classicas de texto so para leitor de tela) renderiza
+# invisivel igual ao clip total; so display/visibility/
+# opacity/clip/dimensao eram lidos. Deslocamento pequeno
+# segue visivel e left/top sem posicionamento o navegador
+# ignora. Devolve os mecanismos ("indent", "pos-h",
+# "pos-v", "trans") p/ o inline reexibir o mesmo.
+_MECANISMOS_FORA = ("indent", "pos-h", "pos-v", "trans")
+_DESLOCAMENTO_RE = (r"-?\d{3,}(?:\.\d+)?"
+                    r"(?:px|em|rem|pt|pc|in|cm|mm|%|vw|vh|"
+                    r"vmin|vmax|ex|ch)")
+
+
+def _fora_da_tela(declaracoes: str) -> set:
+    mecanismos = set()
+    if re.search(r"(?<![-\w])text-indent:" + _DESLOCAMENTO_RE
+                 + r"(?:!important)?(?:;|$)", declaracoes):
+        mecanismos.add("indent")
+    if re.search(r"(?<![-\w])position:(?:absolute|fixed)"
+                 r"(?:!important)?(?:;|$)", declaracoes):
+        if re.search(r"(?<![-\w])(?:left|right):"
+                     + _DESLOCAMENTO_RE
+                     + r"(?:!important)?(?:;|$)", declaracoes):
+            mecanismos.add("pos-h")
+        if re.search(r"(?<![-\w])(?:top|bottom):"
+                     + _DESLOCAMENTO_RE
+                     + r"(?:!important)?(?:;|$)", declaracoes):
+            mecanismos.add("pos-v")
+    if re.search(r"(?<![-\w])transform:[^;]*?translate"
+                 r"(?:x|y|3d)?\((?:[^,()]+,)?"
+                 + _DESLOCAMENTO_RE, declaracoes):
+        mecanismos.add("trans")
+    return mecanismos
+
+
+def _reexibe_fora(estilo: str, mecanismo: str) -> bool:
+    """Inline que reexibe o mecanismo oculto por classe/id:
+    mesma propriedade com valor normal (ou position que nao
+    e absolute/fixed, p/ o deslocamento posicional)."""
+    if mecanismo == "indent":
+        return bool(
+            re.search(r"(?<![-\w])text-indent:", estilo)
+            and not re.search(
+                r"(?<![-\w])text-indent:" + _DESLOCAMENTO_RE,
+                estilo))
+    if mecanismo in ("pos-h", "pos-v"):
+        if re.search(r"(?<![-\w])position:", estilo) and not \
+                re.search(r"(?<![-\w])position:(?:absolute|fixed)"
+                          r"(?:!important)?(?:;|$)", estilo):
+            return True
+        prop = r"(?:left|right)" if mecanismo == "pos-h" \
+            else r"(?:top|bottom)"
+        return bool(
+            re.search(r"(?<![-\w])" + prop + r":", estilo)
+            and not re.search(
+                r"(?<![-\w])" + prop + r":" + _DESLOCAMENTO_RE,
+                estilo))
+    return bool(
+        re.search(r"(?<![-\w])transform:", estilo)
+        and "trans" not in _fora_da_tela(estilo))
 
 
 def _clip_path_total(declaracoes: str, bruto: str = "") -> bool:
@@ -865,7 +935,7 @@ def html_to_text(html: str) -> str:
         (classes_clip_total, ids_clip_total), \
         (classes_clip_rect, ids_clip_rect), \
         ((classes_dimensao_v, ids_dimensao_v),
-         (classes_dimensao_h, ids_dimensao_h)) = \
+         (classes_dimensao_h, ids_dimensao_h)), fora_tela = \
         _classes_css_ocultas_tachadas(soup)
     # S-389: head/title/template/iframe/svg nao sao texto da lei
     # (o fallback get_text vazava o <title>); oculto por
@@ -943,7 +1013,13 @@ def html_to_text(html: str) -> str:
             and not _reexibe_dimensao(estilo, "v")) or (
             bool(classes & classes_dimensao_h
                  or tag.get("id") in ids_dimensao_h)
-            and not _reexibe_dimensao(estilo, "h"))
+            and not _reexibe_dimensao(estilo, "h")) or (
+            # S-834: fora da tela por classe/id; inline do
+            # mesmo mecanismo reexibe e vence
+            any(bool(classes & cs or tag.get("id") in ids)
+                and not _reexibe_fora(estilo, mecanismo)
+                for mecanismo, (cs, ids)
+                in zip(_MECANISMOS_FORA, fora_tela)))
         if tag.has_attr("hidden") or "display:none" in estilo \
                 or "visibility:hidden" in estilo \
                 or "visibility:collapse" in estilo \
@@ -955,6 +1031,7 @@ def html_to_text(html: str) -> str:
                 or _clip_path_total(estilo, estilo_bruto) \
                 or _clip_rect_zero(estilo) \
                 or _dimensao_zero_oculta(estilo) \
+                or _fora_da_tela(estilo) \
                 or oculta_classe:
             tag.decompose()
     # S-659: popover (auto/manual/hint) tambem nasce oculto --

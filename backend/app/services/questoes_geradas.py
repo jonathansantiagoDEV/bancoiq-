@@ -19,6 +19,20 @@ ART_RE = re.compile(r"^Art\.?\s*(\d+)\s*[º°o]?\s*(?:-\s*([A-Z]{1,2}))?(?!\s*,\
 HEAD_RE = re.compile(r"^((T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|LIVRO|PARTE)\s+([IVXLC]+|\d+|[ÚU]NICO)\b|ATO DAS DISPOSI[ÇC][ÕO]ES)", re.I)
 ROMAN = re.compile(r"^(M{0,3})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 
+
+def _romano(n: int) -> str:
+    """S-832: numero -> romano (inciso por ordinal extenso)."""
+    if not 1 <= n <= 399:
+        return ""
+    out = ""
+    for valor, simbolo in ((100, "C"), (90, "XC"), (50, "L"),
+                           (40, "XL"), (10, "X"), (9, "IX"),
+                           (5, "V"), (4, "IV"), (1, "I")):
+        while n >= valor:
+            out += simbolo
+            n -= valor
+    return out
+
 SYSTEM = """Crie as questões inéditas pedidas, no padrão da banca do edital (nível do cargo), SOMENTE sobre o trecho de lei fornecido, cada uma sobre um ponto diferente.
 Use apenas o trecho: nunca invente artigo, inciso, prazo ou regra fora dele.
 Enunciado claro (caso concreto curto ou pergunta direta), 5 alternativas A-E, uma única correta defensável pelo trecho.
@@ -549,6 +563,11 @@ def _citacoes(texto: str) -> list[dict]:
             r"(§§?\s*\d+[º°o]?(?:-[a-z0-9]{1,3})?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*§?\s*\d+[º°o]?(?:-[a-z])?)*|§\s*unico"
             r"|paragrafos?\s+(?:unico|\d+[º°o]?(?:-[a-z0-9]{1,3})?)(?:\s*(?:,|e|ou|ate|a|ao|/)\s*\d+[º°o]?(?:-[a-z])?)*"
             r"|caput|(?:incisos?|incs?\.?)\s+[ivxlc]+(?:-[a-z]{1,7})?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*[ivxlc]+(?:-[a-z])?)*"
+            # S-832: inciso por ordinal extenso virou numero
+            # no norm ("incisos primeiro e segundo" -> "incisos
+            # 1 e 2"); a forma invertida numerica tambem e
+            # parte desta citacao.
+            r"|(?:incisos?|incs?\.?)\s+\d+(?:\s*(?:,|e|ou|ate|a|ao|/)\s*\d+)*"
             r"|(?:alineas?|als?)\s+[a-z](?:-[a-z])?(?:\s*(?:,|e|ou|ate|a|ao|/)\s*[a-z])*)(?:\s*,\s*|\s*,?\s+do\s*)$",
             antes.rstrip()) else ""
         janela = antes_parte + " " + depois
@@ -586,6 +605,12 @@ def _citacoes(texto: str) -> list[dict]:
         mi = re.search(r"(?:inciso|inc\.?)\s+([ivxlc]{1,7})(?:-([a-z]))?\b", janela)
         if mi and ROMAN.match(mi.group(1).upper()):
             inciso = mi.group(1).upper() + (f"-{mi.group(2).upper()}" if mi.group(2) else "")
+        elif re.search(r"(?:incisos?|incs?\.?)\s+\d+\b", janela):
+            # S-832: "inciso primeiro"/"incisos 1 e 2" (ordinal
+            # extenso ja convertido p/ numero no norm) e o
+            # mesmo inciso em romano; so o romano era lido.
+            _mn = re.search(r"(?:incisos?|incs?\.?)\s+(\d+)\b", janela)
+            inciso = _romano(int(_mn.group(1))) or None
         else:
             # S-305: inciso depois do paragrafo ("art. 5, § 1, IX")
             # nao era lido e escapava da validacao de escopo.
@@ -766,6 +791,28 @@ def _citacoes(texto: str) -> list[dict]:
         if _mi_plural:
             _incisos = [t.upper() for t in re.findall(
                 r"[ivxlc]{1,7}(?:-[a-z])?", _mi_plural.group(1))]
+        elif re.search(r"(?:incisos?|incs?\.?)\s+\d+\s+(?:ate|a|ao)\s+\d+",
+                       janela):
+            # S-832: intervalo numerico ("incisos primeiro a
+            # terceiro") cita a faixa inteira, igual ao romano.
+            _mi2 = re.search(
+                r"(?:incisos?|incs?\.?)\s+(\d+)\s+(?:ate|a|ao)\s+(\d+)",
+                janela)
+            _a2, _b2 = int(_mi2.group(1)), int(_mi2.group(2))
+            _passo2 = 1 if _b2 >= _a2 else -1
+            _incisos = [r for r in (_romano(n) for n in list(
+                range(_a2, _b2 + _passo2, _passo2))[:80]) if r]
+        elif re.search(r"(?:incisos?|incs?\.?)\s+\d+\s*(?:,|e|ou|/)\s*\d+",
+                       janela):
+            # S-832: lista numerica do ordinal extenso
+            # ("incisos primeiro, segundo e terceiro"); cada
+            # um vira citacao propria, igual a lista romana.
+            _ml = re.search(
+                r"(?:incisos?|incs?\.?)\s+(\d+(?:\s*(?:,|e|ou|/)\s*\d+)+)",
+                janela)
+            _incisos = [r for r in (_romano(int(n)) for n in
+                                    re.findall(r"\d+", _ml.group(1)))
+                        if r]
         elif inciso:
             _seg = texto[m.end():m.end() + 60].split(".")[0].split(";")[0]
             _mi_lista = re.search(
@@ -1030,7 +1077,17 @@ _LETRA_EXPLICACAO_RE = re.compile(
     # correta..." segue prosa.
     r"|\b(?i:assinal\w+|marc\w+|marq\w+|escolh\w+|opt\w+|"
     r"selecion\w+|indic\w+)\s+(?:(?i:é|eh|e(?=\s))\s+)?"
-    r"(?:(?i:a|o|pela|pelo)\s+)?([A-E])\b")
+    r"(?:(?i:a|o|pela|pelo)\s+)?([A-E])\b"
+    # S-833: letra como escolhida ("D e a escolhida", "A
+    # escolha recai sobre a D", "Fico com a D", "Vou de D"),
+    # forma do banco do Spider, tambem cita a letra; "Fico
+    # com a igualdade..." segue prosa.
+    r"|\b([A-E])\s+(?i:é|eh|e(?=\s))\s+(?:(?i:a)\s+)?"
+    r"(?i:escolhida|escolhido)\b"
+    r"|\b(?i:escolha|gabarito|resposta)\s+(?i:recai)\s+"
+    r"(?:(?i:sobre|na|no)\s+)?(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?i:fico)\s+(?i:com)\s+(?:(?i:a)\s+)?([A-E])\b"
+    r"|\b(?i:vou)\s+(?i:de|com)\s+(?:(?i:a)\s+)?([A-E])\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:

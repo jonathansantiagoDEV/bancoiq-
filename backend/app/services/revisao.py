@@ -434,6 +434,11 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
                   Question,
                   cast(Question.needs_review, String),
                   cast(Question.arquivada, String))  # S-631
+         # S-828: created_at da questao fora do load -- o da
+         # tentativa ja vinha pelo CAST (S-793), mas a Question
+         # inteira estourava no processor DateTime se o dela
+         # fosse legado ilegivel/BLOB.
+         .options(defer(Question.created_at))
          .join(Question, Question.id == Attempt.question_id)
          .filter(Attempt.owner_id == dono, Attempt.is_correct.isnot(None)))
     if fonte:

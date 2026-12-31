@@ -317,9 +317,14 @@ def _merge(parts: list[dict]) -> dict:
             # S-765: enunciado em "enunciado"/"pergunta" (desvio
             # de schema em portugues, como ja valia p/ gabarito
             # S-689) vale igual; "statement" manda.
+            # S-826: "question_text"/"comando" idem (ja valem
+            # como coluna do CSV, S-814/S-803); a questao sumia.
+            # "texto" segue fora: pode ser so o texto-base.
             stmt = re.sub(r"\s+", " ", _texto(q.get("statement"))
                           or _texto(q.get("enunciado"))
-                          or _texto(q.get("pergunta"))).strip()
+                          or _texto(q.get("pergunta"))
+                          or _texto(q.get("question_text"))
+                          or _texto(q.get("comando"))).strip()
             if len(stmt) < 10:
                 continue
             num_bruto = q.get("number")
