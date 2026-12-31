@@ -248,6 +248,19 @@ def _normaliza_certo_errado(ans: str) -> str:
             }.get(ans.rstrip("."), ans)
 
 
+def _posicao_numerica(valor) -> int | None:
+    """S-790: gabarito numerico da IA (2 ou "2" = segunda
+    alternativa, como alternativa_1..5 do CSV S-531). Bool e
+    fora de 1..5 nao provam posicao: sem gabarito."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor if 1 <= valor <= 5 else None
+    if isinstance(valor, str) and re.fullmatch(r"[1-5]", valor.strip()):
+        return int(valor.strip())
+    return None
+
+
 def _merge(parts: list[dict]) -> dict:
     # S-070: trecho da IA fora do schema e ignorado, nao derruba o
     # lote inteiro nem inventa gabarito; a questao legitima fica.
@@ -278,7 +291,13 @@ def _merge(parts: list[dict]) -> dict:
             # pelo numero dela, como ja fazia o
             # extract_answer_key; sem isso o gabarito se perdia.
             m_num = re.search(r"\d+", str(n))
-            if isinstance(a, str) and a and m_num:
+            # S-790: valor numerico guarda a posicao ("2"); a
+            # conversao p/ letra/CERTO-ERRADO e no uso, com as
+            # alternativas da questao em vista.
+            pos = _posicao_numerica(a)
+            if pos is not None and m_num:
+                key[m_num.group(0).lstrip("0") or "0"] = str(pos)
+            elif isinstance(a, str) and a and m_num:
                 key[m_num.group(0).lstrip("0") or "0"] = a
     seen, questions = set(), []
     for p in parts:
@@ -368,20 +387,35 @@ def _merge(parts: list[dict]) -> dict:
             # valem como cabeca inline, S-506); a letra se perdia.
             # S-725: "resposta_certa"/"alternativa_certa" idem
             # (ja valem como cabeca inline, S-361); idem.
-            ans = (_texto(q.get("answer")) or _texto(q.get("gabarito"))
-                   or _texto(q.get("resposta"))
-                   or _texto(q.get("resposta_correta"))
-                   or _texto(q.get("correct_answer"))
-                   or _texto(q.get("alternativa_correta"))
-                   or _texto(q.get("letra_correta"))
-                   or _texto(q.get("correct_option"))
-                   or _texto(q.get("correct_letter"))
-                   or _texto(q.get("opcao_correta"))
-                   or _texto(q.get("item_correto"))
-                   or _texto(q.get("resposta_certa"))
-                   or _texto(q.get("alternativa_certa"))
-                   or key.get(number) or "").strip().upper()
+            # S-790: campo numerico (answer=2) vale na mesma
+            # ordem de precedencia; invalido (0/6/bool) cai p/ o
+            # proximo campo, como o vazio ja caia.
+            ans = ""
+            for campo in ("answer", "gabarito", "resposta",
+                          "resposta_correta", "correct_answer",
+                          "alternativa_correta", "letra_correta",
+                          "correct_option", "correct_letter",
+                          "opcao_correta", "item_correto",
+                          "resposta_certa", "alternativa_certa"):
+                bruto = q.get(campo)
+                pos = _posicao_numerica(bruto)
+                if pos is not None and not isinstance(bruto, str):
+                    ans = str(pos)
+                    break
+                if _texto(bruto).strip():
+                    ans = _texto(bruto)
+                    break
+            ans = (ans or key.get(number) or "").strip().upper()
             ans = _normaliza_certo_errado(ans)  # S-777
+            # S-790: posicao numerica vira a letra dela; sem
+            # alternativas (Certo/Errado) 1/2 valem CERTO/ERRADO
+            # e 3..5 segue sem gabarito, sem descartar a questao.
+            pos = _posicao_numerica(ans)
+            if pos is not None:
+                if sum(1 for v in opts.values() if v) < 2:
+                    ans = {1: "CERTO", 2: "ERRADO"}.get(pos, "")
+                else:
+                    ans = LETTERS[pos - 1]
             ans = {"C": "CERTO", "E": "ERRADO"}.get(ans, ans) if sum(1 for v in opts.values() if v) < 2 else ans
             if sum(1 for v in opts.values() if v) < 2:
                 if ans not in ("CERTO", "ERRADO", "CERTA", "ERRADA"):
@@ -460,7 +494,10 @@ def extract_answer_key(text: str) -> dict[int, str]:
         for n, a in (gabarito if isinstance(gabarito, dict) else {}).items():
             digits = re.sub(r"\D", "", str(n))
             # S-205: gabarito nao-texto nao vira letra pelo repr.
-            a = a.strip().upper() if isinstance(a, str) else ""
+            # S-790: numerico (2/"2") e a posicao da alternativa.
+            pos = _posicao_numerica(a)
+            a = (LETTERS[pos - 1] if pos is not None
+                 else a.strip().upper() if isinstance(a, str) else "")
             # S-417: duplo nao entra na chave (nem como texto cru)
             if digits and a and not re.search(
                     r"\b[A-E]\s*(?:OU|E|/)\s*[A-E]\b", a):

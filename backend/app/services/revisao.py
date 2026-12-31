@@ -430,7 +430,8 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
     # S-595: is_correct pelo CAST (idem garantir_fila): "false"
     # contava acerto e a estatistica inflava p/ 100%.
     q = (db.query(cast(Attempt.is_correct, String),
-                  Attempt.created_at, Question,
+                  cast(Attempt.created_at, String),  # S-793
+                  Question,
                   cast(Question.needs_review, String),
                   cast(Question.arquivada, String))  # S-631
          .join(Question, Question.id == Attempt.question_id)
@@ -468,7 +469,11 @@ def estatisticas_assuntos(db: Session, dono: str, fonte: str = "",
             alvo["attempts"] += 1
             alvo["correct"] += 1 if ok else 0
             alvo["wrong"] += 0 if ok else 1
-            quando = _sem_tz(criada_em)
+            # S-793: created_at pelo CAST + _data_legada (padrao
+            # S-768): texto ilegivel nao estoura no processor
+            # DateTime do ORM; a tentativa conta, so fica sem
+            # last_at. Data parseavel em texto/BLOB vale a data.
+            quando = _data_legada(criada_em)
             if quando and (alvo["last_at"] is None or quando > alvo["last_at"]):
                 alvo["last_at"] = quando
         a["question_ids"].add(questao.id)

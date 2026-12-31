@@ -621,13 +621,18 @@ _FILTRO_OPACIDADE_ZERO_RE = re.compile(
 # removidos colam os zeros) e ellipse com raio zero idem --
 # recorte degenerado nao deixa nada visivel; triangulo e
 # ellipse com raios seguem visiveis.
+# S-798: rect()/xywh() zerados do clip-path idem --
+# rect(0,0,0,0)/xywh(0 0 0 0) recortam a area zero igual ao
+# clip:rect classico do S-771; recorte parcial segue visivel.
 _CLIP_TOTAL_RE = re.compile(
     r"(?<![-\w])(?:-webkit-)?clip-path:"
     r"(?:inset\((?:[5-9]\d|\d{3,})(?:\.\d+)?%\)"
     r"|circle\((?:0+(?:\.0*)?|\.0+)%?(?:at[^)]*)?\)"
     r"|polygon\((?:nonzero,|evenodd,)?[0.,]+\)"
     r"|ellipse\((?:0+(?:\.0*)?|\.0+)(?:%|px|em|rem|pt|vw|vh)?"
-    r"(?:[0-9.]+(?:%|px|em|rem|pt|vw|vh)?)?(?:at[^)]*)?\))")
+    r"(?:[0-9.]+(?:%|px|em|rem|pt|vw|vh)?)?(?:at[^)]*)?\)"
+    r"|(?:rect|xywh)\((?:0+(?:\.0*)?"
+    r"(?:px|em|rem|pt|%)?,?){4}\))")
 
 
 # S-771: clip:rect(0,0,0,0) (forma classica, anterior ao

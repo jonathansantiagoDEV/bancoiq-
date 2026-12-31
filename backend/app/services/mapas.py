@@ -90,6 +90,21 @@ def detectar_tipo(dados: bytes) -> str | None:
                      b"heim", b"heis", b"hevm", b"hevs"):
             return "image/heic"
         if marca in (b"mif1", b"mif2", b"msf1", b"heif"):
+            # S-799: brand maior generica com a do codec so na
+            # lista de compativeis do ftyp ("mif1" maior, "avif"
+            # ou "heic" compativel, forma comum de encoder) e
+            # AVIF/HEIC, nao HEIF generico. So dentro do box
+            # declarado; generica sem codec segue HEIF.
+            tamanho = int.from_bytes(dados[:4], "big")
+            fim = len(dados) if tamanho in (0, 1) \
+                or tamanho > len(dados) else tamanho
+            compativeis = {dados[i:i + 4]
+                           for i in range(16, fim - 3, 4)}
+            if compativeis & {b"avif", b"avis"}:
+                return "image/avif"
+            if compativeis & {b"heic", b"heix", b"hevc", b"hevx",
+                              b"heim", b"heis", b"hevm", b"hevs"}:
+                return "image/heic"
             return "image/heif"
     # SVG é texto: aceita com ou sem declaração XML, mas a RAIZ tem
     # que ser <svg (S-288: html com svg dentro virava image/svg+xml)

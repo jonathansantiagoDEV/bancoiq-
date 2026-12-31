@@ -164,6 +164,27 @@ def _par_corroborado(par: list[str], anterior: str, proxima: str) -> bool:
 def normalize_text(text: str) -> str:
     if not text:
         return ""
+    # S-788: cabeca ordinal ("1ª questão.", "Questão 1ª.") idem a
+    # "QUESTÃO 1"; sem isso o NFKC vira "ª" em "a", nenhuma cabeca
+    # casa e a prova inteira volta found=0. Antes do NFKC, pois so
+    # o ª/º prova o ordinal ("1a questao" pode ser subitem).
+    # Linha de gabarito ("1ª questão: B") nao vira questao.
+    text = re.sub(
+        r"(?im)^[ \t]*(?:(\d{1,4})\s*[ªº]\s*quest[ãa]o"
+        r"|quest[ãa]o\s+(\d{1,4})\s*[ªº])"
+        r"(?=\s*(?:[\.\-–—:\)\]]|$)|[ \t]+[A-ZÀ-Ú])"
+        r"(?!\s*[:\-–—]?\s*[A-E]\s*(?:\n|$))",
+        lambda m: f"QUESTÃO {m.group(1) or m.group(2)}", text)
+    # S-789: alternativa circulada no inicio da linha ("Ⓐ texto")
+    # idem a "A) texto"; sem isso o NFKC vira "Ⓐ" em "A" sem
+    # marcador e a questao some grudada no enunciado.
+    def _circulada(m):
+        c = m.group(2)
+        letra = chr(ord("A") + (ord(c) - 0x24B6 if c <= "Ⓔ"
+                                else ord(c) - 0x24D0))
+        return f"{m.group(1)}{letra}) "
+    text = re.sub(r"(?m)^([ \t]*(?:[•\*·\-]\s*)?)([Ⓐ-Ⓔⓐ-ⓔ])\s*",
+                  _circulada, text)
     text = _decodifica_entidades(unicodedata.normalize("NFKC", text))
     for k, v in _CHAR_MAP.items():
         text = text.replace(k, v)

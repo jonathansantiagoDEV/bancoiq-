@@ -424,8 +424,13 @@ def _dados_topicos(db: Session, dono: str, agora: datetime,
         # Questões: sem isto Disciplinas contava 264 e Questões 293 em
         # Constitucional, porque parte do acervo tem subject de outra
         # matéria gravado (correção na leitura, banco intocado)
+        # S-794: subject/topic/enunciado legados em BLOB chegavam
+        # bytes e a questao caia em "A classificar" (padrao
+        # S-744); texto legivel gravado vale como texto.
+        enunciado = _texto_legado(enunciado)
         disciplina, topico = curadoria.corrigir_disciplina(
-            disciplina, topico, enunciado)
+            _texto_legado(disciplina), _texto_legado(topico),
+            enunciado)
         # disciplina/tópico canônicos: apelido antigo ("Português") e
         # "Não classificado"/tópico=disciplina não viram tópicos à parte
         disciplina = disciplina if isinstance(disciplina, str) else ""
@@ -897,8 +902,11 @@ def salvar_nota(db: Session, dono: str, disciplina: str, topico: str,
 
 # ------------------------------------------------ ciclo erro/grifo -> revisão
 def _texto_legado(valor) -> str:
-    """S-547: texto gravado como esta; nao-texto (BLOB/int) vale
-    vazio, nunca derruba Hoje/detalhe no JSON (classe S-510)."""
+    """S-547: texto gravado como esta; nao-texto vale vazio, nunca
+    derruba Hoje/detalhe no JSON (classe S-510). S-794: BLOB com
+    texto legivel decodifica (padrao S-744), nao vira vazio."""
+    if isinstance(valor, bytes):
+        return valor.decode("utf-8", "ignore")
     return valor if isinstance(valor, str) else ""
 
 

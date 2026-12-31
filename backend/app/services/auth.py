@@ -160,9 +160,13 @@ def usuario_do_token(db, token: str) -> User | None:
     # S-757: expires_at via CAST -- texto ilegivel/BLOB legado
     # estourava no processor DateTime do ORM ao carregar a sessao
     # (500 em toda rota autenticada, gate incluso, ate p/ admin).
+    # S-795: token_hash legado em BLOB nao casava com o texto do
+    # hash (padrao S-744/S-769) e a sessao valida recebia 401;
+    # pelo CAST, o hash legivel gravado vale igual ao texto.
     linha = (db.query(AuthSession.id, AuthSession.user_id,
                       cast(AuthSession.expires_at, String))
-             .filter_by(token_hash=_hash_token(token)).first())
+             .filter(cast(AuthSession.token_hash, String)
+                     == _hash_token(token)).first())
     if not linha:
         return None
     # S-431: expires_at NULL/ilegivel legado = sem validade
@@ -179,7 +183,10 @@ def usuario_do_token(db, token: str) -> User | None:
 def revogar_token(db, token: str) -> None:
     if not token:
         return
-    db.query(AuthSession).filter_by(token_hash=_hash_token(token)).delete(synchronize_session=False)
+    # S-795: idem usuario_do_token -- BLOB legado revoga tambem.
+    (db.query(AuthSession)
+     .filter(cast(AuthSession.token_hash, String) == _hash_token(token))
+     .delete(synchronize_session=False))
     db.commit()
 
 

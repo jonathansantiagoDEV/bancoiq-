@@ -141,7 +141,17 @@ _CITA_LETRA_RE = re.compile(
     r"[1-5][ªº]?(?![0-9])"
     r"|\b(?:item|itens|assertivas?|afirmativas?)\s+"
     r"(?:de\s+)?(?:n[º°o]\.?|número|numero|#)\s*"
-    r"[1-5][ªº]?(?![0-9])",
+    r"[1-5][ªº]?(?![0-9])"
+    # S-797: letra entre parenteses/colchetes/aspas apos o
+    # rotulo ("a alternativa (D) reproduz", "gabarito: (D)",
+    # "a alternativa 'D'") tambem cita a letra, forma das
+    # geradas; maiuscula exigida p/ prosa seguir balanceada.
+    r"|\b(?:alternativa|letra|op[cç][aã]o|item|resposta|"
+    r"gabarito|correta|certa|errada|incorreta|falsa)"
+    r"(?:\s+(?:correta|certa|certo|oficial|definitiva|final))?"
+    r"\s*(?:[:=]|é|e(?=\s))?\s*"
+    r"(?:a\s+|letra\s+|alternativa\s+)?"
+    r"[\"'“‘(\[]\s*(?-i:[A-E])\s*[\"'”’)\]]",
     re.I)
 
 

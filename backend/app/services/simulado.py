@@ -290,7 +290,11 @@ def prazo_efetivo(simulado: Simulado) -> datetime | None:
     if not prazo:
         return None
     iniciado = _sem_tz(simulado.iniciado_em)
-    if iniciado and simulado.duracao_segundos:
+    # S-792: duracao legada 0/NULL/texto vazio vale o padrao em
+    # duracao_efetiva (S-477/S-533) -- exigir truthy aqui deixava
+    # prazo gravado absurdo (+10h) sem teto e a prova nao auto-
+    # entregava no fim das 3h.
+    if iniciado:
         try:
             teto = iniciado + timedelta(seconds=duracao_efetiva(simulado))
         except OverflowError:

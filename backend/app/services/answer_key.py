@@ -77,7 +77,10 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # sem ele nao pareava e o pelado pareava com base errada.
 # S-762: "_alterado"/"_alteradas" idem; sem ele nao pareava
 # e o pelado pareava com base errada ("alterado").
-KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
+# S-791: "quadro_de_respostas"/"chave_de_correcao" idem; sem
+# eles pareava com base errada ("prova_quadro_de") ou nao pareava.
+KEY_WORDS = (r"(?:quadro_de_respostas|chave_de_correcao|"
+             r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*)"
              r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|alterad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
@@ -162,7 +165,7 @@ def extract_key(text: str) -> dict[int, str]:
         # no nome do arquivo S-518, na cabeca S-481 e no
         # qualificador inline S-565); sem tirar, devolvia {}.
         corpo = [re.sub(
-            r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
+            r"^(?:quadro\s+de\s+respostas|chave\s+de\s+(?:respostas?|corre[cç][aã]o)|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|n[ãa]o[-\s]oficia(?:l|is)|homologad[oa]s?|"
             r"definitiv[oa]s?|republicad[oa]s?|alterad[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|"
