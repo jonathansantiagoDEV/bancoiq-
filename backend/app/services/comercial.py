@@ -173,6 +173,27 @@ def _data_utc(valor):
     return _sem_tz(dt)
 
 
+def _falso_explicito(valor) -> bool:
+    """S-756: has_access falso tambem em texto/numero ("false"/0,
+    truthy em Python) -- so `is False` deixava cancelamento com
+    reembolso manter o acesso e concessao com has_access falso
+    liberar. Ausente/ilegivel nao e falso provado."""
+    if valor is False:
+        return True
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        return valor == 0
+    return _texto_legado(valor) in ("false", "0", "nao", "não", "no", "off")
+
+
+def _vigente(db, linha) -> bool:
+    """Linha com acesso valendo agora (ativo sem prazo ou prazo
+    futuro; prazo ilegivel nao e vigente, padrao S-744)."""
+    if linha is None or _texto_legado(linha.status) != "ativo":
+        return False
+    bruto, ate = _prazo_linha(db, linha)
+    return bruto is None or (ate is not None and ate >= datetime.utcnow())
+
+
 def _email_do_payload(payload: dict) -> str:
     for chave in ("Customer", "customer"):
         bloco = payload.get(chave)
@@ -224,6 +245,16 @@ def processar_webhook(db, payload: dict) -> dict:
     _concessao = evento in ("order_approved", "subscription_renewed",
                             "subscription_trial_started",
                             "subscription_plan_changed")
+    # S-754: evento de assinatura (ou com customer_access) sem
+    # access_until/next_payment parseavel nao prova prazo -- tratar
+    # como pagamento unico sem prazo virava vitalicio. Pagamento
+    # unico e so order_approved sem customer_access (S-737).
+    _assinatura = evento in ("subscription_renewed",
+                             "subscription_trial_started",
+                             "subscription_plan_changed") \
+        or isinstance(sub.get("customer_access"), dict)
+    _has_access_falso = "has_access" in acesso \
+        and _falso_explicito(acesso.get("has_access"))
     if linha is not None and not _concessao:
         # S-743: evento que nao concede (reembolso/chargeback/
         # cancelamento/atraso/pix de OUTRA compra) nao revoga nem
@@ -247,6 +278,25 @@ def processar_webhook(db, payload: dict) -> dict:
         db.commit()
         log.info("webhook kiwify aprovado pos-reembolso ignorado")
         return {"ok": True, "ignorado": "pos_reembolso"}
+    if _concessao and _vigente(db, linha):
+        # S-755: concessao ja vencida (aprovado/renovacao antiga fora
+        # de ordem) ou de assinatura sem prazo provado (S-754) nao
+        # derruba acesso vigente nem troca os ids da compra atual;
+        # revogar e papel de reembolso/chargeback/cancelamento.
+        # S-756: has_access falso de OUTRA compra idem (o da propria
+        # compra vigente segue e revoga abaixo).
+        _sub_linha = _texto_legado(linha.subscription_id)
+        _ped_linha = _texto_legado(linha.order_id)
+        _outra = (sub_id.lower() != _sub_linha if sub_id and _sub_linha
+                  else bool(order_id and _ped_linha
+                            and order_id.lower() != _ped_linha))
+        if ((access_until is not None and access_until < datetime.utcnow())
+                or (_assinatura and access_until is None)
+                or (_has_access_falso and _outra)):
+            db.commit()
+            log.info("webhook kiwify concessao vencida ignorada evento=%s",
+                     evento)
+            return {"ok": True, "ignorado": "concessao_vencida"}
     if linha is None:
         linha = AcessoComercial(email=email)
         db.add(linha)
@@ -263,10 +313,22 @@ def processar_webhook(db, payload: dict) -> dict:
         # periodo pago (access_until); pagamento unico sem Subscription:
         # sem prazo (o modelo/preco e decisao do John; evento futuro de
         # reembolso/chargeback bloqueia).
-        linha.status = "ativo"
-        linha.acesso_ate = access_until
+        if _has_access_falso:
+            # S-756: customer_access diz sem acesso (ex.: aprovado
+            # fora de ordem pos-reembolso) -- nao concede.
+            linha.status = "reembolsado"
+            linha.acesso_ate = datetime.utcnow()
+        elif _assinatura and access_until is None:
+            # S-754: assinatura sem prazo provado nao e vitalicio;
+            # evento valido posterior (renovacao com access_until)
+            # libera. Sem acesso ate la.
+            linha.status = "sem_acesso"
+            linha.acesso_ate = datetime.utcnow()
+        else:
+            linha.status = "ativo"
+            linha.acesso_ate = access_until
     elif evento == "subscription_canceled":
-        if order_status == "refunded" or acesso.get("has_access") is False:
+        if order_status == "refunded" or _has_access_falso:
             linha.status = "reembolsado"
             linha.acesso_ate = access_until or datetime.utcnow()
         elif access_until and access_until >= datetime.utcnow():

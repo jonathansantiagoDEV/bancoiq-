@@ -246,6 +246,15 @@ def detectar_tipo(dados: bytes) -> str | None:
             or _re.search(r"(?:image-set|cross-fade|image)"
                           r"\([^;{}]*?[\"']\s*(?!#)",
                           baixo_todo)
+            # S-758: var(--x) dentro dessas funcoes carrega a
+            # string guardada na custom property ("--x:'https:
+            # //...'; image-set(var(--x) 1x)") sem string/url(
+            # literais na funcao; o valor da var nao da para
+            # conferir aqui, entao a forma e recusada. var()
+            # fora delas (fill:var(--x) interno) segue aceita.
+            or _re.search(r"(?:image-set|cross-fade|image)"
+                          r"\([^;{}]*?var\(",
+                          baixo_todo)
             or _re.search(r"(?:href|xlink:href)\s*=\s*[\"']?\s*"
                           r"(?![#\"'>\s])",
                           baixo_todo)
@@ -267,6 +276,9 @@ def detectar_tipo(dados: bytes) -> str | None:
                           baixo_css)
             or _re.search(r"(?:image-set|cross-fade|image)"
                           r"\([^;{}]*?[\"']\s*(?!#)",
+                          baixo_css)
+            or _re.search(r"(?:image-set|cross-fade|image)"
+                          r"\([^;{}]*?var\(",
                           baixo_css)):
         return None
     # S-586: sem janela de 8192 -- comentario de cabecalho longo

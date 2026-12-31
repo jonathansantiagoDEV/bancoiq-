@@ -600,10 +600,17 @@ _FILTRO_OPACIDADE_ZERO_RE = re.compile(
 # S-732: clip-path de recorte total sobre declaracao sem
 # espacos -- inset(>=50%) recorta dos quatro lados ate nao
 # sobrar nada e circle(0) tem raio zero; parcial fica.
+# S-759: polygon so com coordenadas zero (area zero, espacos
+# removidos colam os zeros) e ellipse com raio zero idem --
+# recorte degenerado nao deixa nada visivel; triangulo e
+# ellipse com raios seguem visiveis.
 _CLIP_TOTAL_RE = re.compile(
     r"(?<![-\w])(?:-webkit-)?clip-path:"
     r"(?:inset\((?:[5-9]\d|\d{3,})(?:\.\d+)?%\)"
-    r"|circle\((?:0+(?:\.0*)?|\.0+)%?(?:at[^)]*)?\))")
+    r"|circle\((?:0+(?:\.0*)?|\.0+)%?(?:at[^)]*)?\)"
+    r"|polygon\((?:nonzero,|evenodd,)?[0.,]+\)"
+    r"|ellipse\((?:0+(?:\.0*)?|\.0+)(?:%|px|em|rem|pt|vw|vh)?"
+    r"(?:[0-9.]+(?:%|px|em|rem|pt|vw|vh)?)?(?:at[^)]*)?\))")
 
 
 def _estilo_inline(tag) -> str:

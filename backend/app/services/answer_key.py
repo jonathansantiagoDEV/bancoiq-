@@ -70,8 +70,13 @@ from .parsing import ANS_TOKEN, GAB_HEADING, TIPO_HEADING, _answer_value, _clean
 # S-740: "_divulgado_pela_organizadora"/"_publicado_pela_"
 # "comissao_examinadora" (e "_pela_banca") idem; sem eles
 # nao pareava e o pelado pareava com base errada.
+# S-752: "_apos_analise_dos_recursos" (e "_apos_a_analise_",
+# "_depois_da_analise_") idem ao "_apos_julgamento_dos_"
+# "recursos"; sem ele nao pareava/pareava com base errada.
+# S-753: "_republicado"/"_republicadas" idem ao retificado;
+# sem ele nao pareava e o pelado pareava com base errada.
 KEY_WORDS = (r"(?:chave_(?:de_)?)?(?:gabaritos?|respostas?|gab)\d*"
-             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:apos|pos)_(?:os_)?(?:julgamento_dos_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
+             r"(?:_(?:extraoficia(?:l|is)|nao_oficia(?:l|is)|homologad[oa]s?|complet[oa]s?|atualizad[oa]s?|revisad[oa]s?|retificad[oa]s?|corrigid[oa]s?|republicad[oa]s?|(?:divulgad[oa]s?|publicad[oa]s?)(?:_pela_(?:banca(?:_(?:examinadora|organizadora))?|organizadora|comissao_(?:examinadora|organizadora)))?|(?:(?:apos|pos)_(?:os_|a_)?|depois_da_)(?:(?:julgamento|analise)_(?:dos|das|de)_)?recursos?|da_banca(?:_(?:examinadora|organizadora))?|da_organizadora|da_comissao_(?:organizadora|examinadora)|oficia(?:l|is)|definitiv[oa]s?|"
              r"preliminar(?:es)?|provisori[oa]s?|fina(?:l|is)|"
              r"comentados?|comentadas?|da_prova|das_questoes|"
              # S-554: tipo em letra ("_tipo_a"/"_tipo_b") idem ao
@@ -156,7 +161,7 @@ def extract_key(text: str) -> dict[int, str]:
         corpo = [re.sub(
             r"^(?:chave\s+de\s+respostas?|gabaritos?|respostas?|gab\.?)"
             r"(?:\s+(?:oficia(?:l|is)|n[ãa]o[-\s]oficia(?:l|is)|homologad[oa]s?|"
-            r"definitiv[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
+            r"definitiv[oa]s?|republicad[oa]s?|preliminar(?:es)?|provis[óo]ri[oa]s?|fina(?:l|is)|"
             r"comentad[oa]s?|atualizad[oa]s?|complet[oa]s?|divulgad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|publicad[oa]s?(?:\s+pela\s+(?:banca|organizadora|comiss[ãa]o\s+(?:examinadora|organizadora)))?|"
             # S-674: "Gabarito da banca examinadora: B C D" idem
             # S-699: "Gabarito da organizadora: B C D" idem
@@ -164,7 +169,7 @@ def extract_key(text: str) -> dict[int, str]:
             # S-650: "Gabarito apos recursos: B C D" idem
             # S-662: "Gabarito apos o julgamento dos recursos:
             # B C D" idem
-            r"(?:ap[óo]s|p[óo]s)[-\s]+(?:[oa]s?\s+)?(?:julgamento\s+d[oa]s?\s+)?recursos?|"
+            r"(?:ap[óo]s|p[óo]s|depois\s+d[oa]s?)[-\s]+(?:[oa]s?\s+)?(?:(?:julgamento|an[áa]lise)\s+(?:d[oa]s?|de)\s+)?recursos?|"
             r"da\s+quest[ãa]o|das\s+quest[õo]es))*\s*[:\-–—]\s*",
             "", l, flags=re.IGNORECASE) for l in corpo]
         # S-640: travessao (en/em dash) idem ao hifen do S-601.

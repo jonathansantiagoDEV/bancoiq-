@@ -333,9 +333,43 @@ def _parte_bate(parte_q: dict | None, partes_sel: list[dict] | None) -> bool:
         return True
     if not parte_q:
         return False
+    def _pai_paragrafo(v) -> bool:
+        if isinstance(v, bool):
+            return False
+        if isinstance(v, int):
+            return v >= 1
+        if not isinstance(v, str):
+            return False
+        v = v.strip()
+        sem_acento = "".join(
+            c for c in unicodedata.normalize("NFKD", v)
+            if not unicodedata.combining(c)).lower()
+        return sem_acento == "unico" or bool(
+            re.fullmatch(r"\d+(?:-[A-Za-z])?", v))
+
+    def _pai_inciso(v) -> bool:
+        if not isinstance(v, str):
+            return False
+        m = re.fullmatch(r"([IVXLC]+)(?:-[A-Za-z])?",
+                         v.strip().upper())
+        return bool(m) and bool(ROMAN.match(m.group(1)))
+
     for p in partes_sel:
         if p["kind"] in ("incisos", "paragrafos"):
             if parte_q["kind"] == p["kind"][:-1]:
+                return True
+            # S-761: filho do trecho plural tambem e do trecho
+            # (alinea do inciso; inciso/alinea do paragrafo),
+            # como o extract_selected inclui os filhos (S-255).
+            # Sem pai/par na etiqueta segue fail-closed.
+            if p["kind"] == "incisos" \
+                    and parte_q["kind"] == "alinea" \
+                    and _pai_inciso(parte_q.get("pai")):
+                return True
+            if p["kind"] == "paragrafos" \
+                    and parte_q["kind"] in ("inciso", "alinea") \
+                    and (_pai_paragrafo(parte_q.get("pai"))
+                         or _pai_paragrafo(parte_q.get("par"))):
                 return True
         elif parte_q["kind"] == p["kind"] and (
                 _id_parte_canonico(parte_q["kind"], parte_q.get("id"))

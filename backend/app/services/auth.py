@@ -16,7 +16,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_
+from sqlalchemy import String, cast, or_
 
 from ..models import AuthSession, User
 
@@ -113,25 +113,58 @@ def _sem_tz(valor: datetime | None) -> datetime | None:
     # S-431: Postgres timestamptz volta aware; o relogio interno e
     # naive UTC (classe S-387/S-428).
     if valor is not None and valor.tzinfo:
-        return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return valor.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            # S-757: aware no extremo do calendario estoura a
+            # conversao p/ UTC; vale o limite, nunca 500 no gate
+            # (padrao S-628 dos agents).
+            return (datetime.max if valor.utcoffset() < timedelta(0)
+                    else datetime.min)
     return valor
 
 
+def _data_legada(valor) -> datetime | None:
+    """S-757: expires_at legado em texto/BLOB. Texto parseavel vale
+    a data; resto vale None (sem validade provavel = vencida)."""
+    if isinstance(valor, datetime):
+        return _sem_tz(valor)
+    if isinstance(valor, bytes):
+        valor = valor.decode("utf-8", "ignore")
+    if not isinstance(valor, str) or not valor.strip():
+        return None
+    texto = valor.strip().replace("Z", "+00:00")
+    try:
+        return _sem_tz(datetime.fromisoformat(texto))
+    except ValueError:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(valor.strip(), fmt)
+            except ValueError:
+                continue
+    return None
+
+
 def usuario_do_token(db, token: str) -> User | None:
-    if not token:
+    if not isinstance(token, str) or not token:
         return None
-    sessao = db.query(AuthSession).filter_by(token_hash=_hash_token(token)).first()
-    if not sessao:
+    # S-757: expires_at via CAST -- texto ilegivel/BLOB legado
+    # estourava no processor DateTime do ORM ao carregar a sessao
+    # (500 em toda rota autenticada, gate incluso, ate p/ admin).
+    linha = (db.query(AuthSession.id, AuthSession.user_id,
+                      cast(AuthSession.expires_at, String))
+             .filter_by(token_hash=_hash_token(token)).first())
+    if not linha:
         return None
-    # S-431: expires_at NULL legado = sem validade provavel, trata
-    # como vencida (nunca sessao eterna, nunca TypeError em toda
-    # rota autenticada da conta)
-    expira = _sem_tz(sessao.expires_at)
+    # S-431: expires_at NULL/ilegivel legado = sem validade
+    # provavel, trata como vencida (nunca sessao eterna)
+    expira = _data_legada(linha[2])
     if expira is None or expira < datetime.utcnow():
-        db.delete(sessao)
+        (db.query(AuthSession).filter_by(id=linha[0])
+         .delete(synchronize_session=False))
         db.commit()
         return None
-    return db.query(User).filter_by(id=sessao.user_id).first()
+    return db.query(User).filter_by(id=linha[1]).first()
 
 
 def revogar_token(db, token: str) -> None:

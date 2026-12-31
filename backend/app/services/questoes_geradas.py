@@ -944,7 +944,18 @@ _LETRA_EXPLICACAO_RE = re.compile(
     r"|\b(?i:gabarito|resposta)\s+"
     r"(?i:oficial|definitivo|definitiva|final)\s*"
     r"(?:[:=]|(?i:é|eh))?\s*"
-    r"(?:(?i:a|letra|alternativa)\s+)?([A-E])\b")
+    r"(?:(?i:a|letra|alternativa)\s+)?([A-E])\b"
+    # S-760: posicao ordinal tambem cita a alternativa ("a
+    # quarta alternativa reproduz o caput", "a ultima opcao",
+    # "4a alternativa"), forma do S-749 no banco do Spider: o
+    # embaralhamento muda quem esta naquela posicao igual muda
+    # a letra. Ordinal de outra coisa ("quarta hipotese do
+    # artigo") nao casa: exige o substantivo da alternativa.
+    r"|\b(?i:primeir[oa]s?|segund[oa]s?|terceir[oa]s?|quart[oa]s?|"
+    r"quint[oa]s?|últim[oa]s?|ultim[oa]s?|penúltim[oa]s?|"
+    r"penultim[oa]s?|[1-5][ªº])\s+"
+    r"(?i:alternativas?|opção|opções|opcao|opcoes|item|itens|"
+    r"assertivas?|afirmativas?)\b")
 
 
 def _explicacao_coerente(explanation: str, opts: dict, answer: str) -> bool:
