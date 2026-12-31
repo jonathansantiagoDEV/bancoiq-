@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { rolarParaTopo } from "../lib/rolagem";
 import { MATERIAS_DPE, disciplinaEditalDpe } from "../lib/concurso";
+import { canonBusca, casaBusca, leisDoCatalogoLocal, melhorResultado, ordenarLeis } from "../lib/busca-global";
 
 // Cockpit do tópico + tela Hoje + busca global (Ctrl+K).
 // Identidade visual do BancoIQ (azul/slate, claro/escuro): só a estrutura
@@ -1222,9 +1223,9 @@ function normalizarBusca(j: any, termo: string) {
     topicos: ordenarRelevantes(lista(j?.topicos), termo,
       (t: any) => rotuloTopico(t), (t: any) => rotuloDisciplina(t.disciplina || ""),
       (t: any) => `t|${semAcento(limparTexto(rotuloTopico(t)))}|${semAcento(limparTexto(t.disciplina))}`),
-    leis: ordenarRelevantes(lista(j?.leis), termo,
+    leis: ordenarLeis(ordenarRelevantes(lista(j?.leis), termo,
       (l: any) => l.titulo || "", (l: any) => l.trecho || "",
-      (l: any) => `l|${l.key}|${semAcento(limparTexto(l.trecho)).slice(0, 180) || (l.linha ?? "")}`),
+      (l: any) => `l|${l.key}|${semAcento(limparTexto(l.trecho)).slice(0, 180) || (l.linha ?? "")}`), termo),
     questoes: ordenarRelevantes(lista(j?.questoes), termo,
       (q: any) => `${q.disciplina || ""} ${q.topico || ""}`, (q: any) => q.trecho || "",
       (q: any) => `q|${semAcento(limparTexto(q.trecho)).slice(0, 180) || q.id}`),
@@ -1249,7 +1250,7 @@ let indicePromessa: { chave: string; promessa: Promise<IndiceBusca | null> } | n
 const resultadosCache = new Map<string, any>();
 function montarIndice(j: any): IndiceBusca {
   const prep = (lista: any[], texto: (x: any) => string): ItemIndice[] =>
-    (Array.isArray(lista) ? lista : []).map((item) => ({ item, palheiro: semAcento(texto(item)) }));
+    (Array.isArray(lista) ? lista : []).map((item) => ({ item, palheiro: canonBusca(texto(item)) }));
   return {
     questoes: prep(j?.questoes, (q) => `${q.disciplina || ""} ${q.topico || ""} ${q.trecho || ""}`),
     leis: prep(j?.leis, (l) => `${l.titulo || ""} ${l.trecho || ""}`),
@@ -1259,11 +1260,10 @@ function montarIndice(j: any): IndiceBusca {
   };
 }
 function buscarNoIndice(indice: IndiceBusca, termo: string) {
-  const alvo = semAcento(termo);
   const filtrar = (itens: ItemIndice[], limite = 24) => {
     const achados: any[] = [];
     for (const { item, palheiro } of itens) {
-      if (palheiro.includes(alvo)) { achados.push(item); if (achados.length >= limite) break; }
+      if (casaBusca(palheiro, termo)) { achados.push(item); if (achados.length >= limite) break; }
     }
     return achados;
   };
@@ -1273,7 +1273,7 @@ function buscarNoIndice(indice: IndiceBusca, termo: string) {
   const leisTrecho: any[] = []; const leisVistas = new Set<string>();
   for (const { item, palheiro } of indice.leis) {
     if (!item.trecho || chavesTitulo.has(item.key) || leisVistas.has(item.key)) continue;
-    if (palheiro.includes(alvo)) { leisVistas.add(item.key); leisTrecho.push(item); }
+    if (casaBusca(palheiro, termo)) { leisVistas.add(item.key); leisTrecho.push(item); }
     if (leisTrecho.length >= 8) break;
   }
   return normalizarBusca({
@@ -1281,6 +1281,46 @@ function buscarNoIndice(indice: IndiceBusca, termo: string) {
     topicos: filtrar(indice.topicos), mapas: filtrar(indice.mapas),
     anotacoes: filtrar(indice.anotacoes),
   }, termo);
+}
+/* S-774: leis do catalogo ja baixado neste aparelho respondem na
+   mesma tecla, sem rede — servidor acordando nao trava a busca. */
+function leisLocaisDoAparelho(termo: string) {
+  try {
+    const grupos = JSON.parse(localStorage.getItem("bancoiq_lei_catalogo") || "null");
+    return ordenarLeis(leisDoCatalogoLocal(grupos).filter((l) => casaBusca(l.titulo, termo)), termo);
+  } catch { return []; }
+}
+function resultadosLocais(termo: string, indice: IndiceBusca | null) {
+  const doIndice = indice ? buscarNoIndice(indice, termo) : null;
+  const leis = ordenarLeis([...leisLocaisDoAparelho(termo), ...(doIndice?.leis || [])]
+    .filter((l: any, i: number, arr: any[]) =>
+      arr.findIndex((x: any) => x.key === l.key && (x.trecho || "") === (l.trecho || "")) === i), termo);
+  return { topicos: doIndice?.topicos || [], leis,
+    questoes: doIndice?.questoes || [], anotacoes: doIndice?.anotacoes || [],
+    mapas: doIndice?.mapas || [] };
+}
+/* Servidor complementa sem apagar nem atrasar o que ja esta na tela. */
+function mesclarResultados(local: any, servidor: any, termo: string) {
+  const juntar = (a: any[], b: any[], chave: (x: any) => string) => {
+    const vistos = new Set<string>(); const saida: any[] = [];
+    for (const item of [...(a || []), ...(b || [])]) {
+      const k = chave(item); if (vistos.has(k)) continue;
+      vistos.add(k); saida.push(item);
+    }
+    return saida.slice(0, 8);
+  };
+  return {
+    topicos: juntar(local.topicos, servidor.topicos, (t: any) => `t|${t.disciplina}|${t.topico}`),
+    leis: ordenarLeis(juntar(local.leis, servidor.leis,
+      (l: any) => `l|${l.key}|${(l.trecho || "").slice(0, 120)}`), termo),
+    questoes: juntar(local.questoes, servidor.questoes, (q: any) => `q|${q.id}`),
+    anotacoes: juntar(local.anotacoes, servidor.anotacoes, (a: any) => `a|${a.grupo}`),
+    mapas: juntar(local.mapas, servidor.mapas, (m: any) => `m|${m.id}`),
+  };
+}
+function totalResultadosAtual(r: any) {
+  return r ? r.topicos.length + r.leis.length + r.questoes.length
+    + r.anotacoes.length + r.mapas.length : 0;
 }
 export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = "" }: {
   api: string; authToken: string; aberta: boolean; fechar: () => void;
@@ -1292,6 +1332,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   const [buscando, setBuscando] = useState(false);
   const [erroBusca, setErroBusca] = useState("");
   const [tentativaBusca, setTentativaBusca] = useState(0);
+  const [naoAchei, setNaoAchei] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const pedidoRef = useRef(0);
 
@@ -1303,7 +1344,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
     if (indiceCache?.chave === chave) { setIndicePronto(true); return; }
     setIndicePronto(false);
     let vivo = true;
-    const t = setTimeout(() => {
+    const t = setTimeout(() => { // sem atraso: indice comeca ja
       if (!indicePromessa || indicePromessa.chave !== chave) {
         const promessa = chamar(`/busca/indice${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`)
           .then((j) => { const dados = montarIndice(j);
@@ -1315,47 +1356,89 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
       indicePromessa.promessa.then((dados) => {
         if (vivo && dados && indiceCache?.chave === chave) setIndicePronto(true);
       });
-    }, 900);
+    }, 0);
     return () => { vivo = false; clearTimeout(t); };
   }, [api, authToken, chamar, preset, chaveIndice]);
 
   useEffect(() => {
-    if (aberta) { setTermo(""); setResultados(null); setErroBusca("");
+    if (aberta) { setTermo(""); setResultados(null); setErroBusca(""); setNaoAchei("");
       setTimeout(() => inputRef.current?.focus(), 50); }
   }, [aberta]);
 
   useEffect(() => {
     const limpo = limparTexto(termo);
     if (!aberta || limpo.length < 2) { setResultados(null); setBuscando(false); return; }
-    // Índice local: resultado na mesma tecla, sem rede. Só o índice
-    // DESTA conta/preset: cache de outra identidade nunca responde.
-    if (indicePronto && indiceCache?.chave === chaveIndice) {
-      setResultados(buscarNoIndice(indiceCache.dados, limpo));
-      setBuscando(false);
-      return;
-    }
-    const chaveCache = `${chaveIndice}|${semAcento(limpo)}`;
+    // S-774: local primeiro, na mesma tecla — catalogo de leis do
+    // aparelho + indice desta conta/preset (cache de outra identidade
+    // nunca responde). Servidor so complementa, sem travar a lista.
+    const indice = indicePronto && indiceCache?.chave === chaveIndice
+      ? indiceCache.dados : null;
+    const local = resultadosLocais(limpo, indice);
+    const temLocal = local.leis.length + local.topicos.length + local.questoes.length
+      + local.anotacoes.length + local.mapas.length > 0;
+    if (temLocal) { setResultados(local); setErroBusca(""); }
+    if (indice) { setBuscando(false); return; }
+    const chaveCache = `${chaveIndice}|${canonBusca(limpo)}`;
     const guardado = resultadosCache.get(chaveCache);
-    if (guardado) { setResultados(guardado); setBuscando(false); return; }
-    // Sem índice ainda: servidor com debounce curto, mantendo o
-    // resultado anterior na tela (sem piscar "Buscando…").
+    if (guardado) {
+      setResultados(mesclarResultados(local, guardado, limpo));
+      setBuscando(false); return;
+    }
     setBuscando(true);
     const pedido = ++pedidoRef.current;
     const t = setTimeout(() => {
       chamar(`/busca?q=${encodeURIComponent(limpo)}${preset ? `&preset=${encodeURIComponent(preset)}` : ""}`)
         .then((j) => { const r = normalizarBusca(j, limpo);
           resultadosCache.set(chaveCache, r); setErroBusca("");
-          if (pedidoRef.current === pedido) setResultados(r); })
-        .catch(() => { if (pedidoRef.current === pedido) {
+          if (pedidoRef.current === pedido)
+            setResultados(mesclarResultados(local, r, limpo)); })
+        .catch(() => { if (pedidoRef.current === pedido && !temLocal) {
           setErroBusca("Não consegui buscar agora — falha de conexão com o servidor, não é que não exista resultado."); } })
         .finally(() => { if (pedidoRef.current === pedido) setBuscando(false); });
-    }, 60);
+    }, 30);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termo, aberta, chamar, indicePronto, tentativaBusca, chaveIndice, preset]); // eslint-disable-line
 
+  // Voltar do aparelho fecha a busca (sem X na tela).
+  const fechouPeloVoltarRef = useRef(false);
+  useEffect(() => {
+    if (!aberta) return;
+    fechouPeloVoltarRef.current = false;
+    try { window.history.pushState({ buscaGlobal: true }, ""); } catch {}
+    const aoVoltar = () => { fechouPeloVoltarRef.current = true; fechar(); };
+    window.addEventListener("popstate", aoVoltar);
+    return () => { window.removeEventListener("popstate", aoVoltar); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberta]);
+
   if (!aberta) return null;
   const ir = (fn: () => void) => { fechar(); fn(); };
+  const abrirMelhorResultado = () => {
+    const limpo = limparTexto(termo);
+    if (limpo.length < 2) return;
+    const indice = indicePronto && indiceCache?.chave === chaveIndice
+      ? indiceCache.dados : null;
+    const base = resultados && totalResultadosAtual(resultados) > 0
+      ? resultados : resultadosLocais(limpo, indice);
+    const melhor = melhorResultado(base, limpo);
+    if (!melhor) {
+      setNaoAchei(`Não achei nada para “${limpo}”. Confira o número/ano ou tente outro termo.`);
+      return;
+    }
+    setNaoAchei("");
+    const item: any = melhor.item;
+    if (melhor.tipo === "lei") ir(() => acoes.onLei(item.key, item.linha ?? null));
+    else if (melhor.tipo === "topico") ir(() => acoes.onTopico(item.disciplina, item.topico));
+    else if (melhor.tipo === "questao") ir(() => acoes.onQuestao(item.id));
+    else if (melhor.tipo === "mapa") ir(() => acoes.onMapas());
+    else {
+      const mq = String(item.scope).match(/^q:(\d+):/);
+      const ml = String(item.scope).match(/^lei:([^:]+):(\d+)?/);
+      if (mq) ir(() => acoes.onQuestao(Number(mq[1])));
+      else if (ml) ir(() => acoes.onLei(ml[1], ml[2] ? Number(ml[2]) : null));
+    }
+  };
   const secao = (titulo: string, itens: any[], render: (x: any) => any) =>
     itens?.length ? (
       <div key={titulo} className="mt-4">
@@ -1383,32 +1466,31 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
   const listaAberta = !!(resultados || buscandoVisivel);
   const estadoBusca = erroBusca && !buscando ? ""
     : buscando ? (resultados ? "Atualizando resultados…" : "Buscando…")
-    : semResultado ? `Nada encontrado para “${termo.trim()}”.`
+    : semResultado ? `Não achei nada para “${termo.trim()}”. Confira o número/ano ou tente outro termo.`
     : resultados && termo.trim().length >= 2
       ? `${totalResultados} ${totalResultados === 1 ? "resultado" : "resultados"} para “${termo.trim()}”.`
     : termo.trim().length === 1 ? "Digite pelo menos 2 letras para buscar."
     : "";
   return (
-    <div className="fixed inset-0 z-[70] bg-slate-900/50 p-3 sm:p-6" onClick={fechar}>
+    <div className="fixed inset-0 z-[70] bg-slate-900/50 p-2 sm:p-6" onClick={fechar}>
       <div role="dialog" aria-modal="true" aria-label="Busca global"
-        className="mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/70 bg-white p-4 shadow-xl"
+        className="mx-auto max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/70 bg-white p-3 shadow-xl sm:p-4"
         onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}
         onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 py-0.5 pl-3.5 pr-1.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
+        <div className="flex min-h-[52px] items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-200">
           <Search size={17} strokeWidth={1.75} className="shrink-0 text-slate-400" aria-hidden />
           <input ref={inputRef} value={termo} type="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar em lei, questões, grifos, mapas e tópicos"
             role="combobox" aria-autocomplete="list" aria-expanded={listaAberta}
             aria-controls="busca-global-resultados" aria-describedby="busca-global-estado"
-            onKeyDown={(e) => { if (e.key === "ArrowDown") { const primeiro = document.querySelector<HTMLButtonElement>("#busca-global-resultados [data-busca-resultado]:not(:disabled)");
-              if (primeiro) { e.preventDefault(); primeiro.focus(); } } }}
-            onChange={(e) => setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ""))}
-            placeholder="Buscar em lei, questões, grifos, mapas e tópicos…"
-            className="min-w-0 flex-1 py-3 text-base outline-none" />
-          <button onClick={fechar} aria-label="Fechar busca"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
-            <X size={17} strokeWidth={1.75} />
-          </button>
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); abrirMelhorResultado(); }
+              else if (e.key === "ArrowDown") { const primeiro = document.querySelector<HTMLButtonElement>("#busca-global-resultados [data-busca-resultado]:not(:disabled)");
+                if (primeiro) { e.preventDefault(); primeiro.focus(); } } }}
+            onChange={(e) => { setNaoAchei(""); setTermo(e.target.value.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, "")); }}
+            placeholder="Buscar lei, questão, tópico…"
+            className="busca-global-campo min-w-0 flex-1 bg-transparent py-3 text-base outline-none" />
         </div>
+        {naoAchei && <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-sm leading-6 text-amber-900">{naoAchei}</p>}
         <p id="busca-global-estado" role="status" aria-live="polite"
           className={estadoBusca && !(buscando && resultados) ? "mt-3 text-sm text-slate-500" : "sr-only"}>{estadoBusca}</p>
         {erroBusca && !buscando && <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-6 text-red-900">
@@ -1438,7 +1520,7 @@ export function BuscaGlobal({ api, authToken, aberta, fechar, acoes, preset = ""
             linha(`m-${m.id}`, limparTexto(m.titulo) || "Mapa mental", rotuloDisciplina(m.disciplina || ""), () => acoes.onMapas()))}
         </>}
         </div>
-        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs leading-5 text-slate-500">
+        <p className="mt-4 hidden flex-wrap items-center gap-x-4 gap-y-1.5 text-xs leading-5 text-slate-500 sm:flex">
           <span className="inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden /> Atalho: Ctrl+K em qualquer tela.</span>
           <span className="inline-flex items-center gap-1.5"><ListChecks size={14} aria-hidden /> Questão abre no gabarito comentado.</span>
           <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} aria-hidden /> Grifo leva à lei ou à questão.</span>

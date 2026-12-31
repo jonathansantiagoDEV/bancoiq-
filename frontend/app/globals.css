@@ -2941,3 +2941,9 @@ html.dark .banner-rede{background-color:#33270f;border-color:#6b5518;
    desce (break-word ja vigente), nada vaza da viewport. */
 .lei-texto-interno{max-width:100%;overflow-x:hidden;box-sizing:border-box}
 .lei-leitura{overflow-x:hidden}
+
+/* S-774 busca global: um unico campo — input sem caixa propria
+   dentro da caixa do dialogo (John 31/12: layout duplicado + X). */
+.busca-global-campo,.dark .busca-global-campo,html.dark .busca-global-campo{
+  background:transparent!important;border:0!important;
+  box-shadow:none!important;appearance:none;-webkit-appearance:none;}
