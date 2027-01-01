@@ -6,12 +6,12 @@
 // - Assets com hash (/_next/static/): cache primeiro (imutáveis).
 // - API (outra origem, Render): nunca intercepta — dados sempre frescos
 //   online e a fila offline cuida do resto.
-const CACHE_APP = "bancoiq-app-v113";
+const CACHE_APP = "bancoiq-app-v114";
 // Assets com hash sao imutaveis: cache SEPARADO que sobrevive a deploy.
 // Antes o activate apagava tudo a cada versao, inclusive o chunk lazy
 // do Three.js — offline depois de atualizar, o 3D nao carregava (S-359).
 const CACHE_ASSETS = "bancoiq-assets-v1";
-const ESSENCIAIS = ["/", "/manifest.webmanifest", "/icon.svg?v=logo20261224"];
+const ESSENCIAIS = ["/", "/manifest.webmanifest?v=logo20270101", "/icon.svg?v=logo20270101", "/icon?v=logo20270101", "/icon-192?v=logo20270101", "/icon-maskable?v=logo20270101"];
 
 async function precacheAssetsDaHome() {
   // Baixa ja na instalacao os chunks que a home referencia, para o app
