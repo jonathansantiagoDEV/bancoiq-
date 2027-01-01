@@ -200,7 +200,25 @@ _CITA_LETRA_RE = re.compile(
     r"|\b(?:a\s+)?(?:escolhida|escolhido)\s+foi\s+(?:a\s+)?"
     r"(?-i:[A-E])\b"
     r"|\b(?:escolha|gabarito|resposta)\s+foi\s+(?:a\s+)?"
-    r"(?-i:[A-E])\b",
+    r"(?-i:[A-E])\b"
+    # S-869: letra como a que deve ser assinalada ("D deve
+    # ser assinalada", "a alternativa assinalada deve ser a
+    # D", "D e a alternativa que deve ser assinalada",
+    # "Assinala-se a D") tambem cita a letra; maiuscula
+    # exigida p/ "A igualdade deve ser assinalada..." e "a
+    # alternativa assinalada pelo aluno..." seguirem prosa.
+    r"|(?-i:\b[A-E])\s+deve\s+ser\s+"
+    r"(?:assinalad[oa]|marcad[oa]|escolhid[oa])\b"
+    r"|\b(?:alternativa|op[cç][aã]o|letra|assertiva|afirmativa)\s+"
+    r"(?:assinalada|marcada|escolhida)\s+deve\s+ser\s+"
+    r"(?:a\s+)?(?-i:[A-E])\b"
+    r"|\bitem\s+(?:assinalado|marcado|escolhido)\s+deve\s+ser\s+"
+    r"(?:o\s+)?(?-i:[A-E])\b"
+    r"|(?-i:\b[A-E])\s+é\s+(?:a\s+)?"
+    r"(?:alternativa|op[cç][aã]o|letra|assertiva)\s+que\s+"
+    r"deve\s+ser\s+(?:assinalada|marcada|escolhida)\b"
+    r"|\b(?:assinala|marca|escolhe|seleciona)-se\s+"
+    r"(?:a\s+)?(?-i:[A-E])\b",
     re.I)
 
 

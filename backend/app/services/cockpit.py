@@ -69,6 +69,24 @@ def _horas_dia_bruto(concurso: dict) -> float | None:
     return None
 
 
+def _usuario_conta(db, uid):
+    """S-866: User com datas pelo CAST + defer (padrao S-817) --
+    created_at/termos_aceitos_em legados ilegiveis estouravam
+    no load cru e preset/concurso/materias respondiam 500.
+    Data legivel vale a data (so na leitura, sem reescrever)."""
+    linha = (db.query(User, cast(User.created_at, String),
+                      cast(User.termos_aceitos_em, String))
+             .options(defer(User.created_at),
+                      defer(User.termos_aceitos_em))
+             .filter(User.id == uid).first())
+    if linha is None:
+        return None
+    u, criado, termos = linha
+    u.__dict__["created_at"] = revisao_svc._data_legada(criado)
+    u.__dict__["termos_aceitos_em"] = revisao_svc._data_legada(termos)
+    return u
+
+
 def conta_principal(db, dono) -> bool:
     """S-415: conta principal (dono do acervo/cronograma pessoal),
     identificada no servidor, sem depender de registro local.
@@ -98,9 +116,14 @@ def conta_principal(db, dono) -> bool:
               if e.strip()}
     if emails:
         if email is None:
-            user = db.get(User, uid)
-            email = user.email if user else None
-        return bool(email and email.strip().lower() in emails)
+            # S-866: so o e-mail pelo CAST -- db.get carregava o
+            # User inteiro e data legada ilegivel derrubava.
+            email = (db.query(cast(User.email, String))
+                     .filter(User.id == uid).scalar())
+        if isinstance(email, bytes):  # S-866: e-mail BLOB legivel
+            email = email.decode("utf-8", "ignore")
+        return bool(isinstance(email, str) and email.strip()
+                    and email.strip().lower() in emails)
     primeiro = db.query(func.min(User.id)).scalar()
     return primeiro is not None and uid == primeiro
 
@@ -120,7 +143,7 @@ def preset_efetivo(db, dono: str, preset: str | None = None) -> str:
             uid = int(dono.split(":", 1)[1])
         except ValueError:
             return ""
-        u = db.query(User).filter(User.id == uid).first()
+        u = _usuario_conta(db, uid)  # S-866
         if u is None:
             return ""
         try:
@@ -153,7 +176,7 @@ def _concurso_da_conta(db, dono: str) -> dict:
         uid = int(dono.split(":", 1)[1])
     except ValueError:
         return {}
-    u = db.query(User).filter(User.id == uid).first()
+    u = _usuario_conta(db, uid)  # S-866
     if u is None:
         return {}
     try:
@@ -171,7 +194,7 @@ def _materias_da_conta(db, dono: str) -> list[str]:
         uid = int(dono.split(":", 1)[1])
     except ValueError:
         return []
-    u = db.query(User).filter(User.id == uid).first()
+    u = _usuario_conta(db, uid)  # S-866
     if u is None:
         return []
     try:

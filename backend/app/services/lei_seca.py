@@ -458,6 +458,8 @@ def _classes_css_ocultas_tachadas(soup):
     S-708: escala zero (classe/id) idem -- tamanho zero.
     S-720: filter:opacity(0) (classe/id) idem -- transparente.
     S-732: clip-path de recorte total (classe/id) idem.
+    S-870: rotate:x/y de perfil (classe/id) idem -- plano
+    perpendicular a tela, igual ao transform do S-858.
     Devolve ((classes, ids), ...) por efeito."""
     sem_display, invisiveis, tachadas = set(), set(), set()
     ids_sem_display, ids_invisiveis, ids_tachados = set(), set(), set()
@@ -465,6 +467,8 @@ def _classes_css_ocultas_tachadas(soup):
     fonte_zero, ids_fonte_zero = set(), set()
     cor_transparente, ids_cor_transparente = set(), set()
     escala_zero, ids_escala_zero = set(), set()
+    # S-870: giro de perfil pela propriedade rotate (classe/id)
+    giro_perfil, ids_giro_perfil = set(), set()
     filtro_zero, ids_filtro_zero = set(), set()
     clip_total, ids_clip_total = set(), set()
     clip_rect, ids_clip_rect = set(), set()
@@ -530,6 +534,10 @@ def _classes_css_ocultas_tachadas(soup):
                     (escala_zero if m
                      else ids_escala_zero).add(
                         (m or mid).group(1))
+                if _GIRO_PERFIL_RE.search(declaracoes):
+                    (giro_perfil if m
+                     else ids_giro_perfil).add(
+                        (m or mid).group(1))
                 if _FILTRO_OPACIDADE_ZERO_RE.search(declaracoes):
                     (filtro_zero if m
                      else ids_filtro_zero).add(
@@ -559,6 +567,7 @@ def _classes_css_ocultas_tachadas(soup):
             (fonte_zero, ids_fonte_zero),
             (cor_transparente, ids_cor_transparente),
             (escala_zero, ids_escala_zero),
+            (giro_perfil, ids_giro_perfil),
             (filtro_zero, ids_filtro_zero),
             (clip_total, ids_clip_total),
             (clip_rect, ids_clip_rect),
@@ -630,6 +639,22 @@ _ESCALA_ZERO_RE = re.compile(
     r"(?:0+(?:\.0*)?|\.0+),[^,()]+),"
     r"|(?<![-\w])scale:(?:0+(?:\.0*)?|\.0+)%?"
     r"(?:!important)?(?:;|$))")
+
+# S-870: propriedade individual de giro de perfil sobre
+# declaracao sem espacos -- "rotate:x90deg"/"rotate:y-90deg"
+# (ou 270deg/0.25turn/100grad) poe o plano perpendicular a
+# tela igual ao transform:rotateX(90deg) do S-858; so a
+# forma dentro do transform era lida. Giro no plano
+# ("rotate:90deg", "rotate:z90deg") e inclinacao parcial
+# ("rotate:x45deg") seguem visiveis. Mecanismo proprio: a
+# propriedade compoe com o transform, uma nao reexibe a
+# outra (padrao do translate do S-846).
+_GIRO_PERFIL_RE = re.compile(
+    r"(?<![-\w])rotate:[xy](?:"
+    r"(?:-?90(?:\.0*)?|270(?:\.0*)?)deg"
+    r"|(?:-?0?\.25|0\.75)turn"
+    r"|(?:-?100(?:\.0*)?|300(?:\.0*)?)grad)"
+    r"(?:!important)?(?:;|$)")
 
 # S-720: filter:opacity(0) sobre declaracao sem espacos --
 # o filtro renderiza o trecho transparente igual a
@@ -950,6 +975,7 @@ def html_to_text(html: str) -> str:
         (classes_fonte_zero, ids_fonte_zero), \
         (classes_cor_transparente, ids_cor_transparente), \
         (classes_escala_zero, ids_escala_zero), \
+        (classes_giro_perfil, ids_giro_perfil), \
         (classes_filtro_zero, ids_filtro_zero), \
         (classes_clip_total, ids_clip_total), \
         (classes_clip_rect, ids_clip_rect), \
@@ -1004,6 +1030,13 @@ def html_to_text(html: str) -> str:
             and not (("transform:" in estilo
                       or re.search(r"(?<![-\w])scale:", estilo))
                      and not _ESCALA_ZERO_RE.search(estilo))) or (
+            # S-870: giro de perfil por classe/id; so inline
+            # da mesma propriedade (rotate) reexibe e vence --
+            # transform inline compoe e nao desfaz o rotate
+            bool(classes & classes_giro_perfil
+                 or tag.get("id") in ids_giro_perfil)
+            and not (re.search(r"(?<![-\w])rotate:", estilo)
+                     and not _GIRO_PERFIL_RE.search(estilo))) or (
             # S-720: filter:opacity(0) por classe/id; inline
             # com filtro normal reexibe e vence, igual escala
             bool(classes & classes_filtro_zero
@@ -1046,6 +1079,7 @@ def html_to_text(html: str) -> str:
                 or _FONTE_ZERO_RE.search(estilo) \
                 or _COR_TRANSPARENTE_RE.search(estilo) \
                 or _ESCALA_ZERO_RE.search(estilo) \
+                or _GIRO_PERFIL_RE.search(estilo) \
                 or _FILTRO_OPACIDADE_ZERO_RE.search(estilo) \
                 or _clip_path_total(estilo, estilo_bruto) \
                 or _clip_rect_zero(estilo) \

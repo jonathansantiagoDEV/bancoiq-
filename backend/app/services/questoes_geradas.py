@@ -482,11 +482,18 @@ _NUM_ART = r"(\d{1,3}(?:\.\d{3})+|\d{1,4})"
 # norm (minusculo), mas so vale maiusculo no texto original
 # e romano valido -- conferido no laco, p/ prosa apos
 # "artigo" nao virar citacao.
+# S-868: marcador de numero entre a palavra e o numero
+# ("artigo n.º 37", "art. n. 37", "artigos n.ºs 37 e 38",
+# "artigo de numero 37") tambem e a mesma citacao; so a
+# forma pelada casava e a com marcador escapava do escopo.
+# No norm o "º" vira "o" ("n.o"/"n.os"); marcador sem
+# numero/romano depois nao casa e nao inventa citacao.
+_MARCADOR_NUM = r"(?:(?:n\.?[º°o]?s?|de\s+numero|numero)\s+)?"
 _ART_CIT_RE = re.compile(
-    r"\barts?\.?\s*" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
-    r"|\bartigos?\s+" + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
-    r"|\barts?\.?\s+([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?"
-    r"|\bartigos?\s+([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?",
+    r"\barts?\.?\s*" + _MARCADOR_NUM + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\bartigos?\s+" + _MARCADOR_NUM + _NUM_ART + r"\s*(?:[º°]|o(?![a-z]))?(?:-([A-Za-z]{1,2})\b)?"
+    r"|\barts?\.?\s+" + _MARCADOR_NUM + r"([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?"
+    r"|\bartigos?\s+" + _MARCADOR_NUM + r"([mdclxvi]{1,10})(?![a-z])\s*(?:-([a-z]{1,2})\b)?",
     re.I)
 
 

@@ -335,8 +335,14 @@ def processar_webhook(db, payload: dict) -> dict:
                              "subscription_trial_started",
                              "subscription_plan_changed") \
         or isinstance(sub.get("customer_access"), dict)
-    _has_access_falso = "has_access" in acesso \
-        and _falso_explicito(acesso.get("has_access"))
+    # S-867: order_status terminal no snapshot de um evento de
+    # concessao (aprovado reenviado apos o reembolso/chargeback)
+    # vale como has_access falso nas guardas e na concessao --
+    # so o subscription_canceled olhava order_status e o
+    # aprovado reembolsado liberava sem prazo.
+    _has_access_falso = ("has_access" in acesso
+                         and _falso_explicito(acesso.get("has_access"))) \
+        or order_status in ("refunded", "chargeback")
     if linha is not None and not _concessao:
         # S-743: evento que nao concede (reembolso/chargeback/
         # cancelamento/atraso/pix de OUTRA compra) nao revoga nem
@@ -427,7 +433,9 @@ def processar_webhook(db, payload: dict) -> dict:
         if _has_access_falso:
             # S-756: customer_access diz sem acesso (ex.: aprovado
             # fora de ordem pos-reembolso) -- nao concede.
-            linha.status = "reembolsado"
+            # S-867: idem order_status terminal no snapshot.
+            linha.status = ("chargeback" if order_status == "chargeback"
+                            else "reembolsado")
             linha.acesso_ate = datetime.utcnow()
         elif _assinatura and access_until is None:
             # S-754: assinatura sem prazo provado nao e vitalicio;
@@ -439,9 +447,16 @@ def processar_webhook(db, payload: dict) -> dict:
             linha.status = "ativo"
             linha.acesso_ate = access_until
     elif evento == "subscription_canceled":
-        if order_status == "refunded" or _has_access_falso:
-            linha.status = "reembolsado"
+        if order_status in ("refunded", "chargeback") \
+                or _has_access_falso:
+            linha.status = ("chargeback" if order_status == "chargeback"
+                            else "reembolsado")
             linha.acesso_ate = access_until or datetime.utcnow()
+        elif access_until is None and _vigente(db, linha):
+            # S-864: cancelamento sem access_until nao prova o fim
+            # do periodo pago -- nao corta acesso vigente gravado
+            # (sem prazo ou prazo futuro); o prazo gravado segue.
+            linha.status = "ativo"
         elif access_until and access_until >= datetime.utcnow():
             # Cancelou a renovacao, periodo ja pago continua valendo
             # ate access_until (doc oficial); depois tem_acesso fecha.

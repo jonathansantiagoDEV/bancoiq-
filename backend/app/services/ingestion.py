@@ -439,7 +439,10 @@ _CSV_ENUNCIADO = {"enunciado", "pergunta", "questao", "statement",
                   "question", "stem", "texto_da_questao",
                   "enunciado_da_questao", "question_text",
                   "texto", "comando"}
-_CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices"}
+# S-861: "alternatives" idem (ja vale na IA, S-851); sem ela
+# a planilha inteira importava zero questoes.
+_CSV_ALTERNATIVAS = {"alternativas", "opcoes", "options", "choices",
+                     "alternatives"}
 # S-519: coluna qualificada ("gabarito_oficial",
 # "alternativa_correta", "letra_correta") idem; sem ela a
 # questao importava sem o gabarito que estava na planilha.
@@ -541,7 +544,10 @@ _CSV_GABARITO = {"gabarito", "resposta", "resposta_correta", "correta",
                  "gabarito_correto", "respostas_certas",
                  # S-849: "correct_choice"/"answer_key" (schema
                  # em ingles) e "opcao_certa" idem
-                 "correct_choice", "answer_key", "opcao_certa"}
+                 "correct_choice", "answer_key", "opcao_certa",
+                 # S-863: "letra_certa"/"item_certo" idem ao
+                 # "certa/certo" ja aceito; sem gabarito.
+                 "letra_certa", "item_certo"}
 _CSV_COMENTARIO = {"comentario", "explicacao", "justificativa",
                    "explanation", "comentario_do_gabarito"}
 _CSV_DISCIPLINA = {"disciplina", "materia", "subject"}

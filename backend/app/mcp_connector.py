@@ -172,13 +172,47 @@ def _usuario_sessao(authorization: str = Header("", max_length=512), db: Session
     return user
 
 
-def _chave_out(k: McpKey) -> dict:
+_SEM_ARG = object()
+
+
+def _chave_out(k: McpKey, criada=_SEM_ARG, ultimo=_SEM_ARG,
+               revogada_bruta=_SEM_ARG) -> dict:
+    # S-865: datas legadas pelo CAST (criada/ultimo/revogada
+    # crus): ilegivel vale None, legivel em texto/BLOB vale a
+    # data, revoked_at vazio e nao revogada (padrao S-805) --
+    # o load cru estourava no processor DateTime ao listar.
+    if criada is _SEM_ARG:
+        criada = k.created_at
+    if ultimo is _SEM_ARG:
+        ultimo = k.last_used_at
+    if revogada_bruta is _SEM_ARG:
+        revogada_bruta = k.revoked_at
+    criada_dt = _data_legada(_texto_legado(criada)
+                             if isinstance(criada, bytes) else criada)
+    ultimo_dt = _data_legada(_texto_legado(ultimo)
+                             if isinstance(ultimo, bytes) else ultimo)
+    revogada = bool(revogada_bruta.strip()
+                    if isinstance(revogada_bruta, (str, bytes))
+                    else revogada_bruta)
     return {
-        "id": k.id, "nome": k.nome, "prefixo": k.prefixo,
-        "criada_em": k.created_at.isoformat() + "Z" if k.created_at else None,
-        "ultimo_uso_em": k.last_used_at.isoformat() + "Z" if k.last_used_at else None,
-        "revogada": bool(k.revoked_at),
+        "id": k.id, "nome": _texto_legado(k.nome),
+        "prefixo": _texto_legado(k.prefixo),
+        "criada_em": criada_dt.isoformat() + "Z" if criada_dt else None,
+        "ultimo_uso_em": ultimo_dt.isoformat() + "Z" if ultimo_dt else None,
+        "revogada": revogada,
     }
+
+
+def _chaves_com_datas(db: Session):
+    """S-865: McpKey com as datas pelo CAST + defer (padrao
+    S-842/S-855) -- data legada ilegivel/BLOB nao derruba
+    listar/revogar/autenticar."""
+    return (db.query(McpKey, cast(McpKey.created_at, String),
+                     cast(McpKey.last_used_at, String),
+                     cast(McpKey.revoked_at, String))
+            .options(defer(McpKey.created_at),
+                     defer(McpKey.last_used_at),
+                     defer(McpKey.revoked_at)))
 
 
 class NovaChaveIn(BaseModel):
@@ -191,9 +225,11 @@ class NovaChaveIn(BaseModel):
 def listar_chaves(request: Request, user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
     _rate_ip(request)  # S-059: listar tambem tinha loop sem teto
     _garantir()
-    chaves = (db.query(McpKey).filter(McpKey.user_id == user.id)
+    chaves = (_chaves_com_datas(db)  # S-865
+              .filter(McpKey.user_id == user.id)
               .order_by(McpKey.id.desc()).all())
-    return {"chaves": [_chave_out(k) for k in chaves],
+    return {"chaves": [_chave_out(k, criada, ultimo, revogada)
+                       for k, criada, ultimo, revogada in chaves],
             "endereco": "/mcp", "max_ativas": MAX_CHAVES_ATIVAS}
 
 
@@ -202,8 +238,12 @@ def gerar_chave(data: NovaChaveIn, request: Request,
                 user: User = Depends(_usuario_sessao), db: Session = Depends(get_db)):
     _garantir()
     _rate_ip(request)
+    # S-865: revoked_at vazio legado tambem e ativa (padrao S-805).
     ativas = (db.query(func.count(McpKey.id))
-              .filter(McpKey.user_id == user.id, McpKey.revoked_at.is_(None)).scalar() or 0)
+              .filter(McpKey.user_id == user.id,
+                      func.coalesce(func.trim(
+                          cast(McpKey.revoked_at, String)), "") == "")
+              .scalar() or 0)
     if ativas >= MAX_CHAVES_ATIVAS:
         raise HTTPException(400, f"Você já tem {MAX_CHAVES_ATIVAS} chaves ativas. "
                                  "Revogue uma antes de gerar outra.")
@@ -226,13 +266,21 @@ def revogar_chave(chave_id: _IdPath, request: Request,
                   db: Session = Depends(get_db)):
     _rate_ip(request)  # S-059: revogar tambem tinha loop sem teto
     _garantir()
-    k = db.query(McpKey).filter(McpKey.id == chave_id, McpKey.user_id == user.id).first()
-    if not k:
+    linha = (_chaves_com_datas(db)  # S-865
+             .filter(McpKey.id == chave_id,
+                     McpKey.user_id == user.id).first())
+    if not linha:
         raise HTTPException(404, "Chave não encontrada nesta conta.")
-    if not k.revoked_at:
+    k, criada, ultimo, revogada = linha
+    if not (revogada.strip() if isinstance(revogada, str) else revogada):
         k.revoked_at = datetime.utcnow()
+        revogada = k.revoked_at
+        # S-865: saida montada antes do commit -- o expire
+        # recarregaria created_at legado ilegivel no acesso.
+        saida = {"ok": True, **_chave_out(k, criada, ultimo, revogada)}
         db.commit()
-    return {"ok": True, **_chave_out(k)}
+        return saida
+    return {"ok": True, **_chave_out(k, criada, ultimo, revogada)}
 
 
 def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
@@ -246,11 +294,24 @@ def _auth_chave(request: Request, db: Session) -> tuple[McpKey, User]:
     m = re.fullmatch(r"edt_([0-9a-f]{12})\.([A-Za-z0-9_\-]{20,})", bruto or "")
     if not m:
         raise HTTPException(401, "unauthorized")
-    k = db.query(McpKey).filter(McpKey.prefixo == m.group(1),
-                                McpKey.revoked_at.is_(None)).first()
-    if not k or not hmac.compare_digest(k.key_hash, _hash(k.salt, m.group(2))):
+    # S-865: prefixo/salt/key_hash em BLOB legivel casam pelo
+    # CAST/decodificacao (padrao S-744); revoked_at vazio e nao
+    # revogada e datas legadas nao derrubam a autenticacao.
+    linha = (_chaves_com_datas(db)
+             .filter(cast(McpKey.prefixo, String) == m.group(1))
+             .first())
+    k = linha[0] if linha else None
+    revogada = linha[3] if linha else None
+    if not k or (revogada.strip() if isinstance(revogada, str)
+                 else revogada) \
+            or not hmac.compare_digest(
+                _texto_legado(k.key_hash),
+                _hash(_texto_legado(k.salt), m.group(2))):
         raise HTTPException(401, "unauthorized")
-    user = db.query(User).filter(User.id == k.user_id).first()
+    user = (db.query(User)
+            .options(defer(User.created_at),
+                     defer(User.termos_aceitos_em))  # S-817
+            .filter(User.id == k.user_id).first())
     if not user:
         raise HTTPException(401, "unauthorized")
     # S-737: chave MCP nao fura o acesso pago; conta sem entitlement

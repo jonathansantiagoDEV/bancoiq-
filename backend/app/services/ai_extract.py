@@ -320,10 +320,14 @@ def _merge(parts: list[dict]) -> dict:
             # S-826: "question_text"/"comando" idem (ja valem
             # como coluna do CSV, S-814/S-803); a questao sumia.
             # "texto" segue fora: pode ser so o texto-base.
+            # S-862: "question"/"enunciado_da_questao" idem (ja
+            # valem como coluna do CSV, S-814); a questao sumia.
             stmt = re.sub(r"\s+", " ", _texto(q.get("statement"))
                           or _texto(q.get("enunciado"))
                           or _texto(q.get("pergunta"))
                           or _texto(q.get("question_text"))
+                          or _texto(q.get("question"))
+                          or _texto(q.get("enunciado_da_questao"))
                           or _texto(q.get("comando"))).strip()
             if len(stmt) < 10:
                 continue

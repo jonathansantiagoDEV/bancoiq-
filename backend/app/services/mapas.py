@@ -2,7 +2,7 @@
 extensão) e regras da biblioteca pessoal do aluno.
 
 Aceitos: PDF e as imagens comuns (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF,
-HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI, PSD, XCF). O tipo guardado/servido é o detectado no conteúdo;
+HEIC/HEIF, TIFF, ICO, JPEG XL, JPEG 2000, QOI, PSD, XCF, PBM/PGM/PPM/PAM). O tipo guardado/servido é o detectado no conteúdo;
 um PNG renomeado para .jpg entra como PNG. Arquivo que não bate com nenhuma
 assinatura conhecida é recusado, mesmo com extensão de imagem.
 """
@@ -48,13 +48,121 @@ TIPOS = {
     "image/qoi": ("QOI", "qoi"),
     "image/vnd.adobe.photoshop": ("PSD", "psd"),
     "image/x-xcf": ("XCF", "xcf"),
+    "image/x-portable-bitmap": ("PBM", "pbm"),
+    "image/x-portable-graymap": ("PGM", "pgm"),
+    "image/x-portable-pixmap": ("PPM", "ppm"),
+    "image/x-portable-anymap": ("PAM", "pam"),
 }
 
-FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI, PSD, XCF)"
+FORMATOS_TEXTO = "PDF ou imagem (JPG, PNG, GIF, WEBP, BMP, SVG, AVIF, HEIC/HEIF, TIFF, JXL, JP2, QOI, PSD, XCF, PBM, PGM, PPM, PAM)"
+
+
+def _tipo_netpbm(dados: bytes) -> str | None:
+    """S-871: Netpbm (PBM/PGM/PPM P1-P6, PAM P7) pelo
+    cabecalho -- dimensoes/maxval validos e raster com o
+    tamanho que o cabecalho promete; texto comecando "P6"
+    sem cabecalho/raster valido segue recusado."""
+    if len(dados) < 3 or dados[:1] != b"P" \
+            or dados[1:2] not in b"1234567" \
+            or dados[2:3] not in b" \t\r\n":
+        return None
+    tipo = chr(dados[1])
+    if tipo == "7":
+        fim = dados.find(b"ENDHDR")
+        if fim < 0:
+            return None
+        campos = {}
+        for linha in dados[:fim].decode("ascii", "ignore").splitlines()[1:]:
+            partes = linha.split()
+            if len(partes) >= 2:
+                campos[partes[0].upper()] = partes[1]
+        try:
+            largura = int(campos["WIDTH"])
+            altura = int(campos["HEIGHT"])
+            profundidade = int(campos["DEPTH"])
+            maxval = int(campos["MAXVAL"])
+        except (KeyError, ValueError):
+            return None
+        if largura < 1 or altura < 1 or not (1 <= profundidade <= 8) \
+                or not (1 <= maxval <= 65535):
+            return None
+        quebra = dados.find(b"\n", fim)
+        if quebra < 0:
+            return None
+        esperado = largura * altura * profundidade \
+            * (2 if maxval > 255 else 1)
+        if len(dados) - (quebra + 1) < esperado:
+            return None
+        return "image/x-portable-anymap"
+    # P1-P6: tokens do cabecalho, com comentario "#" ate o
+    # fim da linha entre eles
+    pos = 2
+    tokens = []
+    precisa = 2 if tipo in "14" else 3
+    while len(tokens) < precisa:
+        while pos < len(dados):
+            if dados[pos:pos + 1] in b" \t\r\n":
+                pos += 1
+            elif dados[pos:pos + 1] == b"#":
+                quebra = dados.find(b"\n", pos)
+                if quebra < 0:
+                    return None
+                pos = quebra + 1
+            else:
+                break
+        inicio = pos
+        while pos < len(dados) \
+                and dados[pos:pos + 1] not in b" \t\r\n#":
+            pos += 1
+        if inicio == pos:
+            return None
+        tokens.append(dados[inicio:pos])
+    if not all(t.isdigit() for t in tokens):
+        return None
+    largura, altura = int(tokens[0]), int(tokens[1])
+    maxval = int(tokens[2]) if precisa == 3 else 1
+    if largura < 1 or altura < 1 or not (1 <= maxval <= 65535):
+        return None
+    canais = 3 if tipo in "36" else 1
+    if tipo in "456":  # binario: raster logo apos o cabecalho
+        if pos >= len(dados):
+            return None
+        raster = pos + (2 if dados[pos:pos + 2] == b"\r\n" else 1)
+        if tipo == "4":
+            esperado = ((largura + 7) // 8) * altura
+        else:
+            esperado = largura * altura * canais \
+                * (2 if maxval > 255 else 1)
+        if len(dados) - raster < esperado:
+            return None
+    elif tipo == "1":  # PBM texto: um bit "0"/"1" por pixel
+        bits = sum(1 for b in dados[pos:] if b in b"01")
+        if bits < largura * altura:
+            return None
+    else:  # PGM/PPM texto: um numero por amostra
+        amostras = dados[pos:].split()
+        if len(amostras) < largura * altura * canais \
+                or not all(a.isdigit() and int(a) <= maxval
+                           for a in amostras[:largura * altura * canais]):
+            return None
+    return {"1": "image/x-portable-bitmap",
+            "4": "image/x-portable-bitmap",
+            "2": "image/x-portable-graymap",
+            "5": "image/x-portable-graymap",
+            "3": "image/x-portable-pixmap",
+            "6": "image/x-portable-pixmap"}[tipo]
 
 
 def detectar_tipo(dados: bytes) -> str | None:
     """Content-type real a partir dos primeiros bytes, ou None se desconhecido."""
+    # S-871: Netpbm valido (P1-P7) era recusado -- exportacao
+    # comum do GIMP/ImageMagick sem assinatura binaria, so o
+    # cabecalho de texto conferido em _tipo_netpbm. Antes do
+    # corte de 12 bytes: um PBM pequeno valido tem menos que
+    # isso e a validacao do cabecalho/raster ja e completa.
+    netpbm = _tipo_netpbm(dados)
+    if netpbm:
+        return netpbm
     if len(dados) < 12:
         return None
     if dados.startswith(b"%PDF-"):
